@@ -1,0 +1,63 @@
+:root {
+  --bg: #f6f7fb; --card: #fff; --ink: #1d2433; --quiet: #5b6478; --line: #e3e6ee;
+  --accent: #4f7cff; --warn: #e76f51; --good: #2a9d8f;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink); background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12151c; --card: #1c212b; --ink: #eef1f7; --quiet: #a3abbd; --line: #2c3340; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
+button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; }
+input, select { font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+h2 { font-size: 1.1rem; margin: 24px 0 8px; }
+.quiet { color: var(--quiet); }
+
+/* Profilwahl */
+.profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.profile { background: var(--card); padding: 24px 12px; display: grid; justify-items: center; gap: 8px; color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .08); border: 3px solid transparent; }
+.profile .avatar { font-size: 64px; line-height: 1; }
+.profile:focus-visible, .profile:hover { border-color: var(--accent); }
+
+/* Kinder-Ansicht: groß, bunt, ohne Lesen bedienbar */
+.kid-header { display: flex; align-items: center; justify-content: space-between; }
+.kid-header .me { font-size: 56px; }
+.day-label { display: flex; align-items: center; gap: 12px; font-size: 1.6rem; font-weight: 700; margin: 20px 0 10px; }
+.day-label .sun { font-size: 44px; }
+.kid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.kid-card { background: var(--card); border-radius: 24px; padding: 20px; display: grid; justify-items: center; gap: 12px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / .08); color: var(--ink); }
+.kid-card .pic { font-size: 96px; line-height: 1; }
+.kid-card .pic img { width: 140px; height: 140px; object-fit: cover; border-radius: 20px; }
+.kid-card .title { font-size: 1.2rem; font-weight: 600; }
+.kid-card.speaking { outline: 4px solid var(--accent); }
+.sleeps { display: flex; gap: 6px; font-size: 32px; flex-wrap: wrap; justify-content: center; }
+.empty-kid { font-size: 80px; text-align: center; padding: 24px; }
+.switch-hidden { background: transparent; color: var(--quiet); font-size: 28px; padding: 8px; }
+
+/* Eltern-Ansicht */
+.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 1; }
+.tabs button { padding: 10px 14px; background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.list { display: grid; gap: 8px; }
+.row { background: var(--card); border-radius: 12px; padding: 12px 14px; display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); }
+.row .pic { font-size: 28px; }
+.row .main { flex: 1; min-width: 0; }
+.row .meta { color: var(--quiet); font-size: .9rem; }
+.row.private { border-left: 4px solid var(--quiet); }
+.row details { margin-top: 6px; }
+.row details input { width: 100%; margin-top: 6px; }
+.btn { background: var(--accent); color: #fff; padding: 10px 14px; }
+.btn.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.add { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.add input { flex: 1; min-width: 120px; }
+.done .main { text-decoration: line-through; color: var(--quiet); }
+.bar { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; }
+.bar > span { display: block; height: 100%; background: var(--good); }
+.bar.warn > span { background: var(--warn); }
+.error { background: #fde2dc; color: #7a2412; padding: 12px; border-radius: 12px; }
