@@ -8,45 +8,68 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
   gemeinsame Einkaufsliste, Haushaltsbudget je Kategorie mit Warnung ab 80 %.
 
-Konzept und Hosting-Entscheidung: siehe Konzept-Dokument im Projekt.
+Läuft auf Strato Hosting Basic (PHP + SQLite). Konzept: siehe Konzept-Dokument im Projekt.
 
 ## Aufbau
 
 ```
-backend/     Python-API (Starlette + SQLite), liefert auch die Oberfläche aus
-  app/       main.py (API), db.py (Schema), calendar.py (Kalenderquellen), images.py (Bilder zu Terminen)
-  tests/     pytest
-frontend/    PWA ohne Build-Schritt: index.html, app.js, styles.css, sw.js, manifest
-deploy/      systemd-Dienst und Backup-Skript für den Raspberry Pi
-docs/        Einrichtung auf dem Pi
+public/      Alles, was der Webserver ausliefert (Domain zeigt hierher)
+  api/       index.php: Einstieg für alle Aufrufe unter /api
+  ...        PWA ohne Build-Schritt: index.html, app.js, styles.css, sw.js, manifest
+backend/     PHP-API mit SQLite, von außen nicht erreichbar
+  src/       App.php (Routen), Auth.php (Anmeldung), Db.php (Schema), Calendar.php, Images.php
+  bin/       Hilfsskripte: Familien-Passwort, Eltern-PIN, Backup-Schlüssel
+  tests/     Tests ohne Zusatzpakete
+deploy/      Backup-Skript für den Raspberry Pi
+docs/        Einrichtung auf Strato und Backup
+config.example.php   Vorlage für config.php (Passwort-Hash, Zeiten)
 ```
 
-Warum so schlank: Die App läuft auf einem Raspberry Pi 2 (32-bit ARM, 1 GB RAM).
-Node.js gibt es dort ab Version 24 nicht mehr, und Pakete mit kompilierten Teilen
-sind auf dem Pi mühsam. Deshalb nur reine Python-Pakete und eine Oberfläche ohne Build-Werkzeuge.
+Warum PHP: Die App läuft auf Strato Hosting Basic (Shared Webspace). Dort gibt es PHP und
+SQLite, aber keine dauerhaft laufenden eigenen Programme wie Node.js oder einen Python-Server.
+Ohne Zusatzpakete (kein Composer), damit Hochladen per SFTP reicht.
 
-## Lokal starten
+## Lokal ausprobieren
+
+PHP 8.1 oder neuer mit `pdo_sqlite`:
 
 ```sh
-cd backend
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn app.main:create_app --factory --reload --port 8080
+cp config.example.php config.php
+php backend/bin/passwort-hash.php        # Wert in config.php eintragen
+# in config.php zum lokalen Testen ohne HTTPS: 'secure_cookies' => false
+php -S localhost:8080 -t public backend/dev-router.php
+php backend/bin/pin-setzen.php "Elternteil 1"
 ```
 
-Dann <http://localhost:8080> öffnen und ein Profil wählen.
-Beim ersten Start entstehen vier Beispielprofile. Eigene Namen: `seed.example.json` nach
-`seed.json` kopieren und anpassen (diese Datei wird nicht eingecheckt), dann `data/` löschen und neu starten.
+Dann <http://localhost:8080> öffnen, mit dem Familien-Passwort anmelden und ein Profil wählen.
+Beim ersten Start entstehen vier Beispielprofile. Eigene Namen: `backend/seed.example.json` nach
+`backend/seed.json` kopieren und anpassen (wird nicht eingecheckt), dann `data/` löschen und neu laden.
 
-Tests: `cd backend && python -m pytest -q`
+Tests: `php backend/tests/run.php`
+
+Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [docs/backup-pi.md](docs/backup-pi.md).
+
+## Anmeldung
+
+Jedes Gerät meldet sich einmal mit dem **Familien-Passwort** an und bleibt angemeldet (Cookie, nur HTTPS).
+Kinder wählen dann ihr Bild, Eltern brauchen zusätzlich ihre **PIN**. Ohne „angemeldet bleiben“
+sperrt die Eltern-Ansicht nach 10 Minuten ohne Nutzung (Tablet, Küchen-Display). Falsche Passwörter
+und PINs werden gebremst. Details: [docs/setup-strato.md](docs/setup-strato.md#so-funktioniert-die-anmeldung).
 
 ## API (Kurzüberblick)
 
-Alle Aufrufe unter `/api`, Profil im Header `X-Profile-Id`.
+Alle Aufrufe unter `/api`. Wer fragt, ergibt sich aus dem Anmelde-Cookie (früher Header `X-Profile-Id`).
+Schreibende Aufrufe brauchen `Content-Type: application/json`.
 
 | Methode | Pfad | Wer | Zweck |
 | --- | --- | --- | --- |
-| GET | `/profiles` | alle | Profile für die Auswahl |
+| POST | `/auth/login` | alle | Gerät mit Familien-Passwort anmelden |
+| POST | `/auth/logout` | Gerät | Gerät abmelden |
+| GET | `/auth/me` | Gerät | Gewähltes Profil, Eltern-Ansicht offen? |
+| POST | `/auth/profile` | Gerät | Profil wählen (`profile_id`, bei Eltern `pin`, `remember`) |
+| DELETE | `/auth/profile` | Gerät | Profil wechseln |
+| POST | `/auth/lock` | Gerät | Eltern-Ansicht sofort sperren |
+| GET | `/profiles` | Gerät | Profile für die Auswahl |
 | GET | `/calendar?days=7` | alle | Termine; Kinder bekommen nur Bild, Titel, Zeit, „Mal schlafen“ |
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
 | GET/POST | `/shopping` | Eltern | Einkaufsliste lesen / Eintrag anlegen |
@@ -55,14 +78,21 @@ Alle Aufrufe unter `/api`, Profil im Header `X-Profile-Id`.
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
 | GET/POST | `/budget/expenses` | Eltern | Ausgaben lesen / erfassen (Cent) |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
+| GET | `/admin/backup` | Backup-Schlüssel | Kopie der Datenbank (für den Pi) |
+
+Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`,
+`profile_required` oder `pin_required`, wenn die Oberfläche einen Anmeldeschritt zeigen soll.
 
 ## Fahrplan
 
 - [x] Grundgerüst: Profile, Rollen, Kinder- und Eltern-Ansicht, Einkaufsliste, Budget, Demo-Kalender
-- [ ] **Anmeldung:** Eltern mit PIN und Sitzungs-Cookie, Kinder-Tablet fest einem Kinderprofil-Satz zugeordnet.
-      Vorher die App **nicht** über den Tunnel nach außen freigeben.
-- [ ] Google-Kalender „Familie“ anbinden, private Kalender der Eltern zusätzlich in der Eltern-Ansicht
+- [x] Umzug auf Strato Hosting (PHP + SQLite)
+- [x] Anmeldung: Familien-Passwort je Gerät, Eltern-PIN mit automatischer Sperre
+- [x] Backup: Raspberry Pi holt nachts ab, verschlüsselte Kopie in Dropbox
+- [ ] Google-Kalender „Familie“ anbinden (beim Aufruf lesen und einige Minuten zwischenspeichern,
+      weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
 - [ ] Bilder-Regeln und eigene Fotos in der Eltern-Ansicht pflegen
-- [ ] Alexa-Skill: Einträge per Sprache auf die Einkaufsliste („Alexa, sag Familienplaner: Milch auf die Liste“)
+- [ ] Alexa-Skill: Einträge per Sprache auf die Einkaufsliste („Alexa, sag Familienplaner: Milch auf die Liste“),
+      Endpunkt direkt auf Strato (HTTPS ist dort schon da)
+- [ ] Eigene Listen (Packlisten), Küchen-Ansicht für das Wanddisplay
 - [ ] CSV-Import der Kontoumsätze ins Budget
-- [ ] Einrichtung auf dem Pi mit Cloudflare Tunnel (siehe `docs/setup-pi.md`)

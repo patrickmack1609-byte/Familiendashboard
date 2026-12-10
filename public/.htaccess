@@ -1,0 +1,29 @@
+# Apache-Einstellungen für den Strato-Webspace.
+# Die Domain zeigt auf diesen Ordner (public/), siehe docs/setup-strato.md.
+
+Options -Indexes
+DirectoryIndex index.html
+
+RewriteEngine On
+
+# Alle Aufrufe unter /api/ gehen an die PHP-API.
+RewriteRule ^api/index\.php$ - [L]
+RewriteRule ^api(/.*)?$ api/index.php [L,QSA]
+
+# Versteckte Dateien (.htaccess, .git ...) nie ausliefern, außer .well-known (SSL-Prüfung)
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule (^|/)\. - [F]
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "same-origin"
+    Header always set X-Frame-Options "DENY"
+    # Der Service Worker muss immer frisch geladen werden, damit Updates ankommen.
+    <Files "sw.js">
+        Header set Cache-Control "no-cache"
+    </Files>
+</IfModule>
+
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>

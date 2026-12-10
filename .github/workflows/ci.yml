@@ -5,11 +5,22 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 8.1 = älteste unterstützte Version, dazu eine aktuelle
+        php: ["8.1", "8.4"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: shivammathur/setup-php@v2
         with:
-          python-version: "3.13"
-      - run: pip install -r backend/requirements-dev.txt
-      - run: python -m pytest -q
-        working-directory: backend
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, mbstring
+          coverage: none
+      - name: Syntax prüfen
+        run: find backend public config.example.php -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Tests
+        run: php backend/tests/run.php
+      - name: Oberfläche (JavaScript-Syntax)
+        run: node --check public/app.js && node --check public/sw.js
+      - name: Backup-Skript (Shell-Syntax)
+        run: sh -n deploy/pi-backup.sh

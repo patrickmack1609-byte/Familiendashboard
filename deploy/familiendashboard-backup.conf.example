@@ -1,0 +1,13 @@
+# Einstellungen für deploy/pi-backup.sh
+# Kopieren nach /etc/familiendashboard-backup.conf, dann: sudo chmod 600 /etc/familiendashboard-backup.conf
+
+# Adresse der App (ohne / am Ende)
+FD_URL=https://deine-domain.de
+# Schlüssel aus "php backend/bin/backup-schluessel.php" (in config.php steht nur der Hash)
+FD_BACKUP_TOKEN=hier-den-schluessel-eintragen
+# Hauptbackup auf der SSD
+FD_BACKUP_DIR=/mnt/ssd/familiendashboard-backups
+FD_KEEP_DAYS=90
+# Zweite Kopie, verschlüsselt in Dropbox (leer lassen = keine Dropbox-Kopie)
+FD_RCLONE_REMOTE=dropbox-crypt:familiendashboard
+FD_RCLONE_KEEP=60d

@@ -1,0 +1,29 @@
+<?php
+// Einstellungen des Familiendashboards.
+// Kopieren nach config.php (gleicher Ordner, wird nicht eingecheckt) und ausfüllen.
+// Werte erzeugen: siehe docs/setup-strato.md, Schritt 3.
+
+return [
+    // Familien-Passwort, mit dem jedes Gerät einmalig angemeldet wird.
+    // Erzeugen mit:  php backend/bin/passwort-hash.php
+    'family_password_hash' => '',
+
+    // Schlüssel, mit dem der Raspberry Pi nachts das Backup abholt (optional).
+    // Erzeugen mit:  php backend/bin/backup-schluessel.php   (hier nur den Hash eintragen)
+    'backup_token_hash' => '',
+
+    'timezone' => 'Europe/Berlin',
+
+    // Eltern-PIN ohne "angemeldet bleiben" (Tablet, Küche): Sperre nach X Minuten ohne Nutzung
+    'parent_idle_minutes' => 10,
+    // Eltern-PIN mit "angemeldet bleiben" (eigenes Handy)
+    'parent_remember_days' => 90,
+    // Gerät bleibt so lange angemeldet (verlängert sich bei jeder Nutzung)
+    'device_days' => 365,
+
+    // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
+    'secure_cookies' => true,
+
+    // Standard: data/familiendashboard.db neben backend/ und public/
+    // 'db_path' => __DIR__ . '/data/familiendashboard.db',
+];
