@@ -65,16 +65,28 @@ final class DemoCalendar implements CalendarSource
         $day = fn (int $offset) => $today->modify("+$offset day");
         $kid1 = array_slice($this->childIds, 0, 1);
         $parent1 = array_slice($this->parentIds, 0, 1);
+        $kid2 = array_slice($this->childIds, 1, 1);
         $demo = [];
-        for ($offset = 0; $offset < 7; $offset++) {
-            $d = $day($offset);
-            if ((int) $d->format('N') <= 5) {
+        // Wiederkehrende Termine für jeden Tag im gefragten Zeitraum (z. B. ganze Woche ab Montag)
+        for ($d = $start->setTimezone($this->tz)->setTime(0, 0); $d < $end; $d = $d->modify('+1 day')) {
+            $weekday = (int) $d->format('N');
+            if ($weekday <= 5) {
                 $demo[] = new Event('kita-' . $d->format('Y-m-d'), 'Kita', $this->at($d, 8), $this->at($d, 15),
                     location: 'Kita', description: 'Brotdose und Wechselsachen', profileIds: $kid1);
             }
+            if ($weekday === (int) $today->format('N')) {
+                $demo[] = new Event('schwimmen-' . $d->format('Y-m-d'), 'Schwimmkurs', $this->at($d, 16), $this->at($d, 17),
+                    location: 'Hallenbad', description: 'Badesachen, Handtuch', profileIds: $kid1);
+            }
+            if ($weekday === 2) {
+                $demo[] = new Event('krabbel-' . $d->format('Y-m-d'), 'Krabbelgruppe', $this->at($d, 9, 30), $this->at($d, 11),
+                    location: 'Familienzentrum', profileIds: $kid2);
+            }
+            if ($weekday === 6) {
+                $demo[] = new Event('markt-' . $d->format('Y-m-d'), 'Wochenmarkt', $this->at($d, 9), $this->at($d, 10),
+                    location: 'Marktplatz', description: 'Obst und Eier');
+            }
         }
-        $demo[] = new Event('schwimmen-' . $today->format('Y-m-d'), 'Schwimmkurs', $this->at($today, 16), $this->at($today, 17),
-            location: 'Hallenbad', description: 'Badesachen, Handtuch', profileIds: $kid1);
         $demo[] = new Event('oma-' . $day(1)->format('Y-m-d'), 'Besuch bei Oma', $this->at($day(1), 15), $this->at($day(1), 18),
             location: 'Bei Oma', description: 'Kuchen mitbringen');
         $demo[] = new Event('zahnarzt-' . $day(2)->format('Y-m-d'), 'Zahnarzt', $this->at($day(2), 10), $this->at($day(2), 10, 30),

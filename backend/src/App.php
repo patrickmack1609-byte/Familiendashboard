@@ -71,15 +71,39 @@ final class App
             ['POST', '#^/auth/profile$#', fn () => $this->chooseProfile($r, $auth)],
             ['DELETE', '#^/auth/profile$#', fn () => $this->clearProfile($auth)],
             ['POST', '#^/auth/lock$#', fn () => $this->lock($auth)],
+            ['POST', '#^/auth/kitchen$#', fn () => $this->startKitchen($r, $auth)],
+            ['DELETE', '#^/auth/kitchen$#', fn () => $this->stopKitchen($auth)],
             // Daten
             ['GET', '#^/profiles$#', fn () => $this->listProfiles($auth)],
+            ['GET', '#^/profiles/(?<id>\d+)/photo$#', fn (array $a) => $this->profilePhoto($auth, (int) $a['id'])],
             ['GET', '#^/calendar$#', fn () => $this->calendar($r, $auth)],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
+            // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
             ['POST', '#^/shopping$#', fn () => $this->addShopping($r, $auth)],
             ['DELETE', '#^/shopping/done$#', fn () => $this->clearDoneShopping($auth)],
             ['PATCH', '#^/shopping/(?<id>\d+)$#', fn (array $a) => $this->updateShopping($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/shopping/(?<id>\d+)$#', fn (array $a) => $this->deleteShopping($auth, (int) $a['id'])],
+            // Eigene Listen (Packlisten usw.) und Vorlagen
+            ['GET', '#^/lists$#', fn () => $this->withLists($auth, fn (Lists $l) => $l->all())],
+            ['POST', '#^/lists$#', fn () => $this->withLists($auth, fn (Lists $l, string $by) => $l->create($r->json(), $by), 201)],
+            ['GET', '#^/lists/(?<id>\d+)$#', fn (array $a) => $this->withLists($auth, fn (Lists $l) => $l->get((int) $a['id']))],
+            ['PATCH', '#^/lists/(?<id>\d+)$#', fn (array $a) => $this->withLists($auth, fn (Lists $l) => $l->update((int) $a['id'], $r->json()))],
+            ['DELETE', '#^/lists/(?<id>\d+)$#', fn (array $a) => $this->withLists($auth, function (Lists $l) use ($a) {
+                $l->delete((int) $a['id']);
+                return ['deleted' => (int) $a['id']];
+            })],
+            ['POST', '#^/lists/(?<id>\d+)/reset$#', fn (array $a) => $this->withLists($auth, fn (Lists $l) => $l->reset((int) $a['id']))],
+            ['POST', '#^/lists/(?<id>\d+)/items$#', fn (array $a) => $this->withLists($auth,
+                fn (Lists $l, string $by) => $l->addItem((int) $a['id'], $r->json(), $by), 201)],
+            ['DELETE', '#^/lists/(?<id>\d+)/items/done$#', fn (array $a) => $this->withLists($auth,
+                fn (Lists $l) => ['deleted' => $l->clearDone((int) $a['id'])])],
+            ['PATCH', '#^/lists/(?<id>\d+)/items/(?<item>\d+)$#', fn (array $a) => $this->withLists($auth,
+                fn (Lists $l) => $l->updateItem((int) $a['id'], (int) $a['item'], $r->json()))],
+            ['DELETE', '#^/lists/(?<id>\d+)/items/(?<item>\d+)$#', fn (array $a) => $this->withLists($auth, function (Lists $l) use ($a) {
+                $l->deleteItem((int) $a['id'], (int) $a['item']);
+                return ['deleted' => (int) $a['item']];
+            })],
             ['GET', '#^/budget$#', fn () => $this->budgetSummary($r, $auth)],
             ['GET', '#^/budget/expenses$#', fn () => $this->listExpenses($r, $auth)],
             ['POST', '#^/budget/expenses$#', fn () => $this->addExpense($r, $auth)],
@@ -159,6 +183,22 @@ final class App
         return Response::json($auth->me());
     }
 
+    private function startKitchen(Request $r, Auth $auth): Response
+    {
+        $body = $r->json();
+        if (!isset($body['profile_id']) || !is_numeric($body['profile_id'])) {
+            throw new HttpError(400, 'profile_id fehlt');
+        }
+        $auth->startKitchen((int) $body['profile_id'], (string) ($body['pin'] ?? ''));
+        return Response::json($auth->me());
+    }
+
+    private function stopKitchen(Auth $auth): Response
+    {
+        $auth->stopKitchen();
+        return Response::json($auth->me());
+    }
+
     // --- Allgemein ------------------------------------------------------------------
 
     private function listProfiles(Auth $auth): Response
@@ -166,6 +206,26 @@ final class App
         $auth->requireDevice();
         $rows = $this->rows('SELECT * FROM profiles ORDER BY role DESC, id');
         return Response::json(array_map([Auth::class, 'publicProfile'], $rows));
+    }
+
+    /** Profilfoto, nur für angemeldete Geräte (Fotos der Kinder sind nie öffentlich). */
+    private function profilePhoto(Auth $auth, int $id): Response
+    {
+        $auth->requireDevice();
+        $row = $this->rows('SELECT photo FROM profiles WHERE id = ?', [$id])[0] ?? null;
+        $file = $row && $row['photo'] ? $this->config->photoDir() . '/' . basename((string) $row['photo']) : '';
+        if ($file === '' || !is_file($file)) {
+            throw new HttpError(404, 'Kein Foto');
+        }
+        $types = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+        $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? null;
+        if ($type === null) {
+            throw new HttpError(404, 'Kein Foto');
+        }
+        $response = new Response(200, (string) file_get_contents($file));
+        $response->headers['Content-Type'] = $type;
+        $response->headers['Cache-Control'] = 'private, max-age=604800';
+        return $response;
     }
 
     // --- Kalender -------------------------------------------------------------------
@@ -182,17 +242,32 @@ final class App
 
     private function calendar(Request $r, Auth $auth): Response
     {
-        $profile = $auth->currentProfile();
+        // Küchen-Display: Familienkalender für alle an der Wand, ohne Profil.
+        $kitchen = $auth->isKitchen();
+        $profile = $kitchen ? null : $auth->currentProfile();
         $raw = $r->query['days'] ?? '7';
         if (!is_string($raw) || !preg_match('/^-?\d+$/', trim($raw))) {
             throw new HttpError(400, 'days muss eine Zahl sein');
         }
         $days = max(1, min(31, (int) $raw));
         $today = $this->today();
-        $events = $this->calendarSource($today)->events($today, $today->modify("+$days day"));
+        $from = $today;
+        // from=JJJJ-MM-TT: z. B. Montag der angezeigten Woche (Wochenansicht)
+        if (isset($r->query['from']) && $r->query['from'] !== '') {
+            $raw = $r->query['from'];
+            $parsed = is_string($raw) ? DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $this->tz) : false;
+            if ($parsed === false || $parsed->format('Y-m-d') !== $raw) {
+                throw new HttpError(400, 'from im Format JJJJ-MM-TT');
+            }
+            if (abs((int) $today->diff($parsed)->format('%r%a')) > 400) {
+                throw new HttpError(400, 'from liegt zu weit weg');
+            }
+            $from = $parsed;
+        }
+        $events = $this->calendarSource($today)->events($from, $from->modify("+$days day"));
         $rules = Images::loadRules($this->pdo);
 
-        if ($profile['role'] === 'child') {
+        if ($profile !== null && $profile['role'] === 'child') {
             $out = [];
             foreach ($events as $e) {
                 if ($e->concerns((int) $profile['id']) && $e->calendar === 'familie') {
@@ -213,6 +288,9 @@ final class App
         }
         $out = [];
         foreach ($events as $e) {
+            if ($kitchen && $e->calendar !== 'familie') {
+                continue;   // private Kalender gehören nicht an die Küchenwand
+            }
             $n = $notes[$e->id] ?? [];
             $out[] = [
                 'id' => $e->id, 'title' => $e->title, 'image' => Images::imageFor($e->title, $rules),
@@ -240,74 +318,41 @@ final class App
         return Response::json(['event_id' => $eventId] + $values);
     }
 
-    // --- Einkaufsliste ----------------------------------------------------------------
+    // --- Listen und Einkaufsliste ------------------------------------------------------
 
-    /** @return array<string,mixed> */
-    private function shoppingItem(int $id): array
+    /** Prüft den Zugriff (Eltern mit PIN oder Küchen-Display) und gibt das Ergebnis als JSON zurück. */
+    private function withLists(Auth $auth, callable $action, int $status = 200): Response
     {
-        $rows = $this->rows('SELECT * FROM shopping_items WHERE id = ?', [$id]);
-        if (!$rows) {
-            throw new HttpError(404, 'Eintrag nicht gefunden');
-        }
-        $item = $rows[0];
-        $item['done'] = (bool) $item['done'];
-        return $item;
+        $by = $auth->requireListAccess();
+        return Response::json($action(new Lists($this->pdo), $by), $status);
     }
 
     private function listShopping(Auth $auth): Response
     {
-        $auth->requireParent();
-        $items = $this->rows('SELECT * FROM shopping_items ORDER BY done, created_at DESC, id DESC');
-        foreach ($items as &$item) {
-            $item['done'] = (bool) $item['done'];
-        }
-        return Response::json($items);
+        return $this->withLists($auth, fn (Lists $l) => $l->items($l->shoppingId(), true));
     }
 
     private function addShopping(Request $r, Auth $auth): Response
     {
-        $profile = $auth->requireParent();
-        $body = $r->json();
-        $title = $this->str($body['title'] ?? '');
-        if ($title === '') {
-            throw new HttpError(400, 'title fehlt');
-        }
-        $this->pdo->prepare('INSERT INTO shopping_items (title, quantity, added_by) VALUES (?, ?, ?)')
-            ->execute([mb_substr($title, 0, 200), mb_substr($this->str($body['quantity'] ?? ''), 0, 50), $profile['name']]);
-        return Response::json($this->shoppingItem((int) $this->pdo->lastInsertId()), 201);
+        return $this->withLists($auth, fn (Lists $l, string $by) => $l->addItem($l->shoppingId(), $r->json(), $by), 201);
     }
 
     private function updateShopping(Request $r, Auth $auth, int $id): Response
     {
-        $auth->requireParent();
-        $this->shoppingItem($id);
-        $body = $r->json();
-        if (array_key_exists('done', $body)) {
-            $done = (int) (bool) $body['done'];
-            $this->pdo->prepare("UPDATE shopping_items SET done = ?, done_at = CASE WHEN ? THEN datetime('now') END WHERE id = ?")
-                ->execute([$done, $done, $id]);
-        }
-        foreach (['title', 'quantity'] as $key) {
-            if (array_key_exists($key, $body)) {
-                $this->pdo->prepare("UPDATE shopping_items SET $key = ? WHERE id = ?")->execute([$this->str($body[$key]), $id]);
-            }
-        }
-        return Response::json($this->shoppingItem($id));
+        return $this->withLists($auth, fn (Lists $l) => $l->updateItem($l->shoppingId(), $id, $r->json()));
     }
 
     private function deleteShopping(Auth $auth, int $id): Response
     {
-        $auth->requireParent();
-        $this->shoppingItem($id);
-        $this->pdo->prepare('DELETE FROM shopping_items WHERE id = ?')->execute([$id]);
-        return Response::json(['deleted' => $id]);
+        return $this->withLists($auth, function (Lists $l) use ($id) {
+            $l->deleteItem($l->shoppingId(), $id);
+            return ['deleted' => $id];
+        });
     }
 
     private function clearDoneShopping(Auth $auth): Response
     {
-        $auth->requireParent();
-        $n = $this->pdo->exec('DELETE FROM shopping_items WHERE done = 1');
-        return Response::json(['deleted' => $n]);
+        return $this->withLists($auth, fn (Lists $l) => ['deleted' => $l->clearDone($l->shoppingId())]);
     }
 
     // --- Budget -------------------------------------------------------------------------

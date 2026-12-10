@@ -20,9 +20,17 @@ final class Config
         public readonly int $parentIdleMinutes = 10,
         /** Eltern-PIN mit "angemeldet bleiben" (eigenes Handy) */
         public readonly int $parentRememberDays = 90,
+        /** Küchen-Display: Eltern-PIN (Budget) sperrt nach so vielen Minuten ohne Nutzung */
+        public readonly int $kitchenUnlockMinutes = 2,
         /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
         public readonly bool $secureCookies = true,
     ) {
+    }
+
+    /** Ordner für die Profilfotos (neben der Datenbank, nie im Git und nicht im Web). */
+    public function photoDir(): string
+    {
+        return dirname($this->dbPath) . '/fotos';
     }
 
     /** @param array<string,mixed> $c */
@@ -37,6 +45,7 @@ final class Config
             deviceDays: (int) ($c['device_days'] ?? 365),
             parentIdleMinutes: (int) ($c['parent_idle_minutes'] ?? 10),
             parentRememberDays: (int) ($c['parent_remember_days'] ?? 90),
+            kitchenUnlockMinutes: max(1, (int) ($c['kitchen_unlock_minutes'] ?? 2)),
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
         );
     }

@@ -83,6 +83,15 @@ final class Client
         check($r->status === 200, 'Elternteil wählen: ' . $r->body);
         return $this;
     }
+
+    /** Gerät als Küchen-Display einrichten (mit der PIN des ersten Elternteils). */
+    public function asKitchen(): self
+    {
+        $this->login();
+        $r = $this->post('/api/auth/kitchen', ['profile_id' => $this->profile('parent')['id'], 'pin' => TEST_PIN]);
+        check($r->status === 200, 'Küchen-Display einrichten: ' . $r->body);
+        return $this;
+    }
 }
 
 final class Clock

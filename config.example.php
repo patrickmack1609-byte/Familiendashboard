@@ -16,6 +16,8 @@ return [
 
     // Eltern-PIN ohne "angemeldet bleiben" (Tablet, Küche): Sperre nach X Minuten ohne Nutzung
     'parent_idle_minutes' => 10,
+    // Küchen-Display: nach Eltern-PIN (z. B. fürs Budget) sperrt es nach X Minuten ohne Nutzung
+    'kitchen_unlock_minutes' => 2,
     // Eltern-PIN mit "angemeldet bleiben" (eigenes Handy)
     'parent_remember_days' => 90,
     // Gerät bleibt so lange angemeldet (verlängert sich bei jeder Nutzung)

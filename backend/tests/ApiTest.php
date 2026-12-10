@@ -27,7 +27,7 @@ function test_profiles_seeded(): void
 function test_profiles_hide_pin_hash(): void
 {
     foreach (client()->login()->get('/api/profiles')->data() as $p) {
-        same(['id', 'name', 'role', 'avatar', 'color'], array_keys($p));
+        same(['id', 'name', 'role', 'avatar', 'color', 'photo'], array_keys($p));
     }
 }
 
@@ -146,4 +146,25 @@ function test_unknown_route(): void
     $c = client();
     same(404, $c->get('/api/gibtsnicht')->status);
     same(405, $c->call('PUT', '/api/health', [])->status);
+}
+
+function test_profile_photo_only_for_logged_in_devices(): void
+{
+    $app = new_app();
+    $dir = $app->config->photoDir();
+    mkdir($dir, 0700, true);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    file_put_contents("$dir/kind.png", $png);
+    $app->pdo->exec("UPDATE profiles SET photo = 'kind.png' WHERE role = 'child'");
+
+    $c = client($app)->login();
+    $url = $c->profile('child')['photo'];
+    check(is_string($url) && str_starts_with($url, '/api/profiles/'), 'Foto-Adresse');
+    $r = $c->get($url);
+    same(200, $r->status);
+    same('image/png', $r->headers['Content-Type']);
+    same($png, $r->body);
+    same(401, client($app)->get($url)->status, 'ohne Anmeldung kein Foto');
+    same(null, $c->profile('parent')['photo']);
+    same(404, $c->get('/api/profiles/' . $c->profile('parent')['id'] . '/photo')->status);
 }

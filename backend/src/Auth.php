@@ -13,6 +13,11 @@ use PDO;
  * 2. Profil: Kinder tippen ihr Bild an. Eltern brauchen zusätzlich ihre PIN.
  *    Ohne "angemeldet bleiben" (Tablet, Küche) sperrt die Eltern-Ansicht nach
  *    einigen Minuten ohne Nutzung wieder.
+ *
+ * Sonderfall Küchen-Display: Ein Elternteil schaltet das Gerät einmal mit PIN in den
+ * Küchenmodus. Dann zeigt es ohne Profil den Familienkalender und die Listen. Fürs
+ * Budget gibt ein Elternteil kurz seine PIN ein; danach sperrt es nach wenigen Minuten
+ * ohne Nutzung von selbst wieder.
  */
 final class Auth
 {
@@ -123,25 +128,66 @@ final class Auth
         if ($profile === null) {
             throw new HttpError(404, 'Unbekanntes Profil');
         }
+        $kitchen = (bool) $session['kitchen'];
+        if ($kitchen && $profile['role'] !== 'parent') {
+            throw new HttpError(409, 'Am Küchen-Display gibt es keine Kinder-Profile');
+        }
+        $remember = $remember && !$kitchen;
         $until = null;
         if ($profile['role'] === 'parent') {
-            $key = $session['token_hash'];
-            $this->throttle('pin', $key);
-            $this->throttle('pin-ip', $this->request->ip);
-            if (empty($profile['pin_hash'])) {
-                throw new HttpError(409, 'Für dieses Profil ist noch keine PIN eingerichtet');
-            }
-            if (!password_verify($pin, (string) $profile['pin_hash'])) {
-                $this->fail('pin', $key);
-                $this->fail('pin-ip', $this->request->ip);
-                throw new HttpError(401, 'PIN stimmt nicht', 'pin_required');
-            }
-            $until = $this->parentUntil($remember);
+            $this->verifyPin($profile, $session, $pin);
+            $until = $this->parentUntil($remember, $kitchen);
         }
         $this->pdo->prepare('UPDATE sessions SET profile_id = ?, parent_until = ?, parent_remember = ? WHERE token_hash = ?')
             ->execute([$profileId, $until, (int) ($remember && $until !== null), $session['token_hash']]);
         $this->sessionLoaded = false;
         return self::publicProfile($profile);
+    }
+
+    /** Gerät mit der PIN eines Elternteils zum Küchen-Display machen. */
+    public function startKitchen(int $profileId, string $pin): void
+    {
+        $session = $this->requireDevice();
+        $profile = $this->profile($profileId);
+        if ($profile === null || $profile['role'] !== 'parent') {
+            throw new HttpError(403, 'Nur Eltern können das Küchen-Display einrichten');
+        }
+        $this->verifyPin($profile, $session, $pin);
+        $this->pdo->prepare('UPDATE sessions SET kitchen = 1, profile_id = NULL, parent_until = NULL, parent_remember = 0 WHERE token_hash = ?')
+            ->execute([$session['token_hash']]);
+        $this->sessionLoaded = false;
+    }
+
+    /** Küchenmodus beenden; nur wenn gerade ein Elternteil mit PIN entsperrt hat. */
+    public function stopKitchen(): void
+    {
+        $session = $this->requireDevice();
+        if (!(int) $session['kitchen']) {
+            throw new HttpError(409, 'Dieses Gerät ist kein Küchen-Display');
+        }
+        $this->requireParent();
+        $this->pdo->prepare('UPDATE sessions SET kitchen = 0, profile_id = NULL, parent_until = NULL, parent_remember = 0 WHERE token_hash = ?')
+            ->execute([$session['token_hash']]);
+        $this->sessionLoaded = false;
+    }
+
+    public function isKitchen(): bool
+    {
+        $session = $this->session();
+        return $session !== null && (int) $session['kitchen'] === 1;
+    }
+
+    /**
+     * Wer darf Listen sehen und ändern? Eltern mit PIN und das Küchen-Display.
+     * @return string Name für "hinzugefügt von"
+     */
+    public function requireListAccess(): string
+    {
+        if ($this->isKitchen()) {
+            $me = $this->me();
+            return $me['parent_unlocked'] ? (string) $me['profile']['name'] : 'Küche';
+        }
+        return (string) $this->requireParent()['name'];
     }
 
     /** Profil abwählen (Profil wechseln). */
@@ -153,22 +199,32 @@ final class Auth
         $this->sessionLoaded = false;
     }
 
-    /** Eltern-Ansicht sofort sperren; das Profil bleibt gewählt, die PIN wird wieder nötig. */
+    /**
+     * Eltern-Ansicht sofort sperren; das Profil bleibt gewählt, die PIN wird wieder nötig.
+     * Am Küchen-Display geht es zurück zur Küchen-Ansicht ohne Profil.
+     */
     public function lock(): void
     {
         $session = $this->requireDevice();
-        $this->pdo->prepare('UPDATE sessions SET parent_until = NULL, parent_remember = 0 WHERE token_hash = ?')
+        $profile = (int) $session['kitchen'] ? 'profile_id = NULL, ' : '';
+        $this->pdo->prepare("UPDATE sessions SET {$profile}parent_until = NULL, parent_remember = 0 WHERE token_hash = ?")
             ->execute([$session['token_hash']]);
         $this->sessionLoaded = false;
     }
 
-    /** @return array{profile: array<string,mixed>|null, parent_unlocked: bool} */
+    /** @return array{profile: array<string,mixed>|null, parent_unlocked: bool, kitchen: bool, locks_at: int|null} */
     public function me(): array
     {
         $session = $this->requireDevice();
         $profile = $session['profile_id'] !== null ? $this->profile((int) $session['profile_id']) : null;
         $unlocked = $profile !== null && $profile['role'] === 'parent' && (int) ($session['parent_until'] ?? 0) > $this->now;
-        return ['profile' => $profile ? self::publicProfile($profile) : null, 'parent_unlocked' => $unlocked];
+        return [
+            'profile' => $profile ? self::publicProfile($profile) : null,
+            'parent_unlocked' => $unlocked,
+            'kitchen' => (bool) $session['kitchen'],
+            // Wann die Eltern-Ansicht ohne Nutzung sperrt (Unix-Zeit), für die Anzeige am Küchen-Display
+            'locks_at' => $unlocked && !(int) $session['parent_remember'] ? (int) $session['parent_until'] : null,
+        ];
     }
 
     /** Wer fragt? Gewähltes Profil dieses Geräts; Eltern nur mit gültiger PIN. @return array<string,mixed> */
@@ -186,7 +242,7 @@ final class Auth
             if (!(int) $session['parent_remember']) {
                 // Sperre schiebt sich bei jeder Nutzung nach hinten.
                 $this->pdo->prepare('UPDATE sessions SET parent_until = ? WHERE token_hash = ?')
-                    ->execute([$this->parentUntil(false), $session['token_hash']]);
+                    ->execute([$this->parentUntil(false, (bool) $session['kitchen']), $session['token_hash']]);
             }
         }
         return $profile;
@@ -229,12 +285,37 @@ final class Auth
     /** @param array<string,mixed> $p @return array<string,mixed> */
     public static function publicProfile(array $p): array
     {
-        return ['id' => (int) $p['id'], 'name' => $p['name'], 'role' => $p['role'], 'avatar' => $p['avatar'], 'color' => $p['color']];
+        $photo = empty($p['photo']) ? null
+            // ?v= wechselt mit dem Dateinamen, damit ein neues Foto nicht aus dem Browser-Speicher kommt
+            : '/api/profiles/' . (int) $p['id'] . '/photo?v=' . substr(sha1((string) $p['photo']), 0, 8);
+        return [
+            'id' => (int) $p['id'], 'name' => $p['name'], 'role' => $p['role'], 'avatar' => $p['avatar'], 'color' => $p['color'],
+            'photo' => $photo,
+        ];
     }
 
-    private function parentUntil(bool $remember): int
+    private function parentUntil(bool $remember, bool $kitchen = false): int
     {
+        if ($kitchen) {
+            return $this->now + $this->config->kitchenUnlockMinutes * 60;
+        }
         return $this->now + ($remember ? $this->config->parentRememberDays * 86400 : $this->config->parentIdleMinutes * 60);
+    }
+
+    /** @param array<string,mixed> $profile @param array<string,mixed> $session */
+    private function verifyPin(array $profile, array $session, string $pin): void
+    {
+        $key = $session['token_hash'];
+        $this->throttle('pin', $key);
+        $this->throttle('pin-ip', $this->request->ip);
+        if (empty($profile['pin_hash'])) {
+            throw new HttpError(409, 'Für dieses Profil ist noch keine PIN eingerichtet');
+        }
+        if (!password_verify($pin, (string) $profile['pin_hash'])) {
+            $this->fail('pin', $key);
+            $this->fail('pin-ip', $this->request->ip);
+            throw new HttpError(401, 'PIN stimmt nicht', 'pin_required');
+        }
     }
 
     private function throttle(string $kind, string $key): void

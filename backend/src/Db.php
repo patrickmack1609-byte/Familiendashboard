@@ -15,11 +15,26 @@ final class Db
             role      TEXT NOT NULL CHECK (role IN ('parent', 'child')),
             avatar    TEXT NOT NULL DEFAULT '🙂',
             color     TEXT NOT NULL DEFAULT '#4f7cff',
-            pin_hash  TEXT                       -- nur Eltern; password_hash() der PIN
+            pin_hash  TEXT,                      -- nur Eltern; password_hash() der PIN
+            photo     TEXT                       -- Dateiname in data/fotos/ (privat, nicht im Git)
         );
 
-        CREATE TABLE IF NOT EXISTS shopping_items (
+        -- Listen der Eltern: die Einkaufsliste (genau eine, kind = 'shopping') und eigene
+        -- Listen wie Packlisten. is_template = 1: Vorlage, aus der neue Listen entstehen.
+        CREATE TABLE IF NOT EXISTS lists (
+            id           INTEGER PRIMARY KEY,
+            name         TEXT NOT NULL,
+            icon         TEXT NOT NULL DEFAULT '📝',
+            kind         TEXT NOT NULL DEFAULT 'custom' CHECK (kind IN ('shopping', 'custom')),
+            is_template  INTEGER NOT NULL DEFAULT 0,
+            created_by   TEXT NOT NULL DEFAULT 'app',
+            created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_lists_one_shopping ON lists (kind) WHERE kind = 'shopping';
+
+        CREATE TABLE IF NOT EXISTS list_items (
             id          INTEGER PRIMARY KEY,
+            list_id     INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
             title       TEXT NOT NULL,
             quantity    TEXT NOT NULL DEFAULT '',
             done        INTEGER NOT NULL DEFAULT 0,
@@ -27,6 +42,7 @@ final class Db
             created_at  TEXT NOT NULL DEFAULT (datetime('now')),
             done_at     TEXT
         );
+        CREATE INDEX IF NOT EXISTS idx_list_items_list ON list_items (list_id, done);
 
         -- Stichwort -> Bild für die Kinder-Ansicht (überschreibt die Standardliste)
         CREATE TABLE IF NOT EXISTS image_rules (
@@ -68,7 +84,8 @@ final class Db
             expires_at       INTEGER NOT NULL,
             profile_id       INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
             parent_until     INTEGER,               -- Eltern-PIN gilt bis (Unix-Zeit)
-            parent_remember  INTEGER NOT NULL DEFAULT 0
+            parent_remember  INTEGER NOT NULL DEFAULT 0,
+            kitchen          INTEGER NOT NULL DEFAULT 0   -- 1 = Küchen-Display
         );
 
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
@@ -94,6 +111,15 @@ final class Db
             ['name' => 'Freizeit', 'monthly_limit_cents' => 15000],
             ['name' => 'Kleidung', 'monthly_limit_cents' => 10000],
         ],
+        // Beispiel-Vorlagen; die Einkaufsliste entsteht immer von selbst.
+        'lists' => [
+            ['name' => 'Packliste Urlaub', 'icon' => '🧳', 'template' => true, 'items' => [
+                'Zahnbürsten', 'Schlafanzüge', 'Kuscheltiere', 'Sonnencreme', 'Ladekabel', 'Reiseapotheke', 'Snacks für die Fahrt',
+            ]],
+            ['name' => 'Schwimmtasche', 'icon' => '🏊', 'template' => true, 'items' => [
+                'Badeanzug', 'Handtuch', 'Schwimmflügel', 'Duschgel', 'Haarbürste',
+            ]],
+        ],
     ];
 
     public static function connect(string $path): PDO
@@ -117,7 +143,9 @@ final class Db
 
     public static function init(PDO $pdo, ?string $seedFile = null): void
     {
+        self::migrate($pdo);
         $pdo->exec(self::SCHEMA);
+        self::ensureShoppingList($pdo);
         if ((int) $pdo->query('SELECT COUNT(*) FROM profiles')->fetchColumn() > 0) {
             return;
         }
@@ -126,16 +154,75 @@ final class Db
             $seed = json_decode((string) file_get_contents($seedFile), true, 16, JSON_THROW_ON_ERROR);
         }
         $pdo->beginTransaction();
-        $insert = $pdo->prepare('INSERT INTO profiles (name, role, avatar, color, pin_hash) VALUES (?, ?, ?, ?, ?)');
+        $insert = $pdo->prepare('INSERT INTO profiles (name, role, avatar, color, pin_hash, photo) VALUES (?, ?, ?, ?, ?, ?)');
         foreach ($seed['profiles'] ?? [] as $p) {
             $pin = isset($p['pin']) && $p['role'] === 'parent' ? self::hashPin((string) $p['pin']) : null;
-            $insert->execute([$p['name'], $p['role'], $p['avatar'] ?? '🙂', $p['color'] ?? '#4f7cff', $pin]);
+            $photo = isset($p['photo']) ? self::photoName((string) $p['photo']) : null;
+            $insert->execute([$p['name'], $p['role'], $p['avatar'] ?? '🙂', $p['color'] ?? '#4f7cff', $pin, $photo]);
         }
         $insert = $pdo->prepare('INSERT INTO budget_categories (name, monthly_limit_cents) VALUES (?, ?)');
         foreach ($seed['budget_categories'] ?? [] as $c) {
             $insert->execute([$c['name'], (int) $c['monthly_limit_cents']]);
         }
+        $insertList = $pdo->prepare('INSERT INTO lists (name, icon, is_template) VALUES (?, ?, ?)');
+        $insertItem = $pdo->prepare('INSERT INTO list_items (list_id, title) VALUES (?, ?)');
+        foreach ($seed['lists'] ?? [] as $l) {
+            $insertList->execute([$l['name'], $l['icon'] ?? '📝', (int) (bool) ($l['template'] ?? false)]);
+            $listId = (int) $pdo->lastInsertId();
+            foreach ($l['items'] ?? [] as $title) {
+                $insertItem->execute([$listId, (string) $title]);
+            }
+        }
         $pdo->commit();
+    }
+
+    /** Id der Einkaufsliste (legt sie an, falls es sie noch nicht gibt). */
+    public static function ensureShoppingList(PDO $pdo): int
+    {
+        $id = $pdo->query("SELECT id FROM lists WHERE kind = 'shopping'")->fetchColumn();
+        if ($id !== false) {
+            return (int) $id;
+        }
+        $pdo->exec("INSERT INTO lists (name, icon, kind) VALUES ('Einkaufsliste', '🛒', 'shopping')");
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** Ältere Datenbanken auf den aktuellen Stand bringen (ohne Daten zu verlieren). */
+    private static function migrate(PDO $pdo): void
+    {
+        $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table'")->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('profiles', $tables, true)) {
+            $columns = array_column($pdo->query('PRAGMA table_info(profiles)')->fetchAll(), 'name');
+            if (!in_array('photo', $columns, true)) {
+                $pdo->exec('ALTER TABLE profiles ADD COLUMN photo TEXT');
+            }
+        }
+        if (in_array('sessions', $tables, true)) {
+            $columns = array_column($pdo->query('PRAGMA table_info(sessions)')->fetchAll(), 'name');
+            if (!in_array('kitchen', $columns, true)) {
+                $pdo->exec('ALTER TABLE sessions ADD COLUMN kitchen INTEGER NOT NULL DEFAULT 0');
+            }
+        }
+        if (in_array('shopping_items', $tables, true)) {
+            // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.
+            $pdo->beginTransaction();
+            $pdo->exec(self::SCHEMA);
+            $listId = self::ensureShoppingList($pdo);
+            $pdo->prepare('INSERT INTO list_items (list_id, title, quantity, done, added_by, created_at, done_at)
+                SELECT ?, title, quantity, done, added_by, created_at, done_at FROM shopping_items ORDER BY id')
+                ->execute([$listId]);
+            $pdo->exec('DROP TABLE shopping_items');
+            $pdo->commit();
+        }
+    }
+
+    /** Nur ein schlichter Dateiname (kein Pfad), Endung jpg, png oder webp. */
+    public static function photoName(string $name): string
+    {
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(jpe?g|png|webp)$/i', $name)) {
+            throw new \InvalidArgumentException("Ungültiger Bild-Dateiname: $name");
+        }
+        return $name;
     }
 
     public static function hashPin(string $pin): string
