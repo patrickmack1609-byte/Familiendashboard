@@ -135,7 +135,12 @@ function new_app(?Clock $clock = null, array $overrides = []): App
         'backup_token_hash' => hash('sha256', TEST_BACKUP_TOKEN),
         'secure_cookies' => true,
     ], $dir);
-    $app = new App($config, $clock ?? new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin')));
+    $GLOBALS['push_sent'] = [];
+    $transport = static function (string $url, array $headers, string $body): int {
+        $GLOBALS['push_sent'][] = ['url' => $url, 'headers' => $headers, 'body' => $body];
+        return $GLOBALS['push_status'] ?? 201;
+    };
+    $app = new App($config, $clock ?? new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin')), null, $transport);
     $app->pdo->prepare("UPDATE profiles SET pin_hash = ? WHERE id = (SELECT MIN(id) FROM profiles WHERE role = 'parent')")
         ->execute([password_hash(TEST_PIN, PASSWORD_DEFAULT, ['cost' => 4])]);
     return $app;

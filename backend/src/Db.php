@@ -44,6 +44,47 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_list_items_list ON list_items (list_id, done);
 
+        -- Wünsche der Kinder (Einkauf oder Termin), die Eltern annehmen oder ablehnen
+        CREATE TABLE IF NOT EXISTS wishes (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            kind          TEXT NOT NULL CHECK (kind IN ('shopping', 'event')),
+            title         TEXT NOT NULL,
+            image         TEXT NOT NULL DEFAULT '⭐',
+            wish_when     TEXT NOT NULL DEFAULT '',        -- heute, morgen, wochenende, bald
+            status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'declined')),
+            answer        TEXT NOT NULL DEFAULT '',
+            decided_by    TEXT,
+            decided_at    TEXT,
+            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_wishes_status ON wishes (status, profile_id);
+
+        -- Termine aus der App selbst (z. B. angenommene Terminwünsche)
+        CREATE TABLE IF NOT EXISTS app_events (
+            id           INTEGER PRIMARY KEY,
+            title        TEXT NOT NULL,
+            image        TEXT NOT NULL DEFAULT '',
+            start_at     TEXT NOT NULL,                     -- ISO 8601 mit Zeitzone
+            end_at       TEXT NOT NULL,
+            all_day      INTEGER NOT NULL DEFAULT 0,
+            profile_ids  TEXT NOT NULL DEFAULT '[]',        -- JSON, leer = ganze Familie
+            location     TEXT NOT NULL DEFAULT '',
+            description  TEXT NOT NULL DEFAULT '',
+            created_by   TEXT NOT NULL DEFAULT 'app',
+            wish_id      INTEGER REFERENCES wishes(id) ON DELETE SET NULL
+        );
+
+        -- Handys der Eltern, die Push-Mitteilungen bekommen
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id          INTEGER PRIMARY KEY,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            endpoint    TEXT NOT NULL UNIQUE,
+            p256dh      TEXT NOT NULL,
+            auth        TEXT NOT NULL,
+            created_at  INTEGER NOT NULL
+        );
+
         -- Stichwort -> Bild für die Kinder-Ansicht (überschreibt die Standardliste)
         CREATE TABLE IF NOT EXISTS image_rules (
             id       INTEGER PRIMARY KEY,

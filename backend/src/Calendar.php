@@ -27,6 +27,7 @@ final class Event
         public readonly string $description = '',
         public readonly string $calendar = 'familie',   // "familie" oder "privat"
         public readonly array $profileIds = [],
+        public readonly string $image = '',   // leer = Bild aus dem Titel (Images)
     ) {
     }
 
@@ -40,6 +41,53 @@ interface CalendarSource
 {
     /** @return list<Event> Termine mit Beginn in [$start, $end), nach Beginn sortiert */
     public function events(DateTimeImmutable $start, DateTimeImmutable $end): array;
+}
+
+/**
+ * Termine, die in der App selbst entstehen (z. B. angenommene Terminwünsche der Kinder).
+ * Liegen in der eigenen Datenbank; später zusätzlich in den Google-Kalender übertragbar.
+ */
+final class AppCalendar implements CalendarSource
+{
+    public function __construct(private readonly \PDO $pdo, private readonly DateTimeZone $tz)
+    {
+    }
+
+    public function events(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        // Wenige Einträge: alle lesen und hier genau filtern (Zeitzonen-sicher)
+        $out = [];
+        foreach ($this->pdo->query('SELECT * FROM app_events')->fetchAll() as $row) {
+            $s = new DateTimeImmutable($row['start_at']);
+            if ($s < $start || $s >= $end) {
+                continue;
+            }
+            $out[] = new Event('app-' . $row['id'], $row['title'], $s->setTimezone($this->tz),
+                (new DateTimeImmutable($row['end_at']))->setTimezone($this->tz), (bool) $row['all_day'],
+                $row['location'], $row['description'], 'familie',
+                array_map('intval', json_decode((string) $row['profile_ids'], true) ?: []), $row['image']);
+        }
+        return $out;
+    }
+}
+
+/** Mehrere Quellen zu einem Kalender zusammenführen. */
+final class MergedCalendar implements CalendarSource
+{
+    /** @param list<CalendarSource> $sources */
+    public function __construct(private readonly array $sources)
+    {
+    }
+
+    public function events(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        $all = [];
+        foreach ($this->sources as $source) {
+            array_push($all, ...$source->events($start, $end));
+        }
+        usort($all, fn (Event $a, Event $b) => $a->start <=> $b->start);
+        return $all;
+    }
 }
 
 /** Beispieltermine rund um den heutigen Tag, damit die Oberfläche etwas zeigt. */

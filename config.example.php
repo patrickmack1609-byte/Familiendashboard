@@ -23,6 +23,9 @@ return [
     // Gerät bleibt so lange angemeldet (verlängert sich bei jeder Nutzung)
     'device_days' => 365,
 
+    // Kontakt für die Push-Dienste von Google/Apple/Mozilla (Pflichtangabe bei Web-Push)
+    'push_contact' => 'mailto:familie@deine-domain.de',
+
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,
 

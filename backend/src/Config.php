@@ -22,6 +22,8 @@ final class Config
         public readonly int $parentRememberDays = 90,
         /** Küchen-Display: Eltern-PIN (Budget) sperrt nach so vielen Minuten ohne Nutzung */
         public readonly int $kitchenUnlockMinutes = 2,
+        /** Kontakt für die Push-Dienste (VAPID "sub"), z. B. mailto:familie@deine-domain.de */
+        public readonly string $pushContact = '',
         /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
         public readonly bool $secureCookies = true,
     ) {
@@ -31,6 +33,12 @@ final class Config
     public function photoDir(): string
     {
         return dirname($this->dbPath) . '/fotos';
+    }
+
+    /** Schlüssel für Push-Mitteilungen (entsteht beim ersten Gebrauch). */
+    public function vapidFile(): string
+    {
+        return dirname($this->dbPath) . '/vapid.json';
     }
 
     /** @param array<string,mixed> $c */
@@ -46,6 +54,7 @@ final class Config
             parentIdleMinutes: (int) ($c['parent_idle_minutes'] ?? 10),
             parentRememberDays: (int) ($c['parent_remember_days'] ?? 90),
             kitchenUnlockMinutes: max(1, (int) ($c['kitchen_unlock_minutes'] ?? 2)),
+            pushContact: (string) ($c['push_contact'] ?? ''),
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
         );
     }

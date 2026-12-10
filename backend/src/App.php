@@ -22,12 +22,17 @@ final class App
     private readonly \Closure $clock;
     /** @var (\Closure(DateTimeImmutable): CalendarSource)|null */
     private readonly ?\Closure $calendarFactory;
+    /** @var callable|null Versand der Push-Nachrichten (Tests ersetzen ihn) */
+    private $pushTransport;
+    private ?Request $request = null;
 
     public function __construct(
         public readonly Config $config,
         ?callable $clock = null,
         ?callable $calendarFactory = null,
+        ?callable $pushTransport = null,
     ) {
+        $this->pushTransport = $pushTransport;
         $this->pdo = Db::connect($config->dbPath);
         Db::init($this->pdo, $config->seedFile);
         $this->tz = new DateTimeZone($config->timezone);
@@ -38,6 +43,7 @@ final class App
     public function handle(Request $request): Response
     {
         $auth = new Auth($this->pdo, $this->config, $request, ($this->clock)());
+        $this->request = $request;
         try {
             if (!in_array($request->method, ['GET', 'HEAD'], true)
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')) {
@@ -77,6 +83,8 @@ final class App
             ['GET', '#^/profiles$#', fn () => $this->listProfiles($auth)],
             ['GET', '#^/profiles/(?<id>\d+)/photo$#', fn (array $a) => $this->profilePhoto($auth, (int) $a['id'])],
             ['GET', '#^/calendar$#', fn () => $this->calendar($r, $auth)],
+            ['POST', '#^/calendar/events$#', fn () => $this->addEvent($r, $auth)],
+            ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
@@ -108,6 +116,17 @@ final class App
             ['GET', '#^/budget/expenses$#', fn () => $this->listExpenses($r, $auth)],
             ['POST', '#^/budget/expenses$#', fn () => $this->addExpense($r, $auth)],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            // Wünsche der Kinder
+            ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
+            ['POST', '#^/wishes$#', fn () => $this->addWish($r, $auth)],
+            ['PATCH', '#^/wishes/(?<id>\d+)$#', fn (array $a) => $this->decideWish($r, $auth, (int) $a['id'])],
+            ['DELETE', '#^/wishes/(?<id>\d+)$#', fn (array $a) => $this->deleteWish($auth, (int) $a['id'])],
+            // Push-Mitteilungen aufs Eltern-Handy
+            ['GET', '#^/push/key$#', fn () => $this->pushKey($auth)],
+            ['POST', '#^/push/subscribe$#', fn () => $this->pushSubscribe($r, $auth)],
+            ['POST', '#^/push/unsubscribe$#', fn () => $this->pushUnsubscribe($r, $auth)],
+            ['POST', '#^/push/status$#', fn () => $this->pushStatus($r, $auth)],
+            ['POST', '#^/push/test$#', fn () => $this->pushTest($auth)],
             // Backup (vom Raspberry Pi abgeholt, siehe deploy/pi-backup.sh)
             ['GET', '#^/admin/backup$#', fn () => $this->backup($auth)],
         ];
@@ -235,11 +254,13 @@ final class App
     private function calendarSource(DateTimeImmutable $today): CalendarSource
     {
         if ($this->calendarFactory) {
-            return ($this->calendarFactory)($today);
+            $external = ($this->calendarFactory)($today);
+        } else {
+            $ids = fn (string $role) => array_map('intval', array_column(
+                $this->rows('SELECT id FROM profiles WHERE role = ? ORDER BY id', [$role]), 'id'));
+            $external = new DemoCalendar($this->tz, $ids('child'), $ids('parent'), $today);
         }
-        $ids = fn (string $role) => array_map('intval', array_column(
-            $this->rows('SELECT id FROM profiles WHERE role = ? ORDER BY id', [$role]), 'id'));
-        return new DemoCalendar($this->tz, $ids('child'), $ids('parent'), $today);
+        return new MergedCalendar([$external, new AppCalendar($this->pdo, $this->tz)]);
     }
 
     private function calendar(Request $r, Auth $auth): Response
@@ -275,7 +296,7 @@ final class App
                 if ($e->concerns((int) $profile['id']) && $e->calendar === 'familie') {
                     // Kinder bekommen nur, was sie ohne Lesen brauchen.
                     $out[] = [
-                        'id' => $e->id, 'title' => $e->title, 'image' => Images::imageFor($e->title, $rules),
+                        'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
                         'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay,
                         'sleeps' => (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a'),
                     ];
@@ -295,7 +316,7 @@ final class App
             }
             $n = $notes[$e->id] ?? [];
             $out[] = [
-                'id' => $e->id, 'title' => $e->title, 'image' => Images::imageFor($e->title, $rules),
+                'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
                 'start' => $e->start->format(DATE_ATOM), 'end' => $e->end->format(DATE_ATOM), 'all_day' => $e->allDay,
                 'location' => $e->location, 'description' => $e->description, 'calendar' => $e->calendar,
                 'profile_ids' => $e->profileIds,
@@ -355,6 +376,190 @@ final class App
     private function clearDoneShopping(Auth $auth): Response
     {
         return $this->withLists($auth, fn (Lists $l) => ['deleted' => $l->clearDone($l->shoppingId())]);
+    }
+
+    // --- Termine aus der App ---------------------------------------------------------
+
+    /** Elternteil legt einen Termin an; der andere Elternteil bekommt eine Mitteilung. */
+    private function addEvent(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $b = $r->json();
+        $title = mb_substr($this->str($b['title'] ?? ''), 0, 120);
+        if ($title === '') {
+            throw new HttpError(400, 'title fehlt');
+        }
+        $date = $this->str($b['date'] ?? '');
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $this->tz);
+        if ($day === false || $day->format('Y-m-d') !== $date) {
+            throw new HttpError(400, 'date im Format JJJJ-MM-TT');
+        }
+        $time = $this->str($b['time'] ?? '');
+        $endTime = $this->str($b['end_time'] ?? '');
+        foreach ([$time, $endTime] as $t) {
+            if ($t !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $t)) {
+                throw new HttpError(400, 'Uhrzeit im Format HH:MM');
+            }
+        }
+        if ($time === '') {
+            $start = $day;
+            $end = $day->modify('+1 day');
+        } else {
+            $start = $day->setTime(...array_map('intval', explode(':', $time)));
+            $end = $endTime !== '' ? $day->setTime(...array_map('intval', explode(':', $endTime))) : $start->modify('+1 hour');
+            if ($end <= $start) {
+                throw new HttpError(400, 'Das Ende muss nach dem Beginn liegen');
+            }
+        }
+        $ids = $b['profile_ids'] ?? [];
+        $valid = array_map('intval', array_column($this->rows('SELECT id FROM profiles'), 'id'));
+        if (!is_array($ids) || array_diff(array_map('intval', $ids), $valid)) {
+            throw new HttpError(400, 'Unbekannte Person in profile_ids');
+        }
+        $this->pdo->prepare('INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, location, description, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$title, mb_substr($this->str($b['image'] ?? ''), 0, 16), $start->format(DATE_ATOM), $end->format(DATE_ATOM),
+                (int) ($time === ''), json_encode(array_values(array_map('intval', $ids))),
+                mb_substr($this->str($b['location'] ?? ''), 0, 120), mb_substr($this->str($b['description'] ?? ''), 0, 500), $profile['name']]);
+        $id = (int) $this->pdo->lastInsertId();
+        $when = $time === '' ? $this->germanDay($start) : $this->germanDay($start) . ', ' . $time . ' Uhr';
+        $this->push()->notifyParents([
+            'title' => "📅 Neuer Termin von {$profile['name']}",
+            'body' => "$title · $when",
+            'url' => '/#kalender', 'tag' => "event-$id",
+        ], exceptProfileId: (int) $profile['id']);
+        return Response::json(['id' => "app-$id", 'title' => $title, 'start' => $start->format(DATE_ATOM),
+            'end' => $end->format(DATE_ATOM), 'all_day' => $time === ''], 201);
+    }
+
+    private function deleteEvent(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $stmt = $this->pdo->prepare('DELETE FROM app_events WHERE id = ?');
+        $stmt->execute([$id]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Termin nicht gefunden');
+        }
+        return Response::json(['deleted' => "app-$id"]);
+    }
+
+    private function germanDay(DateTimeImmutable $d): string
+    {
+        $days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+        return $days[(int) $d->format('N') - 1] . ' ' . $d->format('j.n.');
+    }
+
+    // --- Wünsche der Kinder ------------------------------------------------------------
+
+    private function wishes(): Wishes
+    {
+        return new Wishes($this->pdo, $this->tz, $this->today());
+    }
+
+    private function listWishes(Request $r, Auth $auth): Response
+    {
+        if (!$auth->isKitchen()) {
+            $profile = $auth->currentProfile();
+            if ($profile['role'] === 'child') {
+                return Response::json($this->wishes()->forChild((int) $profile['id']));
+            }
+        } else {
+            $auth->requireDevice();
+        }
+        $status = $r->query['status'] ?? null;
+        if ($status !== null && !in_array($status, ['open', 'accepted', 'declined'], true)) {
+            throw new HttpError(400, 'status muss open, accepted oder declined sein');
+        }
+        return Response::json($this->wishes()->all($status));
+    }
+
+    /** Kind wünscht sich etwas (am Tablet mit eigenem Profil oder am Küchen-Display mit profile_id). */
+    private function addWish(Request $r, Auth $auth): Response
+    {
+        $body = $r->json();
+        if ($auth->isKitchen()) {
+            $childId = filter_var($body['profile_id'] ?? null, FILTER_VALIDATE_INT);
+            $rows = $childId === false ? [] : $this->rows("SELECT * FROM profiles WHERE id = ? AND role = 'child'", [$childId]);
+            if (!$rows) {
+                throw new HttpError(400, 'profile_id eines Kindes nötig');
+            }
+            $child = $rows[0];
+        } else {
+            $child = $auth->currentProfile();
+            if ($child['role'] !== 'child') {
+                throw new HttpError(403, 'Wünsche sind für die Kinder');
+            }
+        }
+        [$wish, $new] = $this->wishes()->create((int) $child['id'], $body);
+        if ($new) {
+            $when = ['heute' => ' · heute', 'morgen' => ' · morgen', 'wochenende' => ' · am Wochenende', 'bald' => ' · bald'][$wish['when']] ?? '';
+            $this->push()->notifyParents([
+                'title' => "⭐ Wunsch von {$child['name']}",
+                'body' => ($wish['kind'] === 'shopping' ? '🛒 ' : '📅 ') . "{$wish['image']} {$wish['title']}$when",
+                'url' => '/#wuensche', 'tag' => "wish-{$wish['id']}",
+            ]);
+        }
+        return Response::json($wish, $new ? 201 : 200);
+    }
+
+    private function decideWish(Request $r, Auth $auth, int $id): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json($this->wishes()->decide($id, $r->json(), (string) $profile['name']));
+    }
+
+    private function deleteWish(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $this->wishes()->delete($id);
+        return Response::json(['deleted' => $id]);
+    }
+
+    // --- Push ---------------------------------------------------------------------------
+
+    private function push(): Push
+    {
+        $contact = $this->config->pushContact;
+        if ($contact === '') {
+            $host = preg_replace('/[^A-Za-z0-9.:-]/', '', $this->request?->header('host') ?? '') ?: 'localhost';
+            $contact = "https://$host";
+        }
+        return new Push($this->pdo, $this->config->vapidFile(), $contact, ($this->clock)(), $this->pushTransport);
+    }
+
+    private function pushKey(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json(['public_key' => $this->push()->publicKey()]);
+    }
+
+    private function pushSubscribe(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $this->push()->subscribe((int) $profile['id'], $r->json());
+        return Response::json(['subscribed' => true]);
+    }
+
+    private function pushUnsubscribe(Request $r, Auth $auth): Response
+    {
+        $auth->requireDevice();
+        $this->push()->unsubscribe($this->str($r->json()['endpoint'] ?? ''));
+        return Response::json(['subscribed' => false]);
+    }
+
+    private function pushStatus(Request $r, Auth $auth): Response
+    {
+        $auth->requireDevice();
+        return Response::json(['subscribed' => $this->push()->isSubscribed($this->str($r->json()['endpoint'] ?? ''))]);
+    }
+
+    private function pushTest(Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $sent = $this->push()->notifyParents([
+            'title' => '🔔 Mitteilungen sind an', 'body' => 'So sehen Wünsche der Kinder und neue Termine aus.', 'url' => '/', 'tag' => 'test',
+        ], onlyProfileId: (int) $profile['id']);
+        return Response::json(['sent' => $sent]);
     }
 
     // --- Budget -------------------------------------------------------------------------
