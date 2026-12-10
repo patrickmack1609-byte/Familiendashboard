@@ -9,3 +9,5 @@ data/
 # Echte Namen der Familie bleiben lokal
 backend/seed.json
 .env
+# Einstellungen mit Passwort-Hashes bleiben auf dem Server
+config.php

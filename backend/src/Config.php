@@ -1,0 +1,43 @@
+<?php
+declare(strict_types=1);
+
+namespace Familie;
+
+/** Einstellungen aus config.php (liegt außerhalb von public/ und wird nicht eingecheckt). */
+final class Config
+{
+    public function __construct(
+        public readonly string $dbPath,
+        public readonly ?string $seedFile = null,
+        public readonly string $timezone = 'Europe/Berlin',
+        /** password_hash() des Familien-Passworts, mit dem ein Gerät einmalig angemeldet wird */
+        public readonly string $familyPasswordHash = '',
+        /** SHA-256 des Backup-Schlüssels für /api/admin/backup (leer = Backup aus) */
+        public readonly string $backupTokenHash = '',
+        /** Wie lange ein Gerät angemeldet bleibt (verlängert sich bei jeder Nutzung) */
+        public readonly int $deviceDays = 365,
+        /** Eltern-PIN ohne "angemeldet bleiben": sperrt nach so vielen Minuten ohne Nutzung */
+        public readonly int $parentIdleMinutes = 10,
+        /** Eltern-PIN mit "angemeldet bleiben" (eigenes Handy) */
+        public readonly int $parentRememberDays = 90,
+        /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
+        public readonly bool $secureCookies = true,
+    ) {
+    }
+
+    /** @param array<string,mixed> $c */
+    public static function fromArray(array $c, string $root): self
+    {
+        return new self(
+            dbPath: (string) ($c['db_path'] ?? $root . '/data/familiendashboard.db'),
+            seedFile: $c['seed_file'] ?? (is_file($root . '/backend/seed.json') ? $root . '/backend/seed.json' : null),
+            timezone: (string) ($c['timezone'] ?? 'Europe/Berlin'),
+            familyPasswordHash: (string) ($c['family_password_hash'] ?? ''),
+            backupTokenHash: strtolower((string) ($c['backup_token_hash'] ?? '')),
+            deviceDays: (int) ($c['device_days'] ?? 365),
+            parentIdleMinutes: (int) ($c['parent_idle_minutes'] ?? 10),
+            parentRememberDays: (int) ($c['parent_remember_days'] ?? 90),
+            secureCookies: (bool) ($c['secure_cookies'] ?? true),
+        );
+    }
+}

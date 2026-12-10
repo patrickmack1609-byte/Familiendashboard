@@ -1,0 +1,149 @@
+<?php
+declare(strict_types=1);
+
+// Dieselben Fälle wie in der früheren Python-Version, dazu die Anmeldung.
+
+use Familie\Images;
+
+function test_health(): void
+{
+    same(['status' => 'ok'], client()->get('/api/health')->data());
+}
+
+function test_profiles_need_device_login(): void
+{
+    $r = client()->get('/api/profiles');
+    same(401, $r->status);
+    same('login_required', $r->data()['code']);
+}
+
+function test_profiles_seeded(): void
+{
+    $roles = array_column(client()->login()->get('/api/profiles')->data(), 'role');
+    sort($roles);
+    same(['child', 'child', 'parent', 'parent'], $roles);
+}
+
+function test_profiles_hide_pin_hash(): void
+{
+    foreach (client()->login()->get('/api/profiles')->data() as $p) {
+        same(['id', 'name', 'role', 'avatar', 'color'], array_keys($p));
+    }
+}
+
+function test_calendar_needs_profile(): void
+{
+    same(401, client()->get('/api/calendar')->status);
+    $r = client()->login()->get('/api/calendar');
+    same(401, $r->status);
+    same('profile_required', $r->data()['code']);
+}
+
+function test_child_calendar_is_reduced(): void
+{
+    $events = client()->asChild()->get('/api/calendar')->data();
+    check($events !== [], 'Demo-Kalender sollte Termine liefern');
+    foreach ($events as $e) {
+        same(['id', 'title', 'image', 'start', 'all_day', 'sleeps'], array_keys($e));
+        check($e['sleeps'] >= 0);
+    }
+}
+
+function test_child_does_not_see_private_events(): void
+{
+    $titles = array_column(client()->asChild()->get('/api/calendar')->data(), 'title');
+    check(!in_array('Zahnarzt', $titles, true));
+}
+
+function test_child_sleeps_counts_days(): void
+{
+    $events = client()->asChild()->get('/api/calendar')->data();
+    $first = array_values(array_filter($events, fn ($e) => $e['title'] === 'Kindergeburtstag'))[0];
+    same(4, $first['sleeps']);
+    same('2026-12-14T14:00:00+01:00', $first['start']);
+}
+
+function test_parent_calendar_has_details_and_notes(): void
+{
+    $c = client()->asParent();
+    $target = $c->get('/api/calendar')->data()[0];
+    check(array_key_exists('location', $target) && array_key_exists('description', $target));
+    $r = $c->put('/api/calendar/' . rawurlencode($target['id']) . '/note', ['bring' => 'Turnbeutel', 'pickup' => 'Elternteil 2']);
+    same(200, $r->status);
+    foreach ($c->get('/api/calendar')->data() as $e) {
+        if ($e['id'] === $target['id']) {
+            same('Turnbeutel', $e['bring']);
+            same('Elternteil 2', $e['pickup']);
+        }
+    }
+}
+
+function test_shopping_is_parent_only(): void
+{
+    same(403, client()->asChild()->get('/api/shopping')->status);
+}
+
+function test_shopping_flow(): void
+{
+    $c = client()->asParent();
+    $item = $c->post('/api/shopping', ['title' => 'Milch', 'quantity' => '2'])->data();
+    same('Milch', $item['title']);
+    same(false, $item['done']);
+    same('Elternteil 1', $item['added_by']);
+    same(true, $c->patch("/api/shopping/{$item['id']}", ['done' => true])->data()['done']);
+    same(['deleted' => 1], $c->delete('/api/shopping/done')->data());
+    same([], $c->get('/api/shopping')->data());
+}
+
+function test_shopping_rejects_empty_title(): void
+{
+    same(400, client()->asParent()->post('/api/shopping', ['title' => '  '])->status);
+}
+
+function test_shopping_unknown_item(): void
+{
+    same(404, client()->asParent()->delete('/api/shopping/999')->status);
+}
+
+function test_budget_summary_and_warning(): void
+{
+    $c = client()->asParent();
+    $find = fn () => array_values(array_filter($c->get('/api/budget?month=2026-12')->data()['categories'], fn ($x) => $x['name'] === 'Drogerie'))[0];
+    $cat = $find();   // Limit 80 €
+    $r = $c->post('/api/budget/expenses', ['category_id' => $cat['id'], 'amount_cents' => 6500, 'spent_on' => '2026-12-03']);
+    same(201, $r->status);
+    $cat = $find();
+    same(6500, $cat['spent_cents']);
+    same(true, $cat['warning']);
+    same(0, $c->get('/api/budget?month=2027-01')->data()['total_spent_cents']);
+    same(1, count($c->get('/api/budget/expenses?month=2026-12')->data()));
+}
+
+function test_budget_validation(): void
+{
+    $c = client()->asParent();
+    same(400, $c->get('/api/budget?month=2026-13')->status);
+    same(400, $c->post('/api/budget/expenses', ['category_id' => 1, 'amount_cents' => 0])->status);
+    same(400, $c->post('/api/budget/expenses', ['category_id' => 1, 'amount_cents' => '12,50'])->status);
+    same(400, $c->post('/api/budget/expenses', ['category_id' => 1, 'amount_cents' => 100, 'spent_on' => '2026-02-30'])->status);
+    same(201, $c->post('/api/budget/categories', ['name' => 'Urlaub', 'monthly_limit_cents' => 20000])->status);
+    same(409, $c->post('/api/budget/categories', ['name' => 'Urlaub', 'monthly_limit_cents' => 1])->status);
+}
+
+function test_budget_is_parent_only(): void
+{
+    same(403, client()->asChild()->get('/api/budget')->status);
+}
+
+function test_image_rules(): void
+{
+    same('🏫', Images::imageFor('Kita Sommerfest', Images::DEFAULT_RULES));
+    same('📅', Images::imageFor('Etwas ganz anderes', Images::DEFAULT_RULES));
+}
+
+function test_unknown_route(): void
+{
+    $c = client();
+    same(404, $c->get('/api/gibtsnicht')->status);
+    same(405, $c->call('PUT', '/api/health', [])->status);
+}

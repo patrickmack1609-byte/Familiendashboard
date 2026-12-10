@@ -2,7 +2,9 @@
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
 const app = document.getElementById("app");
-const PROFILE_KEY = "fd.profile";
+
+/** Wer ist an diesem Gerät gerade dran? Kommt vom Server (/api/auth/me). */
+let me = null;
 
 // ---------- Hilfen ----------
 
@@ -26,18 +28,20 @@ function svg(tag, attrs = {}, ...children) {
   return el;
 }
 
-function getProfile() {
-  try { return JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { return null; }
-}
-
+/** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
 async function api(path, options = {}) {
-  const profile = getProfile();
   const res = await fetch(`/api${path}`, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(profile ? { "X-Profile-Id": profile.id } : {}), ...options.headers },
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", ...options.headers },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Fehler ${res.status}`);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.error || `Fehler ${res.status}`);
+    err.code = data.code;   // login_required, profile_required, pin_required
+    throw err;
+  }
   return res.json();
 }
 
@@ -54,6 +58,28 @@ function showError(err) {
   app.replaceChildren(h("p", { class: "error" }, err.message), h("button", { class: "btn", onclick: render }, "Nochmal versuchen"));
 }
 
+// ---------- Gerät anmelden ----------
+
+function renderLogin(message = "") {
+  const password = h("input", { type: "password", autocomplete: "current-password", placeholder: "Familien-Passwort", "aria-label": "Familien-Passwort" });
+  const submit = async (ev) => {
+    ev.preventDefault();
+    try {
+      me = await api("/auth/login", { method: "POST", body: { password: password.value } });
+      render();
+    } catch (err) {
+      renderLogin(err.message);
+    }
+  };
+  app.replaceChildren(h("div", {},
+    h("h1", {}, "Familiendashboard"),
+    h("p", { class: "quiet" }, "Dieses Gerät einmal mit dem Familien-Passwort anmelden. Danach bleibt es angemeldet."),
+    message ? h("p", { class: "error" }, message) : null,
+    h("form", { class: "add", onsubmit: submit }, password, h("button", { class: "btn" }, "Anmelden")),
+  ));
+  password.focus();
+}
+
 // ---------- Profilwahl ----------
 
 async function renderProfilePicker() {
@@ -64,15 +90,69 @@ async function renderProfilePicker() {
       profiles.map((p) =>
         h("button", {
           class: "profile", style: `background:${p.color}22`,
-          onclick: () => { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); render(); },
+          onclick: () => (p.role === "parent" ? renderPin(p) : chooseProfile(p)),
         }, h("span", { class: "avatar" }, p.avatar), h("strong", {}, p.name))
       )
-    )
+    ),
+    h("p", { class: "quiet", style: "margin-top:32px" },
+      h("button", { class: "btn secondary", onclick: logoutDevice }, "Dieses Gerät abmelden")),
   );
 }
 
-function switchProfile() {
-  localStorage.removeItem(PROFILE_KEY);
+async function chooseProfile(profile, pin = "", remember = false) {
+  me = await api("/auth/profile", { method: "POST", body: { profile_id: profile.id, pin, remember } });
+  activeTab = "kalender";
+  render();
+}
+
+/** PIN-Feld für Eltern. Ohne "angemeldet bleiben" sperrt die Ansicht nach einigen Minuten wieder. */
+function renderPin(profile, message = "") {
+  let pin = "";
+  const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
+  const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  const remember = h("input", { type: "checkbox" });
+  const submit = async () => {
+    try {
+      await chooseProfile(profile, pin, remember.checked);
+    } catch (err) {
+      renderPin(profile, err.message);
+    }
+  };
+  const press = (key) => {
+    if (key === "⌫") pin = pin.slice(0, -1);
+    else if (key === "OK") return pin.length >= 4 && submit();
+    else if (pin.length < 8) pin += key;
+    showDots();
+  };
+  showDots();
+  app.replaceChildren(
+    h("div", { class: "pin" },
+      h("span", { class: "avatar" }, profile.avatar),
+      h("h1", {}, `PIN für ${profile.name}`),
+      message ? h("p", { class: "error" }, message) : null,
+      dots,
+      h("div", { class: "pin-pad" },
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((k) =>
+          h("button", { type: "button", class: k === "OK" ? "btn" : "btn secondary", "aria-label": k === "⌫" ? "löschen" : k, onclick: () => press(k) }, k))),
+      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)"),
+      h("button", { class: "btn secondary", onclick: switchProfile }, "Anderes Profil"),
+    ),
+  );
+}
+
+async function switchProfile() {
+  me = await api("/auth/profile", { method: "DELETE" });
+  render();
+}
+
+async function lockParent() {
+  me = await api("/auth/lock", { method: "POST" });
+  render();
+}
+
+async function logoutDevice() {
+  await api("/auth/logout", { method: "POST" });
+  me = null;
   render();
 }
 
@@ -156,7 +236,9 @@ async function renderParent(profile) {
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", {}, `Hallo ${profile.name}`),
-      h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln")),
+      h("div", { class: "actions" },
+        h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
+        h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
     tabs, content);
   const views = { kalender: viewCalendar, einkauf: viewShopping, budget: viewBudget };
   await views[activeTab](content);
@@ -254,11 +336,16 @@ async function viewBudget(root) {
 
 async function render() {
   try {
-    const profile = getProfile();
+    if (!me) me = await api("/auth/me");
+    const profile = me.profile;
     if (!profile) return await renderProfilePicker();
+    if (profile.role === "parent" && !me.parent_unlocked) return renderPin(profile);
     return profile.role === "child" ? await renderKid(profile) : await renderParent(profile);
   } catch (err) {
-    if (/Profil/.test(err.message)) { localStorage.removeItem(PROFILE_KEY); return render(); }
+    // Anmeldung abgelaufen oder Eltern-Ansicht gesperrt: passenden Schritt zeigen.
+    if (err.code === "login_required") { me = null; return renderLogin(); }
+    if (err.code === "profile_required") { me = { profile: null, parent_unlocked: false }; return render(); }
+    if (err.code === "pin_required" && me?.profile) { me = { ...me, parent_unlocked: false }; return renderPin(me.profile); }
     showError(err);
   }
 }

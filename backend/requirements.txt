@@ -1,3 +1,0 @@
-# Reine Python-Pakete: laufen auch auf dem Raspberry Pi 2 (32-bit ARM) ohne Kompilieren.
-starlette>=0.47,<2
-uvicorn>=0.35,<1

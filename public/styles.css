@@ -61,3 +61,13 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .bar > span { display: block; height: 100%; background: var(--good); }
 .bar.warn > span { background: var(--warn); }
 .error { background: #fde2dc; color: #7a2412; padding: 12px; border-radius: 12px; }
+
+/* Anmeldung und Eltern-PIN */
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pin { display: grid; justify-items: center; gap: 16px; max-width: 320px; margin: 24px auto; text-align: center; }
+.pin .avatar { font-size: 64px; line-height: 1; }
+.pin-dots { display: flex; gap: 12px; min-height: 18px; }
+.pin-dots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--quiet); }
+.pin-dots span.on { background: var(--ink); border-color: var(--ink); }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+.pin-pad button { height: 64px; font-size: 1.4rem; }
