@@ -9,6 +9,12 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Design (hell/dunkel) sofort setzen, damit beim Laden nichts aufblitzt
+    try { var t = localStorage.getItem("fd-theme"); } catch (e) {}
+    document.documentElement.dataset.theme = t === "dark" || t === "light" ? t
+      : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
 </head>
 <body>
   <main id="app" aria-live="polite"></main>

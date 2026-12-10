@@ -9,6 +9,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
 - **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
+- **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
 
 Läuft auf Strato Hosting Basic (PHP + SQLite). Konzept: siehe Konzept-Dokument im Projekt.

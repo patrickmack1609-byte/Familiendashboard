@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Das Budget braucht die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, face, pinPad } from "./ui.js";
+import { h, api, timeOf, face, pinPad, themeSwitch } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 
@@ -68,7 +68,8 @@ export async function renderKitchen(app, ctx) {
       h("button", { class: "k-btn", "aria-label": "Nächste Woche", onclick: () => moveWeek(1) }, "›"),
       thisWeek ? null : h("button", { class: "k-btn text", onclick: () => { state.week = mondayOf(new Date()); redraw(); } }, "Heute")),
     h("nav", { class: "k-actions" },
-      h("button", { class: `k-btn text ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
+      themeSwitch({ label: false }),
+      h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
         "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
       h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, onclick: () => openPanel({ kind: "budget" }) },
@@ -245,7 +246,7 @@ async function refreshBadges() {
   touch();
   const lists = await api("/lists");
   const shopping = lists.find((l) => l.kind === "shopping");
-  const btn = document.querySelector(".k-actions button");
+  const btn = document.querySelector(".k-shop");
   if (!btn) return;
   btn.querySelector(".badge")?.remove();
   if (shopping?.open_count) btn.append(h("span", { class: "badge" }, shopping.open_count));

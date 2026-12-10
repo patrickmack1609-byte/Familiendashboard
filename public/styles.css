@@ -4,9 +4,23 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink); background: var(--bg);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #12151c; --card: #1c212b; --ink: #eef1f7; --quiet: #a3abbd; --line: #2c3340; }
-}
+/* Dunkles Design: per Schalter wählbar (je Gerät gemerkt), sonst wie das System */
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #12151c; --card: #1c212b; --ink: #eef1f7; --quiet: #a3abbd; --line: #2c3340; }
+:root[data-theme="dark"] .error { background: #4a1f17; color: #ffd9cf; }
+
+/* Schalter Hell/Dunkel */
+.theme-switch { display: inline-flex; align-items: center; gap: 8px; background: transparent; color: var(--ink); padding: 4px; font-size: .95rem; }
+.theme-switch .track { width: 52px; height: 30px; border-radius: 99px; background: var(--line); position: relative; transition: background .2s; }
+.theme-switch .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff;
+  display: grid; place-items: center; font-size: 14px; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .2s; }
+.theme-switch[aria-checked="true"] .track { background: var(--accent); }
+.theme-switch[aria-checked="true"] .knob { transform: translateX(22px); }
+.theme-switch:focus-visible { outline: 2px solid var(--accent); border-radius: 99px; }
+@media (prefers-reduced-motion: reduce) { .theme-switch .track, .theme-switch .knob { transition: none; } }
+.kitchen .theme-switch .track { width: 64px; height: 36px; }
+.kitchen .theme-switch .knob { width: 30px; height: 30px; font-size: 17px; }
+.kitchen .theme-switch[aria-checked="true"] .knob { transform: translateX(28px); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }

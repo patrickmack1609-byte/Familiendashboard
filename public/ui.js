@@ -56,6 +56,56 @@ export function face(profile, size = 64) {
   return img;
 }
 
+// ---------- Hell / Dunkel ----------
+
+const THEME_KEY = "fd-theme";
+
+function storedTheme() {
+  try { return localStorage.getItem(THEME_KEY); } catch { return null; }
+}
+
+/** Aktuelles Design: gespeicherte Wahl dieses Geräts, sonst Einstellung des Systems. */
+export function currentTheme() {
+  const t = storedTheme();
+  if (t === "dark" || t === "light") return t;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function applyTheme(theme = currentTheme()) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#12151c" : "#4f7cff");
+}
+
+/** Schalter für das dunkle Design; die Wahl gilt für dieses Gerät. */
+export function themeSwitch({ label = true } = {}) {
+  const knob = h("span", { class: "knob", "aria-hidden": "true" });
+  const btn = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Dunkles Design" },
+    label ? h("span", {}, "Dunkel") : null, h("span", { class: "track" }, knob));
+  const paint = () => {
+    const dark = currentTheme() === "dark";
+    btn.setAttribute("aria-checked", String(dark));
+    knob.textContent = dark ? "🌙" : "☀️";
+  };
+  btn.addEventListener("click", () => {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* ohne Speicher nur bis zum Neuladen */ }
+    applyTheme(next);
+    document.querySelectorAll(".theme-switch").forEach((s) => s !== btn && s.dispatchEvent(new Event("repaint")));
+    paint();
+  });
+  btn.addEventListener("repaint", paint);
+  paint();
+  return btn;
+}
+
+// Systemwechsel (z. B. abends automatisch dunkel) übernehmen, solange nichts gewählt ist.
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
+  if (!storedTheme()) {
+    applyTheme();
+    document.querySelectorAll(".theme-switch").forEach((s) => s.dispatchEvent(new Event("repaint")));
+  }
+});
+
 /** PIN-Tastatur. onSubmit(pin) wirft bei falscher PIN einen Fehler; dann erscheint die Meldung. */
 export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbrechen", extra = null }) {
   let pin = "";
