@@ -67,6 +67,7 @@ function test_kitchen_budget_needs_pin_and_relocks(): void
     same(true, $me['kitchen']);
     same(true, $me['parent_unlocked']);
     same($clock->now + 120, $me['locks_at']);
+    same(120, $me['locks_in']);
     same(200, $c->get('/api/budget')->status);
     same('Elternteil 1', $c->post('/api/shopping', ['title' => 'Kaffee'])->data()['added_by']);
 

@@ -1,58 +1,15 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
+import { h, svg, api, timeOf, dayOf, picture, face, pinPad } from "./ui.js";
+import { listsView } from "./lists.js";
+import { budgetView } from "./budget.js";
+import { renderKitchen, leaveKitchen } from "./kitchen.js";
+
 const app = document.getElementById("app");
 
 /** Wer ist an diesem Gerät gerade dran? Kommt vom Server (/api/auth/me). */
 let me = null;
-
-// ---------- Hilfen ----------
-
-/** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v == null) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "class") el.className = v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
-  return el;
-}
-
-function svg(tag, attrs = {}, ...children) {
-  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  el.append(...children);
-  return el;
-}
-
-/** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
-async function api(path, options = {}) {
-  const res = await fetch(`/api${path}`, {
-    ...options,
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json", ...options.headers },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    const err = new Error(data.error || `Fehler ${res.status}`);
-    err.code = data.code;   // login_required, profile_required, pin_required
-    throw err;
-  }
-  return res.json();
-}
-
-const euro = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
-const timeOf = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-const dayOf = (iso) => new Date(iso).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-const isImageUrl = (s) => /^(\/|https?:)/.test(s);
-
-function picture(image, alt) {
-  return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
-}
 
 function showError(err) {
   app.replaceChildren(h("p", { class: "error" }, err.message), h("button", { class: "btn", onclick: render }, "Nochmal versuchen"));
@@ -91,10 +48,11 @@ async function renderProfilePicker() {
         h("button", {
           class: "profile", style: `background:${p.color}22`,
           onclick: () => (p.role === "parent" ? renderPin(p) : chooseProfile(p)),
-        }, h("span", { class: "avatar" }, p.avatar), h("strong", {}, p.name))
+        }, face(p, p.role === "child" ? 120 : 80), h("strong", {}, p.name))
       )
     ),
-    h("p", { class: "quiet", style: "margin-top:32px" },
+    h("div", { class: "actions left", style: "margin-top:32px" },
+      h("button", { class: "btn secondary", onclick: () => renderKitchenSetup(profiles) }, "🍳 Als Küchen-Display einrichten"),
       h("button", { class: "btn secondary", onclick: logoutDevice }, "Dieses Gerät abmelden")),
   );
 }
@@ -106,37 +64,38 @@ async function chooseProfile(profile, pin = "", remember = false) {
 }
 
 /** PIN-Feld für Eltern. Ohne "angemeldet bleiben" sperrt die Ansicht nach einigen Minuten wieder. */
-function renderPin(profile, message = "") {
-  let pin = "";
-  const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
-  const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+function renderPin(profile) {
   const remember = h("input", { type: "checkbox" });
-  const submit = async () => {
-    try {
-      await chooseProfile(profile, pin, remember.checked);
-    } catch (err) {
-      renderPin(profile, err.message);
-    }
-  };
-  const press = (key) => {
-    if (key === "⌫") pin = pin.slice(0, -1);
-    else if (key === "OK") return pin.length >= 4 && submit();
-    else if (pin.length < 8) pin += key;
-    showDots();
-  };
-  showDots();
+  app.replaceChildren(pinPad({
+    profile,
+    title: `PIN für ${profile.name}`,
+    onSubmit: (pin) => chooseProfile(profile, pin, remember.checked),
+    extra: h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)"),
+    onCancel: switchProfile,
+    cancelLabel: "Anderes Profil",
+  }));
+}
+
+/** Küchen-Display einrichten: ein Elternteil bestätigt einmal mit seiner PIN. */
+function renderKitchenSetup(profiles) {
+  const parents = profiles.filter((p) => p.role === "parent");
+  const confirm = (parent) => app.replaceChildren(pinPad({
+    profile: parent,
+    title: `Küchen-Display einrichten: PIN für ${parent.name}`,
+    onSubmit: async (pin) => {
+      me = await api("/auth/kitchen", { method: "POST", body: { profile_id: parent.id, pin } });
+      render();
+    },
+    onCancel: () => renderKitchenSetup(profiles),
+    cancelLabel: "Zurück",
+  }));
   app.replaceChildren(
-    h("div", { class: "pin" },
-      h("span", { class: "avatar" }, profile.avatar),
-      h("h1", {}, `PIN für ${profile.name}`),
-      message ? h("p", { class: "error" }, message) : null,
-      dots,
-      h("div", { class: "pin-pad" },
-        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((k) =>
-          h("button", { type: "button", class: k === "OK" ? "btn" : "btn secondary", "aria-label": k === "⌫" ? "löschen" : k, onclick: () => press(k) }, k))),
-      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)"),
-      h("button", { class: "btn secondary", onclick: switchProfile }, "Anderes Profil"),
-    ),
+    h("h1", {}, "Küchen-Display einrichten"),
+    h("p", { class: "quiet" }, "Dieses Gerät zeigt dann den Familienkalender als Wochenansicht und die Listen. "
+      + "Private Termine erscheinen dort nicht, das Budget nur nach Eltern-PIN. Welches Elternteil bestätigt?"),
+    h("div", { class: "profiles" }, parents.map((p) =>
+      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => confirm(p) }, face(p, 80), h("strong", {}, p.name)))),
+    h("button", { class: "btn secondary", style: "margin-top:24px", onclick: render }, "Abbrechen"),
   );
 }
 
@@ -152,6 +111,7 @@ async function lockParent() {
 
 async function logoutDevice() {
   await api("/auth/logout", { method: "POST" });
+  leaveKitchen();
   me = null;
   render();
 }
@@ -213,7 +173,7 @@ async function renderKid(profile) {
   }, "⚙︎");
 
   app.replaceChildren(
-    h("div", { class: "kid-header" }, h("span", { class: "me", role: "img", "aria-label": profile.name }, profile.avatar), hiddenSwitch),
+    h("div", { class: "kid-header" }, face(profile, 72), hiddenSwitch),
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
       g.items.length
@@ -225,7 +185,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", einkauf: "Einkauf", budget: "Budget" };
+const parentTabs = { kalender: "Kalender", listen: "Listen", budget: "Budget" };
 let activeTab = "kalender";
 
 async function renderParent(profile) {
@@ -235,12 +195,12 @@ async function renderParent(profile) {
       h("button", { role: "tab", "aria-selected": String(key === activeTab), onclick: () => { activeTab = key; render(); } }, label)));
   app.replaceChildren(
     h("div", { class: "top" },
-      h("h1", {}, `Hallo ${profile.name}`),
+      h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
       h("div", { class: "actions" },
         h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
         h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
     tabs, content);
-  const views = { kalender: viewCalendar, einkauf: viewShopping, budget: viewBudget };
+  const views = { kalender: viewCalendar, listen: (root) => listsView(root), budget: (root) => budgetView(root) };
   await views[activeTab](content);
 }
 
@@ -284,66 +244,19 @@ function eventRow(e, names) {
       h("details", {}, h("summary", { class: "quiet" }, "Zusatzinfos bearbeiten"), form)));
 }
 
-async function viewShopping(root) {
-  const items = await api("/shopping");
-  const title = h("input", { placeholder: "Was fehlt?", "aria-label": "Artikel" });
-  const qty = h("input", { placeholder: "Menge", "aria-label": "Menge", style: "max-width:110px" });
-  const add = async (ev) => {
-    ev.preventDefault();
-    if (!title.value.trim()) return;
-    await api("/shopping", { method: "POST", body: { title: title.value, quantity: qty.value } });
-    render();
-  };
-  root.append(
-    h("form", { class: "add", onsubmit: add }, title, qty, h("button", { class: "btn" }, "Hinzufügen")),
-    h("p", { class: "quiet" }, "Bald auch per Alexa: „Alexa, sag Familienplaner: Milch auf die Liste.“"),
-    h("div", { class: "list" }, items.map((i) =>
-      h("label", { class: `row ${i.done ? "done" : ""}` },
-        h("input", { type: "checkbox", checked: i.done, onchange: async (ev) => { await api(`/shopping/${i.id}`, { method: "PATCH", body: { done: ev.target.checked } }); render(); } }),
-        h("div", { class: "main" }, i.title, i.quantity ? h("span", { class: "quiet" }, ` · ${i.quantity}`) : null,
-          h("div", { class: "meta" }, `von ${i.added_by}`))))),
-    items.some((i) => i.done)
-      ? h("button", { class: "btn secondary", style: "margin-top:12px", onclick: async () => { await api("/shopping/done", { method: "DELETE" }); render(); } }, "Erledigte entfernen")
-      : null,
-  );
-}
-
-async function viewBudget(root) {
-  const summary = await api("/budget");
-  const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
-  const amount = h("input", { type: "number", step: "0.01", min: "0", inputmode: "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", style: "max-width:130px" });
-  const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung" });
-  const add = async (ev) => {
-    ev.preventDefault();
-    const cents = Math.round(parseFloat(amount.value.replace(",", ".")) * 100);
-    if (!cents) return;
-    await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value } });
-    render();
-  };
-  root.append(
-    h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), ` von ${euro(summary.total_limit_cents)} im ${summary.month}`),
-    h("form", { class: "add", onsubmit: add }, cat, amount, desc, h("button", { class: "btn" }, "Ausgabe erfassen")),
-    h("div", { class: "list" }, summary.categories.map((c) =>
-      h("div", { class: "row" }, h("div", { class: "main" },
-        h("strong", {}, c.name),
-        h("div", { class: "meta" }, `${euro(c.spent_cents)} von ${euro(c.monthly_limit_cents)}`, c.warning ? " · ⚠️ über 80 %" : ""),
-        h("div", { class: `bar ${c.warning ? "warn" : ""}` }, h("span", { style: `width:${Math.min(100, c.ratio * 100)}%` })))))),
-    h("p", { class: "quiet" }, "CSV-Import der Kontoumsätze folgt in einer späteren Version."),
-  );
-}
-
 // ---------- Start ----------
 
 async function render() {
   try {
     if (!me) me = await api("/auth/me");
     const profile = me.profile;
+    if (me.kitchen) return await renderKitchen(app, { me, setMe: (m) => { me = m; }, render });
     if (!profile) return await renderProfilePicker();
     if (profile.role === "parent" && !me.parent_unlocked) return renderPin(profile);
     return profile.role === "child" ? await renderKid(profile) : await renderParent(profile);
   } catch (err) {
     // Anmeldung abgelaufen oder Eltern-Ansicht gesperrt: passenden Schritt zeigen.
-    if (err.code === "login_required") { me = null; return renderLogin(); }
+    if (err.code === "login_required") { me = null; leaveKitchen(); return renderLogin(); }
     if (err.code === "profile_required") { me = { profile: null, parent_unlocked: false }; return render(); }
     if (err.code === "pin_required" && me?.profile) { me = { ...me, parent_unlocked: false }; return renderPin(me.profile); }
     showError(err);

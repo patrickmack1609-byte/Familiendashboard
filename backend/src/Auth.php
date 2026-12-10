@@ -223,7 +223,8 @@ final class Auth
             'parent_unlocked' => $unlocked,
             'kitchen' => (bool) $session['kitchen'],
             // Wann die Eltern-Ansicht ohne Nutzung sperrt (Unix-Zeit), für die Anzeige am Küchen-Display
-            'locks_at' => $unlocked && !(int) $session['parent_remember'] ? (int) $session['parent_until'] : null,
+            'locks_at' => $locksAt = ($unlocked && !(int) $session['parent_remember'] ? (int) $session['parent_until'] : null),
+            'locks_in' => $locksAt === null ? null : $locksAt - $this->now,   // Sekunden, unabhängig von der Uhr des Geräts
         ];
     }
 

@@ -6,7 +6,10 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Kinder** (gemeinsames Android-Tablet): Termine für heute, morgen und bald als große Bildkarten,
   Uhrzeit als analoge Uhr, „noch X Mal schlafen“ als Monde, Vorlesen per Tipp. Ganz ohne Lesen bedienbar.
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
-  gemeinsame Einkaufsliste, Haushaltsbudget je Kategorie mit Warnung ab 80 %.
+  Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
+- **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
+  und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
+- **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
 
 Läuft auf Strato Hosting Basic (PHP + SQLite). Konzept: siehe Konzept-Dokument im Projekt.
 
@@ -72,9 +75,19 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/profiles` | Gerät | Profile für die Auswahl |
 | GET | `/calendar?days=7` | alle | Termine; Kinder bekommen nur Bild, Titel, Zeit, „Mal schlafen“ |
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
-| GET/POST | `/shopping` | Eltern | Einkaufsliste lesen / Eintrag anlegen |
-| PATCH/DELETE | `/shopping/{id}` | Eltern | abhaken / löschen |
-| DELETE | `/shopping/done` | Eltern | Erledigte entfernen |
+| POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
+| DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
+| GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
+| GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
+| GET/POST | `/lists` | Eltern, Küche | Alle Listen / neue Liste (`name`, `icon`, `template`, `from_id` = Kopie z. B. einer Vorlage) |
+| GET/PATCH/DELETE | `/lists/{id}` | Eltern, Küche | Liste mit Einträgen / umbenennen, Vorlage ja/nein / löschen |
+| POST | `/lists/{id}/reset` | Eltern, Küche | Alle Haken zurücksetzen |
+| POST | `/lists/{id}/items` | Eltern, Küche | Eintrag anlegen (`title`, `quantity`) |
+| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern / löschen |
+| DELETE | `/lists/{id}/items/done` | Eltern, Küche | Erledigte entfernen |
+| GET/POST | `/shopping` | Eltern, Küche | Kurzform für die Einkaufsliste (z. B. für Alexa) |
+| PATCH/DELETE | `/shopping/{id}` | Eltern, Küche | abhaken / löschen |
+| DELETE | `/shopping/done` | Eltern, Küche | Erledigte entfernen |
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
 | GET/POST | `/budget/expenses` | Eltern | Ausgaben lesen / erfassen (Cent) |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
@@ -91,8 +104,10 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Backup: Raspberry Pi holt nachts ab, verschlüsselte Kopie in Dropbox
 - [ ] Google-Kalender „Familie“ anbinden (beim Aufruf lesen und einige Minuten zwischenspeichern,
       weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
-- [ ] Bilder-Regeln und eigene Fotos in der Eltern-Ansicht pflegen
+- [x] Profilfotos (per Skript, privat in `data/fotos/`)
+- [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
 - [ ] Alexa-Skill: Einträge per Sprache auf die Einkaufsliste („Alexa, sag Familienplaner: Milch auf die Liste“),
       Endpunkt direkt auf Strato (HTTPS ist dort schon da)
-- [ ] Eigene Listen (Packlisten), Küchen-Ansicht für das Wanddisplay
+- [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
+- [ ] Pi 3 B+ als Kiosk einrichten (Anleitung), Termine am Küchen-Display anlegen (braucht Google-Kalender)
 - [ ] CSV-Import der Kontoumsätze ins Budget

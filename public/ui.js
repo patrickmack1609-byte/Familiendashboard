@@ -1,0 +1,151 @@
+// Gemeinsame Bausteine für alle Ansichten (Handy, Tablet, Küchen-Display).
+
+/** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+
+export function svg(tag, attrs = {}, ...children) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+}
+
+/** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
+export async function api(path, options = {}) {
+  const res = await fetch(`/api${path}`, {
+    ...options,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", ...options.headers },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.error || `Fehler ${res.status}`);
+    err.code = data.code;   // login_required, profile_required, pin_required
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+export const euro = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+export const timeOf = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+export const dayOf = (iso) => new Date(iso).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+const isImageUrl = (s) => /^(\/|https?:)/.test(s);
+
+export function picture(image, alt) {
+  return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
+}
+
+/** Gesicht einer Person: Foto, wenn vorhanden, sonst das Emoji. */
+export function face(profile, size = 64) {
+  const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);
+  if (!profile.photo) return fallback();
+  const img = h("img", { class: "face", style: `--size:${size}px; border-color:${profile.color}`, src: profile.photo, alt: profile.name });
+  img.addEventListener("error", () => img.replaceWith(fallback()), { once: true });
+  return img;
+}
+
+/** PIN-Tastatur. onSubmit(pin) wirft bei falscher PIN einen Fehler; dann erscheint die Meldung. */
+export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbrechen", extra = null }) {
+  let pin = "";
+  const message = h("p", { class: "error", hidden: true });
+  const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
+  const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  const submit = async () => {
+    try {
+      await onSubmit(pin);
+    } catch (err) {
+      pin = "";
+      showDots();
+      message.textContent = err.message;
+      message.hidden = false;
+    }
+  };
+  const press = (key) => {
+    if (key === "⌫") pin = pin.slice(0, -1);
+    else if (key === "OK") return pin.length >= 4 && submit();
+    else if (pin.length < 8) pin += key;
+    showDots();
+  };
+  showDots();
+  return h("div", { class: "pin" },
+    profile ? face(profile, 96) : null,
+    h("h1", {}, title),
+    message,
+    dots,
+    h("div", { class: "pin-pad" },
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((k) =>
+        h("button", { type: "button", class: k === "OK" ? "btn" : "btn secondary", "aria-label": k === "⌫" ? "löschen" : k, onclick: () => press(k) }, k))),
+    extra,
+    onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, cancelLabel) : null,
+  );
+}
+
+/**
+ * Bildschirm-Tastatur für das Küchen-Display (Touchscreen ohne echte Tastatur).
+ * Schreibt in das übergebene Eingabefeld; Enter schickt das Formular ab.
+ */
+export function screenKeyboard(input) {
+  let shift = true;   // erster Buchstabe groß
+  const rows = ["1234567890ß", "qwertzuiopü", "asdfghjklöä", "yxcvbnm,.-"];
+  const letterButtons = [];
+  const type = (text) => {
+    input.value += text;
+    input.dispatchEvent(new Event("input"));
+    if (shift) { shift = false; paint(); }
+  };
+  const upper = (ch) => (shift && ch !== "ß" ? ch.toUpperCase() : ch);
+  const paint = () => letterButtons.forEach(([b, ch]) => { b.textContent = upper(ch); });
+  const key = (label, action, cls = "") => h("button", { type: "button", class: `key ${cls}`, onclick: action }, label);
+  const board = h("div", { class: "osk", "aria-label": "Bildschirm-Tastatur" },
+    rows.map((row) => h("div", { class: "osk-row" }, [...row].map((ch) => {
+      const b = key(ch, () => type(upper(ch)));
+      letterButtons.push([b, ch]);
+      return b;
+    }))),
+    h("div", { class: "osk-row" },
+      key("⇧", () => { shift = !shift; paint(); }, "wide"),
+      key("Leertaste", () => type(" "), "space"),
+      key("⌫", () => { input.value = input.value.slice(0, -1); if (!input.value) { shift = true; paint(); } }, "wide"),
+      key("↵", () => input.form?.requestSubmit(), "wide enter"),
+      key("⌄", () => { board.hidden = true; }, "wide")),
+  );
+  // Erst zeigen, wenn jemand ins Feld tippt; so bleibt Platz für die Liste.
+  board.hidden = true;
+  input.addEventListener("focus", () => { board.hidden = false; });
+  input.form?.addEventListener("submit", () => { shift = true; paint(); });
+  paint();
+  return board;
+}
+
+/** Ein Knopf, der beim ersten Tippen nachfragt und erst beim zweiten Tippen ausführt (statt confirm()). */
+export function confirmButton(label, confirmLabel, action, cls = "btn secondary") {
+  let armed = false;
+  let timer;
+  const b = h("button", {
+    type: "button", class: cls,
+    onclick: async () => {
+      if (!armed) {
+        armed = true;
+        b.textContent = confirmLabel;
+        b.classList.add("danger");
+        timer = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove("danger"); }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      await action();
+    },
+  }, label);
+  return b;
+}

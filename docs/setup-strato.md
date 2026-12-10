@@ -62,11 +62,29 @@ php backend/bin/pin-setzen.php "Elternteil 1"  # fragt die neue PIN ab
 Ohne SSH geht es auch: `passwort-hash.php` auf dem eigenen Rechner ausführen (PHP nötig),
 den Wert in `config.php` eintragen und die Datei hochladen. PINs dann über `seed.json` setzen.
 
+### Profilfotos
+
+Fotos der Familie gehören nicht ins Git und nicht in den öffentlichen Webordner. Sie liegen in
+`data/fotos/` (neben der Datenbank) und werden nur an angemeldete Geräte ausgeliefert.
+Am besten quadratische Ausschnitte der Gesichter, etwa 512 × 512 Pixel. Per SFTP hochladen und dann:
+
+```sh
+php backend/bin/foto-setzen.php "Kind 1" ~/kind1.jpg   # Name wie im Profil
+php backend/bin/foto-setzen.php "Kind 1" --entfernen      # wieder Emoji
+```
+
+Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim Profil
+`"photo": "kind1.jpg"` eintragen (wirkt nur beim ersten Start mit leerer Datenbank).
+
 ## 4. Testen
 
 - `https://<deine-domain>/api/health` zeigt `{"status":"ok"}`.
 - `https://<deine-domain>` öffnen, mit dem Familien-Passwort anmelden, Profil wählen.
 - Auf dem Handy über das Browser-Menü „Zum Startbildschirm hinzufügen“.
+- Küchen-Display: im Kiosk-Browser die Domain öffnen, mit dem Familien-Passwort anmelden, in der
+  Profilwahl „Als Küchen-Display einrichten“ tippen und mit einer Eltern-PIN bestätigen. Danach zeigt
+  das Gerät dauerhaft die Wochenansicht. Beenden: Budget mit PIN öffnen, „Küchenmodus beenden“.
+  Wie lange das Budget dort offen bleibt: `kitchen_unlock_minutes` in `config.php` (Standard 2).
 
 ## So funktioniert die Anmeldung
 
