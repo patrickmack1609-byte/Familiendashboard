@@ -193,3 +193,55 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-who.big { gap: 14px; flex-wrap: wrap; margin: 8px 0; }
 .k-person { display: flex; align-items: center; gap: 6px; }
 .btn.big { width: 100%; margin-top: 12px; min-height: 56px; font-size: 1.1rem; }
+
+/* Wünsche der Kinder */
+.wish-bar { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; }
+.wish-big { width: 96px; height: 96px; border-radius: 50%; font-size: 56px; background: linear-gradient(145deg, #ffd23f, #ff9f1c);
+  box-shadow: 0 4px 12px rgb(255 159 28 / .45); flex: none; }
+.wish-big:active { transform: scale(.95); }
+.wish-minis { display: flex; gap: 10px; flex-wrap: wrap; }
+.wish-mini { position: relative; width: 64px; height: 64px; border-radius: 18px; background: var(--card); border: 2px solid var(--line); }
+.wish-mini .wish-pic { font-size: 36px; line-height: 60px; }
+.wish-mini .wish-state { position: absolute; right: -6px; bottom: -6px; font-size: 24px; }
+.wish-mini.accepted { border-color: var(--good); }
+.wish-mini.speaking { outline: 4px solid var(--accent); }
+.wish-flow { display: grid; gap: 16px; }
+.wish-top { display: flex; align-items: center; justify-content: space-between; }
+.wish-back { font-size: 44px; background: transparent; padding: 4px 10px; }
+.wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+.wish-grid.two { grid-template-columns: repeat(2, 1fr); }
+.wish-grid.when { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.wish-tile { background: var(--card); border-radius: 24px; padding: 18px 10px; display: grid; justify-items: center; gap: 6px; color: var(--ink);
+  box-shadow: 0 2px 6px rgb(0 0 0 / .08); border: 3px solid transparent; }
+.wish-tile .wish-pic { font-size: 64px; line-height: 1.1; }
+.wish-tile.kind .wish-pic { font-size: 110px; }
+.wish-tile .wish-label { font-size: .95rem; color: var(--quiet); }
+.wish-tile.speaking { border-color: var(--accent); }
+.wish-thanks { font-size: 140px; text-align: center; padding: 40px 0; display: flex; justify-content: center; gap: 20px; animation: pop .6s ease-out; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wish-thanks { animation: none; } }
+.wish-row { align-items: center; }
+.wish-row .wish-pic { font-size: 40px; }
+.wish-row.declined, .wish-row.accepted { opacity: .75; }
+.wish-row { flex-wrap: wrap; }
+.wish-actions { display: flex; gap: 6px; flex-basis: 100%; justify-content: flex-end; }
+.wish-date { margin: 8px 0 0; align-items: center; }
+.wish-date input { flex: 0 1 auto; min-width: 0; }
+.wish-kids { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.wish-kids .wish-pic { font-size: 56px; }
+.wish-kid { background: transparent; padding: 0; border-radius: 50%; }
+.badge.inline { position: static; display: inline-grid; margin-left: 6px; vertical-align: middle; }
+.tabs button { position: relative; }
+.push-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 10px; margin-bottom: 14px; }
+
+/* Termin anlegen */
+.new-event { margin-bottom: 8px; }
+.new-event summary { display: inline-block; list-style: none; cursor: pointer; }
+.new-event summary::-webkit-details-marker { display: none; }
+.event-form { display: grid; gap: 8px; margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.event-form .add { margin: 0; align-items: center; }
+.event-form .add input { flex: 0 1 auto; min-width: 0; }
+.who-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.who-pick .check { gap: 6px; }
+.kitchen .wish-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.kitchen .wish-tile.kind .wish-pic { font-size: 84px; }

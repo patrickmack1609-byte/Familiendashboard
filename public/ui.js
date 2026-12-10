@@ -47,6 +47,18 @@ export function picture(image, alt) {
   return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
 }
 
+/** Vorlesen (Kinder können noch nicht lesen). */
+export function speak(text, card) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "de-DE";
+  u.rate = 0.9;
+  card?.classList.add("speaking");
+  u.onend = () => card?.classList.remove("speaking");
+  speechSynthesis.speak(u);
+}
+
 /** Gesicht einer Person: Foto, wenn vorhanden, sonst das Emoji. */
 export function face(profile, size = 64) {
   const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);

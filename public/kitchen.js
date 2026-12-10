@@ -7,6 +7,7 @@
 import { h, api, timeOf, face, pinPad, themeSwitch } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
+import { wishFlow, wishesView } from "./wishes.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
@@ -37,11 +38,14 @@ export async function renderKitchen(app, ctx) {
   state.lastRefresh = Date.now();
   document.body.classList.add("kitchen-mode");
 
-  const [events, profiles, lists] = await Promise.all([
+  const [events, profiles, lists, openWishes] = await Promise.all([
     api(`/calendar?from=${iso(state.week)}&days=7`),
     api("/profiles"),
     api("/lists"),
+    api("/wishes?status=open"),
   ]);
+  state.allProfiles = profiles;
+  state.children = profiles.filter((p) => p.role === "child");
   state.profiles = Object.fromEntries(profiles.map((p) => [p.id, p]));
   state.parents = profiles.filter((p) => p.role === "parent");
   const shopping = lists.find((l) => l.kind === "shopping");
@@ -72,6 +76,8 @@ export async function renderKitchen(app, ctx) {
       h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
         "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
+      h("button", { class: `k-btn text k-wish ${state.panel?.kind === "wishes" ? "active" : ""}`, onclick: () => openPanel({ kind: "wishes" }) },
+        "⭐ Wünsche", openWishes.length ? h("span", { class: "badge" }, openWishes.length) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, onclick: () => openPanel({ kind: "budget" }) },
         ctx.me.parent_unlocked ? "🔓 Budget" : "🔒 Budget")),
   );
@@ -170,8 +176,38 @@ async function fillPanel(panel) {
     }
     return;
   }
+  if (p.kind === "wishes") {
+    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "⭐ Wünsche"), close), body);
+    return wishPanel(body);
+  }
   panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, p.kind === "shopping" ? "🛒 Einkaufsliste" : "📋 Listen"), close), body);
   await listsView(body, { kitchen: true, openId: p.listId, onChange: refreshBadges });
+}
+
+/** Wünsche am Küchen-Display: Kinder tippen ihr Gesicht und wünschen sich etwas. */
+async function wishPanel(body) {
+  const list = h("div");
+  const start = (child) => wishFlow(body, {
+    who: child,
+    send: (wish) => api("/wishes", { method: "POST", body: { ...wish, profile_id: child.id } }),
+    onDone: () => { touch(); wishPanel(body); refreshWishBadge(); },
+    onCancel: () => wishPanel(body),
+  });
+  body.replaceChildren(
+    h("div", { class: "wish-kids" },
+      h("span", { class: "wish-pic", "aria-hidden": "true" }, "⭐"),
+      state.children.map((c) => h("button", { class: "wish-kid", "aria-label": `${c.name} wünscht sich etwas`, onclick: () => start(c) }, face(c, 96)))),
+    list);
+  await wishesView(list, { canDecide: state.ctx.me.parent_unlocked, profiles: state.allProfiles, onChange: refreshWishBadge });
+}
+
+async function refreshWishBadge() {
+  touch();
+  const n = (await api("/wishes?status=open")).length;
+  const btn = document.querySelector(".k-wish");
+  if (!btn) return;
+  btn.querySelector(".badge")?.remove();
+  if (n) btn.append(h("span", { class: "badge" }, n));
 }
 
 function budgetLogin(body) {

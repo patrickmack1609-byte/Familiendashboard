@@ -9,6 +9,10 @@ Jede Person sieht nach Rolle das Wichtigste:
   Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
 - **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
+- **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen oder
+  eine Unternehmung (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
+  Push-Mitteilung und sagen Ja (Einkaufsliste bzw. Termin im Kalender) oder Nein; das Kind sieht die Antwort als Bild.
+- **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
 
@@ -80,6 +84,13 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
 | GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
 | GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
+| POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
+| DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
+| GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
+| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event, `title`, `image`, `when`); Mitteilung an die Eltern |
+| PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |
+| GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |
+| POST | `/push/subscribe`, `/push/unsubscribe`, `/push/status`, `/push/test` | Eltern | Mitteilungen auf diesem Handy an/aus, Test |
 | GET/POST | `/lists` | Eltern, Küche | Alle Listen / neue Liste (`name`, `icon`, `template`, `from_id` = Kopie z. B. einer Vorlage) |
 | GET/PATCH/DELETE | `/lists/{id}` | Eltern, Küche | Liste mit Einträgen / umbenennen, Vorlage ja/nein / löschen |
 | POST | `/lists/{id}/reset` | Eltern, Küche | Alle Haken zurücksetzen |

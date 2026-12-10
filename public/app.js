@@ -1,7 +1,8 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch } from "./ui.js";
+import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
+import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
@@ -135,17 +136,6 @@ function clockFace(iso) {
   );
 }
 
-function speak(text, card) {
-  if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "de-DE";
-  u.rate = 0.9;
-  card?.classList.add("speaking");
-  u.onend = () => card?.classList.remove("speaking");
-  speechSynthesis.speak(u);
-}
-
 function kidCard(e) {
   const when = e.sleeps === 0 ? "Heute" : e.sleeps === 1 ? "Morgen" : `In ${e.sleeps} Tagen`;
   const sentence = e.all_day ? `${when}: ${e.title}` : `${when} um ${timeOf(e.start)} Uhr: ${e.title}`;
@@ -174,8 +164,14 @@ async function renderKid(profile) {
     onpointerup: () => clearTimeout(timer), onpointerleave: () => clearTimeout(timer),
   }, "⚙︎");
 
+  const startWish = () => wishFlow(app, {
+    who: profile,
+    send: (body) => api("/wishes", { method: "POST", body }),
+    onDone: render, onCancel: render,
+  });
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, themeSwitch({ label: false }), hiddenSwitch)),
+    await kidWishBar(startWish),
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
       g.items.length
@@ -187,14 +183,23 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", listen: "Listen", budget: "Budget" };
-let activeTab = "kalender";
+const parentTabs = { kalender: "Kalender", listen: "Listen", wuensche: "Wünsche", budget: "Budget" };
+// Mitteilungen öffnen die App mit #wuensche oder #kalender
+let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
+addEventListener("hashchange", () => {
+  if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
+});
 
 async function renderParent(profile) {
   const content = h("section");
   const tabs = h("nav", { class: "tabs", role: "tablist" },
     Object.entries(parentTabs).map(([key, label]) =>
-      h("button", { role: "tab", "aria-selected": String(key === activeTab), onclick: () => { activeTab = key; render(); } }, label)));
+      h("button", { role: "tab", "aria-selected": String(key === activeTab), onclick: () => { activeTab = key; render(); } }, label,
+        key === "wuensche" ? h("span", { class: "badge inline", hidden: true, "data-wish-badge": "" }) : null)));
+  openWishCount().then((n) => {
+    const b = tabs.querySelector("[data-wish-badge]");
+    if (b && n) { b.textContent = n; b.hidden = false; }
+  });
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
@@ -203,13 +208,69 @@ async function renderParent(profile) {
         h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
         h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
     tabs, content);
-  const views = { kalender: viewCalendar, listen: (root) => listsView(root), budget: (root) => budgetView(root) };
+  const views = {
+    kalender: viewCalendar,
+    listen: (root) => listsView(root),
+    wuensche: async (root) => {
+      const profiles = await api("/profiles");
+      const pushBox = h("div");
+      const box = h("div");
+      root.append(pushBox, box);
+      pushControls().then((el) => pushBox.replaceChildren(el)).catch(() => {});
+      await wishesView(box, { profiles, onChange: updateWishBadge });
+    },
+    budget: (root) => budgetView(root),
+  };
   await views[activeTab](content);
+}
+
+async function updateWishBadge() {
+  const n = await openWishCount();
+  const b = document.querySelector("[data-wish-badge]");
+  if (b) { b.textContent = n; b.hidden = !n; }
+}
+
+/** Neuer Termin; der andere Elternteil bekommt eine Mitteilung aufs Handy. */
+function newEventForm(profiles) {
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const title = h("input", { placeholder: "Was?", "aria-label": "Titel", required: true });
+  const date = h("input", { type: "date", value: iso, "aria-label": "Datum", required: true });
+  const time = h("input", { type: "time", "aria-label": "Beginn (frei lassen = ganztägig)" });
+  const end = h("input", { type: "time", "aria-label": "Ende" });
+  const place = h("input", { placeholder: "Ort", "aria-label": "Ort" });
+  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id })]);
+  const msg = h("p", { class: "error", hidden: true });
+  const submit = async (ev) => {
+    ev.preventDefault();
+    try {
+      await api("/calendar/events", { method: "POST", body: {
+        title: title.value, date: date.value, time: time.value, end_time: end.value, location: place.value,
+        profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id),
+      } });
+      render();
+    } catch (err) {
+      msg.textContent = err.message; msg.hidden = false;
+    }
+  };
+  return h("details", { class: "new-event" },
+    h("summary", { class: "btn" }, "＋ Termin anlegen"),
+    h("form", { class: "event-form", onsubmit: submit },
+      title,
+      h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end),
+      place,
+      h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
+        who.map(([p, c]) => h("label", { class: "check" }, c, face(p, 28), p.name)),
+        h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)")),
+      msg,
+      h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+        h("span", { class: "quiet" }, "Der andere Elternteil bekommt eine Mitteilung."))));
 }
 
 async function viewCalendar(root) {
   const [events, profiles] = await Promise.all([api("/calendar?days=7"), api("/profiles")]);
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
+  root.append(newEventForm(profiles));
   const byDay = Map.groupBy ? Map.groupBy(events, (e) => dayOf(e.start)) : groupBy(events, (e) => dayOf(e.start));
   if (!events.length) root.append(h("p", { class: "quiet" }, "Keine Termine in den nächsten 7 Tagen."));
   for (const [day, items] of byDay) {
@@ -244,7 +305,10 @@ function eventRow(e, names) {
       e.bring ? h("div", {}, `🎒 ${e.bring}`) : null,
       e.pickup ? h("div", {}, `🚗 ${e.pickup}`) : null,
       e.note ? h("div", {}, `📝 ${e.note}`) : null,
-      h("details", {}, h("summary", { class: "quiet" }, "Zusatzinfos bearbeiten"), form)));
+      h("details", {}, h("summary", { class: "quiet" }, "Zusatzinfos bearbeiten"), form,
+        e.id.startsWith("app-")
+          ? confirmButton("Termin löschen", "Wirklich löschen?", async () => { await api(`/calendar/events/${e.id}`, { method: "DELETE" }); render(); })
+          : null)));
 }
 
 // ---------- Start ----------

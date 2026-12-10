@@ -82,6 +82,11 @@ Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim P
 - `https://<deine-domain>/api/health` zeigt `{"status":"ok"}`.
 - `https://<deine-domain>` öffnen, mit dem Familien-Passwort anmelden, Profil wählen.
 - Auf dem Handy über das Browser-Menü „Zum Startbildschirm hinzufügen“.
+- Mitteilungen aufs Handy: in der Eltern-App unter „Wünsche“ den Schalter „Mitteilungen auf diesem Handy“
+  einschalten und „Testmitteilung“ tippen. Auf dem iPhone geht das erst, wenn die App über Teilen →
+  „Zum Home-Bildschirm“ hinzugefügt und von dort geöffnet wurde (ab iOS 16.4). In `config.php` bei
+  `push_contact` eine eigene Adresse eintragen (Pflichtangabe der Push-Dienste). Die Schlüssel dafür
+  entstehen von selbst in `data/vapid.json` und gehören ins Backup.
 - Küchen-Display: im Kiosk-Browser die Domain öffnen, mit dem Familien-Passwort anmelden, in der
   Profilwahl „Als Küchen-Display einrichten“ tippen und mit einer Eltern-PIN bestätigen. Danach zeigt
   das Gerät dauerhaft die Wochenansicht. Beenden: Budget mit PIN öffnen, „Küchenmodus beenden“.
