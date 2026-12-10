@@ -49,7 +49,7 @@ async function renderProfilePicker() {
         h("button", {
           class: "profile", style: `background:${p.color}22`,
           onclick: () => (p.role === "parent" ? renderPin(p) : chooseProfile(p)),
-        }, face(p, p.role === "child" ? 120 : 80), h("strong", {}, p.name))
+        }, face(p, 110), h("strong", {}, p.name))
       )
     ),
     h("div", { class: "actions left", style: "margin-top:32px" },
@@ -96,7 +96,7 @@ function renderKitchenSetup(profiles) {
     h("p", { class: "quiet" }, "Dieses Gerät zeigt dann den Familienkalender als Wochenansicht und die Listen. "
       + "Private Termine erscheinen dort nicht, das Budget nur nach Eltern-PIN. Welches Elternteil bestätigt?"),
     h("div", { class: "profiles" }, parents.map((p) =>
-      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => confirm(p) }, face(p, 80), h("strong", {}, p.name)))),
+      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => confirm(p) }, face(p, 110), h("strong", {}, p.name)))),
     h("button", { class: "btn secondary", style: "margin-top:24px", onclick: render }, "Abbrechen"),
   );
 }

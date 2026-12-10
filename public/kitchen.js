@@ -192,7 +192,7 @@ function budgetLogin(body) {
   body.replaceChildren(
     h("p", {}, "Das Budget sehen nur Eltern. Wer bist du?"),
     h("div", { class: "profiles" }, state.parents.map((p) =>
-      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 88), h("strong", {}, p.name)))));
+      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 110), h("strong", {}, p.name)))));
 }
 
 function paintCountdown() {
