@@ -1,7 +1,7 @@
 // Wünsche der Kinder: per Bildkacheln wünschen (ohne Lesen), Eltern sagen Ja oder Nein.
 // Dazu die Push-Mitteilungen fürs Eltern-Handy.
 
-import { h, api, face, speak } from "./ui.js";
+import { h, api, face, speak, dateField, timeField } from "./ui.js";
 
 const SHOP = [
   ["🍓", "Erdbeeren"], ["🍌", "Bananen"], ["🍎", "Äpfel"], ["🍇", "Trauben"], ["🥒", "Gurke"], ["🥕", "Karotten"],
@@ -107,15 +107,15 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
 
   const card = (w) => {
     const kid = byId[w.profile_id];
-    const date = w.kind === "event" ? h("input", { type: "date", value: w.suggested_date || "", "aria-label": "Datum" }) : null;
-    const time = w.kind === "event" ? h("input", { type: "time", "aria-label": "Uhrzeit (frei lassen = ganztägig)" }) : null;
+    const date = w.kind === "event" ? dateField(w.suggested_date || "") : null;
+    const time = w.kind === "event" ? timeField("Uhrzeit") : null;
     const msg = h("p", { class: "error", hidden: true });
     const decide = async (status) => {
       const body = { status };
       if (status === "accepted" && date) {
-        if (!date.value) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
-        body.date = date.value;
-        if (time.value) body.time = time.value;
+        if (!date.iso()) { msg.textContent = "Bitte ein Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+        body.date = date.iso();
+        if (time.value()) body.time = time.value();
       }
       try {
         await api(`/wishes/${w.id}`, { method: "PATCH", body });
@@ -135,7 +135,7 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
           ? h("div", { class: "meta" }, `${STATUS[w.status].icon} ${w.status === "accepted" ? "Ja" : "Nein"}, ${w.decided_by}`)
           : null,
         w.status === "open" && canDecide && date
-          ? h("div", { class: "add wish-date" }, date, time, h("span", { class: "quiet" }, "Uhrzeit frei lassen = ganztägig"))
+          ? h("div", { class: "add wish-date" }, date, time, h("span", { class: "quiet" }, "ohne Uhrzeit = ganztägig"))
           : null,
         msg),
       w.status === "open" && canDecide

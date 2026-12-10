@@ -446,7 +446,7 @@ final class App
     private function germanDay(DateTimeImmutable $d): string
     {
         $days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-        return $days[(int) $d->format('N') - 1] . ' ' . $d->format('j.n.');
+        return $days[(int) $d->format('N') - 1] . ' ' . $d->format('d.m.Y');
     }
 
     // --- Wünsche der Kinder ------------------------------------------------------------

@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Das Budget braucht die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, face, pinPad, themeSwitch } from "./ui.js";
+import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -54,15 +54,15 @@ export async function renderKitchen(app, ctx) {
   const paintClock = () => {
     const now = new Date();
     clock.replaceChildren(
-      h("strong", {}, now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })),
-      h("span", {}, now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })));
+      h("strong", {}, timeOf(now)),
+      h("span", {}, dayOf(now)));
   };
   paintClock();
   state.paintClock = paintClock;
 
   const thisWeek = iso(state.week) === iso(mondayOf(new Date()));
   const sunday = addDays(state.week, 6);
-  const range = `${state.week.toLocaleDateString("de-DE", { day: "numeric", month: "short" })} – ${sunday.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })}`;
+  const range = `${dateDe(state.week)} – ${dateDe(sunday)}`;
 
   const header = h("header", { class: "k-head" },
     clock,
@@ -133,7 +133,7 @@ function showEvent(e) {
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } },
     h("div", { class: "k-card" },
       h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, e.title)),
-      h("p", {}, new Date(e.start).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" }),
+      h("p", {}, dayOf(e.start),
         e.all_day ? " · ganztägig" : ` · ${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
       h("div", { class: "k-who big" }, who.length ? who.map((p) => h("span", { class: "k-person" }, face(p, 40), p.name)) : "Ganze Familie"),
       e.location ? h("p", {}, `📍 ${e.location}`) : null,

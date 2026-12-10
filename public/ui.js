@@ -39,8 +39,56 @@ export async function api(path, options = {}) {
 }
 
 export const euro = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
-export const timeOf = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-export const dayOf = (iso) => new Date(iso).toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+// Deutsche Anzeige unabhängig von der Spracheinstellung des Geräts: 10.12.2026 und 07:05 (24 Stunden).
+const pad = (n) => String(n).padStart(2, "0");
+export const WEEKDAY_NAMES = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+export const dateDe = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const dayOf = (iso) => { const d = new Date(iso); return `${WEEKDAY_NAMES[d.getDay()]}, ${dateDe(d)}`; };
+
+/** Liest „TT.MM.JJJJ“ (auch „1.2.26“); gibt JJJJ-MM-TT oder null zurück. */
+export function parseDateDe(text) {
+  const m = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?\s*$/.exec(text);
+  if (!m) return null;
+  const year = !m[3] ? new Date().getFullYear() : m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const d = new Date(year, Number(m[2]) - 1, Number(m[1]));
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? isoDate(d) : null;
+}
+
+/**
+ * Datumsfeld im Format TT.MM.JJJJ mit ‹ › für einen Tag zurück/vor (gut per Touch).
+ * Eigenes Feld statt <input type="date">, weil das je nach Gerätesprache MM/DD/YYYY zeigt.
+ * Element mit .iso() → "JJJJ-MM-TT", "" (leer) oder null (ungültig).
+ */
+export function dateField(iso = "", label = "Datum") {
+  const input = h("input", { class: "date-de", inputmode: "decimal", placeholder: "TT.MM.JJJJ", "aria-label": `${label} (TT.MM.JJJJ)`,
+    value: iso ? dateDe(new Date(`${iso}T12:00`)) : "", maxlength: 10 });
+  const step = (n) => {
+    const cur = parseDateDe(input.value);
+    const d = cur ? new Date(`${cur}T12:00`) : new Date();
+    if (cur) d.setDate(d.getDate() + n);
+    input.value = dateDe(d);
+  };
+  const el = h("span", { class: "date-field" },
+    h("button", { type: "button", class: "step", "aria-label": "Einen Tag früher", onclick: () => step(-1) }, "‹"),
+    input,
+    h("button", { type: "button", class: "step", "aria-label": "Einen Tag später", onclick: () => step(1) }, "›"));
+  el.iso = () => (input.value.trim() ? parseDateDe(input.value) : "");
+  return el;
+}
+
+/** Uhrzeit im 24-Stunden-Format (00:00–23:59) mit zwei Auswahllisten. .value() → "HH:MM" oder "". */
+export function timeField(label = "Uhrzeit", value = "") {
+  const [hh, mm] = value ? value.split(":") : ["", ""];
+  const hour = h("select", { "aria-label": `${label}, Stunde` }, h("option", { value: "" }, "--"),
+    Array.from({ length: 24 }, (_, i) => h("option", { value: pad(i), selected: pad(i) === hh }, pad(i))));
+  const minute = h("select", { "aria-label": `${label}, Minute` },
+    Array.from({ length: 12 }, (_, i) => h("option", { value: pad(i * 5), selected: pad(i * 5) === mm }, pad(i * 5))));
+  const el = h("span", { class: "time-field" }, hour, ":", minute, h("span", { class: "quiet" }, "Uhr"));
+  el.value = () => (hour.value ? `${hour.value}:${minute.value}` : "");
+  return el;
+}
 const isImageUrl = (s) => /^(\/|https?:)/.test(s);
 
 export function picture(image, alt) {

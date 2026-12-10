@@ -245,3 +245,9 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .who-pick .check { gap: 6px; }
 .kitchen .wish-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .kitchen .wish-tile.kind .wish-pic { font-size: 84px; }
+
+/* Datum TT.MM.JJJJ und Uhrzeit 24 h (eigene Felder, unabhängig von der Gerätesprache) */
+.date-field, .time-field { display: inline-flex; align-items: center; gap: 4px; }
+.date-field input.date-de { width: 7.5em; min-width: 0; flex: 0 0 auto; text-align: center; }
+.date-field .step { min-width: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.2rem; }
+.time-field select { min-height: 40px; padding: 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }

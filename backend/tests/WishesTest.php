@@ -185,7 +185,7 @@ function test_push_new_event_goes_to_other_parent_only(): void
     same(['https://push.example/zwei'], array_column($GLOBALS['push_sent'], 'url'), 'nur der andere Elternteil');
     $msg = decrypt_push($phoneTwo, $GLOBALS['push_sent'][0]['body']);
     same('📅 Neuer Termin von Elternteil 1', $msg['title']);
-    same('Elternabend · Di 15.12., 19:30 Uhr', $msg['body']);
+    same('Elternabend · Di 15.12.2026, 19:30 Uhr', $msg['body']);
 }
 
 function test_push_drops_expired_subscription(): void

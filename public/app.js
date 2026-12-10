@@ -1,7 +1,7 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
+import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, dateField, timeField, isoDate } from "./ui.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
@@ -232,20 +232,19 @@ async function updateWishBadge() {
 
 /** Neuer Termin; der andere Elternteil bekommt eine Mitteilung aufs Handy. */
 function newEventForm(profiles) {
-  const today = new Date();
-  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const title = h("input", { placeholder: "Was?", "aria-label": "Titel", required: true });
-  const date = h("input", { type: "date", value: iso, "aria-label": "Datum", required: true });
-  const time = h("input", { type: "time", "aria-label": "Beginn (frei lassen = ganztägig)" });
-  const end = h("input", { type: "time", "aria-label": "Ende" });
+  const date = dateField(isoDate(new Date()));
+  const time = timeField("Beginn");
+  const end = timeField("Ende");
   const place = h("input", { placeholder: "Ort", "aria-label": "Ort" });
   const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id })]);
   const msg = h("p", { class: "error", hidden: true });
   const submit = async (ev) => {
     ev.preventDefault();
+    if (!date.iso()) { msg.textContent = "Bitte ein Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
     try {
       await api("/calendar/events", { method: "POST", body: {
-        title: title.value, date: date.value, time: time.value, end_time: end.value, location: place.value,
+        title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
         profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id),
       } });
       render();
