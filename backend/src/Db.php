@@ -216,10 +216,10 @@ final class Db
         }
     }
 
-    /** Nur ein schlichter Dateiname (kein Pfad), Endung jpg, png oder webp. */
+    /** Nur ein schlichter Dateiname (kein Pfad), Endung jpg, png, webp oder svg (gezeichneter Avatar). */
     public static function photoName(string $name): string
     {
-        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(jpe?g|png|webp)$/i', $name)) {
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(jpe?g|png|webp|svg)$/i', $name)) {
             throw new \InvalidArgumentException("Ungültiger Bild-Dateiname: $name");
         }
         return $name;

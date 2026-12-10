@@ -66,7 +66,8 @@ den Wert in `config.php` eintragen und die Datei hochladen. PINs dann über `see
 
 Fotos der Familie gehören nicht ins Git und nicht in den öffentlichen Webordner. Sie liegen in
 `data/fotos/` (neben der Datenbank) und werden nur an angemeldete Geräte ausgeliefert.
-Am besten quadratische Ausschnitte der Gesichter, etwa 512 × 512 Pixel. Per SFTP hochladen und dann:
+Am besten quadratische Ausschnitte der Gesichter, etwa 512 × 512 Pixel, oder gezeichnete Avatare als SVG
+(ohne Skripte). Per SFTP hochladen und dann:
 
 ```sh
 php backend/bin/foto-setzen.php "Kind 1" ~/kind1.jpg   # Name wie im Profil

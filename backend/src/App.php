@@ -217,7 +217,7 @@ final class App
         if ($file === '' || !is_file($file)) {
             throw new HttpError(404, 'Kein Foto');
         }
-        $types = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+        $types = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'svg' => 'image/svg+xml'];
         $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? null;
         if ($type === null) {
             throw new HttpError(404, 'Kein Foto');
@@ -225,6 +225,8 @@ final class App
         $response = new Response(200, (string) file_get_contents($file));
         $response->headers['Content-Type'] = $type;
         $response->headers['Cache-Control'] = 'private, max-age=604800';
+        // Ein SVG-Avatar darf nichts nachladen oder ausführen, auch wenn jemand die Adresse direkt öffnet.
+        $response->headers['Content-Security-Policy'] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
         return $response;
     }
 

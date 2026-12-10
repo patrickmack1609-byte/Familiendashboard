@@ -167,4 +167,11 @@ function test_profile_photo_only_for_logged_in_devices(): void
     same(401, client($app)->get($url)->status, 'ohne Anmeldung kein Foto');
     same(null, $c->profile('parent')['photo']);
     same(404, $c->get('/api/profiles/' . $c->profile('parent')['id'] . '/photo')->status);
+
+    // Gezeichneter Avatar als SVG, mit strenger Inhaltsrichtlinie
+    file_put_contents("$dir/avatar.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"/></svg>');
+    $app->pdo->exec("UPDATE profiles SET photo = 'avatar.svg' WHERE role = 'parent'");
+    $r = $c->get($c->profile('parent')['photo']);
+    same('image/svg+xml', $r->headers['Content-Type']);
+    check(str_contains($r->headers['Content-Security-Policy'], "default-src 'none'"), 'CSP für SVG');
 }

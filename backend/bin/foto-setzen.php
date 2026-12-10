@@ -41,8 +41,16 @@ if ($source === '--entfernen') {
 
 $info = @getimagesize($source);
 $ext = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'][$info[2] ?? 0] ?? null;
+if ($ext === null && is_file($source)) {
+    // Gezeichneter Avatar als SVG: nur reine Grafik, ohne Skripte und ohne nachgeladene Dateien
+    $svg = (string) file_get_contents($source, false, null, 0, 512 * 1024);
+    if (preg_match('/<svg[\s>]/i', $svg) && !preg_match('/<script|\bon\w+\s*=|<foreignObject|(href|src)\s*=\s*["\']\s*(?!#|data:image\/)/i', $svg)) {
+        $ext = 'svg';
+        $info = [0 => 'SVG', 1 => 'SVG'];
+    }
+}
 if ($ext === null) {
-    fwrite(STDERR, "Keine Bilddatei (JPG, PNG oder WebP): $source\n");
+    fwrite(STDERR, "Keine Bilddatei (JPG, PNG, WebP oder SVG ohne Skripte): $source\n");
     exit(1);
 }
 if (!is_dir($dir)) {
@@ -53,4 +61,4 @@ $file = "profil-{$profile['id']}-" . bin2hex(random_bytes(4)) . ".$ext";
 copy($source, "$dir/$file");
 chmod("$dir/$file", 0600);
 $pdo->prepare('UPDATE profiles SET photo = ? WHERE id = ?')->execute([$file, $profile['id']]);
-fwrite(STDOUT, "Foto für {$profile['name']} gespeichert ({$info[0]} x {$info[1]} Pixel).\n");
+fwrite(STDOUT, $ext === 'svg' ? "Avatar für {$profile['name']} gespeichert.\n" : "Foto für {$profile['name']} gespeichert ({$info[0]} x {$info[1]} Pixel).\n");
