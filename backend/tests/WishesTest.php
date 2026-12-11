@@ -246,7 +246,7 @@ function test_push_encryption_matches_rfc8291_example(): void
         Push::b64u($body));
 }
 
-function test_meal_wish_becomes_meal_in_calendar(): void
+function test_meal_wish_lands_in_meal_plan(): void
 {
     $app = new_app();   // Donnerstag, 10.12.2026
     $kid = client($app)->asChild();
@@ -256,11 +256,51 @@ function test_meal_wish_becomes_meal_in_calendar(): void
     same('meal', $wish['kind']);
     same('2026-12-11', $wish['suggested_date']);
     $parent = client($app)->asParent();
-    same(200, $parent->patch("/api/wishes/{$wish['id']}", ['status' => 'accepted', 'time' => '12:00'])->status);
-    $meal = array_values(array_filter($kid->get('/api/calendar')->data(), fn ($e) => $e['title'] === 'Essen: Spaghetti'));
-    same(1, count($meal), 'Essen steht im Kalender');
-    same('🍝', $meal[0]['image']);
-    same('2026-12-11T12:00:00+01:00', $meal[0]['start']);
+    same(200, $parent->patch("/api/wishes/{$wish['id']}", ['status' => 'accepted', 'slot' => 'mittag'])->status);
+    same([], array_values(array_filter($kid->get('/api/calendar')->data(), fn ($e) => str_contains($e['title'], 'Spaghetti'))), 'nicht im Kalender');
+    $plan = $kid->get('/api/meals')->data();
+    same('2026-12-07', $plan['from'], 'Montag dieser Woche');
+    same(1, count($plan['meals']));
+    $m = $plan['meals'][0];
+    same(['2026-12-11', 'mittag', 'Spaghetti', '🍝', $wish['profile_id'], $wish['id']],
+        [$m['day'], $m['slot'], $m['title'], $m['image'], $m['wished_by'], $m['wish_id']]);
+    same($wish['profile_name'], $m['wished_by_name']);
+    // "irgendwann" braucht ein Datum; falscher slot wird abgelehnt und der Wunsch bleibt offen
+    $soon = $kid->post('/api/wishes', ['kind' => 'meal', 'title' => 'Pizza', 'image' => '🍕', 'when' => 'bald'])->data();
+    same(400, $parent->patch("/api/wishes/{$soon['id']}", ['status' => 'accepted'])->status);
+    same(400, $parent->patch("/api/wishes/{$soon['id']}", ['status' => 'accepted', 'date' => '2026-12-14', 'slot' => 'nachts'])->status);
+    same('open', $parent->get("/api/wishes?status=open")->data()[0]['status']);
+    same(200, $parent->patch("/api/wishes/{$soon['id']}", ['status' => 'accepted', 'date' => '2026-12-14'])->status);
+    $next = $parent->get('/api/meals?from=2026-12-14&days=7')->data()['meals'];
+    same([['Pizza', 'abend']], array_map(fn ($x) => [$x['title'], $x['slot']], $next), 'ohne Angabe: Abendessen');
+}
+
+function test_meal_plan_rules(): void
+{
+    $app = new_app();
+    $parent = client($app)->asParent();
+    $r = $parent->post('/api/meals', ['day' => '2026-12-10', 'slot' => 'abend', 'title' => 'Kässpatzn', 'image' => '🧀', 'note' => 'Oma kommt']);
+    same(201, $r->status, $r->body);
+    $id = $r->data()['id'];
+    same('Elternteil 1', $r->data()['created_by']);
+    same(400, $parent->post('/api/meals', ['day' => '10.12.2026', 'slot' => 'abend', 'title' => 'x'])->status);
+    same(400, $parent->post('/api/meals', ['day' => '2026-12-10', 'slot' => 'abend', 'title' => ''])->status);
+    same(400, $parent->get('/api/meals?days=99')->status);
+    $u = $parent->patch("/api/meals/$id", ['slot' => 'mittag', 'day' => '2026-12-11']);
+    same(['2026-12-11', 'mittag', 'Kässpatzn', 'Oma kommt'], [$u->data()['day'], $u->data()['slot'], $u->data()['title'], $u->data()['note']]);
+    // Kinder lesen, schreiben nicht
+    $kid = client($app)->asChild();
+    same(1, count($kid->get('/api/meals')->data()['meals']));
+    same(403, $kid->post('/api/meals', ['day' => '2026-12-10', 'title' => 'Eis'])->status);
+    same(403, $kid->call('DELETE', "/api/meals/$id")->status);
+    same(401, client($app)->get('/api/meals')->status);
+    same(404, $parent->call('DELETE', '/api/meals/999')->status);
+    same(200, $parent->call('DELETE', "/api/meals/$id")->status);
+    same([], $parent->get('/api/meals')->data()['meals']);
+    // Küchen-Display: lesen und eintragen ohne PIN
+    $k = client($app)->asKitchen();
+    same(201, $k->post('/api/meals', ['day' => '2026-12-12', 'slot' => 'mittag', 'title' => 'Suppe'])->status);
+    same('Küche', $k->get('/api/meals')->data()['meals'][0]['created_by']);
 }
 
 function test_old_wishes_table_learns_meal(): void

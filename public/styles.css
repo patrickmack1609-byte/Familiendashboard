@@ -150,7 +150,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .badge { position: absolute; top: -6px; right: -6px; background: var(--warn); color: #fff; border-radius: 99px;
   font-size: .8rem; min-width: 22px; height: 22px; display: grid; place-items: center; padding: 0 6px; }
 .k-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 8px; min-height: 0; }
-.k-day { background: var(--card); border-radius: 14px; border: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr; min-height: 0; overflow: hidden; }
+.k-day { background: var(--card); border-radius: 14px; border: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; overflow: hidden; }
 .k-day.weekend { background: color-mix(in srgb, var(--card) 85%, var(--accent) 6%); }
 .k-day.past { opacity: .55; }
 .k-day.today { border: 3px solid var(--accent); }
@@ -340,3 +340,40 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .add .tax-check { flex: none; }
 .expense { min-width: 0; }
 .expense .what { min-width: 0; overflow-wrap: break-word; }
+
+/* Essensplan */
+.meal-week { display: grid; gap: 10px; margin-top: 10px; }
+.meal-day { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.meal-day.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.meal-day.past { opacity: .65; }
+.meal-dayhead { display: flex; gap: 8px; align-items: baseline; }
+.meal-slot { display: grid; gap: 4px; }
+.meal-slot-head { display: flex; gap: 6px; align-items: center; color: var(--quiet); font-size: .9rem; }
+.meal-add-btn { margin-left: auto; }
+.meal { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.meal > div { flex-basis: 100%; }
+.meal-tap { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.meal-pic { font-size: 1.8rem; line-height: 1; }
+.meal-main { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.meal-main .meta { flex-basis: 100%; }
+.tag.wish { background: #fff1c7; color: #8a5a00; margin-left: 0; }
+:root[data-theme="dark"] .tag.wish { background: #4a3d00; color: #ffd76a; }
+.meal-form { display: grid; gap: 8px; background: var(--bg); border-radius: 10px; padding: 10px; }
+.meal-form .add { display: flex; gap: 8px; }
+.meal-form .add input { flex: 1 1 0; min-width: 0; }
+.meal-quick { display: flex; flex-wrap: wrap; gap: 4px; }
+.meal-chip { font-size: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 44px; cursor: pointer; }
+.kitchen .meal-week { grid-template-columns: 1fr; }
+/* Küche: Essen unten in jedem Tag */
+.k-meals { border: 0; border-top: 1px dashed var(--line); background: none; color: var(--ink); font: inherit; font-size: .85rem; text-align: left; padding: 6px 8px; display: grid; gap: 2px; cursor: pointer; }
+.k-meal { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-meal.empty { color: var(--quiet); }
+/* Kinder: heute und morgen essen */
+.kid-meals { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--card); border-radius: 20px; padding: 10px 14px; margin: 12px 0; }
+.kid-meals-icon { font-size: 2.2rem; }
+.kid-meal-day { display: flex; gap: 8px; align-items: center; }
+.kid-meal-label { display: flex; gap: 4px; align-items: center; color: var(--quiet); font-size: .9rem; }
+.kid-meal { position: relative; background: var(--bg); border: 2px solid transparent; border-radius: 16px; padding: 6px 10px; cursor: pointer; }
+.kid-meal.speaking { border-color: var(--accent); }
+.kid-meal-pic { font-size: 3rem; line-height: 1; }
+.kid-meal-when { position: absolute; top: -6px; right: -6px; font-size: 1.1rem; }

@@ -75,6 +75,21 @@ final class Db
             wish_id      INTEGER REFERENCES wishes(id) ON DELETE SET NULL
         );
 
+        -- Essensplan: je Tag Mittag- und Abendessen (auch angenommene Essenswünsche der Kinder)
+        CREATE TABLE IF NOT EXISTS meals (
+            id          INTEGER PRIMARY KEY,
+            day         TEXT NOT NULL,                      -- JJJJ-MM-TT
+            slot        TEXT NOT NULL CHECK (slot IN ('mittag', 'abend')),
+            title       TEXT NOT NULL,
+            image       TEXT NOT NULL DEFAULT '🍽️',
+            note        TEXT NOT NULL DEFAULT '',
+            wish_id     INTEGER REFERENCES wishes(id) ON DELETE SET NULL,
+            wished_by   INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+            created_by  TEXT NOT NULL DEFAULT 'app',
+            created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_meals_day ON meals (day);
+
         -- Handys der Eltern, die Push-Mitteilungen bekommen
         CREATE TABLE IF NOT EXISTS push_subscriptions (
             id          INTEGER PRIMARY KEY,

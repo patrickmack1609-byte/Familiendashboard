@@ -6,6 +6,7 @@ import { eventEditor } from "./events.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
+import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView } from "./budget.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
@@ -195,6 +196,7 @@ async function renderKid(profile) {
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, themeSwitch({ label: false }), hiddenSwitch)),
     await kidWishBar(startWish),
+    (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
       g.items.length
@@ -206,7 +208,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", listen: "Listen", wuensche: "Wünsche", budget: "Budget", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wuensche: "Wünsche", budget: "Budget", einstellungen: "⚙️" };
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
@@ -236,6 +238,7 @@ async function renderParent(profile) {
   passkeyOffer(profile).then((el) => { if (el) tabs.before(el); }).catch(() => {});
   const views = {
     kalender: viewCalendar,
+    essen: (root) => mealPlanView(root),
     listen: (root) => listsView(root),
     wuensche: async (root) => {
       const profiles = await api("/profiles");

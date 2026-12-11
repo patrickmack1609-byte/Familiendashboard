@@ -2,6 +2,7 @@
 // Dazu die Push-Mitteilungen fürs Eltern-Handy.
 
 import { h, api, face, speak, dateField, timeField } from "./ui.js";
+import { MEAL_CHOICES, SLOTS } from "./meals.js";
 
 const SHOP = [
   ["🍓", "Erdbeeren"], ["🍌", "Bananen"], ["🍎", "Äpfel"], ["🍇", "Trauben"], ["🥒", "Gurke"], ["🥕", "Karotten"],
@@ -12,11 +13,6 @@ const DO = [
   ["🛝", "Spielplatz"], ["🏊", "Schwimmbad"], ["👵", "Oma besuchen"], ["🦁", "Zoo"], ["🍨", "Eis essen gehen"], ["🚲", "Fahrrad fahren"],
   ["🎨", "Basteln"], ["📚", "Bücherei"], ["👫", "Freunde treffen"], ["🎬", "Kino"], ["🌲", "In den Wald"], ["🐴", "Ponyreiten"],
   ["🍰", "Kuchen backen"], ["🛁", "Schaumbad"],
-];
-const MEAL = [
-  ["🍝", "Spaghetti"], ["🍕", "Pizza"], ["🥞", "Pfannkuchen"], ["🐟", "Fischstäbchen"], ["🥩", "Schnitzel"], ["🍮", "Kaiserschmarrn"],
-  ["🍟", "Pommes"], ["🍔", "Burger"], ["🥣", "Suppe"], ["🍚", "Reis"], ["🥔", "Kartoffelbrei"], ["🌭", "Würstchen"],
-  ["🥨", "Brezn"], ["🍗", "Hähnchen"], ["🥗", "Salat"], ["🌯", "Wraps"], ["🥟", "Maultaschen"], ["🧆", "Knödel"],
 ];
 const KIND = { shopping: "Einkauf", event: "Unternehmung", meal: "Essen" };
 const WHEN = [["heute", "☀️", "Heute"], ["morgen", "🌅", "Morgen"], ["wochenende", "🎈", "Am Wochenende"], ["bald", "🌙", "Irgendwann"]];
@@ -81,7 +77,7 @@ export function wishFlow(root, { send, onDone, onCancel, who = null }) {
       big(icon, label, () => done({ kind, title, image, when: key })))));
 
   const pickItem = (kind) => screen(
-    h("div", { class: "wish-grid" }, ({ shopping: SHOP, event: DO, meal: MEAL })[kind].map(([icon, label]) =>
+    h("div", { class: "wish-grid" }, ({ shopping: SHOP, event: DO, meal: MEAL_CHOICES })[kind].map(([icon, label]) =>
       big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(kind, label, icon))))));
 
   screen(h("div", { class: "wish-grid kinds" },
@@ -115,14 +111,16 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
   const card = (w) => {
     const kid = byId[w.profile_id];
     const date = w.kind !== "shopping" ? dateField(w.suggested_date || "") : null;
-    const time = w.kind !== "shopping" ? timeField("Uhrzeit") : null;
+    const time = w.kind === "event" ? timeField("Uhrzeit") : null;
+    const slot = w.kind === "meal" ? h("select", { "aria-label": "Mahlzeit" }, SLOTS.map(([key, icon, label]) => h("option", { value: key, selected: key === "abend" }, `${icon} ${label}`))) : null;
     const msg = h("p", { class: "error", hidden: true });
     const decide = async (status) => {
       const body = { status };
       if (status === "accepted" && date) {
         if (!date.iso()) { msg.textContent = "Bitte ein Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
         body.date = date.iso();
-        if (time.value()) body.time = time.value();
+        if (time?.value()) body.time = time.value();
+        if (slot) body.slot = slot.value;
       }
       try {
         await api(`/wishes/${w.id}`, { method: "PATCH", body });
@@ -142,12 +140,12 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
           ? h("div", { class: "meta" }, `${STATUS[w.status].icon} ${w.status === "accepted" ? "Ja" : "Nein"}, ${w.decided_by}`)
           : null,
         w.status === "open" && canDecide && date
-          ? h("div", { class: "add wish-date" }, date, time, h("span", { class: "quiet" }, "ohne Uhrzeit = ganztägig"))
+          ? h("div", { class: "add wish-date" }, date, time ?? slot, h("span", { class: "quiet" }, slot ? "kommt in den Essensplan" : "ohne Uhrzeit = ganztägig"))
           : null,
         msg),
       w.status === "open" && canDecide
         ? h("div", { class: "wish-actions" },
-            h("button", { class: "btn", onclick: () => decide("accepted") }, w.kind === "shopping" ? "✓ Auf die Liste" : "✓ Ja, eintragen"),
+            h("button", { class: "btn", onclick: () => decide("accepted") }, ({ shopping: "✓ Auf die Liste", meal: "✓ In den Essensplan" })[w.kind] ?? "✓ Ja, eintragen"),
             h("button", { class: "btn secondary", onclick: () => decide("declined") }, "Nein"))
         : null);
   };

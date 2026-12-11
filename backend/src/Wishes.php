@@ -79,8 +79,8 @@ final class Wishes
     }
 
     /**
-     * Eltern entscheiden. Angenommen: Einkauf -> Einkaufsliste, Unternehmung und Essen -> Kalender.
-     * @param array<string,mixed> $body status, date (JJJJ-MM-TT), time (HH:MM), answer
+     * Eltern entscheiden. Angenommen: Einkauf -> Einkaufsliste, Unternehmung -> Kalender, Essen -> Essensplan.
+     * @param array<string,mixed> $body status, date (JJJJ-MM-TT), time (HH:MM, Unternehmung), slot (mittag/abend, Essen), answer
      * @return array<string,mixed>
      */
     public function decide(int $id, array $body, string $by): array
@@ -98,8 +98,22 @@ final class Wishes
             $lists = new Lists($this->pdo);
             $lists->addItem($lists->shoppingId(), ['title' => $wish['title']], "Wunsch von {$wish['profile_name']}");
         }
-        if ($status === 'accepted' && $wish['kind'] !== 'shopping') {
+        if ($status === 'accepted' && $wish['kind'] === 'event') {
             $this->addEvent($wish, $body, $by);
+        }
+        if ($status === 'accepted' && $wish['kind'] === 'meal') {
+            $day = (string) ($body['date'] ?? '') ?: ($wish['suggested_date'] ?? '');
+            if ($day === '') {
+                $this->pdo->rollBack();
+                throw new HttpError(400, 'Für diesen Wunsch bitte ein Datum (date, JJJJ-MM-TT) angeben');
+            }
+            try {
+                (new Meals($this->pdo, $this->tz, $this->today))->create(['day' => $day, 'slot' => $body['slot'] ?? 'abend',
+                    'title' => $wish['title'], 'image' => $wish['image'], 'note' => "Wunsch von {$wish['profile_name']}"], $by, $wish['id'], $wish['profile_id']);
+            } catch (\Throwable $e) {
+                $this->pdo->rollBack();
+                throw $e;
+            }
         }
         $this->pdo->prepare("UPDATE wishes SET status = ?, answer = ?, decided_by = ?, decided_at = datetime('now') WHERE id = ?")
             ->execute([$status, self::text($body['answer'] ?? '', 200), $by, $id]);
@@ -153,15 +167,15 @@ final class Wishes
             }
             [$hh, $mm] = array_map('intval', explode(':', $time));
             $start = $day->setTime($hh, $mm);
-            $end = $start->modify($wish['kind'] === 'meal' ? '+1 hour' : '+2 hours');
+            $end = $start->modify('+2 hours');
         } else {
             $start = $day;
             $end = $day->modify('+1 day');
         }
         $this->pdo->prepare('INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, description, created_by, wish_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$wish['kind'] === 'meal' ? "Essen: {$wish['title']}" : $wish['title'], $wish['image'], $start->format(DATE_ATOM), $end->format(DATE_ATOM), (int) ($time === ''),
-                json_encode([(int) $wish['profile_id']]), ($wish['kind'] === 'meal' ? 'Essenswunsch' : 'Wunsch') . " von {$wish['profile_name']}", $by, $wish['id']]);
+            ->execute([$wish['title'], $wish['image'], $start->format(DATE_ATOM), $end->format(DATE_ATOM), (int) ($time === ''),
+                json_encode([(int) $wish['profile_id']]), "Wunsch von {$wish['profile_name']}", $by, $wish['id']]);
     }
 
     /** @return list<array<string,mixed>> */

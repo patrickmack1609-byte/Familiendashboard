@@ -132,6 +132,14 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            // Essensplan
+            ['GET', '#^/meals$#', fn () => $this->listMeals($r, $auth)],
+            ['POST', '#^/meals$#', fn () => Response::json($this->meals()->create($r->json(), $auth->requireListAccess()), 201)],
+            ['PATCH', '#^/meals/(?<id>\d+)$#', fn (array $a) => $this->changeMeal($auth, fn (Meals $m) => $m->update((int) $a['id'], $r->json()))],
+            ['DELETE', '#^/meals/(?<id>\d+)$#', fn (array $a) => $this->changeMeal($auth, function (Meals $m) use ($a) {
+                $m->delete((int) $a['id']);
+                return ['deleted' => (int) $a['id']];
+            })],
             // Wünsche der Kinder
             ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
             ['POST', '#^/wishes$#', fn () => $this->addWish($r, $auth)],
@@ -563,6 +571,33 @@ final class App
     }
 
     // --- Wünsche der Kinder ------------------------------------------------------------
+
+    // --- Essensplan ---------------------------------------------------------------------
+
+    private function meals(): Meals
+    {
+        return new Meals($this->pdo, $this->tz, $this->today());
+    }
+
+    /** Lesen: Küche und jedes Profil (Kinder sehen die Bilder). */
+    private function listMeals(Request $r, Auth $auth): Response
+    {
+        if (!$auth->isKitchen()) {
+            $auth->currentProfile();
+        }
+        $days = $r->query['days'] ?? '7';
+        if (!is_string($days) || !preg_match('/^\d{1,2}$/', $days)) {
+            throw new HttpError(400, 'days muss eine Zahl sein');
+        }
+        $from = $r->query['from'] ?? null;
+        return Response::json($this->meals()->range(is_string($from) ? $from : null, (int) $days));
+    }
+
+    private function changeMeal(Auth $auth, callable $action): Response
+    {
+        $auth->requireListAccess();
+        return Response::json($action($this->meals()));
+    }
 
     private function wishes(): Wishes
     {
