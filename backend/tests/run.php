@@ -28,13 +28,19 @@ final class Client
     {
     }
 
-    public function call(string $method, string $path, ?array $json = null, array $headers = []): Response
+    /** Rohdaten schicken (z. B. ein Foto). */
+    public function upload(string $path, string $bytes, string $type = 'image/jpeg'): Response
+    {
+        return $this->call('POST', $path, null, ['Content-Type' => $type], $bytes);
+    }
+
+    public function call(string $method, string $path, ?array $json = null, array $headers = [], ?string $raw = null): Response
     {
         $url = parse_url($path);
         parse_str($url['query'] ?? '', $query);
         $headers = array_change_key_case($headers + $this->headers + ($method === 'GET' ? [] : ['Content-Type' => 'application/json']));
         $request = new Request($method, preg_replace('#^/api#', '', $url['path']), $query, $headers,
-            $json === null ? '' : json_encode($json), $this->cookies, $this->ip);
+            $raw ?? ($json === null ? '' : json_encode($json)), $this->cookies, $this->ip);
         $response = $this->app->handle($request);
         foreach ($response->cookies as $line) {
             [$pair] = explode(';', $line, 2);

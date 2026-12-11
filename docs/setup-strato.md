@@ -118,6 +118,29 @@ etwa 6 MB aus `vendor/ocr/` geladen, danach aus dem Speicher). Das Foto wird nic
 gespeichert. Danach Betrag, Datum, Kategorie und „Wofür“ prüfen; gelb heißt „nicht sicher gelesen“.
 Tipp: Bon glatt hinlegen, von oben und hell fotografieren. Lange Bons notfalls nur den unteren Teil mit der Summe.
 
+### Belege-Familiendashboard
+
+Beim Speichern kommt das Foto (verkleinert, meist 200–500 KB) ins Belege-Familiendashboard: auf dem
+Server unter `data/belege/JAHR/`, nicht über das Web erreichbar, nur für Eltern in der App. Aufbewahrt
+wird bis zum Ende des Kaufjahres plus 10 Jahre; danach löscht die App den Beleg von selbst (sie prüft
+das einmal am Tag beim Öffnen der Belege, ein Cronjob ist nicht nötig). Bei 300 Bons im Jahr sind das
+grob 100 MB pro Jahr. Der Pi holt die Belege beim nächtlichen Backup mit ab (Ordner
+`Belege-Familiendashboard`, nur neue Dateien) und spiegelt sie verschlüsselt in die Dropbox.
+Wird eine Ausgabe gelöscht, bleibt ihr Beleg im Archiv.
+
+Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familiendashboard/`):
+
+```
+Belege-Familiendashboard/
+├── 2026/                     Belege ohne Haken, nach Kaufjahr
+└── Steuererklärung/
+    ├── 2025/                 Haken „Steuererklärung“, nach Kaufjahr
+    └── 2026/
+```
+
+Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
+`Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.
+
 ## Updates einspielen
 
 Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.

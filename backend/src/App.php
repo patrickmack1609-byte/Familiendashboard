@@ -46,8 +46,11 @@ final class App
         $this->request = $request;
         try {
             if (!in_array($request->method, ['GET', 'HEAD'], true)
-                && !str_starts_with(strtolower($request->header('content-type')), 'application/json')) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON.
+                && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
+                && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
+                    && preg_match('#^image/(jpeg|png|webp)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))) {
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belegfotos als Bild.
+                // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
             $response = $this->route($request, $auth);
@@ -122,6 +125,11 @@ final class App
             ['GET', '#^/budget$#', fn () => $this->budgetSummary($r, $auth)],
             ['GET', '#^/budget/expenses$#', fn () => $this->listExpenses($r, $auth)],
             ['POST', '#^/budget/expenses$#', fn () => $this->addExpense($r, $auth)],
+            ['POST', '#^/budget/expenses/(?<id>\d+)/receipt$#', fn (array $a) => $this->uploadReceipt($r, $auth, (int) $a['id'])],
+            ['GET', '#^/receipts$#', fn () => $this->listReceipts($r, $auth)],
+            ['GET', '#^/receipts/(?<id>\d+)/image$#', fn (array $a) => $this->receiptImage($auth, (int) $a['id'])],
+            ['DELETE', '#^/receipts/(?<id>\d+)$#', fn (array $a) => $this->deleteReceipt($auth, (int) $a['id'])],
+            ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Wünsche der Kinder
@@ -137,6 +145,8 @@ final class App
             ['POST', '#^/push/test$#', fn () => $this->pushTest($auth)],
             // Backup (vom Raspberry Pi abgeholt, siehe deploy/pi-backup.sh)
             ['GET', '#^/admin/backup$#', fn () => $this->backup($auth)],
+            ['GET', '#^/admin/receipts$#', fn () => $this->backupReceipts($auth)],
+            ['GET', '#^/admin/receipts/(?<id>\d+)$#', fn (array $a) => $this->backupReceiptFile($auth, (int) $a['id'])],
         ];
 
         $pathMatched = false;
@@ -710,8 +720,9 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name FROM expenses e
+        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
+             LEFT JOIN receipts rc ON rc.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
         $params = [$this->month($r)];
         $category = $r->query['category_id'] ?? '';
@@ -722,7 +733,12 @@ final class App
             $sql .= ' AND e.category_id = ?';
             $params[] = (int) $category;
         }
-        return Response::json($this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params));
+        $list = $this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params);
+        foreach ($list as &$e) {
+            $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
+        }
+        unset($e);
+        return Response::json($list);
     }
 
     private function deleteExpense(Auth $auth, int $id): Response
@@ -733,13 +749,13 @@ final class App
         if (!$stmt->rowCount()) {
             throw new HttpError(404, 'Ausgabe nicht gefunden');
         }
+        $this->receipts()->detach($id);
         return Response::json(['deleted' => $id]);
     }
 
-    private function addExpense(Request $r, Auth $auth): Response
+    /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string} */
+    private function expenseInput(array $body): array
     {
-        $profile = $auth->requireParent();
-        $body = $r->json();
         $category = $body['category_id'] ?? null;
         $amount = $body['amount_cents'] ?? null;
         if (filter_var($category, FILTER_VALIDATE_INT) === false || filter_var($amount, FILTER_VALIDATE_INT) === false) {
@@ -758,9 +774,30 @@ final class App
         if ($parsed === false || $parsed->format('Y-m-d') !== $spentOn) {
             throw new HttpError(400, 'spent_on im Format JJJJ-MM-TT');
         }
-        $this->pdo->prepare('INSERT INTO expenses (category_id, amount_cents, description, spent_on, created_by) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, $profile['id']]);
+        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, !empty($body['tax'])];
+    }
+
+    private function addExpense(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        [$categoryId, $amountCents, $description, $spentOn, $tax] = $this->expenseInput($r->json());
+        $this->pdo->prepare('INSERT INTO expenses (category_id, amount_cents, description, spent_on, created_by, tax) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$categoryId, $amountCents, $description, $spentOn, $profile['id'], (int) $tax]);
         return Response::json($this->rows('SELECT * FROM expenses WHERE id = ?', [(int) $this->pdo->lastInsertId()])[0], 201);
+    }
+
+    /** Ausgabe nachträglich ändern (alle Felder wie beim Erfassen); ein Beleg dazu wird mitgeführt. */
+    private function updateExpense(Request $r, Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        if (!$this->rows('SELECT 1 FROM expenses WHERE id = ?', [$id])) {
+            throw new HttpError(404, 'Ausgabe nicht gefunden');
+        }
+        [$categoryId, $amountCents, $description, $spentOn, $tax] = $this->expenseInput($r->json());
+        $this->pdo->prepare('UPDATE expenses SET category_id = ?, amount_cents = ?, description = ?, spent_on = ?, tax = ? WHERE id = ?')
+            ->execute([$categoryId, $amountCents, $description, $spentOn, (int) $tax, $id]);
+        $this->receipts()->sync($id);
+        return Response::json($this->rows('SELECT * FROM expenses WHERE id = ?', [$id])[0]);
     }
 
     private function addCategory(Request $r, Auth $auth): Response
@@ -784,6 +821,61 @@ final class App
             throw $e;
         }
         return Response::json(['id' => (int) $this->pdo->lastInsertId(), 'name' => $name, 'monthly_limit_cents' => $limit], 201);
+    }
+
+    // --- Belege-Archiv ------------------------------------------------------------------
+
+    private function receipts(): Receipts
+    {
+        return new Receipts($this->pdo, $this->config->receiptDir(), $this->tz, $this->today());
+    }
+
+    private function uploadReceipt(Request $r, Auth $auth, int $expenseId): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json($this->receipts()->store($expenseId, $r->body, $profile), 201);
+    }
+
+    private function listReceipts(Request $r, Auth $auth): Response
+    {
+        $auth->requireParent();
+        $receipts = $this->receipts();
+        $year = $r->query['year'] ?? null;
+        return Response::json(['receipts' => $receipts->list(is_string($year) ? $year : null, ($r->query['tax'] ?? '') === '1'), 'years' => $receipts->years(),
+            'keep_years' => Receipts::KEEP_YEARS]);
+    }
+
+    private function receiptImage(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        [$bytes, $mime] = $this->receipts()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = $mime;
+        $response->headers['Cache-Control'] = 'private, max-age=86400';
+        return $response;
+    }
+
+    private function deleteReceipt(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $this->receipts()->delete($id);
+        return Response::json(['deleted' => $id]);
+    }
+
+    /** Backup: Liste aller Belege mit Prüfsumme (der Pi holt nur, was ihm fehlt). */
+    private function backupReceipts(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        return Response::json($this->receipts()->manifest());
+    }
+
+    private function backupReceiptFile(Auth $auth, int $id): Response
+    {
+        $auth->requireBackupToken();
+        [$bytes, $mime] = $this->receipts()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = $mime;
+        return $response;
     }
 
     // --- Backup -----------------------------------------------------------------------

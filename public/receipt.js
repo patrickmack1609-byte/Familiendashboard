@@ -159,3 +159,61 @@ export async function recognize(file, onProgress = () => {}) {
   const { data } = await worker.recognize(image);
   return data.text || "";
 }
+
+// ---------- Kamera in der App ----------
+
+/**
+ * Kamera direkt in der App öffnen (Rückkamera, Vollbild) und ein Foto aufnehmen.
+ * @returns Blob (JPEG) oder null bei Abbruch. Wirft, wenn es keine Kamera gibt oder sie nicht erlaubt ist.
+ */
+export async function takePhoto() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Keine Kamera verfügbar");
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+  });
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    Object.assign(video, { autoplay: true, playsInline: true, muted: true, srcObject: stream });
+    video.setAttribute("playsinline", "");
+    const done = (blob) => {
+      stream.getTracks().forEach((t) => t.stop());
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+      resolve(blob);
+    };
+    const shoot = () => {
+      if (!video.videoWidth) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.toBlob((b) => done(b), "image/jpeg", 0.9);
+    };
+    const onKey = (e) => { if (e.key === "Escape") done(null); };
+    const btn = (cls, label, aria, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label; b.setAttribute("aria-label", aria); b.onclick = fn; return b; };
+    const overlay = document.createElement("div");
+    overlay.className = "camera";
+    const frame = document.createElement("div");
+    frame.className = "camera-frame";
+    const hint = document.createElement("p");
+    hint.className = "camera-hint";
+    hint.textContent = "Kassenzettel flach hinlegen und ganz ins Bild nehmen";
+    const bar = document.createElement("div");
+    bar.className = "camera-bar";
+    bar.append(btn("camera-cancel", "Abbrechen", "Abbrechen", () => done(null)), btn("camera-shoot", "", "Foto aufnehmen", shoot), document.createElement("span"));
+    overlay.append(video, frame, hint, bar);
+    document.body.append(overlay);
+    document.addEventListener("keydown", onKey);
+  });
+}
+
+/** Foto fürs Belege-Archiv verkleinern (lesbar, aber sparsam: meist 200–500 KB). */
+export async function compressForArchive(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b || blob), "image/jpeg", 0.8));
+}

@@ -39,13 +39,50 @@ con.execute("SELECT COUNT(*) FROM profiles").fetchone()
 PY
 mv "$TMP" "$FILE"
 
-# 3. Alte Backups auf der SSD aufräumen
+# 3. Belege-Familiendashboard (Fotos der Kassenzettel): nur fehlende oder geänderte holen.
+#    Die Liste enthält Pfad und SHA-256; was auf dem Server gelöscht wurde (nach 10 Jahren),
+#    wird auch hier entfernt, damit die Aufbewahrungsfrist überall gilt.
+BELEGE="$DEST/Belege-Familiendashboard"
+mkdir -p "$BELEGE"
+curl --fail --silent --show-error --retry 5 --retry-delay 60 --max-time 120 \
+  -H "X-Backup-Token: $FD_BACKUP_TOKEN" -o "$BELEGE/.liste.json" "$FD_URL/api/admin/receipts"
+python3 - "$BELEGE" "$FD_URL" "$FD_BACKUP_TOKEN" <<'PY'
+import hashlib, json, os, sys, urllib.request
+root, url, token = sys.argv[1], sys.argv[2], sys.argv[3]
+items = json.load(open(os.path.join(root, ".liste.json")))
+wanted = set()
+for it in items:
+    rel = it["file"]
+    if rel.startswith("/") or ".." in rel.split("/"):
+        sys.exit(f"Ungültiger Pfad: {rel}")
+    path = os.path.join(root, rel)
+    wanted.add(os.path.normpath(path))
+    if os.path.exists(path) and hashlib.sha256(open(path, "rb").read()).hexdigest() == it["sha256"]:
+        continue
+    req = urllib.request.Request(f"{url}/api/admin/receipts/{it['id']}", headers={"X-Backup-Token": token})
+    data = urllib.request.urlopen(req, timeout=120).read()
+    if hashlib.sha256(data).hexdigest() != it["sha256"]:
+        sys.exit(f"Prüfsumme falsch: {rel}")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+for dirpath, _, files in os.walk(root):
+    for name in files:
+        p = os.path.normpath(os.path.join(dirpath, name))
+        if not name.startswith(".") and p not in wanted:
+            os.remove(p)
+print(f"Belege: {len(items)}")
+PY
+
+# 4. Alte Backups auf der SSD aufräumen
 find "$DEST" -name 'familiendashboard-*.db' -mtime +"$KEEP" -delete
 
-# 4. Zweite Kopie: verschlüsselt in Dropbox (rclone "crypt", der Schlüssel bleibt auf dem Pi)
+# 5. Zweite Kopie: verschlüsselt in Dropbox (rclone "crypt", der Schlüssel bleibt auf dem Pi)
 if [ -n "${FD_RCLONE_REMOTE:-}" ]; then
   rclone copy "$FILE" "$FD_RCLONE_REMOTE" --quiet
-  rclone delete "$FD_RCLONE_REMOTE" --min-age "${FD_RCLONE_KEEP:-60d}" --quiet
+  rclone sync "$BELEGE" "$FD_RCLONE_REMOTE/Belege-Familiendashboard" --exclude ".liste.json" --quiet
+  rclone delete "$FD_RCLONE_REMOTE" --min-age "${FD_RCLONE_KEEP:-60d}" --exclude "Belege-Familiendashboard/**" --quiet
 fi
 
 echo "Backup ok: $FILE"

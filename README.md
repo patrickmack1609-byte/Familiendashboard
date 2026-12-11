@@ -14,7 +14,12 @@ Jede Person sieht nach Rolle das Wichtigste:
   Push-Mitteilung und sagen Ja (Einkaufsliste bzw. Termin im Kalender) oder Nein; das Kind sieht die Antwort als Bild.
 - **Kassenzettel fotografieren** (Budget): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
-  werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“.
+  werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
+  direkt in der App (Hochladen geht auch). Das Foto kommt ins **Belege-Familiendashboard**: auf dem Server in
+  `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
+  Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
+  Haken oder Datum, wird er umsortiert.
+- **Budget-Einträge** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
@@ -111,7 +116,12 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | DELETE | `/shopping/done` | Eltern, Küche | Erledigte entfernen |
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
 | GET/POST | `/budget/expenses?month=JJJJ-MM&category_id=` | Eltern | Ausgaben lesen (optional nur eine Kategorie) / erfassen (Cent) |
-| DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe löschen |
+| PATCH/DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe ändern (Felder wie beim Erfassen) / löschen (Beleg bleibt im Archiv) |
+| | | | Ausgaben haben zusätzlich `tax` (true = Steuererklärung) |
+| POST | `/budget/expenses/{id}/receipt` | Eltern | Foto des Kassenzettels (Body: JPEG/PNG/WebP, max. 8 MB) |
+| GET | `/receipts?year=JJJJ&tax=1` | Eltern | Belege-Familiendashboard (`tax=1`: nur Ordner Steuererklärung) |
+| GET/DELETE | `/receipts/{id}/image`, `/receipts/{id}` | Eltern | Beleg ansehen / löschen |
+| GET | `/admin/receipts`, `/admin/receipts/{id}` | Backup-Schlüssel | Belege fürs Backup (Liste mit SHA-256, Datei) |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
 | GET | `/admin/backup` | Backup-Schlüssel | Kopie der Datenbank (für den Pi) |
 

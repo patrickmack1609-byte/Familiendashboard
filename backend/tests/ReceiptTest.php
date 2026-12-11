@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+// Belege-Archiv: Fotos der Kassenzettel, 10 Jahre aufbewahrt, nur für Eltern.
+
+function jpeg_bytes(int $w = 60, int $h = 90): string
+{
+    $img = imagecreatetruecolor($w, $h);
+    imagefill($img, 0, 0, imagecolorallocate($img, 250, 250, 245));
+    ob_start();
+    imagejpeg($img, null, 80);
+    return (string) ob_get_clean();
+}
+
+function expense_with_receipt(Client $c, string $spentOn = '2026-12-09'): array
+{
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $e = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 1237, 'description' => 'REWE', 'spent_on' => $spentOn])->data();
+    $r = $c->upload("/api/budget/expenses/{$e['id']}/receipt", jpeg_bytes());
+    same(201, $r->status, $r->body);
+    return [$e, $r->data()];
+}
+
+function test_receipt_upload_view_and_list(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $app = new_app();
+    $c = client($app)->asParent();
+    [$e, $rec] = expense_with_receipt($c);
+    same('REWE', $rec['store']);
+    same(1237, $rec['amount_cents']);
+    same('2036-12-31', $rec['delete_after'], '10 Jahre ab Ende des Kaufjahres');
+    $img = $c->get($rec['image']);
+    same(200, $img->status);
+    same('image/jpeg', $img->headers['Content-Type']);
+    same(jpeg_bytes(), $img->body);
+    $list = $c->get('/api/receipts')->data();
+    same([2026], $list['years']);
+    same(10, $list['keep_years']);
+    same($rec['id'], $list['receipts'][0]['id']);
+    same($rec['id'], (int) $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_id'], 'Ausgabe kennt ihren Beleg');
+    same($rec['image'], $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_image']);
+    // Datei liegt außerhalb von public/
+    $file = glob(dirname($app->config->dbPath) . '/belege/2026/beleg-*.jpg');
+    same(1, count($file));
+}
+
+function test_receipt_rules(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $app = new_app();
+    $c = client($app)->asParent();
+    [$e, $rec] = expense_with_receipt($c);
+    // Kinder, Küche und fremde Geräte sehen nichts
+    same(403, client($app)->asChild()->get($rec['image'])->status);
+    same(403, client($app)->asChild()->get('/api/receipts')->status);
+    same(401, client($app)->get($rec['image'])->status);
+    $kitchen = client($app)->asKitchen();   // ohne Eltern-PIN: erst entsperren
+    same(401, $kitchen->get('/api/receipts')->status);
+    // Nur Bilder, nicht zu groß, Ausgabe muss es geben
+    same(415, $c->upload("/api/budget/expenses/{$e['id']}/receipt", '<?php echo 1;', 'image/jpeg')->status);
+    same(413, $c->upload("/api/budget/expenses/{$e['id']}/receipt", '')->status);
+    same(404, $c->upload('/api/budget/expenses/999/receipt', jpeg_bytes())->status);
+    // Neues Foto ersetzt das alte
+    $again = $c->upload("/api/budget/expenses/{$e['id']}/receipt", jpeg_bytes(80, 120))->data();
+    same(1, count($c->get('/api/receipts')->data()['receipts']));
+    same(1, count(glob(dirname($app->config->dbPath) . '/belege/2026/*')));
+    // Ausgabe löschen: Beleg bleibt im Archiv
+    $c->delete("/api/budget/expenses/{$e['id']}");
+    $left = $c->get('/api/receipts')->data()['receipts'];
+    same([$again['id']], array_column($left, 'id'));
+    same(null, $left[0]['expense_id']);
+    // Beleg löschen: Datei weg
+    same(['deleted' => $again['id']], $c->delete("/api/receipts/{$again['id']}")->data());
+    same(0, count(glob(dirname($app->config->dbPath) . '/belege/2026/*')));
+}
+
+function test_receipts_deleted_after_ten_years(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $clock = new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin'));
+    $app = new_app($clock);
+    $c = client($app)->asParent();
+    [, $old] = expense_with_receipt($c, '2026-01-15');
+    $clock->now = strtotime('2036-12-31 12:00:00 Europe/Berlin');
+    $c = client($app)->asParent();
+    same(1, count($c->get('/api/receipts')->data()['receipts']), 'am letzten Tag noch da');
+    $clock->now = strtotime('2037-01-01 12:00:00 Europe/Berlin');
+    $c = client($app)->asParent();
+    same(0, count($c->get('/api/receipts')->data()['receipts']), 'danach gelöscht');
+    same(0, count(glob(dirname($app->config->dbPath) . '/belege/2026/*')));
+}
+
+function test_receipt_backup_endpoints(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $app = new_app();
+    $c = client($app)->asParent();
+    [, $rec] = expense_with_receipt($c);
+    $pi = client($app);
+    same(403, $pi->get('/api/admin/receipts')->status);
+    $list = $pi->call('GET', '/api/admin/receipts', null, ['X-Backup-Token' => TEST_BACKUP_TOKEN])->data();
+    same(hash('sha256', jpeg_bytes()), $list[0]['sha256']);
+    same('2026/', substr($list[0]['file'], 0, 5));
+    $file = $pi->call('GET', "/api/admin/receipts/{$rec['id']}", null, ['X-Backup-Token' => TEST_BACKUP_TOKEN]);
+    same(jpeg_bytes(), $file->body);
+}
+
+function test_expense_can_be_edited_and_receipt_follows(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $c = client()->asParent();
+    [$e, $rec] = expense_with_receipt($c, '2026-12-09');
+    $cats = array_column($c->get('/api/budget')->data()['categories'], 'id', 'name');
+    $r = $c->patch("/api/budget/expenses/{$e['id']}", ['category_id' => $cats['Drogerie'], 'amount_cents' => 1499,
+        'description' => 'dm', 'spent_on' => '2025-12-30']);
+    same(200, $r->status, $r->body);
+    same(1499, $r->data()['amount_cents']);
+    same('2025-12-30', $r->data()['spent_on']);
+    $after = $c->get('/api/receipts')->data()['receipts'][0];
+    same(['dm', 1499, '2025-12-30', 'Drogerie', '2035-12-31'],
+        [$after['store'], $after['amount_cents'], $after['spent_on'], $after['category'], $after['delete_after']]);
+    same(400, $c->patch("/api/budget/expenses/{$e['id']}", ['category_id' => $cats['Drogerie'], 'amount_cents' => 0])->status);
+    same(400, $c->patch("/api/budget/expenses/{$e['id']}", ['category_id' => 999, 'amount_cents' => 100])->status);
+    same(404, $c->patch('/api/budget/expenses/999', ['category_id' => $cats['Drogerie'], 'amount_cents' => 100])->status);
+    same(403, client()->asChild()->patch("/api/budget/expenses/{$e['id']}", ['category_id' => 1, 'amount_cents' => 100])->status);
+}
+
+function test_tax_receipts_go_to_tax_folder_by_purchase_year(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $app = new_app();
+    $root = dirname($app->config->dbPath) . '/belege';
+    $c = client($app)->asParent();
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    // Mit Haken: Steuererklärung/2025 (Jahr des Kaufdatums, nicht des Hochladens)
+    $e = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 8900, 'description' => 'Brille', 'spent_on' => '2025-11-03', 'tax' => true])->data();
+    same(1, (int) $e['tax']);
+    $rec = $c->upload("/api/budget/expenses/{$e['id']}/receipt", jpeg_bytes())->data();
+    same(true, $rec['tax']);
+    same('Steuererklärung/2025', $rec['folder']);
+    same(1, count(glob("$root/Steuererklärung/2025/beleg-*.jpg")));
+    // Haken weg: zurück in 2025/
+    $base = ['category_id' => $cat, 'amount_cents' => 8900, 'description' => 'Brille', 'spent_on' => '2025-11-03'];
+    $c->patch("/api/budget/expenses/{$e['id']}", $base + ['tax' => false]);
+    same(0, count(glob("$root/Steuererklärung/2025/*")));
+    same(1, count(glob("$root/2025/beleg-*.jpg")));
+    // Haken wieder an und Datum in ein anderes Jahr: Steuererklärung/2026
+    $c->patch("/api/budget/expenses/{$e['id']}", ['spent_on' => '2026-01-02', 'tax' => true] + $base);
+    same(1, count(glob("$root/Steuererklärung/2026/beleg-*.jpg")));
+    same(0, count(glob("$root/2025/*")));
+    $list = $c->get('/api/receipts?tax=1')->data()['receipts'];
+    same(['Steuererklärung/2026'], array_column($list, 'folder'));
+    same(jpeg_bytes(), $c->get($list[0]['image'])->body, 'Bild nach dem Verschieben noch abrufbar');
+    // Ohne Haken erscheint er nicht im Filter
+    $e2 = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 500, 'spent_on' => '2026-01-05'])->data();
+    $c->upload("/api/budget/expenses/{$e2['id']}/receipt", jpeg_bytes());
+    same(1, count($c->get('/api/receipts?tax=1')->data()['receipts']));
+    same(2, count($c->get('/api/receipts')->data()['receipts']));
+    same(0, (int) $c->get('/api/budget/expenses?month=2026-01')->data()[0]['tax']);
+}

@@ -114,9 +114,36 @@ final class Db
             spent_on      TEXT NOT NULL,            -- YYYY-MM-DD
             source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv')),
             created_by    INTEGER REFERENCES profiles(id),
-            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+            created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+            tax           INTEGER NOT NULL DEFAULT 0  -- 1 = für die Steuererklärung
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
+
+        -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
+        -- Angaben zur Ausgabe sind kopiert, damit der Beleg auch ohne die Ausgabe verständlich bleibt.
+        CREATE TABLE IF NOT EXISTS receipts (
+            id            INTEGER PRIMARY KEY,
+            expense_id    INTEGER UNIQUE,          -- NULL, wenn die Ausgabe gelöscht wurde
+            file          TEXT NOT NULL,           -- relativ zu data/belege/
+            mime          TEXT NOT NULL,
+            bytes         INTEGER NOT NULL,
+            sha256        TEXT NOT NULL,
+            store         TEXT NOT NULL DEFAULT '',
+            amount_cents  INTEGER NOT NULL,
+            spent_on      TEXT NOT NULL,
+            category      TEXT NOT NULL DEFAULT '',
+            tax           INTEGER NOT NULL DEFAULT 0,  -- liegt dann in Steuererklärung/JAHR/
+            created_by    TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL,
+            delete_after  TEXT NOT NULL            -- JJJJ-MM-TT, danach wird gelöscht
+        );
+        CREATE INDEX IF NOT EXISTS idx_receipts_delete ON receipts (delete_after);
+
+        -- Kleine Merkwerte (z. B. wann zuletzt aufgeräumt wurde)
+        CREATE TABLE IF NOT EXISTS settings (
+            key    TEXT PRIMARY KEY,
+            value  TEXT NOT NULL
+        );
 
         -- Angemeldete Geräte. Im Cookie steht ein Zufallswert, hier nur sein SHA-256.
         CREATE TABLE IF NOT EXISTS sessions (
@@ -261,6 +288,14 @@ final class Db
                 $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge TEXT');
                 $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge_until INTEGER');
             }
+        }
+        if (in_array('expenses', $tables, true)
+            && !in_array('tax', array_column($pdo->query('PRAGMA table_info(expenses)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE expenses ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
+        }
+        if (in_array('receipts', $tables, true)
+            && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

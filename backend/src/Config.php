@@ -30,6 +30,12 @@ final class Config
     }
 
     /** Ordner für die Profilfotos (neben der Datenbank, nie im Git und nicht im Web). */
+    /** Belege-Archiv (Fotos der Kassenzettel), nicht im Web erreichbar */
+    public function receiptDir(): string
+    {
+        return dirname($this->dbPath) . '/belege';
+    }
+
     public function photoDir(): string
     {
         return dirname($this->dbPath) . '/fotos';
