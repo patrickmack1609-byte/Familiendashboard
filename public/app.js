@@ -37,7 +37,6 @@ function renderLogin(message = "") {
     h("p", { class: "quiet" }, "Dieses Gerät einmal mit dem Familien-Passwort anmelden. Danach bleibt es angemeldet."),
     message ? h("p", { class: "error" }, message) : null,
     h("form", { class: "add", onsubmit: submit }, password, h("button", { class: "btn" }, "Anmelden")),
-    themeSwitch(),
   ));
   password.focus();
 }
@@ -57,7 +56,6 @@ async function renderProfilePicker() {
       )
     ),
     h("div", { class: "actions left", style: "margin-top:32px" },
-      themeSwitch(),
       h("button", { class: "btn secondary", onclick: () => renderKitchenSetup(profiles) }, "🍳 Als Küchen-Display einrichten"),
       h("button", { class: "btn secondary", onclick: logoutDevice }, "Dieses Gerät abmelden")),
   );
@@ -194,7 +192,7 @@ async function renderKid(profile) {
     onDone: render, onCancel: render,
   });
   app.replaceChildren(
-    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, themeSwitch({ label: false }), hiddenSwitch)),
+    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hiddenSwitch)),
     await kidWishBar(startWish),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
@@ -230,7 +228,6 @@ async function renderParent(profile) {
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
       h("div", { class: "actions" },
-        themeSwitch(),
         h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
         h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
     tabs, content);
@@ -252,7 +249,10 @@ async function renderParent(profile) {
     einstellungen: async (root) => {
       root.append(h("h2", {}, "Einstellungen"));
       const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));
-      root.append(await passkeySettings(profile), push);
+      const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
+        h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
+          "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne Wahl folgt die App dem Gerät (z. B. abends dunkel).")));
+      root.append(look, await passkeySettings(profile), push);
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

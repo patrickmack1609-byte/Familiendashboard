@@ -75,7 +75,6 @@ export async function renderKitchen(app, ctx) {
       h("button", { class: "k-btn", "aria-label": "Nächste Woche", onclick: () => moveWeek(1) }, "›"),
       thisWeek ? null : h("button", { class: "k-btn text", onclick: () => { state.week = mondayOf(new Date()); redraw(); } }, "Heute")),
     h("nav", { class: "k-actions" },
-      themeSwitch({ label: false }),
       h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
         "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
@@ -200,6 +199,7 @@ async function fillPanel(panel) {
       body,
       h("div", { class: "k-panel-foot" },
         h("span", { class: "quiet" }, `Entsperrt von ${state.ctx.me.profile?.name ?? ""}.`),
+        themeSwitch(),
         h("button", { class: "btn secondary", onclick: stopKitchen }, "Küchenmodus beenden")));
     try {
       await budgetView(body, { kitchen: true, onChange: () => { state.lockDeadline = Date.now() + (state.ctx.me.locks_in ?? 120) * 1000; } });

@@ -388,3 +388,4 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-meal-wish { font-size: .75rem; color: #8a5a00; }
 :root[data-theme="dark"] .k-meal-wish { color: #ffd76a; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
+.setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
