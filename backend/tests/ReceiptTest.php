@@ -41,7 +41,7 @@ function test_receipt_upload_view_and_list(): void
     same($rec['id'], (int) $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_id'], 'Ausgabe kennt ihren Beleg');
     same($rec['image'], $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_image']);
     // Datei liegt außerhalb von public/
-    $file = glob(dirname($app->config->dbPath) . '/belege/2026/beleg-*.jpg');
+    $file = glob(dirname($app->config->dbPath) . '/belege/2026/*.jpg');
     same(1, count($file));
 }
 
@@ -139,15 +139,15 @@ function test_tax_receipts_go_to_tax_folder_by_purchase_year(): void
     $rec = $c->upload("/api/budget/expenses/{$e['id']}/receipt", jpeg_bytes())->data();
     same(true, $rec['tax']);
     same('Steuererklärung/2025', $rec['folder']);
-    same(1, count(glob("$root/Steuererklärung/2025/beleg-*.jpg")));
+    same(1, count(glob("$root/Steuererklärung/2025/*.jpg")));
     // Haken weg: zurück in 2025/
     $base = ['category_id' => $cat, 'amount_cents' => 8900, 'description' => 'Brille', 'spent_on' => '2025-11-03'];
     $c->patch("/api/budget/expenses/{$e['id']}", $base + ['tax' => false]);
     same(0, count(glob("$root/Steuererklärung/2025/*")));
-    same(1, count(glob("$root/2025/beleg-*.jpg")));
+    same(1, count(glob("$root/2025/*.jpg")));
     // Haken wieder an und Datum in ein anderes Jahr: Steuererklärung/2026
     $c->patch("/api/budget/expenses/{$e['id']}", ['spent_on' => '2026-01-02', 'tax' => true] + $base);
-    same(1, count(glob("$root/Steuererklärung/2026/beleg-*.jpg")));
+    same(1, count(glob("$root/Steuererklärung/2026/*.jpg")));
     same(0, count(glob("$root/2025/*")));
     $list = $c->get('/api/receipts?tax=1')->data()['receipts'];
     same(['Steuererklärung/2026'], array_column($list, 'folder'));
@@ -158,4 +158,38 @@ function test_tax_receipts_go_to_tax_folder_by_purchase_year(): void
     same(1, count($c->get('/api/receipts?tax=1')->data()['receipts']));
     same(2, count($c->get('/api/receipts')->data()['receipts']));
     same(0, (int) $c->get('/api/budget/expenses?month=2026-01')->data()[0]['tax']);
+}
+
+function test_receipt_file_name_is_date_category_number(): void
+{
+    if (!function_exists('imagecreatetruecolor')) { return; }
+    $app = new_app();
+    $root = dirname($app->config->dbPath) . '/belege';
+    $c = client($app)->asParent();
+    $cats = array_column($c->get('/api/budget')->data()['categories'], 'id', 'name');
+    $c->post('/api/budget/categories', ['name' => 'Haus & Garten', 'monthly_limit_cents' => 1000]);
+    $cats = array_column($c->get('/api/budget')->data()['categories'], 'id', 'name');
+    [$e1, $r1] = expense_with_receipt($c, '2026-12-09');
+    same('2026-12-09_Drogerie_01.jpg', $r1['name']);
+    // Gleicher Tag, gleiche Kategorie: nächste Nummer
+    [, $r2] = expense_with_receipt($c, '2026-12-09');
+    same('2026-12-09_Drogerie_02.jpg', $r2['name']);
+    same(true, is_file("$root/2026/2026-12-09_Drogerie_02.jpg"));
+    // Ausgabe zeigt den Namen
+    $rows = $c->get('/api/budget/expenses?month=2026-12')->data();
+    same(['2026-12-09_Drogerie_02.jpg', '2026-12-09_Drogerie_01.jpg'], array_column($rows, 'receipt_name'));
+    // Bild kommt mit Dateinamen
+    same("inline; filename*=UTF-8''2026-12-09_Drogerie_01.jpg", $c->get($r1['image'])->headers['Content-Disposition']);
+    // Kategorie ändern: umbenennen, Sonderzeichen werden „-“
+    $base = ['amount_cents' => 1237, 'description' => 'REWE', 'spent_on' => '2026-12-09'];
+    $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten']] + $base);
+    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.jpg"));
+    same(false, is_file("$root/2026/2026-12-09_Drogerie_01.jpg"));
+    // Nur Betrag ändern: Name bleibt
+    $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten'], 'amount_cents' => 999] + $base);
+    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.jpg"));
+    // Datum ändern
+    $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten'], 'spent_on' => '2026-12-10'] + $base);
+    same(['2026-12-10_Haus-Garten_01.jpg'], array_map('basename', glob("$root/2026/2026-12-10_*")));
+    same(jpeg_bytes(), $c->get($r1['image'])->body);
 }

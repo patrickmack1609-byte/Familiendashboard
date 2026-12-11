@@ -1,5 +1,5 @@
 // Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v10";
+const CACHE = "familiendashboard-v11";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {

@@ -44,11 +44,11 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_list_items_list ON list_items (list_id, done);
 
-        -- Wünsche der Kinder (Einkauf oder Termin), die Eltern annehmen oder ablehnen
+        -- Wünsche der Kinder (Einkauf, Unternehmung oder Essen), die Eltern annehmen oder ablehnen
         CREATE TABLE IF NOT EXISTS wishes (
             id            INTEGER PRIMARY KEY,
             profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-            kind          TEXT NOT NULL CHECK (kind IN ('shopping', 'event')),
+            kind          TEXT NOT NULL CHECK (kind IN ('shopping', 'event', 'meal')),
             title         TEXT NOT NULL,
             image         TEXT NOT NULL DEFAULT '⭐',
             wish_when     TEXT NOT NULL DEFAULT '',        -- heute, morgen, wochenende, bald
@@ -296,6 +296,22 @@ final class Db
         if (in_array('receipts', $tables, true)
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
+        }
+        if (in_array('wishes', $tables, true)) {
+            // Seit Dezember 2026 gibt es Essenswünsche: die Prüfung der Wunschart muss 'meal' kennen.
+            // SQLite kann eine CHECK-Regel nicht ändern, also Tabelle neu anlegen und umkopieren.
+            $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wishes'")->fetchColumn();
+            if (!str_contains($sql, "'meal'")) {
+                $pdo->exec('PRAGMA foreign_keys = OFF');   // sonst würden Verweise aus app_events umgebogen
+                $pdo->beginTransaction();
+                $pdo->exec(str_replace("kind IN ('shopping', 'event')", "kind IN ('shopping', 'event', 'meal')",
+                    str_replace('CREATE TABLE wishes', 'CREATE TABLE wishes_neu', $sql)));
+                $pdo->exec('INSERT INTO wishes_neu SELECT * FROM wishes');
+                $pdo->exec('DROP TABLE wishes');
+                $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');
+                $pdo->commit();
+                $pdo->exec('PRAGMA foreign_keys = ON');
+            }
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

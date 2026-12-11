@@ -245,3 +245,43 @@ function test_push_encryption_matches_rfc8291_example(): void
     same('DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
         Push::b64u($body));
 }
+
+function test_meal_wish_becomes_meal_in_calendar(): void
+{
+    $app = new_app();   // Donnerstag, 10.12.2026
+    $kid = client($app)->asChild();
+    $wish = $kid->post('/api/wishes', ['kind' => 'meal', 'title' => 'Spaghetti', 'image' => '🍝', 'when' => 'morgen']);
+    same(201, $wish->status, $wish->body);
+    $wish = $wish->data();
+    same('meal', $wish['kind']);
+    same('2026-12-11', $wish['suggested_date']);
+    $parent = client($app)->asParent();
+    same(200, $parent->patch("/api/wishes/{$wish['id']}", ['status' => 'accepted', 'time' => '12:00'])->status);
+    $meal = array_values(array_filter($kid->get('/api/calendar')->data(), fn ($e) => $e['title'] === 'Essen: Spaghetti'));
+    same(1, count($meal), 'Essen steht im Kalender');
+    same('🍝', $meal[0]['image']);
+    same('2026-12-11T12:00:00+01:00', $meal[0]['start']);
+}
+
+function test_old_wishes_table_learns_meal(): void
+{
+    $pdo = new PDO('sqlite::memory:');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    $pdo->exec("CREATE TABLE profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL)");
+    $pdo->exec("CREATE TABLE wishes (id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('shopping', 'event')), title TEXT NOT NULL, image TEXT NOT NULL DEFAULT '⭐',
+        wish_when TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', answer TEXT NOT NULL DEFAULT '',
+        decided_by TEXT, decided_at TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    $pdo->exec("CREATE TABLE app_events (id INTEGER PRIMARY KEY, wish_id INTEGER REFERENCES wishes(id) ON DELETE SET NULL)");
+    $pdo->exec("INSERT INTO profiles (id, name) VALUES (1, 'Kind')");
+    $pdo->exec("INSERT INTO wishes (id, profile_id, kind, title) VALUES (7, 1, 'event', 'Zoo')");
+    $pdo->exec('INSERT INTO app_events (id, wish_id) VALUES (1, 7)');
+    $m = new ReflectionMethod(Familie\Db::class, 'migrate');
+    $m->invoke(null, $pdo);
+    $pdo->exec("INSERT INTO wishes (profile_id, kind, title) VALUES (1, 'meal', 'Pizza')");
+    same('Zoo', $pdo->query('SELECT title FROM wishes WHERE id = 7')->fetchColumn(), 'alte Wünsche bleiben');
+    same(true, str_contains((string) $pdo->query("SELECT sql FROM sqlite_master WHERE name = 'app_events'")->fetchColumn(), 'REFERENCES wishes(id)'),
+        'Verweis zeigt weiter auf wishes');
+    same(7, (int) $pdo->query('SELECT wish_id FROM app_events')->fetchColumn());
+}

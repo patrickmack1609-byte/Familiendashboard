@@ -13,6 +13,12 @@ const DO = [
   ["🎨", "Basteln"], ["📚", "Bücherei"], ["👫", "Freunde treffen"], ["🎬", "Kino"], ["🌲", "In den Wald"], ["🐴", "Ponyreiten"],
   ["🍰", "Kuchen backen"], ["🛁", "Schaumbad"],
 ];
+const MEAL = [
+  ["🍝", "Spaghetti"], ["🍕", "Pizza"], ["🥞", "Pfannkuchen"], ["🐟", "Fischstäbchen"], ["🥩", "Schnitzel"], ["🍮", "Kaiserschmarrn"],
+  ["🍟", "Pommes"], ["🍔", "Burger"], ["🥣", "Suppe"], ["🍚", "Reis"], ["🥔", "Kartoffelbrei"], ["🌭", "Würstchen"],
+  ["🥨", "Brezn"], ["🍗", "Hähnchen"], ["🥗", "Salat"], ["🌯", "Wraps"], ["🥟", "Maultaschen"], ["🧆", "Knödel"],
+];
+const KIND = { shopping: "Einkauf", event: "Unternehmung", meal: "Essen" };
 const WHEN = [["heute", "☀️", "Heute"], ["morgen", "🌅", "Morgen"], ["wochenende", "🎈", "Am Wochenende"], ["bald", "🌙", "Irgendwann"]];
 const WHEN_TEXT = { heute: "heute", morgen: "morgen", wochenende: "am Wochenende", bald: "irgendwann" };
 
@@ -40,7 +46,7 @@ export async function kidWishBar(onWish) {
 }
 
 /**
- * Wunsch-Ablauf ganz ohne Text: Art wählen, Bild wählen, (bei Unternehmungen) wann, absenden.
+ * Wunsch-Ablauf ganz ohne Text: Art wählen, Bild wählen, (bei Unternehmungen und Essen) wann, absenden.
  * send(body) schickt den Wunsch; onDone() nach dem Dank-Bildschirm, onCancel() bei Zurück.
  */
 export function wishFlow(root, { send, onDone, onCancel, who = null }) {
@@ -70,17 +76,18 @@ export function wishFlow(root, { send, onDone, onCancel, who = null }) {
     setTimeout(onDone, 2500);
   };
 
-  const pickWhen = (title, image) => screen(
+  const pickWhen = (kind, title, image) => screen(
     h("div", { class: "wish-grid when" }, WHEN.map(([key, icon, label]) =>
-      big(icon, label, () => done({ kind: "event", title, image, when: key })))));
+      big(icon, label, () => done({ kind, title, image, when: key })))));
 
   const pickItem = (kind) => screen(
-    h("div", { class: "wish-grid" }, (kind === "shopping" ? SHOP : DO).map(([icon, label]) =>
-      big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(label, icon))))));
+    h("div", { class: "wish-grid" }, ({ shopping: SHOP, event: DO, meal: MEAL })[kind].map(([icon, label]) =>
+      big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(kind, label, icon))))));
 
-  screen(h("div", { class: "wish-grid two" },
+  screen(h("div", { class: "wish-grid kinds" },
     big("🛒", "Etwas zum Einkaufen", () => pickItem("shopping"), "kind"),
-    big("🎈", "Etwas unternehmen", () => pickItem("event"), "kind")));
+    big("🎈", "Etwas unternehmen", () => pickItem("event"), "kind"),
+    big("🍽️", "Etwas zum Essen", () => pickItem("meal"), "kind")));
 }
 
 // ---------- Eltern und Küche ----------
@@ -107,8 +114,8 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
 
   const card = (w) => {
     const kid = byId[w.profile_id];
-    const date = w.kind === "event" ? dateField(w.suggested_date || "") : null;
-    const time = w.kind === "event" ? timeField("Uhrzeit") : null;
+    const date = w.kind !== "shopping" ? dateField(w.suggested_date || "") : null;
+    const time = w.kind !== "shopping" ? timeField("Uhrzeit") : null;
     const msg = h("p", { class: "error", hidden: true });
     const decide = async (status) => {
       const body = { status };
@@ -130,7 +137,7 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
       h("span", { class: "wish-pic", "aria-hidden": "true" }, w.image),
       h("div", { class: "main" },
         h("strong", {}, w.title),
-        h("div", { class: "meta" }, `${w.kind === "shopping" ? "Einkauf" : "Unternehmung"}${when} · von ${w.profile_name}`),
+        h("div", { class: "meta" }, `${KIND[w.kind] ?? w.kind}${when} · von ${w.profile_name}`),
         w.status !== "open"
           ? h("div", { class: "meta" }, `${STATUS[w.status].icon} ${w.status === "accepted" ? "Ja" : "Nein"}, ${w.decided_by}`)
           : null,

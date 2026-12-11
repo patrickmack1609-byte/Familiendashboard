@@ -210,6 +210,8 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .wish-back { font-size: 44px; background: transparent; padding: 4px 10px; }
 .wish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
 .wish-grid.two { grid-template-columns: repeat(2, 1fr); }
+.wish-grid.kinds { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 560px) { .wish-grid.kinds { gap: 10px; } .wish-grid.kinds .wish-tile.kind .wish-pic { font-size: 64px; } }
 .wish-grid.when { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 .wish-tile { background: var(--card); border-radius: 24px; padding: 18px 10px; display: grid; justify-items: center; gap: 6px; color: var(--ink);
   box-shadow: 0 2px 6px rgb(0 0 0 / .08); border: 3px solid transparent; }
@@ -318,7 +320,13 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .receipt-view { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .85); display: grid; place-items: center; padding: 16px; }
 .receipt-view img { max-width: 100%; max-height: 85vh; border-radius: 8px; background: #fff; }
 .receipt-view button { margin-top: 12px; }
-.receipt-link { background: none; border: 0; padding: 0 4px; font-size: 1.1rem; cursor: pointer; }
+.receipt-link { display: flex; gap: 6px; align-items: center; margin: 0 0 4px 6.9em; font-size: .85rem; color: var(--accent); text-decoration: none; min-width: 0; }
+.archive-row .receipt-link { margin: 2px 0; }
+.receipt-link:hover .receipt-name { text-decoration: underline; }
+.receipt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tag.receipt { flex: none; margin: 0; background: #e3f5e9; color: #1f7a3d; }
+:root[data-theme="dark"] .tag.receipt { background: #1f3d2a; color: #8fdcaa; }
+.receipt-view-name { color: #fff; margin: 0 0 8px; font-size: .9rem; word-break: break-all; }
 .expense-tap { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .expense-tap:disabled { cursor: default; opacity: 1; }
 .expense-edit { margin: 4px 0 8px; }

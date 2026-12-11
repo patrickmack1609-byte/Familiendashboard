@@ -18,6 +18,8 @@ use PDO;
  * - Aufbewahrung wie bei Steuerunterlagen: bis zum Ende des Kaufjahres plus 10 Jahre,
  *   danach löscht purge() Datei und Eintrag. Ohne Cronjob (Strato Basic) läuft purge()
  *   höchstens einmal am Tag beim Aufrufen der Belege bzw. beim Hochladen.
+ * - Dateiname: Datum_Kategorie_Nummer, z. B. 2026-12-09_Lebensmittel_01.jpg (Datum als JJJJ-MM-TT,
+ *   damit der Ordner nach Datum sortiert ist). Ändern sich Datum oder Kategorie, wird umbenannt.
  * - Wird die Ausgabe gelöscht, bleibt der Beleg im Archiv (ohne Verknüpfung).
  */
 final class Receipts
@@ -46,10 +48,24 @@ final class Receipts
             throw new HttpError(415, 'Bitte ein Foto als JPEG, PNG oder WebP');
         }
         [$mime, $ext] = self::TYPES[$info[2]];
-        $relative = self::folder($expense) . sprintf('/beleg-%d-%s.%s', $expenseId, bin2hex(random_bytes(6)), $ext);
+        $folder = self::folder($expense);
+        $this->ensureDir($this->dir . '/' . $folder);
+        // Nächste freie Nummer; 'x' legt die Datei nur an, wenn es sie noch nicht gibt (zwei gleichzeitige Uploads).
+        for ($n = 1; ; $n++) {
+            $relative = $folder . '/' . self::baseName($expense, $n) . '.' . $ext;
+            $handle = @fopen($this->dir . '/' . $relative, 'x');
+            if ($handle !== false) {
+                break;
+            }
+            if ($n > 999) {
+                throw new \RuntimeException('Keine freie Nummer für den Beleg');
+            }
+        }
         $path = $this->dir . '/' . $relative;
-        $this->ensureDir(dirname($path));
-        if (file_put_contents($path, $bytes, LOCK_EX) !== strlen($bytes)) {
+        $written = fwrite($handle, $bytes);
+        fclose($handle);
+        if ($written !== strlen($bytes)) {
+            @unlink($path);
             throw new \RuntimeException('Beleg konnte nicht gespeichert werden');
         }
         $old = $this->row('SELECT * FROM receipts WHERE expense_id = ?', [$expenseId]);
@@ -82,6 +98,19 @@ final class Receipts
     {
         $year = substr((string) $expense['spent_on'], 0, 4);
         return (int) ($expense['tax'] ?? 0) ? self::TAX_FOLDER . '/' . $year : $year;
+    }
+
+    /** Datum_Kategorie_Nummer ohne Endung, z. B. 2026-12-09_Lebensmittel_01. */
+    public static function baseName(array $expense, int $n): string
+    {
+        return sprintf('%s_%02d', self::prefix($expense), $n);
+    }
+
+    /** Datum_Kategorie; Sonderzeichen der Kategorie werden zu „-“ (Umlaute bleiben). */
+    private static function prefix(array $expense): string
+    {
+        $category = trim((string) preg_replace('/[^\p{L}\p{N}]+/u', '-', (string) $expense['category']), '-');
+        return $expense['spent_on'] . '_' . ($category === '' ? 'Ohne-Kategorie' : $category);
     }
 
     private function ensureDir(string $dir): void
@@ -121,7 +150,7 @@ final class Receipts
         return array_map('intval', array_column($this->rows('SELECT DISTINCT substr(spent_on, 1, 4) AS y FROM receipts ORDER BY y DESC'), 'y'));
     }
 
-    /** @return array{0:string,1:string} [Dateiinhalt, MIME-Typ] */
+    /** @return array{0:string,1:string,2:string} [Dateiinhalt, MIME-Typ, Dateiname] */
     public function file(int $id): array
     {
         $r = $this->row('SELECT * FROM receipts WHERE id = ?', [$id]);
@@ -129,7 +158,7 @@ final class Receipts
         if ($r === null || !is_file($path)) {
             throw new HttpError(404, 'Beleg nicht gefunden');
         }
-        return [(string) file_get_contents($path), $r['mime']];
+        return [(string) file_get_contents($path), $r['mime'], basename($r['file'])];
     }
 
     public function delete(int $id): void
@@ -152,11 +181,16 @@ final class Receipts
         if ($r === null) {
             return;
         }
-        // Umsortieren, wenn sich Haken „Steuererklärung“ oder Jahr geändert haben
+        // Umsortieren bzw. umbenennen, wenn sich Haken „Steuererklärung“, Datum oder Kategorie geändert haben
         $file = $r['file'];
-        $target = self::folder($e) . '/' . basename($file);
-        if ($target !== $file && is_file($this->dir . '/' . $file)) {
-            $this->ensureDir(dirname($this->dir . '/' . $target));
+        $folder = self::folder($e);
+        $ext = pathinfo($file, PATHINFO_EXTENSION);
+        $current = basename($file, '.' . $ext);
+        $stillFits = dirname($file) === $folder && preg_replace('/_\d+$/', '', $current) === self::prefix($e);
+        if (!$stillFits && is_file($this->dir . '/' . $file)) {
+            $this->ensureDir($this->dir . '/' . $folder);
+            for ($n = 1; file_exists($this->dir . '/' . ($target = $folder . '/' . self::baseName($e, $n) . '.' . $ext)); $n++) {
+            }
             if (!rename($this->dir . '/' . $file, $this->dir . '/' . $target)) {
                 throw new \RuntimeException('Beleg konnte nicht verschoben werden');
             }
@@ -215,7 +249,7 @@ final class Receipts
             'id' => (int) $r['id'], 'expense_id' => $r['expense_id'] === null ? null : (int) $r['expense_id'],
             'store' => $r['store'], 'amount_cents' => (int) $r['amount_cents'], 'spent_on' => $r['spent_on'],
             'category' => $r['category'], 'created_by' => $r['created_by'], 'bytes' => (int) $r['bytes'],
-            'tax' => (bool) $r['tax'], 'folder' => dirname((string) $r['file']),
+            'tax' => (bool) $r['tax'], 'folder' => dirname((string) $r['file']), 'name' => basename((string) $r['file']),
             'delete_after' => $r['delete_after'], 'image' => "/api/receipts/{$r['id']}/image",
         ];
     }

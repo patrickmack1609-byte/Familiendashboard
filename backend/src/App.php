@@ -720,7 +720,7 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id FROM expenses e
+        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
              LEFT JOIN receipts rc ON rc.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
@@ -736,6 +736,8 @@ final class App
         $list = $this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params);
         foreach ($list as &$e) {
             $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
+            $e['receipt_name'] = $e['receipt_file'] ? basename($e['receipt_file']) : null;
+            unset($e['receipt_file']);
         }
         unset($e);
         return Response::json($list);
@@ -848,10 +850,12 @@ final class App
     private function receiptImage(Auth $auth, int $id): Response
     {
         $auth->requireParent();
-        [$bytes, $mime] = $this->receipts()->file($id);
+        [$bytes, $mime, $name] = $this->receipts()->file($id);
         $response = new Response(200, $bytes);
         $response->headers['Content-Type'] = $mime;
-        $response->headers['Cache-Control'] = 'private, max-age=86400';
+        // Kein langes Zwischenspeichern: nach dem Umbenennen soll der neue Dateiname kommen.
+        $response->headers['Cache-Control'] = 'private, no-cache';
+        $response->headers['Content-Disposition'] = "inline; filename*=UTF-8''" . rawurlencode($name);
         return $response;
     }
 

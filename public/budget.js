@@ -57,13 +57,12 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         h("span", { class: "what" }, x.description || "—", Number(x.tax) ? h("span", { class: "tag tax" }, "Steuer") : null,
           x.created_by_name ? h("span", { class: "quiet" }, ` · ${x.created_by_name}`) : null),
         h("strong", { class: "amt" }, euro(x.amount_cents))),
-      x.receipt_id ? h("button", { type: "button", class: "receipt-link", "aria-label": "Beleg ansehen", onclick: () => showReceipt(x.receipt_image) }, "🧾") : null,
       confirmButton("✕", "Löschen?", async () => {
         await api(`/budget/expenses/${x.id}`, { method: "DELETE" });
         onChange?.();
         await again({ openCat: c.id });
       }, "btn secondary small"));
-    return h("div", {}, line, edit);
+    return h("div", {}, line, receiptLink(x.receipt_image, x.receipt_name), edit);
   };
   const catRow = (c) => {
     const box = h("div", { hidden: c.id !== openCat });
@@ -229,16 +228,25 @@ function expenseEditor(x, categories, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     h("label", { class: "check tax-check" }, tax, x.receipt_id ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
+    x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
 }
 
+/** Markierung „Beleg vorhanden“ mit Link (Dateiname wie im Archiv); ohne Beleg nichts. */
+function receiptLink(src, name) {
+  if (!src) return null;
+  return h("a", { class: "receipt-link", href: src, target: "_blank", rel: "noopener", title: "Beleg ansehen",
+    onclick: (e) => { e.preventDefault(); showReceipt(src, name); } },
+    h("span", { class: "tag receipt" }, "🧾 Beleg"), h("span", { class: "receipt-name" }, name || "ansehen"));
+}
+
 /** Beleg groß ansehen. */
-function showReceipt(src) {
+function showReceipt(src, name = "") {
   const close = () => view.remove();
   const view = h("div", { class: "receipt-view", onclick: (e) => { if (e.target === view) close(); } },
-    h("div", {}, h("img", { src, alt: "Kassenzettel" }),
+    h("div", {}, name ? h("p", { class: "receipt-view-name" }, name) : null, h("img", { src, alt: "Kassenzettel" }),
       h("div", { class: "actions" }, h("button", { class: "btn", onclick: close }, "Schließen"))));
   document.body.append(view);
 }
@@ -264,10 +272,11 @@ function archiveBox() {
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image) }),
+            h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },
               h("strong", {}, r.store || "Kassenzettel", " · ", euro(r.amount_cents)), r.tax ? h("span", { class: "tag tax" }, "Steuer") : null,
               h("div", { class: "meta" }, `${dateDe(new Date(`${r.spent_on}T12:00`))} · ${r.category} · ${r.created_by}`),
+              receiptLink(r.image, r.name),
               h("div", { class: "meta" }, `aufbewahrt bis ${dateDe(new Date(`${r.delete_after}T12:00`))}`, r.expense_id ? "" : " · Ausgabe gelöscht")),
             confirmButton("Löschen", "Beleg wirklich löschen?", async () => { await api(`/receipts/${r.id}`, { method: "DELETE" }); await load(current); }, "btn secondary small"))))
         : h("p", { class: "quiet" }, taxOnly ? "Keine Belege für die Steuererklärung in diesem Jahr. Haken „Steuererklärung“ bei der Ausgabe setzen." : "Noch keine Belege. Mit „📷 Kassenzettel fotografieren“ landen sie hier."));
