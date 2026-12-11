@@ -389,3 +389,56 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 :root[data-theme="dark"] .k-meal-wish { color: #ffd76a; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+/* Küche auf kleinen Displays (7 Zoll, 1024×600 oder 800×480): ganze Woche ohne Scrollen */
+@media (max-width: 1100px), (max-height: 680px) {
+  .k-head { gap: 8px; padding: 5px 8px; }
+  .k-clock strong { font-size: 1.6rem; }
+  .k-clock span { font-size: .78rem; white-space: nowrap; }
+  .k-weeknav { gap: 6px; }
+  .k-week { min-width: 140px; }
+  .k-week strong { font-size: .95rem; }
+  .k-week span { font-size: .78rem; }
+  .k-actions { gap: 5px; }
+  .k-btn { min-width: 44px; height: 44px; font-size: 1.3rem; border-radius: 10px; }
+  .k-btn.text { font-size: .88rem; padding: 0 9px; white-space: nowrap; }
+  .k-btn .badge { top: -5px; right: -5px; min-width: 18px; height: 18px; font-size: .7rem; }
+  .k-grid { gap: 4px; padding: 4px; }
+  .k-day { border-radius: 10px; }
+  .k-day.today { border-width: 2px; }
+  .k-dayhead { padding: 4px 6px 2px; gap: 4px; }
+  .k-dayhead span { font-size: .8rem; }
+  .k-dayhead strong { font-size: 1.15rem; }
+  .k-events { gap: 4px; padding: 2px 4px 4px; }
+  .k-event { padding: 3px 5px; border-left-width: 4px; border-radius: 7px; gap: 1px; font-size: .82rem; }
+  .k-time { font-size: .72rem; }
+  .k-title { overflow-wrap: break-word; hyphens: auto; line-height: 1.15; }
+  .k-pic { margin-right: 2px; }
+  .k-who .face { --size: 20px !important; border-width: 1px; }
+  .k-all, .k-note { font-size: .7rem; }
+  .k-free { font-size: 1.4rem; }
+  .k-meals { font-size: .75rem; padding: 3px 5px; }
+  .k-meal-slots { gap: 4px; padding: 2px 4px 4px; }
+  .k-meal-slot { padding: 4px; gap: 4px; border-radius: 8px; }
+  .k-meal-slot-head { font-size: .75rem; }
+  .k-meal-card { padding: 3px 2px; border-radius: 8px; }
+  .k-meal-big { font-size: 1.7rem; }
+  .k-meal-title { font-size: .8rem; }
+  .k-meal-add { font-size: 1.05rem; padding: 2px; }
+  .k-panel { width: min(560px, 62vw); }
+  .k-panel-head { padding: 6px 10px; }
+  .k-panel-head h2 { font-size: 1.1rem; }
+  .k-panel-body { padding: 8px 10px; }
+  .k-panel-foot { padding: 6px 10px; }
+  .kitchen .btn { min-height: 44px; padding: 8px 12px; }
+  .k-card { padding: 16px; font-size: 1rem; }
+  .k-card-head h2 { font-size: 1.3rem; }
+}
+/* 800×480: Wochenbereich nur als KW, Knöpfe nur mit Bild */
+@media (max-width: 880px) {
+  .k-week span { display: none; }
+  .k-week { min-width: 64px; }
+  .k-clock span { display: none; }
+  .k-btn.text { padding: 0 8px; font-size: .82rem; }
+  .k-panel { width: 72vw; }
+}

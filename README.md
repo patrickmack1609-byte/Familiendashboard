@@ -7,7 +7,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   Uhrzeit als analoge Uhr, „noch X Mal schlafen“ als Monde, Vorlesen per Tipp. Ganz ohne Lesen bedienbar.
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
   Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
-- **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
+- **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender als Wochenansicht, Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
   Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
