@@ -133,10 +133,16 @@ Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familienda
 ```
 Belege-Familiendashboard/
 ├── 2026/                     Belege ohne Haken, nach Kaufjahr
+│   ├── 2026-12-09_Lebensmittel_01.jpg
+│   └── 2026-12-09_Lebensmittel_02.jpg
 └── Steuererklärung/
     ├── 2025/                 Haken „Steuererklärung“, nach Kaufjahr
     └── 2026/
 ```
+
+Dateinamen: `Datum_Kategorie_Nummer` (Datum als JJJJ-MM-TT, damit der Ordner nach Datum sortiert ist;
+die Nummer zählt Belege mit gleichem Tag und gleicher Kategorie). Ändert sich Datum, Kategorie oder der
+Haken an der Ausgabe, benennt die App den Beleg um bzw. verschiebt ihn.
 
 Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
 `Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.

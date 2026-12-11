@@ -9,9 +9,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
 - **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
-- **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen oder
-  eine Unternehmung (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
-  Push-Mitteilung und sagen Ja (Einkaufsliste bzw. Termin im Kalender) oder Nein; das Kind sieht die Antwort als Bild.
+- **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
+  eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
+  Push-Mitteilung und sagen Ja (Einkaufsliste bzw. Termin oder „Essen: …“ im Kalender) oder Nein; das Kind sieht die Antwort als Bild.
 - **Kassenzettel fotografieren** (Budget): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
@@ -101,7 +101,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
-| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event, `title`, `image`, `when`); Mitteilung an die Eltern |
+| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
 | PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |
 | GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |
 | POST | `/push/subscribe`, `/push/unsubscribe`, `/push/status`, `/push/test` | Eltern | Mitteilungen auf diesem Handy an/aus, Test |
