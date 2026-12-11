@@ -10,7 +10,9 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Küchen-Display** (10,1"-Touchscreen an der Wand): Familienkalender als Wochenansicht, Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
-  Küchen-Display, dort auch unten in jedem Tag der Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
+  Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
+- **Alexa** (eigener privater Skill „Familienplaner“): Essen in den Essensplan eintragen und vorlesen lassen,
+  Sachen auf die Einkaufsliste setzen. Einrichtung: [docs/alexa.md](docs/alexa.md).
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
@@ -103,6 +105,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
+| POST | `/alexa` | Amazon (signiert) | Alexa-Skill, nur mit `alexa_skill_id` in config.php |
 | GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |
 | POST | `/meals` | Eltern, Küche | Essen eintragen (`day`, `slot` mittag/abend, `title`, `image`, `note`) |
 | PATCH/DELETE | `/meals/{id}` | Eltern, Küche | Essen ändern bzw. löschen |
@@ -143,8 +146,6 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
       weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
 - [x] Profilfotos (per Skript, privat in `data/fotos/`)
 - [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
-- [ ] Alexa-Skill: Einträge per Sprache auf die Einkaufsliste („Alexa, sag Familienplaner: Milch auf die Liste“),
-      Endpunkt direkt auf Strato (HTTPS ist dort schon da)
 - [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
 - [ ] Pi 3 B+ als Kiosk einrichten (Anleitung), Termine am Küchen-Display anlegen (braucht Google-Kalender)
 - [ ] CSV-Import der Kontoumsätze ins Budget

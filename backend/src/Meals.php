@@ -19,9 +19,28 @@ final class Meals
 {
     public const SLOTS = ['mittag', 'abend'];
     public const MAX_DAYS = 42;
+    /** Bilder zu Gerichten (wie MEAL_CHOICES in public/meals.js, plus ein paar Varianten) */
+    private const IMAGES = [
+        'spaghetti' => '🍝', 'nudel' => '🍝', 'pasta' => '🍝', 'lasagne' => '🍝', 'pizza' => '🍕', 'pfannkuchen' => '🥞', 'fisch' => '🐟',
+        'schnitzel' => '🥩', 'kaiserschmarrn' => '🍮', 'pommes' => '🍟', 'burger' => '🍔', 'suppe' => '🥣', 'eintopf' => '🥣', 'reis' => '🍚',
+        'kartoffel' => '🥔', 'würst' => '🌭', 'brezn' => '🥨', 'breze' => '🥨', 'hähnchen' => '🍗', 'hendl' => '🍗', 'salat' => '🥗',
+        'wrap' => '🌯', 'maultasche' => '🥟', 'knödel' => '🧆', 'spätzle' => '🧀', 'spatzn' => '🧀', 'käse' => '🧀', 'brot' => '🍞', 'ei' => '🍳',
+    ];
 
     public function __construct(private PDO $pdo, private DateTimeZone $tz, private DateTimeImmutable $today)
     {
+    }
+
+    /** Passendes Bild zum Gericht (z. B. „Spaghetti Bolognese“ → 🍝), sonst Teller. */
+    public static function imageFor(string $title): string
+    {
+        $t = mb_strtolower($title);
+        foreach (self::IMAGES as $word => $image) {
+            if ($word === 'ei' ? preg_match('/\bei(er)?\b/u', $t) : str_contains($t, $word)) {
+                return $image;
+            }
+        }
+        return '🍽️';
     }
 
     /** Montag der Woche, in der $today liegt. */

@@ -25,13 +25,17 @@ final class App
     /** @var callable|null Versand der Push-Nachrichten (Tests ersetzen ihn) */
     private $pushTransport;
     private ?Request $request = null;
+    /** @var callable|null Zertifikat laden (Tests) */
+    private $alexaFetch = null;
 
     public function __construct(
         public readonly Config $config,
         ?callable $clock = null,
         ?callable $calendarFactory = null,
         ?callable $pushTransport = null,
+        ?callable $alexaFetch = null,
     ) {
+        $this->alexaFetch = $alexaFetch;
         $this->pushTransport = $pushTransport;
         $this->pdo = Db::connect($config->dbPath);
         Db::init($this->pdo, $config->seedFile);
@@ -132,6 +136,8 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
+            ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Essensplan
             ['GET', '#^/meals$#', fn () => $this->listMeals($r, $auth)],
             ['POST', '#^/meals$#', fn () => Response::json($this->meals()->create($r->json(), $auth->requireListAccess()), 201)],
@@ -571,6 +577,20 @@ final class App
     }
 
     // --- Wünsche der Kinder ------------------------------------------------------------
+
+    // --- Alexa ----------------------------------------------------------------------------
+
+    private function alexa(Request $r): Response
+    {
+        if ($this->config->alexaSkillId === '') {
+            throw new HttpError(404, 'Alexa ist nicht eingerichtet');
+        }
+        $verifier = new AlexaVerifier(dirname($this->config->dbPath) . '/alexa-zertifikate', $this->alexaFetch,
+            $this->config->alexaCaFile, ($this->clock)());
+        $data = $verifier->verify($r->body, $r->header('signaturecertchainurl'), $r->header('signature-256'));
+        $alexa = new Alexa($this->pdo, $this->tz, $this->today(), $this->config->alexaSkillId);
+        return Response::json($alexa->handle($data));
+    }
 
     // --- Essensplan ---------------------------------------------------------------------
 

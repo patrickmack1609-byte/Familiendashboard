@@ -125,7 +125,7 @@ async function listDetail(root, id, { kitchen, back, open, changed }) {
     form,
     kitchen ? screenKeyboard(title) : null,
     quick,
-    isShopping && !kitchen ? h("p", { class: "quiet" }, "Bald auch per Alexa: „Alexa, sag Familienplaner: Milch auf die Liste.“") : null,
+    isShopping && !kitchen ? h("p", { class: "quiet" }, "Auch per Alexa: „Alexa, sag Familienplaner: Milch auf die Einkaufsliste.“") : null,
     h("div", { class: "list" }, list.items.map(row)),
     actions,
   ].filter(Boolean));

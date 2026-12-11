@@ -26,6 +26,10 @@ final class Config
         public readonly string $pushContact = '',
         /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
         public readonly bool $secureCookies = true,
+        /** Skill-ID des eigenen Alexa-Skills (amzn1.ask.skill.…); leer = Alexa aus */
+        public readonly string $alexaSkillId = '',
+        /** Nur für Tests: eigene Stammzertifikate statt der des Servers */
+        public readonly ?string $alexaCaFile = null,
     ) {
     }
 
@@ -62,6 +66,8 @@ final class Config
             kitchenUnlockMinutes: max(1, (int) ($c['kitchen_unlock_minutes'] ?? 2)),
             pushContact: (string) ($c['push_contact'] ?? ''),
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
+            alexaSkillId: trim((string) ($c['alexa_skill_id'] ?? '')),
+            alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
         );
     }
 }

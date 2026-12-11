@@ -1,0 +1,625 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "familienplaner",
+      "intents": [
+        {
+          "name": "MealAddIntent",
+          "slots": [
+            {
+              "name": "meal",
+              "type": "GERICHT"
+            },
+            {
+              "name": "day",
+              "type": "AMAZON.DATE"
+            },
+            {
+              "name": "slot",
+              "type": "MAHLZEIT"
+            }
+          ],
+          "samples": [
+            "{day} gibt es {meal}",
+            "{day} zum {slot} gibt es {meal}",
+            "{day} {slot} gibt es {meal}",
+            "zum {slot} gibt es {meal}",
+            "{day} essen wir {meal}",
+            "{day} zum {slot} essen wir {meal}",
+            "{meal} für {day}",
+            "{meal} für {day} zum {slot}",
+            "{meal} am {day}",
+            "{meal} am {day} zum {slot}",
+            "{meal} zum {slot}",
+            "{meal} zum {slot} am {day}",
+            "trag {meal} ein",
+            "trag {meal} für {day} ein",
+            "trag {meal} für {day} zum {slot} ein",
+            "trag {meal} zum {slot} ein",
+            "trage {meal} für {day} ein",
+            "setz {meal} auf den Essensplan",
+            "setze {meal} für {day} auf den Essensplan",
+            "{meal} auf den Essensplan",
+            "{meal} für {day} auf den Essensplan",
+            "es gibt {meal}",
+            "es gibt {day} {meal}"
+          ]
+        },
+        {
+          "name": "MealQueryIntent",
+          "slots": [
+            {
+              "name": "day",
+              "type": "AMAZON.DATE"
+            },
+            {
+              "name": "slot",
+              "type": "MAHLZEIT"
+            }
+          ],
+          "samples": [
+            "was es {day} zu essen gibt",
+            "was gibt es {day} zu essen",
+            "was gibt es {day}",
+            "was gibt es {day} zum {slot}",
+            "was es {day} zum {slot} gibt",
+            "was gibt es zum {slot}",
+            "was essen wir {day}",
+            "was essen wir {day} zum {slot}",
+            "was gibt es zu essen",
+            "was steht {day} auf dem Essensplan",
+            "was steht auf dem Essensplan"
+          ]
+        },
+        {
+          "name": "ShoppingAddIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "ARTIKEL"
+            }
+          ],
+          "samples": [
+            "{item} auf die Einkaufsliste",
+            "setz {item} auf die Einkaufsliste",
+            "setze {item} auf die Einkaufsliste",
+            "{item} auf die Liste",
+            "setz {item} auf die Liste",
+            "wir brauchen {item}",
+            "schreib {item} auf die Einkaufsliste"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NoIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        }
+      ],
+      "types": [
+        {
+          "name": "GERICHT",
+          "values": [
+            {
+              "id": "spaghetti",
+              "name": {
+                "value": "Spaghetti",
+                "synonyms": [
+                  "Spaghetti Bolognese",
+                  "Nudeln mit Tomatensoße"
+                ]
+              }
+            },
+            {
+              "id": "pizza",
+              "name": {
+                "value": "Pizza"
+              }
+            },
+            {
+              "id": "pfannkuchen",
+              "name": {
+                "value": "Pfannkuchen"
+              }
+            },
+            {
+              "id": "fischstaebchen",
+              "name": {
+                "value": "Fischstäbchen"
+              }
+            },
+            {
+              "id": "schnitzel",
+              "name": {
+                "value": "Schnitzel"
+              }
+            },
+            {
+              "id": "kaiserschmarrn",
+              "name": {
+                "value": "Kaiserschmarrn",
+                "synonyms": [
+                  "Kaiserschmarren"
+                ]
+              }
+            },
+            {
+              "id": "pommes",
+              "name": {
+                "value": "Pommes",
+                "synonyms": [
+                  "Pommes Frites"
+                ]
+              }
+            },
+            {
+              "id": "burger",
+              "name": {
+                "value": "Burger"
+              }
+            },
+            {
+              "id": "suppe",
+              "name": {
+                "value": "Suppe"
+              }
+            },
+            {
+              "id": "reis",
+              "name": {
+                "value": "Reis"
+              }
+            },
+            {
+              "id": "kartoffelbrei",
+              "name": {
+                "value": "Kartoffelbrei"
+              }
+            },
+            {
+              "id": "wuerstchen",
+              "name": {
+                "value": "Würstchen",
+                "synonyms": [
+                  "Wiener",
+                  "Wiener Würstchen"
+                ]
+              }
+            },
+            {
+              "id": "brezn",
+              "name": {
+                "value": "Brezn",
+                "synonyms": [
+                  "Brezen",
+                  "Brezeln"
+                ]
+              }
+            },
+            {
+              "id": "haehnchen",
+              "name": {
+                "value": "Hähnchen",
+                "synonyms": [
+                  "Hendl",
+                  "Brathähnchen"
+                ]
+              }
+            },
+            {
+              "id": "salat",
+              "name": {
+                "value": "Salat"
+              }
+            },
+            {
+              "id": "wraps",
+              "name": {
+                "value": "Wraps"
+              }
+            },
+            {
+              "id": "maultaschen",
+              "name": {
+                "value": "Maultaschen"
+              }
+            },
+            {
+              "id": "knoedel",
+              "name": {
+                "value": "Knödel"
+              }
+            },
+            {
+              "id": "kaesspatzn",
+              "name": {
+                "value": "Kässpatzn",
+                "synonyms": [
+                  "Käsespätzle",
+                  "Kässpätzle"
+                ]
+              }
+            },
+            {
+              "id": "lasagne",
+              "name": {
+                "value": "Lasagne"
+              }
+            },
+            {
+              "id": "nudeln",
+              "name": {
+                "value": "Nudeln"
+              }
+            },
+            {
+              "id": "gulasch",
+              "name": {
+                "value": "Gulasch"
+              }
+            },
+            {
+              "id": "schweinebraten",
+              "name": {
+                "value": "Schweinebraten"
+              }
+            },
+            {
+              "id": "leberkaese",
+              "name": {
+                "value": "Leberkäse"
+              }
+            },
+            {
+              "id": "weisswuerste",
+              "name": {
+                "value": "Weißwürste"
+              }
+            },
+            {
+              "id": "bratkartoffeln",
+              "name": {
+                "value": "Bratkartoffeln"
+              }
+            },
+            {
+              "id": "ruehrei",
+              "name": {
+                "value": "Rührei"
+              }
+            },
+            {
+              "id": "milchreis",
+              "name": {
+                "value": "Milchreis"
+              }
+            },
+            {
+              "id": "griessbrei",
+              "name": {
+                "value": "Grießbrei"
+              }
+            },
+            {
+              "id": "eintopf",
+              "name": {
+                "value": "Eintopf"
+              }
+            },
+            {
+              "id": "gemuesesuppe",
+              "name": {
+                "value": "Gemüsesuppe"
+              }
+            },
+            {
+              "id": "nudelsuppe",
+              "name": {
+                "value": "Nudelsuppe"
+              }
+            },
+            {
+              "id": "flammkuchen",
+              "name": {
+                "value": "Flammkuchen"
+              }
+            },
+            {
+              "id": "quiche",
+              "name": {
+                "value": "Quiche"
+              }
+            },
+            {
+              "id": "chili-con-carne",
+              "name": {
+                "value": "Chili con Carne"
+              }
+            },
+            {
+              "id": "curry",
+              "name": {
+                "value": "Curry"
+              }
+            },
+            {
+              "id": "tacos",
+              "name": {
+                "value": "Tacos"
+              }
+            },
+            {
+              "id": "brotzeit",
+              "name": {
+                "value": "Brotzeit"
+              }
+            },
+            {
+              "id": "fleischpflanzerl",
+              "name": {
+                "value": "Fleischpflanzerl",
+                "synonyms": [
+                  "Frikadellen",
+                  "Buletten"
+                ]
+              }
+            },
+            {
+              "id": "dampfnudeln",
+              "name": {
+                "value": "Dampfnudeln"
+              }
+            },
+            {
+              "id": "germknoedel",
+              "name": {
+                "value": "Germknödel"
+              }
+            },
+            {
+              "id": "ofengemuese",
+              "name": {
+                "value": "Ofengemüse"
+              }
+            },
+            {
+              "id": "spinat-mit-ei",
+              "name": {
+                "value": "Spinat mit Ei"
+              }
+            },
+            {
+              "id": "fischfilet",
+              "name": {
+                "value": "Fischfilet"
+              }
+            },
+            {
+              "id": "hackbraten",
+              "name": {
+                "value": "Hackbraten"
+              }
+            },
+            {
+              "id": "kartoffelsalat",
+              "name": {
+                "value": "Kartoffelsalat"
+              }
+            },
+            {
+              "id": "toast",
+              "name": {
+                "value": "Toast"
+              }
+            },
+            {
+              "id": "pizzabroetchen",
+              "name": {
+                "value": "Pizzabrötchen"
+              }
+            }
+          ]
+        },
+        {
+          "name": "MAHLZEIT",
+          "values": [
+            {
+              "id": "mittag",
+              "name": {
+                "value": "Mittag",
+                "synonyms": [
+                  "Mittagessen",
+                  "mittags"
+                ]
+              }
+            },
+            {
+              "id": "abend",
+              "name": {
+                "value": "Abend",
+                "synonyms": [
+                  "Abendessen",
+                  "abends",
+                  "Abendbrot"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ARTIKEL",
+          "values": [
+            {
+              "name": {
+                "value": "Milch"
+              }
+            },
+            {
+              "name": {
+                "value": "Brot"
+              }
+            },
+            {
+              "name": {
+                "value": "Butter"
+              }
+            },
+            {
+              "name": {
+                "value": "Eier"
+              }
+            },
+            {
+              "name": {
+                "value": "Käse"
+              }
+            },
+            {
+              "name": {
+                "value": "Joghurt"
+              }
+            },
+            {
+              "name": {
+                "value": "Äpfel"
+              }
+            },
+            {
+              "name": {
+                "value": "Bananen"
+              }
+            },
+            {
+              "name": {
+                "value": "Tomaten"
+              }
+            },
+            {
+              "name": {
+                "value": "Gurke"
+              }
+            },
+            {
+              "name": {
+                "value": "Nudeln"
+              }
+            },
+            {
+              "name": {
+                "value": "Reis"
+              }
+            },
+            {
+              "name": {
+                "value": "Mehl"
+              }
+            },
+            {
+              "name": {
+                "value": "Zucker"
+              }
+            },
+            {
+              "name": {
+                "value": "Kaffee"
+              }
+            },
+            {
+              "name": {
+                "value": "Tee"
+              }
+            },
+            {
+              "name": {
+                "value": "Saft"
+              }
+            },
+            {
+              "name": {
+                "value": "Wasser"
+              }
+            },
+            {
+              "name": {
+                "value": "Klopapier"
+              }
+            },
+            {
+              "name": {
+                "value": "Windeln"
+              }
+            },
+            {
+              "name": {
+                "value": "Spülmittel"
+              }
+            },
+            {
+              "name": {
+                "value": "Zahnpasta"
+              }
+            },
+            {
+              "name": {
+                "value": "Müsli"
+              }
+            },
+            {
+              "name": {
+                "value": "Haferflocken"
+              }
+            },
+            {
+              "name": {
+                "value": "Kartoffeln"
+              }
+            },
+            {
+              "name": {
+                "value": "Zwiebeln"
+              }
+            },
+            {
+              "name": {
+                "value": "Karotten"
+              }
+            },
+            {
+              "name": {
+                "value": "Wurst"
+              }
+            },
+            {
+              "name": {
+                "value": "Schinken"
+              }
+            },
+            {
+              "name": {
+                "value": "Erdbeeren"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

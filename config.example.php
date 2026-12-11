@@ -26,6 +26,10 @@ return [
     // Kontakt für die Push-Dienste von Google/Apple/Mozilla (Pflichtangabe bei Web-Push)
     'push_contact' => 'mailto:familie@deine-domain.de',
 
+    // Eigener Alexa-Skill (Essensplan und Einkaufsliste per Sprache), siehe docs/alexa.md.
+    // Skill-ID aus der Alexa-Konsole; leer lassen = Alexa aus.
+    'alexa_skill_id' => '',
+
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,
 
