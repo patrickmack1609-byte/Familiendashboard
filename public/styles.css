@@ -390,6 +390,158 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 
+/* =====================================================================
+   Design „Nachtblau“ (Dezember 2026): dunkle, stark gerundete Kacheln,
+   Blau-Lila-Verlauf für Aktives, Verlaufsbalken, runde Icon-Knöpfe, Poppins.
+   Hell ist die passende helle Variante.
+   ===================================================================== */
+@font-face { font-family: "Poppins"; font-weight: 400; font-display: swap; src: url("vendor/fonts/poppins-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 500; font-display: swap; src: url("vendor/fonts/poppins-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url("vendor/fonts/poppins-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 700; font-display: swap; src: url("vendor/fonts/poppins-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  --bg: #eef1f9; --card: #ffffff; --card-hi: #ffffff; --ink: #141b30; --quiet: #687391; --line: #e0e5f1; --field: #f2f4fa;
+  --accent: #6a4cff; --accent2: #2fb3ff; --warn: #ff5d73; --good: #22c55e;
+  --grad: linear-gradient(100deg, #2fb3ff 0%, #6a4cff 55%, #a23dff 100%);
+  --grad-soft: linear-gradient(100deg, rgb(47 179 255 / .16), rgb(162 61 255 / .16));
+  --r: 22px; --r-sm: 14px;
+  --shadow: 0 6px 20px rgb(30 40 90 / .08);
+  font-family: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-theme="dark"] {
+  --bg: #080c17; --card: #151d31; --card-hi: #1d2842; --ink: #eef2ff; --quiet: #8b96b8; --line: #26314f; --field: #10182a;
+  --shadow: 0 10px 30px rgb(0 0 0 / .35);
+}
+body { background: var(--bg); color: var(--ink); }
+h1, h2, strong { letter-spacing: -.01em; }
+h1 { font-weight: 700; }
+h2 { font-weight: 600; }
+
+/* Kacheln */
+.row, .list-card, .settings-box, .passkey-offer, .push-box, .event-form, .receipt-review, .meal-day, .profile, .kid-card, .wish-tile,
+.k-day, .k-card, .archive, .kid-meals, .wish-bar {
+  border-radius: var(--r); border: 1px solid var(--line);
+  background: linear-gradient(160deg, var(--card-hi), var(--card)); box-shadow: var(--shadow);
+}
+.wish-bar { padding: 10px 14px; }
+.archive { padding: 4px 14px 10px; margin-top: 16px; }
+.row { padding: 14px 16px; }
+.list { gap: 10px; }
+.row.private { border-left: 4px solid var(--quiet); }
+
+/* Eingabefelder */
+input, select { background: var(--field); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.date-field .step, .time-field select { background: var(--field); border-radius: var(--r-sm); }
+
+/* Knöpfe: Hauptknopf als Verlaufs-Pille, sonst ruhige Pille */
+button { border-radius: 99px; }
+.btn { background: var(--grad); color: #fff; border: 0; padding: 10px 18px; font-weight: 500;
+  box-shadow: 0 6px 16px rgb(106 76 255 / .35); }
+.btn:active { transform: scale(.97); }
+.btn.secondary { background: var(--card-hi); color: var(--ink); border: 1px solid var(--line); box-shadow: none; }
+.btn.danger { background: var(--warn); box-shadow: none; }
+.chip { background: var(--card-hi); border: 1px solid var(--line); }
+.chip.on, .chip[aria-pressed="true"] { background: var(--grad); color: #fff; border-color: transparent; }
+.icon-btn { border-radius: 50%; }
+
+/* Reiter oben als Pillenleiste, aktiver Reiter im Verlauf */
+.tabs { background: var(--bg); gap: 6px; padding: 8px 0; }
+.tabs button { background: var(--card-hi); border: 1px solid var(--line); border-radius: 99px; padding: 9px 16px; font-weight: 500; }
+.tabs button[aria-selected="true"] { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgb(106 76 255 / .35); }
+.hello { font-weight: 700; }
+.hello .face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); }
+
+/* Fortschritt (Budget) als Verlaufsbalken */
+.bar { height: 10px; background: var(--field); border-radius: 99px; }
+.bar > span { background: var(--grad); border-radius: 99px; }
+.bar.warn > span { background: linear-gradient(100deg, #ff9f5a, #ff5d73); }
+progress { accent-color: var(--accent); }
+
+/* Profilwahl und PIN */
+.profile { padding: 26px 12px; border-width: 2px; }
+.profile:focus-visible, .profile:hover { border-color: var(--accent); box-shadow: 0 0 0 4px rgb(106 76 255 / .25), var(--shadow); }
+.profile strong { font-weight: 600; }
+.pin-pad button { background: var(--card-hi); color: var(--ink); border: 1px solid var(--line); border-radius: 50%; width: 72px; height: 72px; font-weight: 500; }
+.pin-pad button.btn:not(.secondary) { background: var(--grad); color: #fff; border: 0; box-shadow: 0 6px 16px rgb(106 76 255 / .35); }
+.pin-dots span.on { background: var(--grad); border-color: transparent; }
+
+/* Schalter */
+.theme-switch[aria-checked="true"] .track, .switch[aria-checked="true"] .track { background: var(--grad); }
+
+/* Tags */
+.tag { background: var(--field); color: var(--quiet); }
+.tag.tax { background: rgb(47 179 255 / .16); color: #2a8fd6; }
+.tag.receipt { background: rgb(34 197 94 / .16); color: #16a34a; }
+.tag.wish { background: rgb(255 196 0 / .16); color: #b98300; }
+:root[data-theme="dark"] .tag.tax { color: #7cd0ff; }
+:root[data-theme="dark"] .tag.receipt { color: #6ee7a0; }
+:root[data-theme="dark"] .tag.wish { color: #ffd76a; }
+.badge { background: linear-gradient(135deg, #ff7a59, #ff4d79); }
+
+/* Listen */
+.list-card { padding: 16px; }
+.list-card .list-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--grad-soft); font-size: 28px; }
+.row.item input[type=checkbox] { accent-color: var(--accent); }
+
+/* Kalender-Zeilen: Bild im runden Verlaufs-Quadrat wie im Beispiel */
+.row .pic, .event-tap .pic { width: 48px; height: 48px; border-radius: 16px; background: var(--grad-soft); display: grid; place-items: center; font-size: 26px; flex: none; }
+
+/* Essensplan */
+.meal-day.today { border-color: transparent; box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.meal-pic { width: 44px; height: 44px; border-radius: 14px; background: var(--grad-soft); display: grid; place-items: center; font-size: 1.6rem; }
+.meal-form { background: var(--field); border-radius: var(--r-sm); }
+.meal-chip { border-radius: 14px; background: var(--card-hi); }
+
+/* Kinder: groß, rund, mit Verlauf */
+.kid-card { border-radius: 28px; }
+.kid-card .pic { width: 140px; height: 140px; border-radius: 32px; background: var(--grad-soft); display: grid; place-items: center; }
+.kid-card.speaking { outline: 4px solid var(--accent); }
+.wish-big { background: var(--grad); box-shadow: 0 8px 24px rgb(106 76 255 / .45); }
+.wish-tile { border-radius: 28px; }
+.wish-tile.speaking { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
+.kid-meal { background: var(--grad-soft); border-radius: 20px; }
+.day-label { font-weight: 700; }
+
+/* Küche */
+.k-head { background: var(--bg); border-bottom: 0; }
+.k-btn { background: var(--card-hi); border: 1px solid var(--line); border-radius: 18px; color: var(--ink); }
+.k-btn.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgb(106 76 255 / .4); }
+.k-weeknav .k-btn { border-radius: 50%; }
+.k-clock strong { font-weight: 700; }
+.k-grid { background: var(--bg); }
+.k-day { border-radius: 20px; }
+.k-day.weekend { background: linear-gradient(160deg, var(--card-hi), color-mix(in srgb, var(--card) 88%, #a23dff 12%)); }
+.k-day.today { border: 0; box-shadow: 0 0 0 2px var(--accent), 0 10px 30px rgb(106 76 255 / .25); }
+.k-day.today .k-dayhead strong { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.k-event { border-radius: 12px; border-left-width: 4px; background: color-mix(in srgb, var(--c) 16%, var(--card-hi)); }
+.k-event.allday { background: color-mix(in srgb, var(--c) 30%, var(--card-hi)); }
+.k-meals { border-top: 1px solid var(--line); }
+.k-meal-slot { background: var(--field); border-radius: 14px; }
+.k-meal-card { border-radius: 14px; background: linear-gradient(160deg, var(--card-hi), var(--card)); }
+.k-meal-big { width: 54px; height: 54px; border-radius: 16px; background: var(--grad-soft); display: grid; place-items: center; }
+.k-panel { background: var(--bg); border-radius: 24px 0 0 24px; }
+.k-panel-head, .k-panel-foot { background: transparent; border-color: var(--line); }
+.k-scrim { background: rgb(4 8 20 / .5); }
+.k-modal { background: rgb(4 8 20 / .5); }
+.key { background: var(--card-hi); border-radius: 12px; }
+.key:active, .key.enter { background: var(--grad); color: #fff; border-color: transparent; }
+
+/* Belege/Kamera */
+.folder-path { color: var(--quiet); }
+
+.btn, summary.btn { border-radius: 99px; }
+.list { grid-template-columns: minmax(0, 1fr); }
+.row { min-width: 0; }
+.expense { gap: 8px; }
+.expense .date { min-width: 5.6em; font-size: .85rem; }
+.receipt-link { margin-left: 6.3em; }
+@media (max-width: 420px) { .row { padding: 12px 12px; } .expense .date { min-width: 5.2em; font-size: .8rem; } .receipt-link { margin-left: 0; } }
+
+/* Fehlermeldung */
+.error { border-radius: var(--r-sm); }
+
 /* Küche auf kleinen Displays (7 Zoll, 1024×600 oder 800×480): ganze Woche ohne Scrollen */
 @media (max-width: 1100px), (max-height: 680px) {
   .k-head { gap: 8px; padding: 5px 8px; }
@@ -422,7 +574,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
   .k-meal-slot { padding: 4px; gap: 4px; border-radius: 8px; }
   .k-meal-slot-head { font-size: .75rem; }
   .k-meal-card { padding: 3px 2px; border-radius: 8px; }
-  .k-meal-big { font-size: 1.7rem; }
+  .k-meal-big { font-size: 1.5rem; width: 40px; height: 40px; border-radius: 12px; }
   .k-meal-title { font-size: .8rem; }
   .k-meal-add { font-size: 1.05rem; padding: 2px; }
   .k-panel { width: min(560px, 62vw); }

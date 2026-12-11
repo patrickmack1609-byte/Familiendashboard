@@ -251,7 +251,7 @@ async function renderParent(profile) {
       const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
-          "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne Wahl folgt die App dem Gerät (z. B. abends dunkel).")));
+          "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
       root.append(look, await passkeySettings(profile), push);
       pushControls().then((el) => push.append(el)).catch(() => {});
     },

@@ -127,13 +127,12 @@ function storedTheme() {
 /** Aktuelles Design: gespeicherte Wahl dieses Geräts, sonst Einstellung des Systems. */
 export function currentTheme() {
   const t = storedTheme();
-  if (t === "dark" || t === "light") return t;
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return t === "light" ? "light" : "dark";   // ohne Wahl: dunkel (Hauptlook)
 }
 
 export function applyTheme(theme = currentTheme()) {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#12151c" : "#4f7cff");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#080c17" : "#eef1f9");
 }
 
 /** Schalter für das dunkle Design; die Wahl gilt für dieses Gerät. */
@@ -158,13 +157,6 @@ export function themeSwitch({ label = true } = {}) {
   return btn;
 }
 
-// Systemwechsel (z. B. abends automatisch dunkel) übernehmen, solange nichts gewählt ist.
-matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => {
-  if (!storedTheme()) {
-    applyTheme();
-    document.querySelectorAll(".theme-switch").forEach((s) => s.dispatchEvent(new Event("repaint")));
-  }
-});
 
 /** PIN-Tastatur. onSubmit(pin) wirft bei falscher PIN einen Fehler; dann erscheint die Meldung. */
 export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbrechen", extra = null }) {

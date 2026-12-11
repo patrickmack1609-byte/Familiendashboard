@@ -29,7 +29,8 @@ RewriteRule (^|/)\. - [F]
 </IfModule>
 
 <IfModule mod_mime.c>
-    AddType application/manifest+json .webmanifest
+    AddType font/woff2 .woff2
+AddType application/manifest+json .webmanifest
     AddType application/wasm .wasm
     AddType application/octet-stream .traineddata
 </IfModule>
