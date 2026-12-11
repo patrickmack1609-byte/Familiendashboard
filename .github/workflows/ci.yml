@@ -25,5 +25,7 @@ jobs:
           node-version: 22
       - name: Oberfläche (JavaScript-Syntax)
         run: for f in public/*.js; do node --check "$f" || exit 1; done
+      - name: Oberfläche (Kassenzettel-Auswertung)
+        run: node --test tests/js/*.test.mjs
       - name: Backup-Skript (Shell-Syntax)
         run: sh -n deploy/pi-backup.sh

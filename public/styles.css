@@ -282,3 +282,20 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .settings-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .settings-box h2 { margin-top: 0; font-size: 1.1rem; }
 .tabs { flex-wrap: wrap; }
+
+/* Kassenzettel */
+.receipt { margin: 0 0 12px; }
+.receipt-progress, .receipt-head { display: flex; gap: 12px; align-items: center; }
+.receipt-progress progress { width: 100%; display: block; margin-top: 6px; }
+.receipt-progress > div { flex: 1; }
+.receipt-thumb { width: 64px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.receipt-review { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.receipt-review p { margin: 2px 0; }
+.receipt-review .field { display: flex; gap: 10px; align-items: center; }
+.receipt-review .field > span:first-child { width: 5.5em; color: var(--quiet); flex: none; }
+.receipt-review .field input:not(.date-de), .receipt-review .field select { flex: 1 1 0; min-width: 0; width: auto; }
+.receipt-review .field { min-width: 0; }
+.receipt-review { min-width: 0; overflow: hidden; }
+.receipt-review .unsure, .receipt-review .date-field.unsure input { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .receipt-review .unsure, :root[data-theme="dark"] .receipt-review .date-field.unsure input { background: #4a3d00; border-color: #c9a200; }
+.receipt-text pre { white-space: pre-wrap; font-size: .8rem; max-height: 200px; overflow: auto; background: var(--bg); padding: 8px; border-radius: 8px; }

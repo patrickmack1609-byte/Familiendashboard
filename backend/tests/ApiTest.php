@@ -129,6 +129,7 @@ function test_budget_entries_per_category_and_delete(): void
     $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 300, 'spent_on' => '2026-11-30']);
     $list = $c->get("/api/budget/expenses?month=2026-12&category_id={$cats['Drogerie']}")->data();
     same(['Windeln', 'Zahnpasta'], array_column($list, 'description'), 'nur Drogerie im Dezember, neueste zuerst');
+    same($c->profile('parent')['name'], $list[0]['created_by_name']);
     same(400, $c->get('/api/budget/expenses?category_id=abc')->status);
     same(['deleted' => (int) $list[0]['id']], $c->delete("/api/budget/expenses/{$list[0]['id']}")->data());
     same(404, $c->delete("/api/budget/expenses/{$list[0]['id']}")->status);

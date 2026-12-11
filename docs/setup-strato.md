@@ -111,6 +111,13 @@ Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim P
 
 Die Zeiten lassen sich in `config.php` ändern.
 
+## Kassenzettel fotografieren
+
+Im Budget „📷 Kassenzettel fotografieren“ antippen. Das Handy liest den Bon selbst (beim ersten Mal werden
+etwa 6 MB aus `vendor/ocr/` geladen, danach aus dem Speicher). Das Foto wird nicht hochgeladen und nicht
+gespeichert. Danach Betrag, Datum, Kategorie und „Wofür“ prüfen; gelb heißt „nicht sicher gelesen“.
+Tipp: Bon glatt hinlegen, von oben und hell fotografieren. Lange Bons notfalls nur den unteren Teil mit der Summe.
+
 ## Updates einspielen
 
 Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.

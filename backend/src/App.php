@@ -710,7 +710,8 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        $sql = 'SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
+        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name FROM expenses e
+             JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
              WHERE substr(e.spent_on, 1, 7) = ?';
         $params = [$this->month($r)];
         $category = $r->query['category_id'] ?? '';
