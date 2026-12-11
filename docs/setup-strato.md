@@ -147,6 +147,11 @@ Haken an der Ausgabe, benennt die App den Beleg um bzw. verschiebt ihn.
 Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
 `Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.
 
+## Arbeitstermine aus Outlook (optional)
+
+Eigenes Postfach `termine@…` anlegen und in `config.php` unter `termin_postfach` eintragen:
+[outlook-termine.md](outlook-termine.md).
+
 ## Updates einspielen
 
 Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.

@@ -30,6 +30,19 @@ return [
     // Skill-ID aus der Alexa-Konsole; leer lassen = Alexa aus.
     'alexa_skill_id' => '',
 
+    // Arbeitstermine aus Outlook: Termin-Postfach, siehe docs/outlook-termine.md (weglassen = aus).
+    // 'termin_postfach' => [
+    //     'server' => 'imap.strato.de',
+    //     'port' => 993,
+    //     'benutzer' => 'termine@deine-domain.de',
+    //     'passwort' => '',
+    //     // Arbeits-Adressen => Name des Elternprofils (nur diese Absender werden übernommen)
+    //     'absender' => [
+    //         'vorname.nachname@firma.de' => 'Elternteil 1',
+    //     ],
+    //     'abruf_minuten' => 3,
+    // ],
+
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,
 

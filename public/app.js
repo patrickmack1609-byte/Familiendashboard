@@ -252,11 +252,43 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne Wahl folgt die App dem Gerät (z. B. abends dunkel).")));
-      root.append(look, await passkeySettings(profile), push);
+      root.append(look, await passkeySettings(profile), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };
   await views[activeTab](content);
+}
+
+/** Arbeitstermine aus Outlook: Adresse des Termin-Postfachs, letzter Abruf, „Jetzt abrufen“. */
+async function outlookSettings() {
+  const box = h("div", { class: "settings-box" });
+  const two = (n) => String(n).padStart(2, "0");
+  const stamp = (sec) => { const d = new Date(sec * 1000); return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())} Uhr`; };
+  const paint = async () => {
+    const s = await api("/termin-postfach");
+    const head = h("h2", {}, "💼 Arbeitstermine aus Outlook");
+    if (!s.active) {
+      box.replaceChildren(head, h("p", { class: "quiet" }, "Noch nicht eingerichtet (Termin-Postfach in config.php, siehe Anleitung docs/outlook-termine.md)."));
+      return;
+    }
+    const last = s.last;
+    const result = !last ? "Noch nicht abgerufen."
+      : last.ok ? `Zuletzt abgerufen: ${stamp(last.at)}` + (last.imported || last.updated || last.deleted
+          ? ` · ${last.imported} neu, ${last.updated} geändert, ${last.deleted} entfernt` : "")
+      : `Abruf am ${stamp(last.at)} fehlgeschlagen: ${last.error}`;
+    box.replaceChildren(head,
+      h("p", {}, "In Outlook den Termin öffnen, ", h("strong", {}, "Weiterleiten ▸ Als iCalendar weiterleiten"),
+        " und an ", h("strong", {}, s.address), " schicken. Übernommen werden nur Titel und Uhrzeit (Titel = Betreff der Mail, ",
+        "also vorher bei Bedarf ändern). Mit „Abgesagt:“ vor dem Betreff wird er wieder entfernt."),
+      h("p", { class: last && !last.ok ? "error" : "quiet" }, result),
+      h("button", { class: "btn", onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await api("/termin-postfach/abrufen", { method: "POST", body: {} }); } catch { /* steht dann im Status */ }
+        await paint();
+      } }, "Jetzt abrufen"));
+  };
+  await paint().catch(() => box.replaceChildren());
+  return box;
 }
 
 async function updateWishBadge() {

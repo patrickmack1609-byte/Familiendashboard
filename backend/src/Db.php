@@ -72,7 +72,8 @@ final class Db
             location     TEXT NOT NULL DEFAULT '',
             description  TEXT NOT NULL DEFAULT '',
             created_by   TEXT NOT NULL DEFAULT 'app',
-            wish_id      INTEGER REFERENCES wishes(id) ON DELETE SET NULL
+            wish_id      INTEGER REFERENCES wishes(id) ON DELETE SET NULL,
+            source_key   TEXT                               -- Termin aus Outlook (Termin-Postfach): SHA-256 aus UID und Person
         );
 
         -- Essensplan: je Tag Mittag- und Abendessen (auch angenommene Essenswünsche der Kinder)
@@ -303,6 +304,10 @@ final class Db
                 $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge TEXT');
                 $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge_until INTEGER');
             }
+        }
+        if (in_array('app_events', $tables, true)
+            && !in_array('source_key', array_column($pdo->query('PRAGMA table_info(app_events)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE app_events ADD COLUMN source_key TEXT');
         }
         if (in_array('expenses', $tables, true)
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(expenses)')->fetchAll(), 'name'), true)) {
