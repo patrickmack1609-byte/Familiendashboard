@@ -251,3 +251,24 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .date-field input.date-de { width: 7.5em; min-width: 0; flex: 0 0 auto; text-align: center; }
 .date-field .step { min-width: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.2rem; }
 .time-field select { min-height: 40px; padding: 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
+
+/* Termin antippen = bearbeiten */
+.event-row { flex-direction: column; align-items: stretch; }
+.event-tap { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.event-tap .main { flex: 1; }
+.edit-hint { opacity: .5; font-size: 1rem; }
+.event-edit .event-form { margin-top: 10px; }
+.event-form .hint { margin: -4px 0 0; font-size: .85rem; }
+.k-card .event-form { background: none; border: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.k-card .event-form .osk { position: sticky; bottom: 0; background: var(--card); }
+.expense-list { margin: 6px 0 0; display: grid; gap: 4px; }
+.expense { display: flex; gap: 10px; align-items: center; font-size: .95rem; }
+.expense .date { color: var(--quiet); min-width: 6.2em; }
+.expense .what { flex: 1; }
+.expense .amt { font-variant-numeric: tabular-nums; }
+.cat-tap { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.btn.small { padding: 4px 10px; min-height: 0; font-size: .9rem; }
+.month-nav { display: flex; align-items: center; gap: 8px; }
+.k-card-actions { display: flex; gap: 10px; }
+.k-card-actions .btn { flex: 1; }
+.k-card:has(.event-form) { width: min(900px, 96vw); }

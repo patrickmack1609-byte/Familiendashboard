@@ -119,6 +119,23 @@ function test_budget_summary_and_warning(): void
     same(1, count($c->get('/api/budget/expenses?month=2026-12')->data()));
 }
 
+function test_budget_entries_per_category_and_delete(): void
+{
+    $c = client()->asParent();
+    $cats = array_column($c->get('/api/budget?month=2026-12')->data()['categories'], 'id', 'name');
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 450, 'description' => 'Zahnpasta', 'spent_on' => '2026-12-02']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 1299, 'description' => 'Windeln', 'spent_on' => '2026-12-05']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Freizeit'], 'amount_cents' => 2000, 'spent_on' => '2026-12-04']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 300, 'spent_on' => '2026-11-30']);
+    $list = $c->get("/api/budget/expenses?month=2026-12&category_id={$cats['Drogerie']}")->data();
+    same(['Windeln', 'Zahnpasta'], array_column($list, 'description'), 'nur Drogerie im Dezember, neueste zuerst');
+    same(400, $c->get('/api/budget/expenses?category_id=abc')->status);
+    same(['deleted' => (int) $list[0]['id']], $c->delete("/api/budget/expenses/{$list[0]['id']}")->data());
+    same(404, $c->delete("/api/budget/expenses/{$list[0]['id']}")->status);
+    same(1, count($c->get("/api/budget/expenses?month=2026-12&category_id={$cats['Drogerie']}")->data()));
+    same(403, client()->asChild()->get('/api/budget/expenses')->status);
+}
+
 function test_budget_validation(): void
 {
     $c = client()->asParent();

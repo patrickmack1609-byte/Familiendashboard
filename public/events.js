@@ -1,0 +1,87 @@
+// Termin anlegen und bearbeiten (Eltern-App und Küchen-Display nach Eltern-PIN).
+// In der App angelegte Termine (id "app-…") sind ganz änderbar; Termine aus dem
+// Familien-/Google-Kalender nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
+
+import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton } from "./ui.js";
+
+/**
+ * @param e         Termin aus /api/calendar oder null für einen neuen Termin
+ * @param profiles  alle Profile (für „Für wen?“)
+ * @param onDone    nach Speichern/Löschen
+ * @param onCancel  Abbrechen (optional)
+ * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
+ */
+export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false }) {
+  const isApp = !e || String(e.id).startsWith("app-");
+  const msg = h("p", { class: "error", hidden: true });
+  const fail = (text) => { msg.textContent = text; msg.hidden = false; };
+  const text = (value, placeholder) => h("input", { value: value || "", placeholder, "aria-label": placeholder, inputmode: kitchen ? "none" : null });
+
+  const title = text(e?.title, "Was?");
+  const date = dateField(e ? isoDate(new Date(e.start)) : isoDate(new Date()));
+  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : "");
+  const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : "");
+  const place = text(e?.location, "Ort");
+  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: !!e?.profile_ids?.includes(p.id) })]);
+  const bring = text(e?.bring, "Mitnehmen");
+  const pickup = text(e?.pickup, "Wer bringt/holt?");
+  const note = text(e?.note, "Notiz");
+  const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    msg.hidden = true;
+    try {
+      if (isApp) {
+        if (!title.value.trim()) return fail("Bitte einen Titel eingeben.");
+        if (!date.iso()) return fail("Bitte ein Datum als TT.MM.JJJJ eingeben.");
+        const body = {
+          title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
+          profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
+        };
+        const saved = e
+          ? await api(`/calendar/events/${e.id}`, { method: "PATCH", body })
+          : await api("/calendar/events", { method: "POST", body });
+        e = { ...(e || {}), id: saved.id };
+      }
+      if (e && (bring.value || pickup.value || note.value || e.bring || e.pickup || e.note)) {
+        await api(`/calendar/${encodeURIComponent(e.id)}/note`, { method: "PUT", body: { bring: bring.value, pickup: pickup.value, note: note.value } });
+      }
+      onDone?.();
+    } catch (err) {
+      fail(err.message);
+    }
+  };
+
+  const form = h("form", { class: "event-form", onsubmit: save },
+    isApp ? title : h("p", { class: "quiet" }, "Dieser Termin kommt aus dem Familienkalender. Titel und Uhrzeit dort ändern, hier die Zusatzinfos."),
+    isApp ? h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end) : null,
+    isApp ? h("p", { class: "quiet hint" }, "Ohne Uhrzeit = ganztägig.") : null,
+    isApp ? place : null,
+    isApp
+      ? h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
+          who.map(([p, c]) => h("label", { class: "check" }, c, face(p, 28), p.name)),
+          h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)"))
+      : null,
+    bring, pickup, note,
+    msg,
+    h("div", { class: "actions left" },
+      h("button", { class: "btn" }, e ? "Speichern" : "Termin anlegen"),
+      onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen") : null,
+      e && isApp ? confirmButton("Termin löschen", "Wirklich löschen?", async () => {
+        try { await api(`/calendar/events/${e.id}`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null,
+      isApp ? h("span", { class: "quiet" }, "Der andere Elternteil bekommt eine Mitteilung.") : null));
+
+  if (kitchen) {
+    // Eine Bildschirm-Tastatur, die in das zuletzt angetippte Textfeld schreibt.
+    const proxy = h("input", { hidden: true });
+    let target = textFields[0];
+    form.append(proxy);
+    const board = screenKeyboard(proxy);
+    proxy.addEventListener("input", () => { target.value = proxy.value; });
+    for (const f of textFields) f.addEventListener("focus", () => { target = f; proxy.value = f.value; board.hidden = false; });
+    form.append(board);
+  }
+  return form;
+}

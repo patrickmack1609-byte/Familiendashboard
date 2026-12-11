@@ -85,6 +85,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
 | GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
 | POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
+| PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
 | POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event, `title`, `image`, `when`); Mitteilung an die Eltern |
@@ -101,7 +102,8 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PATCH/DELETE | `/shopping/{id}` | Eltern, Küche | abhaken / löschen |
 | DELETE | `/shopping/done` | Eltern, Küche | Erledigte entfernen |
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
-| GET/POST | `/budget/expenses` | Eltern | Ausgaben lesen / erfassen (Cent) |
+| GET/POST | `/budget/expenses?month=JJJJ-MM&category_id=` | Eltern | Ausgaben lesen (optional nur eine Kategorie) / erfassen (Cent) |
+| DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe löschen |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
 | GET | `/admin/backup` | Backup-Schlüssel | Kopie der Datenbank (für den Pi) |
 

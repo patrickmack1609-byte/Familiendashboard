@@ -84,6 +84,7 @@ final class App
             ['GET', '#^/profiles/(?<id>\d+)/photo$#', fn (array $a) => $this->profilePhoto($auth, (int) $a['id'])],
             ['GET', '#^/calendar$#', fn () => $this->calendar($r, $auth)],
             ['POST', '#^/calendar/events$#', fn () => $this->addEvent($r, $auth)],
+            ['PATCH', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->updateEvent($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
@@ -115,6 +116,7 @@ final class App
             ['GET', '#^/budget$#', fn () => $this->budgetSummary($r, $auth)],
             ['GET', '#^/budget/expenses$#', fn () => $this->listExpenses($r, $auth)],
             ['POST', '#^/budget/expenses$#', fn () => $this->addExpense($r, $auth)],
+            ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Wünsche der Kinder
             ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
@@ -380,11 +382,12 @@ final class App
 
     // --- Termine aus der App ---------------------------------------------------------
 
-    /** Elternteil legt einen Termin an; der andere Elternteil bekommt eine Mitteilung. */
-    private function addEvent(Request $r, Auth $auth): Response
+    /**
+     * Prüft Titel, Datum (JJJJ-MM-TT), Uhrzeiten (HH:MM, 24 h) und Personen eines Termins.
+     * @return array{title:string,start:DateTimeImmutable,end:DateTimeImmutable,time:string,all_day:bool,ids:list<int>,location:string,description:string}
+     */
+    private function eventInput(array $b): array
     {
-        $profile = $auth->requireParent();
-        $b = $r->json();
         $title = mb_substr($this->str($b['title'] ?? ''), 0, 120);
         if ($title === '') {
             throw new HttpError(400, 'title fehlt');
@@ -416,20 +419,63 @@ final class App
         if (!is_array($ids) || array_diff(array_map('intval', $ids), $valid)) {
             throw new HttpError(400, 'Unbekannte Person in profile_ids');
         }
+        return [
+            'title' => $title, 'start' => $start, 'end' => $end, 'time' => $time, 'all_day' => $time === '',
+            'ids' => array_values(array_map('intval', $ids)),
+            'location' => mb_substr($this->str($b['location'] ?? ''), 0, 120),
+            'description' => mb_substr($this->str($b['description'] ?? ''), 0, 500),
+        ];
+    }
+
+    private function eventWhen(array $in): string
+    {
+        return $in['all_day'] ? $this->germanDay($in['start']) : $this->germanDay($in['start']) . ', ' . $in['time'] . ' Uhr';
+    }
+
+    private function eventResponse(int $id, array $in, int $status = 200): Response
+    {
+        return Response::json(['id' => "app-$id", 'title' => $in['title'], 'start' => $in['start']->format(DATE_ATOM),
+            'end' => $in['end']->format(DATE_ATOM), 'all_day' => $in['all_day'], 'profile_ids' => $in['ids'],
+            'location' => $in['location'], 'description' => $in['description']], $status);
+    }
+
+    /** Elternteil legt einen Termin an; der andere Elternteil bekommt eine Mitteilung. */
+    private function addEvent(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $b = $r->json();
+        $in = $this->eventInput($b);
         $this->pdo->prepare('INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, location, description, created_by)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$title, mb_substr($this->str($b['image'] ?? ''), 0, 16), $start->format(DATE_ATOM), $end->format(DATE_ATOM),
-                (int) ($time === ''), json_encode(array_values(array_map('intval', $ids))),
-                mb_substr($this->str($b['location'] ?? ''), 0, 120), mb_substr($this->str($b['description'] ?? ''), 0, 500), $profile['name']]);
+            ->execute([$in['title'], mb_substr($this->str($b['image'] ?? ''), 0, 16), $in['start']->format(DATE_ATOM), $in['end']->format(DATE_ATOM),
+                (int) $in['all_day'], json_encode($in['ids']), $in['location'], $in['description'], $profile['name']]);
         $id = (int) $this->pdo->lastInsertId();
-        $when = $time === '' ? $this->germanDay($start) : $this->germanDay($start) . ', ' . $time . ' Uhr';
         $this->push()->notifyParents([
             'title' => "📅 Neuer Termin von {$profile['name']}",
-            'body' => "$title · $when",
+            'body' => "{$in['title']} · {$this->eventWhen($in)}",
             'url' => '/#kalender', 'tag' => "event-$id",
         ], exceptProfileId: (int) $profile['id']);
-        return Response::json(['id' => "app-$id", 'title' => $title, 'start' => $start->format(DATE_ATOM),
-            'end' => $end->format(DATE_ATOM), 'all_day' => $time === ''], 201);
+        return $this->eventResponse($id, $in, 201);
+    }
+
+    /** Elternteil ändert einen in der App angelegten Termin (alle Felder wie beim Anlegen). */
+    private function updateEvent(Request $r, Auth $auth, int $id): Response
+    {
+        $profile = $auth->requireParent();
+        if (!$this->rows('SELECT 1 FROM app_events WHERE id = ?', [$id])) {
+            throw new HttpError(404, 'Termin nicht gefunden');
+        }
+        $in = $this->eventInput($r->json());
+        $this->pdo->prepare('UPDATE app_events SET title = ?, start_at = ?, end_at = ?, all_day = ?, profile_ids = ?, location = ?, description = ?
+            WHERE id = ?')
+            ->execute([$in['title'], $in['start']->format(DATE_ATOM), $in['end']->format(DATE_ATOM), (int) $in['all_day'],
+                json_encode($in['ids']), $in['location'], $in['description'], $id]);
+        $this->push()->notifyParents([
+            'title' => "✏️ Termin geändert von {$profile['name']}",
+            'body' => "{$in['title']} · {$this->eventWhen($in)}",
+            'url' => '/#kalender', 'tag' => "event-$id",
+        ], exceptProfileId: (int) $profile['id']);
+        return $this->eventResponse($id, $in);
     }
 
     private function deleteEvent(Auth $auth, int $id): Response
@@ -607,11 +653,29 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        return Response::json($this->rows(
-            'SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
-             WHERE substr(e.spent_on, 1, 7) = ? ORDER BY e.spent_on DESC, e.id DESC',
-            [$this->month($r)],
-        ));
+        $sql = 'SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
+             WHERE substr(e.spent_on, 1, 7) = ?';
+        $params = [$this->month($r)];
+        $category = $r->query['category_id'] ?? '';
+        if ($category !== '' && $category !== null) {
+            if (filter_var($category, FILTER_VALIDATE_INT) === false) {
+                throw new HttpError(400, 'category_id muss eine Zahl sein');
+            }
+            $sql .= ' AND e.category_id = ?';
+            $params[] = (int) $category;
+        }
+        return Response::json($this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params));
+    }
+
+    private function deleteExpense(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $stmt = $this->pdo->prepare('DELETE FROM expenses WHERE id = ?');
+        $stmt->execute([$id]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Ausgabe nicht gefunden');
+        }
+        return Response::json(['deleted' => $id]);
     }
 
     private function addExpense(Request $r, Auth $auth): Response

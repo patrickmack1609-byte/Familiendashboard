@@ -8,6 +8,7 @@ import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch } from "./ui.j
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
+import { eventEditor } from "./events.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
@@ -141,8 +142,29 @@ function showEvent(e) {
       e.bring ? h("p", {}, `🎒 Mitnehmen: ${e.bring}`) : null,
       e.pickup ? h("p", {}, `🚗 Bringt/holt: ${e.pickup}`) : null,
       e.note ? h("p", {}, `📝 ${e.note}`) : null,
-      h("button", { class: "btn big", onclick: closeEvent }, "Schließen")));
+      h("div", { class: "k-card-actions" },
+        h("button", { class: "btn big secondary", onclick: () => editEvent(e, card.firstChild) }, "✏️ Bearbeiten"),
+        h("button", { class: "btn big", onclick: closeEvent }, "Schließen"))));
   document.querySelector(".kitchen")?.append(card);
+}
+
+/** Bearbeiten an der Küchenwand: erst Eltern-PIN, nach dem Speichern sofort wieder sperren. */
+function editEvent(e, cardBody) {
+  touch();
+  const done = async () => {
+    closeEvent();
+    if (state.ctx.me.parent_unlocked && state.panel?.kind !== "budget") {
+      try { const m = await api("/auth/lock", { method: "POST" }); state.ctx.setMe(m); state.ctx.me = m; } catch { /* abgemeldet */ }
+    }
+    redraw();
+  };
+  const show = () => cardBody.replaceChildren(
+    h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, `${e.title} bearbeiten`)),
+    eventEditor({ e, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
+  if (state.ctx.me.parent_unlocked) return show();
+  const gate = h("div");
+  cardBody.replaceChildren(h("h2", {}, "🔒 Termin bearbeiten"), gate);
+  parentGate(gate, "Termine bearbeiten nur Eltern. Wer bist du?", show, closeEvent);
 }
 
 // ---------- Seitenleiste: Listen und Budget ----------
@@ -211,24 +233,32 @@ async function refreshWishBadge() {
 }
 
 function budgetLogin(body) {
+  parentGate(body, "Das Budget sehen nur Eltern. Wer bist du?", redraw);
+}
+
+/** Elternteil wählen und PIN eingeben; danach onUnlocked(). */
+function parentGate(body, question, onUnlocked, onCancel = null) {
   const choose = (parent) => {
     body.replaceChildren(pinPad({
       profile: parent,
       title: `PIN für ${parent.name}`,
       onSubmit: async (pin) => {
         await api("/auth/profile", { method: "POST", body: { profile_id: parent.id, pin } });
-        state.ctx.setMe(await api("/auth/me"));
-        redraw();
+        const m = await api("/auth/me");
+        state.ctx.setMe(m);
+        state.ctx.me = m;
+        onUnlocked();
       },
-      onCancel: () => budgetLogin(body),
+      onCancel: () => parentGate(body, question, onUnlocked, onCancel),
       cancelLabel: "Zurück",
       extra: h("p", { class: "quiet" }, "Sperrt nach kurzer Zeit ohne Berührung von selbst wieder."),
     }));
   };
   body.replaceChildren(
-    h("p", {}, "Das Budget sehen nur Eltern. Wer bist du?"),
+    h("p", {}, question),
     h("div", { class: "profiles" }, state.parents.map((p) =>
-      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 110), h("strong", {}, p.name)))));
+      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 110), h("strong", {}, p.name)))),
+    onCancel ? h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen") : null);
 }
 
 function paintCountdown() {

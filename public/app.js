@@ -1,7 +1,8 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, dateField, timeField, isoDate } from "./ui.js";
+import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
+import { eventEditor } from "./events.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
@@ -232,38 +233,9 @@ async function updateWishBadge() {
 
 /** Neuer Termin; der andere Elternteil bekommt eine Mitteilung aufs Handy. */
 function newEventForm(profiles) {
-  const title = h("input", { placeholder: "Was?", "aria-label": "Titel", required: true });
-  const date = dateField(isoDate(new Date()));
-  const time = timeField("Beginn");
-  const end = timeField("Ende");
-  const place = h("input", { placeholder: "Ort", "aria-label": "Ort" });
-  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id })]);
-  const msg = h("p", { class: "error", hidden: true });
-  const submit = async (ev) => {
-    ev.preventDefault();
-    if (!date.iso()) { msg.textContent = "Bitte ein Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
-    try {
-      await api("/calendar/events", { method: "POST", body: {
-        title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
-        profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id),
-      } });
-      render();
-    } catch (err) {
-      msg.textContent = err.message; msg.hidden = false;
-    }
-  };
   return h("details", { class: "new-event" },
     h("summary", { class: "btn" }, "＋ Termin anlegen"),
-    h("form", { class: "event-form", onsubmit: submit },
-      title,
-      h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end),
-      place,
-      h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
-        who.map(([p, c]) => h("label", { class: "check" }, c, face(p, 28), p.name)),
-        h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)")),
-      msg,
-      h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
-        h("span", { class: "quiet" }, "Der andere Elternteil bekommt eine Mitteilung."))));
+    eventEditor({ profiles, onDone: render }));
 }
 
 async function viewCalendar(root) {
@@ -273,7 +245,7 @@ async function viewCalendar(root) {
   const byDay = Map.groupBy ? Map.groupBy(events, (e) => dayOf(e.start)) : groupBy(events, (e) => dayOf(e.start));
   if (!events.length) root.append(h("p", { class: "quiet" }, "Keine Termine in den nächsten 7 Tagen."));
   for (const [day, items] of byDay) {
-    root.append(h("h2", {}, day), h("div", { class: "list" }, items.map((e) => eventRow(e, names))));
+    root.append(h("h2", {}, day), h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))));
   }
 }
 
@@ -283,31 +255,27 @@ function groupBy(list, keyFn) {
   return m;
 }
 
-function eventRow(e, names) {
+/** Ein Termin; Antippen öffnet das Bearbeiten direkt darunter. */
+function eventRow(e, names, profiles) {
   const who = e.profile_ids.length ? e.profile_ids.map((id) => names[id]).join(", ") : "Ganze Familie";
-  const field = (key, label) => h("input", { value: e[key], placeholder: label, "aria-label": label, "data-key": key });
-  const form = h("div", {}, field("bring", "Mitnehmen"), field("pickup", "Wer bringt/holt?"), field("note", "Notiz"),
-    h("button", {
-      class: "btn", style: "margin-top:8px",
-      onclick: async () => {
-        const body = Object.fromEntries([...form.querySelectorAll("input")].map((i) => [i.dataset.key, i.value]));
-        await api(`/calendar/${encodeURIComponent(e.id)}/note`, { method: "PUT", body });
-        render();
-      },
-    }, "Speichern"));
-  return h("div", { class: `row ${e.calendar === "privat" ? "private" : ""}` },
-    h("div", { class: "pic" }, picture(e.image, "")),
-    h("div", { class: "main" },
-      h("strong", {}, e.title),
-      h("div", { class: "meta" }, e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)}`, e.location ? ` · ${e.location}` : "", ` · ${who}`),
-      e.description ? h("div", { class: "meta" }, e.description) : null,
-      e.bring ? h("div", {}, `🎒 ${e.bring}`) : null,
-      e.pickup ? h("div", {}, `🚗 ${e.pickup}`) : null,
-      e.note ? h("div", {}, `📝 ${e.note}`) : null,
-      h("details", {}, h("summary", { class: "quiet" }, "Zusatzinfos bearbeiten"), form,
-        e.id.startsWith("app-")
-          ? confirmButton("Termin löschen", "Wirklich löschen?", async () => { await api(`/calendar/events/${e.id}`, { method: "DELETE" }); render(); })
-          : null)));
+  const editBox = h("div", { class: "event-edit", hidden: true });
+  const toggle = () => {
+    if (!editBox.hidden) { editBox.hidden = true; editBox.replaceChildren(); return; }
+    editBox.replaceChildren(eventEditor({ e, profiles, onDone: render, onCancel: toggle }));
+    editBox.hidden = false;
+  };
+  return h("div", { class: `row event-row ${e.calendar === "privat" ? "private" : ""}` },
+    h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
+      h("div", { class: "pic" }, picture(e.image, "")),
+      h("div", { class: "main" },
+        h("strong", {}, e.title),
+        h("div", { class: "meta" }, e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)} Uhr`, e.location ? ` · ${e.location}` : "", ` · ${who}`),
+        e.description ? h("div", { class: "meta" }, e.description) : null,
+        e.bring ? h("div", {}, `🎒 ${e.bring}`) : null,
+        e.pickup ? h("div", {}, `🚗 ${e.pickup}`) : null,
+        e.note ? h("div", {}, `📝 ${e.note}`) : null),
+      h("span", { class: "edit-hint", "aria-hidden": "true" }, "✏️")),
+    editBox);
 }
 
 // ---------- Start ----------

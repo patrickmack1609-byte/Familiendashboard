@@ -98,6 +98,20 @@ function test_parent_adds_event_and_can_delete(): void
     same(400, $c->post('/api/calendar/events', ['title' => 'X', 'date' => '11.12.2026'])->status);
     same(400, $c->post('/api/calendar/events', ['title' => 'X', 'date' => '2026-12-11', 'profile_ids' => [999]])->status);
     same(403, client($app)->asChild()->post('/api/calendar/events', ['title' => 'X', 'date' => '2026-12-11'])->status);
+    // Bearbeiten: alle Felder neu, ganztägig wird zu Uhrzeit und umgekehrt
+    $r = $c->patch("/api/calendar/events/$id", ['title' => 'Laternenumzug Kita', 'date' => '2026-12-12', 'time' => '',
+        'profile_ids' => [], 'location' => 'Marktplatz']);
+    same(200, $r->status, $r->body);
+    $e = array_values(array_filter($c->get('/api/calendar')->data(), fn ($e) => $e['id'] === $id))[0];
+    same('Laternenumzug Kita', $e['title']);
+    same(true, $e['all_day']);
+    same('2026-12-12T00:00:00+01:00', $e['start']);
+    same([], $e['profile_ids']);
+    same('Marktplatz', $e['location']);
+    same(400, $c->patch("/api/calendar/events/$id", ['title' => '', 'date' => '2026-12-12'])->status);
+    same(400, $c->patch("/api/calendar/events/$id", ['title' => 'X', 'date' => '2026-12-12', 'time' => '25:00'])->status);
+    same(404, $c->patch('/api/calendar/events/app-999', ['title' => 'X', 'date' => '2026-12-12'])->status);
+    same(403, client($app)->asChild()->patch("/api/calendar/events/$id", ['title' => 'X', 'date' => '2026-12-12'])->status);
     same(['deleted' => $id], $c->delete("/api/calendar/events/$id")->data());
     same(404, $c->delete("/api/calendar/events/$id")->status);
 }
@@ -186,6 +200,14 @@ function test_push_new_event_goes_to_other_parent_only(): void
     $msg = decrypt_push($phoneTwo, $GLOBALS['push_sent'][0]['body']);
     same('📅 Neuer Termin von Elternteil 1', $msg['title']);
     same('Elternabend · Di 15.12.2026, 19:30 Uhr', $msg['body']);
+
+    $id = array_values(array_filter($one->get('/api/calendar?from=2026-12-14')->data(), fn ($e) => $e['title'] === 'Elternabend'))[0]['id'];
+    $GLOBALS['push_sent'] = [];
+    $one->patch("/api/calendar/events/$id", ['title' => 'Elternabend', 'date' => '2026-12-16', 'time' => '20:00']);
+    same(['https://push.example/zwei'], array_column($GLOBALS['push_sent'], 'url'), 'Änderung an den anderen Elternteil');
+    $msg = decrypt_push($phoneTwo, $GLOBALS['push_sent'][0]['body']);
+    same('✏️ Termin geändert von Elternteil 1', $msg['title']);
+    same('Elternabend · Mi 16.12.2026, 20:00 Uhr', $msg['body']);
 }
 
 function test_push_drops_expired_subscription(): void
