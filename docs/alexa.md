@@ -1,4 +1,4 @@
-# Alexa: Essensplan und Einkaufsliste per Sprache
+# Alexa: Termine, Essensplan und Einkaufsliste per Sprache
 
 Ein eigener, privater Alexa-Skill „Familienplaner“. Er läuft nur auf den Echo-Geräten, die mit
 demselben Amazon-Konto verbunden sind, mit dem du den Skill anlegst, und wird nicht veröffentlicht.
@@ -14,8 +14,19 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, frag Familienplaner, was es heute zu essen gibt“ | liest den Plan für heute vor |
 | „Alexa, frag Familienplaner: was essen wir morgen zum Mittag?“ | liest Mittag morgen vor |
 | „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“ | Einkaufsliste |
+| „Alexa, frag Familienplaner, was morgen ansteht“ | liest die Termine von morgen vor |
+| „Alexa, frag Familienplaner: welche Termine haben wir am Wochenende?“ | Samstag und Sonntag |
+| „Alexa, frag Familienplaner, was ansteht“ | die nächsten sieben Tage (höchstens 8 Termine) |
+| „Alexa, sag Familienplaner: neuer Termin Zahnarzt am Dienstag um 10 Uhr“ | Termin im Familienkalender |
+| „Alexa, sag Familienplaner: neuer Termin“ | Alexa fragt „Was für ein Termin?“ und „An welchem Tag?“ |
 
-Ohne Tag gilt heute, ohne „Mittag“/„Abend“ das Abendessen. In der App steht als Eintrager „Alexa“.
+Termine: Alexa liest nur den Familienkalender vor, nie private Termine (der Echo steht für alle hörbar
+in der Küche). Neue Termine gelten für die ganze Familie, dauern eine Stunde (ohne Uhrzeit: ganztägig),
+und beide Eltern bekommen eine Mitteilung aufs Handy. „Vormittags/nachmittags/abends“ ohne Uhrzeit wird
+9, 15 bzw. 18 Uhr. Ändern oder löschen geht in der App. Solange der Google-Kalender noch nicht mit
+Schreibrecht verbunden ist, landen neue Termine im App-Kalender (wie Termine, die ihr in der App anlegt).
+
+Essen: Ohne Tag gilt heute, ohne „Mittag“/„Abend“ das Abendessen. In der App steht als Eintrager „Alexa“.
 Gerichte, die nicht in der Liste des Skills stehen, kommen trotzdem an (so wie Alexa sie verstanden hat).
 
 ## Einrichten (einmalig, ca. 15 Minuten)
@@ -25,7 +36,8 @@ Gerichte, die nicht in der Liste des Skills stehen, kommen trotzdem an (so wie A
 2. **Create Skill**: Name `Familienplaner`, Sprache **German (DE)**, Typ **Other → Custom**,
    Hosting **Provision your own**, Vorlage **Start from Scratch**.
 3. Links **Interaction Model → JSON Editor**: den Inhalt von `deploy/alexa/skill-de-DE.json`
-   einfügen, **Save** und **Build skill**.
+   einfügen, **Save** und **Build skill**. (Wer den Skill schon angelegt hat: nach einem Update
+   die Datei einfach erneut einfügen und neu bauen.)
 4. Links **Endpoint**: **HTTPS** wählen, Default Region `https://DEINE-DOMAIN/api/alexa`,
    darunter „My development endpoint has a certificate from a trusted certificate authority“
    (das SSL-Zertifikat von Strato). **Save**.
@@ -44,7 +56,7 @@ Beta Test** ihre E-Mail-Adresse einladen.
   werden geprüft, Anfragen älter als 150 Sekunden abgelehnt) und deren Skill-ID zu `alexa_skill_id`
   passt. Fremde Skills oder nachgebaute Anfragen bekommen „400“.
 - Ohne `alexa_skill_id` ist die Schnittstelle aus.
-- Der Skill kann nur eintragen und den Essensplan vorlesen; Budget, Termine und Belege sind über Alexa
-  nicht erreichbar.
+- Der Skill kann eintragen sowie Essensplan und Familienkalender vorlesen. Private Termine, Budget,
+  Belege und Wünsche sind über Alexa nicht erreichbar, und gelöscht oder geändert wird nichts.
 - Amazons Zertifikat wird beim ersten Aufruf geladen und in `data/alexa-zertifikate/` gespeichert
   (dafür braucht der Server ausgehende HTTPS-Verbindungen; das prüfen wir beim ersten Test im Reiter **Test**).

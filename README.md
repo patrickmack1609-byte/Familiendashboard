@@ -11,7 +11,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
   Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
-- **Alexa** (eigener privater Skill „Familienplaner“): Essen in den Essensplan eintragen und vorlesen lassen,
+- **Alexa** (eigener privater Skill „Familienplaner“): Termine abfragen und anlegen,
+  Essen in den Essensplan eintragen und vorlesen lassen,
   Sachen auf die Einkaufsliste setzen. Einrichtung: [docs/alexa.md](docs/alexa.md).
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine

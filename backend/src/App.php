@@ -588,7 +588,18 @@ final class App
         $verifier = new AlexaVerifier(dirname($this->config->dbPath) . '/alexa-zertifikate', $this->alexaFetch,
             $this->config->alexaCaFile, ($this->clock)());
         $data = $verifier->verify($r->body, $r->header('signaturecertchainurl'), $r->header('signature-256'));
-        $alexa = new Alexa($this->pdo, $this->tz, $this->today(), $this->config->alexaSkillId);
+        $today = $this->today();
+        $alexa = new Alexa($this->pdo, $this->tz, $today, $this->config->alexaSkillId,
+            fn (DateTimeImmutable $from, DateTimeImmutable $to) => $this->calendarSource($today)->events($from, $to),
+            function (string $title, DateTimeImmutable $start, DateTimeImmutable $end, bool $allDay): void {
+                // Wie ein Termin aus der App: ganze Familie, beide Eltern bekommen eine Mitteilung
+                $this->pdo->prepare('INSERT INTO app_events (title, start_at, end_at, all_day, profile_ids, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$title, $start->format(DATE_ATOM), $end->format(DATE_ATOM), (int) $allDay, '[]', 'Alexa']);
+                $id = (int) $this->pdo->lastInsertId();
+                $this->push()->notifyParents(['title' => '📅 Neuer Termin über Alexa',
+                    'body' => $title . ' · ' . $this->germanDay($start) . ($allDay ? '' : ', ' . $start->format('H:i') . ' Uhr'),
+                    'url' => '/#kalender', 'tag' => "event-$id"]);
+            });
         return Response::json($alexa->handle($data));
     }
 

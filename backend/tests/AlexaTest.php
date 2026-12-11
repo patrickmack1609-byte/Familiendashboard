@@ -150,3 +150,52 @@ function test_alexa_adds_to_shopping_list(): void
     $items = (new Client($app))->asParent()->get('/api/shopping')->data();
     same(['Milch', 'Alexa'], [$items[0]['title'], $items[0]['added_by']]);
 }
+
+function test_alexa_creates_and_reads_events(): void
+{
+    $app = alexa_app();
+    $tz = new DateTimeZone('Europe/Berlin');
+    $day = (new DateTimeImmutable('+3 days', $tz))->format('Y-m-d');
+    // Dialog noch nicht fertig: Alexa fragt selbst nach (Delegate)
+    $r = json_decode(alexa_call($app, intent('EventAddIntent', ['title' => 'zahnarzt']) + ['dialogState' => 'STARTED'])->body, true);
+    same('Dialog.Delegate', $r['response']['directives'][0]['type']);
+    // Mit Uhrzeit (Tag in 3 Tagen)
+    $text = speech(alexa_call($app, intent('EventAddIntent', ['title' => 'zahnarzt', 'date' => $day, 'time' => '10:30']) + ['dialogState' => 'COMPLETED']));
+    same(true, str_starts_with($text, 'Okay, Zahnarzt am ') && str_ends_with($text, ' um 10 Uhr 30 steht im Familienkalender.'), $text);
+    // Ohne Uhrzeit: ganztägig
+    speech(alexa_call($app, intent('EventAddIntent', ['title' => 'Oma Geburtstag', 'date' => $day])));
+    $parent = (new Client($app))->asParent();
+    $mine = array_values(array_filter($parent->get("/api/calendar?from=$day&days=1")->data(), fn ($e) => str_starts_with($e['id'], 'app-')));
+    same([['Oma Geburtstag', true], ['Zahnarzt', false]], array_map(fn ($e) => [$e['title'], $e['all_day']], $mine));
+    $zahn = array_values(array_filter($mine, fn ($e) => $e['title'] === 'Zahnarzt'))[0];
+    same("{$day}T10:30:00", substr($zahn['start'], 0, 19));
+    same("{$day}T11:30:00", substr($zahn['end'], 0, 19), 'eine Stunde');
+    same([], $zahn['profile_ids'], 'ganze Familie');
+    // Abfragen: der Tag nennt beide Termine, ganztägige zuerst
+    $text = speech(alexa_call($app, intent('EventQueryIntent', ['day' => $day])));
+    same(true, (bool) preg_match('/Oma Geburtstag\..*um 10 Uhr 30 Zahnarzt/', $text), $text);
+    // ohne Tag: nächste sieben Tage, mit Tagesangabe
+    $text = speech(alexa_call($app, intent('EventQueryIntent')));
+    same(true, str_starts_with($text, "In den nächsten sieben Tagen stehen") && str_contains($text, "um 10 Uhr 30 Zahnarzt"), $text);
+    // leerer Tag weit weg
+    for ($i = 30; $i < 60; $i++) {   // ein Tag ohne Demo-Termine
+        $far = (new DateTimeImmutable("+$i days", $tz))->format('Y-m-d');
+        if (!array_filter($parent->get("/api/calendar?from=$far&days=1")->data(), fn ($e) => $e['calendar'] === 'familie')) {
+            same(true, str_ends_with(speech(alexa_call($app, intent('EventQueryIntent', ['day' => $far]))), 'steht nichts im Familienkalender.'), 'leerer Tag');
+            break;
+        }
+    }
+    // Unvollständig ohne Dialog: Hinweis statt Fehler
+    same(false, json_decode(alexa_call($app, intent('EventAddIntent', ['title' => 'Kino']))->body, true)['response']['shouldEndSession']);
+}
+
+function test_alexa_never_reads_private_events(): void
+{
+    $app = alexa_app();
+    $text = speech(alexa_call($app, intent('EventQueryIntent')));
+    $private = array_filter((new Client($app))->asParent()->get('/api/calendar?days=7')->data(), fn ($e) => $e['calendar'] === 'privat');
+    same(true, count($private) > 0, 'Demo-Kalender hat private Termine');
+    foreach ($private as $e) {
+        same(false, str_contains($text, $e['title']), "privat: {$e['title']}");
+    }
+}

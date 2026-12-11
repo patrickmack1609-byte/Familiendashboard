@@ -90,6 +90,74 @@
           ]
         },
         {
+          "name": "EventQueryIntent",
+          "slots": [
+            {
+              "name": "day",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "was {day} ansteht",
+            "was steht {day} an",
+            "was ist {day} los",
+            "welche Termine haben wir {day}",
+            "welche Termine stehen {day} an",
+            "welche Termine es {day} gibt",
+            "was haben wir {day} vor",
+            "Termine für {day}",
+            "Termine {day}",
+            "was steht an",
+            "welche Termine stehen an",
+            "was ansteht",
+            "was im Kalender steht",
+            "was steht {day} im Kalender",
+            "was ist los"
+          ]
+        },
+        {
+          "name": "EventAddIntent",
+          "slots": [
+            {
+              "name": "title",
+              "type": "TERMIN",
+              "samples": [
+                "{title}"
+              ]
+            },
+            {
+              "name": "date",
+              "type": "AMAZON.DATE",
+              "samples": [
+                "{date}",
+                "am {date}"
+              ]
+            },
+            {
+              "name": "time",
+              "type": "AMAZON.TIME"
+            }
+          ],
+          "samples": [
+            "neuer Termin",
+            "neuen Termin anlegen",
+            "einen Termin eintragen",
+            "trag einen Termin ein",
+            "neuer Termin {title}",
+            "neuer Termin {title} am {date}",
+            "neuer Termin {title} am {date} um {time}",
+            "neuer Termin am {date} um {time} {title}",
+            "trag {title} am {date} ein",
+            "trag {title} am {date} um {time} ein",
+            "trag {title} {date} um {time} ein",
+            "{title} am {date} um {time} in den Kalender",
+            "{title} am {date} in den Kalender",
+            "{date} um {time} {title} eintragen",
+            "Termin {title} {date}",
+            "Termin {title} {date} um {time}"
+          ]
+        },
+        {
           "name": "AMAZON.HelpIntent",
           "samples": []
         },
@@ -618,8 +686,228 @@
               }
             }
           ]
+        },
+        {
+          "name": "TERMIN",
+          "values": [
+            {
+              "name": {
+                "value": "Zahnarzt"
+              }
+            },
+            {
+              "name": {
+                "value": "Arzttermin"
+              }
+            },
+            {
+              "name": {
+                "value": "Kinderarzt"
+              }
+            },
+            {
+              "name": {
+                "value": "Elternabend"
+              }
+            },
+            {
+              "name": {
+                "value": "Kindergeburtstag"
+              }
+            },
+            {
+              "name": {
+                "value": "Geburtstag"
+              }
+            },
+            {
+              "name": {
+                "value": "Kinderturnen"
+              }
+            },
+            {
+              "name": {
+                "value": "Schwimmkurs"
+              }
+            },
+            {
+              "name": {
+                "value": "Kita-Fest"
+              }
+            },
+            {
+              "name": {
+                "value": "Friseur"
+              }
+            },
+            {
+              "name": {
+                "value": "Besuch bei Oma"
+              }
+            },
+            {
+              "name": {
+                "value": "Oma und Opa kommen"
+              }
+            },
+            {
+              "name": {
+                "value": "Fußballtraining"
+              }
+            },
+            {
+              "name": {
+                "value": "Musikschule"
+              }
+            },
+            {
+              "name": {
+                "value": "Ausflug"
+              }
+            },
+            {
+              "name": {
+                "value": "Wochenmarkt"
+              }
+            },
+            {
+              "name": {
+                "value": "Impftermin"
+              }
+            },
+            {
+              "name": {
+                "value": "Laternenumzug"
+              }
+            },
+            {
+              "name": {
+                "value": "Martinsumzug"
+              }
+            },
+            {
+              "name": {
+                "value": "Weihnachtsfeier"
+              }
+            },
+            {
+              "name": {
+                "value": "Spieltreff"
+              }
+            },
+            {
+              "name": {
+                "value": "Krabbelgruppe"
+              }
+            },
+            {
+              "name": {
+                "value": "Abholen"
+              }
+            },
+            {
+              "name": {
+                "value": "Elterngespräch"
+              }
+            },
+            {
+              "name": {
+                "value": "Urlaub"
+              }
+            },
+            {
+              "name": {
+                "value": "Handwerker"
+              }
+            },
+            {
+              "name": {
+                "value": "Müllabfuhr"
+              }
+            },
+            {
+              "name": {
+                "value": "Tierarzt"
+              }
+            },
+            {
+              "name": {
+                "value": "Training"
+              }
+            },
+            {
+              "name": {
+                "value": "Abendessen bei Freunden"
+              }
+            }
+          ]
         }
       ]
-    }
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "EventAddIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "title",
+              "type": "TERMIN",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.title"
+              }
+            },
+            {
+              "name": "date",
+              "type": "AMAZON.DATE",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.date"
+              }
+            },
+            {
+              "name": "time",
+              "type": "AMAZON.TIME",
+              "confirmationRequired": false,
+              "elicitationRequired": false,
+              "prompts": {}
+            }
+          ]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": [
+      {
+        "id": "Elicit.Slot.title",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "Was für ein Termin?"
+          },
+          {
+            "type": "PlainText",
+            "value": "Wie heißt der Termin?"
+          }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.date",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "An welchem Tag?"
+          },
+          {
+            "type": "PlainText",
+            "value": "Wann ist {title}?"
+          }
+        ]
+      }
+    ]
   }
 }
