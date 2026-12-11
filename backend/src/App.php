@@ -79,6 +79,12 @@ final class App
             ['POST', '#^/auth/lock$#', fn () => $this->lock($auth)],
             ['POST', '#^/auth/kitchen$#', fn () => $this->startKitchen($r, $auth)],
             ['DELETE', '#^/auth/kitchen$#', fn () => $this->stopKitchen($auth)],
+            ['POST', '#^/auth/passkey/register-options$#', fn () => $this->passkeyRegisterOptions($r, $auth)],
+            ['POST', '#^/auth/passkey/register$#', fn () => $this->passkeyRegister($r, $auth)],
+            ['POST', '#^/auth/passkey/options$#', fn () => $this->passkeyOptions($r, $auth)],
+            ['POST', '#^/auth/passkey/login$#', fn () => $this->passkeyLogin($r, $auth)],
+            ['GET', '#^/auth/passkeys$#', fn () => Response::json((new Passkeys($this->pdo, $r))->list((int) $auth->requireParent()['id']))],
+            ['DELETE', '#^/auth/passkeys/(?<id>\d+)$#', fn (array $a) => $this->passkeyDelete($r, $auth, (int) $a['id'])],
             // Daten
             ['GET', '#^/profiles$#', fn () => $this->listProfiles($auth)],
             ['GET', '#^/profiles/(?<id>\d+)/photo$#', fn (array $a) => $this->profilePhoto($auth, (int) $a['id'])],
@@ -190,6 +196,57 @@ final class App
         }
         $profile = $auth->chooseProfile((int) $body['profile_id'], (string) ($body['pin'] ?? ''), (bool) ($body['remember'] ?? false));
         return Response::json(['profile' => $profile, 'parent_unlocked' => $profile['role'] === 'parent']);
+    }
+
+    // --- Fingerabdruck/Face ID (Passkeys) ------------------------------------------------
+
+    /** Einrichten nur am eigenen Handy: Eltern mit PIN entsperrt, kein Küchen-Display. */
+    private function passkeyParent(Auth $auth): array
+    {
+        $profile = $auth->requireParent();
+        if ($auth->isKitchen()) {
+            throw new HttpError(409, 'Am Küchen-Display bleibt die PIN');
+        }
+        return $profile;
+    }
+
+    private function passkeyRegisterOptions(Request $r, Auth $auth): Response
+    {
+        $profile = $this->passkeyParent($auth);
+        return Response::json((new Passkeys($this->pdo, $r))->registerOptions($auth->requireDevice(), $profile));
+    }
+
+    private function passkeyRegister(Request $r, Auth $auth): Response
+    {
+        $profile = $this->passkeyParent($auth);
+        return Response::json((new Passkeys($this->pdo, $r))->register($auth->requireDevice(), $profile, $r->json()), 201);
+    }
+
+    private function passkeyOptions(Request $r, Auth $auth): Response
+    {
+        $session = $auth->requireDevice();
+        if ((int) $session['kitchen']) {
+            throw new HttpError(409, 'Am Küchen-Display bleibt die PIN');
+        }
+        $profile = $auth->parentProfile((int) ($r->json()['profile_id'] ?? 0));
+        return Response::json((new Passkeys($this->pdo, $r))->loginOptions($session, (int) $profile['id']));
+    }
+
+    private function passkeyLogin(Request $r, Auth $auth): Response
+    {
+        $session = $auth->requireDevice();
+        $body = $r->json();
+        $profile = $auth->parentProfile((int) ($body['profile_id'] ?? 0));
+        (new Passkeys($this->pdo, $r))->verify($session, (int) $profile['id'], $body);
+        $public = $auth->enterWithPasskey($session, $profile, (bool) ($body['remember'] ?? false));
+        return Response::json(['profile' => $public, 'parent_unlocked' => true]);
+    }
+
+    private function passkeyDelete(Request $r, Auth $auth, int $id): Response
+    {
+        $profile = $auth->requireParent();
+        (new Passkeys($this->pdo, $r))->delete((int) $profile['id'], $id);
+        return Response::json(['deleted' => $id]);
     }
 
     private function clearProfile(Auth $auth): Response

@@ -101,6 +101,12 @@ Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim P
    - Ohne „angemeldet bleiben“ (Tablet, Küche) sperrt die Eltern-Ansicht nach 10 Minuten ohne Nutzung.
    - Mit „angemeldet bleiben“ (eigenes Handy) bleibt sie 90 Tage offen.
    - „Sperren“ oben rechts sperrt sofort.
+   - **Fingerabdruck / Face ID** (eigenes Handy): Nach der ersten PIN-Eingabe fragt die App
+     „Nächstes Mal mit Fingerabdruck oder Face ID entsperren?“. Danach erscheint statt der PIN
+     gleich die Abfrage des Handys; die PIN geht weiter als Ersatz. Verwalten und entfernen unter ⚙️.
+     Der Fingerabdruck verlässt das Handy nie, der Server speichert nur einen öffentlichen Schlüssel.
+     Voraussetzung: HTTPS (bei Strato mit SSL-Zertifikat gegeben) und immer dieselbe Adresse; ein
+     Umzug auf eine andere Domain heißt neu einrichten. Am Küchen-Display gibt es nur die PIN.
 3. Nach 10 falschen Passwörtern bzw. 5 falschen PINs ist 15 Minuten Pause.
 
 Die Zeiten lassen sich in `config.php` ändern.

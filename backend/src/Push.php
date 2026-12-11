@@ -17,7 +17,7 @@ use PDO;
 final class Push
 {
     /** DER-Kopf eines öffentlichen P-256-Schlüssels; danach folgen die 65 Bytes des Punkts. */
-    private const P256_SPKI_PREFIX = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
+    public const P256_SPKI_PREFIX = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
 
     /** @var \Closure(string, array<string,string>, string): int */
     private readonly \Closure $transport;

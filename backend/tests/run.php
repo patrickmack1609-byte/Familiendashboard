@@ -21,6 +21,8 @@ final class Client
     /** @var array<string,string> */
     public array $cookies = [];
     public string $ip = '203.0.113.5';
+    /** @var array<string,string> immer mitgeschickte Kopfzeilen (z. B. Host, User-Agent) */
+    public array $headers = [];
 
     public function __construct(public App $app)
     {
@@ -30,7 +32,7 @@ final class Client
     {
         $url = parse_url($path);
         parse_str($url['query'] ?? '', $query);
-        $headers = array_change_key_case($headers + ($method === 'GET' ? [] : ['Content-Type' => 'application/json']));
+        $headers = array_change_key_case($headers + $this->headers + ($method === 'GET' ? [] : ['Content-Type' => 'application/json']));
         $request = new Request($method, preg_replace('#^/api#', '', $url['path']), $query, $headers,
             $json === null ? '' : json_encode($json), $this->cookies, $this->ip);
         $response = $this->app->handle($request);

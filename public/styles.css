@@ -272,3 +272,13 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-card-actions { display: flex; gap: 10px; }
 .k-card-actions .btn { flex: 1; }
 .k-card:has(.event-form) { width: min(900px, 96vw); }
+
+/* Fingerabdruck / Face ID */
+.pin-extra { display: grid; gap: 8px; justify-items: center; }
+.passkey-btn { font-size: 1.1rem; padding: 12px 18px; }
+.passkey-offer { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.passkey-offer .big-icon { font-size: 32px; }
+.passkey-offer p { margin: 4px 0; }
+.settings-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.settings-box h2 { margin-top: 0; font-size: 1.1rem; }
+.tabs { flex-wrap: wrap; }

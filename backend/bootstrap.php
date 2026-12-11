@@ -9,7 +9,7 @@ if (PHP_VERSION_ID < 80100) {
     exit("Familiendashboard braucht PHP 8.1 oder neuer (im Strato-Kundenbereich unter PHP-Version einstellen).\n");
 }
 
-foreach (['Http', 'Config', 'Db', 'Images', 'Calendar', 'Auth', 'Lists', 'Wishes', 'Push', 'App'] as $file) {
+foreach (['Http', 'Config', 'Db', 'Images', 'Calendar', 'Auth', 'Lists', 'Wishes', 'Push', 'Passkeys', 'App'] as $file) {
     require_once __DIR__ . "/src/$file.php";
 }
 

@@ -126,7 +126,21 @@ final class Db
             profile_id       INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
             parent_until     INTEGER,               -- Eltern-PIN gilt bis (Unix-Zeit)
             parent_remember  INTEGER NOT NULL DEFAULT 0,
-            kitchen          INTEGER NOT NULL DEFAULT 0   -- 1 = Küchen-Display
+            kitchen          INTEGER NOT NULL DEFAULT 0,  -- 1 = Küchen-Display
+            challenge        TEXT,                  -- Passkey: "profil:challenge", einmalig
+            challenge_until  INTEGER
+        );
+
+        -- Passkeys (Fingerabdruck/Face ID) der Eltern; nur der öffentliche Schlüssel
+        CREATE TABLE IF NOT EXISTS passkeys (
+            id             INTEGER PRIMARY KEY,
+            profile_id     INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            credential_id  TEXT NOT NULL UNIQUE,   -- base64url
+            public_key     TEXT NOT NULL,          -- PEM
+            sign_count     INTEGER NOT NULL DEFAULT 0,
+            name           TEXT NOT NULL,
+            created_at     INTEGER NOT NULL,
+            last_used_at   INTEGER
         );
 
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
@@ -242,6 +256,10 @@ final class Db
             $columns = array_column($pdo->query('PRAGMA table_info(sessions)')->fetchAll(), 'name');
             if (!in_array('kitchen', $columns, true)) {
                 $pdo->exec('ALTER TABLE sessions ADD COLUMN kitchen INTEGER NOT NULL DEFAULT 0');
+            }
+            if (!in_array('challenge', $columns, true)) {
+                $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge TEXT');
+                $pdo->exec('ALTER TABLE sessions ADD COLUMN challenge_until INTEGER');
             }
         }
         if (in_array('shopping_items', $tables, true)) {

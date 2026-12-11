@@ -3,6 +3,7 @@
 
 import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
 import { eventEditor } from "./events.js";
+import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
@@ -68,17 +69,37 @@ async function chooseProfile(profile, pin = "", remember = false) {
 }
 
 /** PIN-Feld für Eltern. Ohne "angemeldet bleiben" sperrt die Ansicht nach einigen Minuten wieder. */
-function renderPin(profile) {
+function renderPin(profile, { auto = true } = {}) {
   const remember = h("input", { type: "checkbox" });
+  const withKey = hasLocalPasskey(profile.id);
+  const msg = h("p", { class: "error", hidden: true });
+  const bio = async () => {
+    msg.hidden = true;
+    try {
+      me = await unlockWithPasskey(profile.id, remember.checked);
+      activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
+      render();
+    } catch (err) {
+      msg.textContent = passkeyError(err); msg.hidden = false;
+    }
+  };
   app.replaceChildren(pinPad({
     profile,
-    title: `PIN für ${profile.name}`,
+    title: withKey ? `${profile.name} entsperren` : `PIN für ${profile.name}`,
     onSubmit: (pin) => chooseProfile(profile, pin, remember.checked),
-    extra: h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)"),
+    extra: h("div", { class: "pin-extra" },
+      withKey ? h("button", { type: "button", class: "btn passkey-btn", onclick: bio }, "👆 Mit Fingerabdruck / Face ID") : null,
+      withKey ? h("p", { class: "quiet" }, "oder PIN eingeben") : null,
+      msg,
+      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)")),
     onCancel: switchProfile,
     cancelLabel: "Anderes Profil",
   }));
+  // Gleich nachfragen, außer direkt nach „Sperren“ (sonst ginge es sofort wieder auf)
+  if (withKey && auto && !noAutoUnlock) bio();
+  noAutoUnlock = false;
 }
+let noAutoUnlock = false;
 
 /** Küchen-Display einrichten: ein Elternteil bestätigt einmal mit seiner PIN. */
 function renderKitchenSetup(profiles) {
@@ -110,6 +131,7 @@ async function switchProfile() {
 
 async function lockParent() {
   me = await api("/auth/lock", { method: "POST" });
+  noAutoUnlock = true;
   render();
 }
 
@@ -184,7 +206,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", listen: "Listen", wuensche: "Wünsche", budget: "Budget" };
+const parentTabs = { kalender: "Kalender", listen: "Listen", wuensche: "Wünsche", budget: "Budget", einstellungen: "⚙️" };
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
@@ -195,7 +217,8 @@ async function renderParent(profile) {
   const content = h("section");
   const tabs = h("nav", { class: "tabs", role: "tablist" },
     Object.entries(parentTabs).map(([key, label]) =>
-      h("button", { role: "tab", "aria-selected": String(key === activeTab), onclick: () => { activeTab = key; render(); } }, label,
+      h("button", { role: "tab", "aria-selected": String(key === activeTab), "aria-label": key === "einstellungen" ? "Einstellungen" : null,
+        onclick: () => { activeTab = key; render(); } }, label,
         key === "wuensche" ? h("span", { class: "badge inline", hidden: true, "data-wish-badge": "" }) : null)));
   openWishCount().then((n) => {
     const b = tabs.querySelector("[data-wish-badge]");
@@ -209,6 +232,8 @@ async function renderParent(profile) {
         h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
         h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
     tabs, content);
+  // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
+  passkeyOffer(profile).then((el) => { if (el) tabs.before(el); }).catch(() => {});
   const views = {
     kalender: viewCalendar,
     listen: (root) => listsView(root),
@@ -221,6 +246,12 @@ async function renderParent(profile) {
       await wishesView(box, { profiles, onChange: updateWishBadge });
     },
     budget: (root) => budgetView(root),
+    einstellungen: async (root) => {
+      root.append(h("h2", {}, "Einstellungen"));
+      const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));
+      root.append(await passkeySettings(profile), push);
+      pushControls().then((el) => push.append(el)).catch(() => {});
+    },
   };
   await views[activeTab](content);
 }

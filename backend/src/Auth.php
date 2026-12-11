@@ -132,12 +132,39 @@ final class Auth
         if ($kitchen && $profile['role'] !== 'parent') {
             throw new HttpError(409, 'Am Küchen-Display gibt es keine Kinder-Profile');
         }
-        $remember = $remember && !$kitchen;
-        $until = null;
         if ($profile['role'] === 'parent') {
             $this->verifyPin($profile, $session, $pin);
-            $until = $this->parentUntil($remember, $kitchen);
         }
+        return $this->enterProfile($session, $profile, $remember);
+    }
+
+    /**
+     * Elternteil hat sich mit Fingerabdruck/Face ID ausgewiesen (Passkeys::verify() vorher).
+     * Nicht am Küchen-Display: dort bleibt die PIN.
+     */
+    public function enterWithPasskey(array $session, array $profile, bool $remember): array
+    {
+        if ((int) $session['kitchen'] || $profile['role'] !== 'parent') {
+            throw new HttpError(409, 'Fingerabdruck/Face ID nur für Eltern am eigenen Handy');
+        }
+        return $this->enterProfile($session, $profile, $remember);
+    }
+
+    public function parentProfile(int $id): array
+    {
+        $profile = $this->profile($id);
+        if ($profile === null || $profile['role'] !== 'parent') {
+            throw new HttpError(404, 'Unbekanntes Elternprofil');
+        }
+        return $profile;
+    }
+
+    private function enterProfile(array $session, array $profile, bool $remember): array
+    {
+        $kitchen = (bool) $session['kitchen'];
+        $profileId = (int) $profile['id'];
+        $remember = $remember && !$kitchen;
+        $until = $profile['role'] === 'parent' ? $this->parentUntil($remember, $kitchen) : null;
         $this->pdo->prepare('UPDATE sessions SET profile_id = ?, parent_until = ?, parent_remember = ? WHERE token_hash = ?')
             ->execute([$profileId, $until, (int) ($remember && $until !== null), $session['token_hash']]);
         $this->sessionLoaded = false;

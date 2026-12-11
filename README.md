@@ -62,7 +62,9 @@ Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [d
 Jedes Gerät meldet sich einmal mit dem **Familien-Passwort** an und bleibt angemeldet (Cookie, nur HTTPS).
 Kinder wählen dann ihr Bild, Eltern brauchen zusätzlich ihre **PIN**. Ohne „angemeldet bleiben“
 sperrt die Eltern-Ansicht nach 10 Minuten ohne Nutzung (Tablet, Küchen-Display). Falsche Passwörter
-und PINs werden gebremst. Details: [docs/setup-strato.md](docs/setup-strato.md#so-funktioniert-die-anmeldung).
+und PINs werden gebremst. Am eigenen Handy können Eltern statt der PIN **Fingerabdruck oder Face ID**
+nutzen (Passkeys/WebAuthn, eingerichtet nach der ersten PIN-Eingabe oder unter ⚙️); am Küchen-Display
+und auf fremden Geräten bleibt die PIN. Details: [docs/setup-strato.md](docs/setup-strato.md#so-funktioniert-die-anmeldung).
 
 ## API (Kurzüberblick)
 
@@ -82,6 +84,9 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
 | POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
 | DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
+| POST | `/auth/passkey/register-options`, `/auth/passkey/register` | Eltern (nicht Küche) | Fingerabdruck/Face ID auf diesem Handy einrichten |
+| POST | `/auth/passkey/options`, `/auth/passkey/login` | Gerät (nicht Küche) | Mit Fingerabdruck/Face ID entsperren (`profile_id`, Antwort des Handys) |
+| GET/DELETE | `/auth/passkeys`, `/auth/passkeys/{id}` | Eltern | Eingerichtete Geräte ansehen / entfernen |
 | GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
 | GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
 | POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
