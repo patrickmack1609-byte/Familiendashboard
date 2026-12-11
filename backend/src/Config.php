@@ -30,6 +30,11 @@ final class Config
         public readonly string $alexaSkillId = '',
         /** Nur für Tests: eigene Stammzertifikate statt der des Servers */
         public readonly ?string $alexaCaFile = null,
+        /**
+         * Termin-Postfach für Arbeitstermine aus Outlook (leer = aus), siehe docs/outlook-termine.md.
+         * @var array<string,mixed>
+         */
+        public readonly array $appointmentMailbox = [],
     ) {
     }
 
@@ -68,6 +73,7 @@ final class Config
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
             alexaSkillId: trim((string) ($c['alexa_skill_id'] ?? '')),
             alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
+            appointmentMailbox: is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [],
         );
     }
 }

@@ -27,6 +27,8 @@ final class App
     private ?Request $request = null;
     /** @var callable|null Zertifikat laden (Tests) */
     private $alexaFetch = null;
+    /** @var callable|null Termin-Postfach öffnen (Tests ersetzen es) */
+    private $mailboxFactory = null;
 
     public function __construct(
         public readonly Config $config,
@@ -34,8 +36,10 @@ final class App
         ?callable $calendarFactory = null,
         ?callable $pushTransport = null,
         ?callable $alexaFetch = null,
+        ?callable $mailboxFactory = null,
     ) {
         $this->alexaFetch = $alexaFetch;
+        $this->mailboxFactory = $mailboxFactory;
         $this->pushTransport = $pushTransport;
         $this->pdo = Db::connect($config->dbPath);
         Db::init($this->pdo, $config->seedFile);
@@ -138,6 +142,9 @@ final class App
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
+            // Arbeitstermine aus Outlook (Termin-Postfach)
+            ['GET', '#^/termin-postfach$#', fn () => $this->mailboxStatus($auth)],
+            ['POST', '#^/termin-postfach/abrufen$#', fn () => $this->mailboxCheckNow($auth)],
             // Essensplan
             ['GET', '#^/meals$#', fn () => $this->listMeals($r, $auth)],
             ['POST', '#^/meals$#', fn () => Response::json($this->meals()->create($r->json(), $auth->requireListAccess()), 201)],
@@ -601,6 +608,77 @@ final class App
                     'url' => '/#kalender', 'tag' => "event-$id"]);
             });
         return Response::json($alexa->handle($data));
+    }
+
+    // --- Termin-Postfach (Arbeitstermine aus Outlook) ---------------------------------------
+
+    /**
+     * Nach der Antwort aufrufen (public/api/index.php): holt höchstens alle paar Minuten
+     * neue Mails aus dem Termin-Postfach. Ersetzt den Cronjob, den Strato Basic nicht hat.
+     */
+    public function backgroundTasks(): void
+    {
+        $cfg = $this->config->appointmentMailbox;
+        if (($cfg['benutzer'] ?? '') === '') {
+            return;
+        }
+        $now = ($this->clock)();
+        $every = max(1, (int) ($cfg['abruf_minuten'] ?? 3)) * 60;
+        // Nur ein Aufruf gleichzeitig holt ab: Zeitstempel atomar weiterschieben
+        $this->pdo->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('termin_postfach_faellig', '0')")->execute();
+        $stmt = $this->pdo->prepare("UPDATE settings SET value = ? WHERE key = 'termin_postfach_faellig' AND CAST(value AS INTEGER) <= ?");
+        $stmt->execute([(string) ($now + $every), $now]);
+        if ($stmt->rowCount() === 1) {
+            $this->checkMailbox();
+        }
+    }
+
+    /** @return array<string,mixed> Ergebnis (wird auch für die Einstellungen gemerkt) */
+    private function checkMailbox(): array
+    {
+        $cfg = $this->config->appointmentMailbox;
+        $senders = [];
+        foreach ((array) ($cfg['absender'] ?? []) as $address => $name) {
+            $senders[strtolower(trim((string) $address))] = (string) $name;
+        }
+        $import = new MailImport($this->pdo, $this->tz, $senders, function (array $payload, ?int $onlyProfileId): void {
+            $this->push()->notifyParents($payload, onlyProfileId: $onlyProfileId);
+        });
+        $result = ['at' => ($this->clock)(), 'ok' => true];
+        try {
+            $box = $this->mailboxFactory
+                ? ($this->mailboxFactory)($cfg)
+                : new ImapMailbox((string) ($cfg['server'] ?? 'imap.strato.de'), (int) ($cfg['port'] ?? 993),
+                    (string) $cfg['benutzer'], (string) ($cfg['passwort'] ?? ''), ($cfg['verschluesselung'] ?? 'ssl') !== 'keine');
+            $result += $import->run($box);
+        } catch (\Throwable $e) {
+            error_log('Termin-Postfach: ' . $e->getMessage());
+            $result = ['at' => $result['at'], 'ok' => false, 'error' => $e->getMessage()];
+        }
+        $this->pdo->prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('termin_postfach_ergebnis', ?)")
+            ->execute([json_encode($result, JSON_UNESCAPED_UNICODE)]);
+        return $result;
+    }
+
+    private function mailboxStatus(Auth $auth): Response
+    {
+        $auth->requireParent();
+        $cfg = $this->config->appointmentMailbox;
+        $last = $this->rows("SELECT value FROM settings WHERE key = 'termin_postfach_ergebnis'");
+        return Response::json([
+            'active' => ($cfg['benutzer'] ?? '') !== '',
+            'address' => (string) ($cfg['adresse'] ?? $cfg['benutzer'] ?? ''),
+            'last' => $last ? json_decode($last[0]['value'], true) : null,
+        ]);
+    }
+
+    private function mailboxCheckNow(Auth $auth): Response
+    {
+        $auth->requireParent();
+        if (($this->config->appointmentMailbox['benutzer'] ?? '') === '') {
+            throw new HttpError(404, 'Termin-Postfach ist nicht eingerichtet');
+        }
+        return Response::json($this->checkMailbox());
     }
 
     // --- Essensplan ---------------------------------------------------------------------
