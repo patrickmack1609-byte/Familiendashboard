@@ -77,7 +77,7 @@ function mealRow(m, { kitchen, onChange }) {
 }
 
 /** Eintragen oder ändern: Schnellauswahl per Bild oder eigener Text. */
-function mealForm({ meal = null, day, slot, kitchen, onSaved, onCancel }) {
+export function mealForm({ meal = null, day, slot, kitchen, onSaved, onCancel }) {
   const title = h("input", { "aria-label": "Was gibt es?", placeholder: "Was gibt es?", value: meal?.title ?? "", required: true });
   let image = meal?.image ?? "";
   const note = h("input", { "aria-label": "Notiz", placeholder: "Notiz (optional)", value: meal && !meal.note.startsWith("Wunsch von") ? meal.note : "" });
@@ -130,6 +130,28 @@ export async function kidMeals() {
   return h("div", { class: "kid-meals", role: "group", "aria-label": "Essen" },
     h("span", { class: "kid-meals-icon", "aria-hidden": "true" }, "🍽️"),
     group(plan.today, "Heute", "☀️"), group(tomorrow, "Morgen", "🌅"));
+}
+
+/**
+ * Küche: Essensplan als Woche, sieben Spalten wie der Kalender, je Tag Mittag und Abend.
+ * onSlot(day, slot) zum Eintragen, onMeal(meal) zum Ändern.
+ */
+export function kitchenMealGrid(days, meals, today, { onSlot, onMeal, weekdays }) {
+  return h("div", { class: "k-grid k-meal-grid" }, days.map((d, i) => {
+    const key = isoDate(d);
+    return h("section", { class: `k-day ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
+      h("div", { class: "k-dayhead" }, h("span", {}, weekdays[i]), h("strong", {}, d.getDate())),
+      h("div", { class: "k-meal-slots" }, SLOTS.map(([slot, icon, label]) => {
+        const list = meals.filter((m) => m.day === key && m.slot === slot);
+        return h("div", { class: "k-meal-slot" },
+          h("div", { class: "k-meal-slot-head" }, h("span", { "aria-hidden": "true" }, icon), label),
+          list.map((m) => h("button", { class: "k-meal-card", "aria-label": `${label}: ${m.title} ändern`, onclick: () => onMeal(m) },
+            h("span", { class: "k-meal-big", "aria-hidden": "true" }, m.image),
+            h("span", { class: "k-meal-title" }, m.title),
+            m.wished_by_name ? h("span", { class: "k-meal-wish" }, `⭐ ${m.wished_by_name}`) : null)),
+          h("button", { class: "k-meal-add", "aria-label": `${label} am ${dateDe(d)} eintragen`, onclick: () => onSlot(key, slot) }, "＋"));
+      })));
+  }));
 }
 
 /** Für die Wochenansicht der Küche: Essen eines Tages als kleine Zeile. */

@@ -9,7 +9,7 @@ import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor } from "./events.js";
-import { mealPlanView, mealLine } from "./meals.js";
+import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
@@ -33,7 +33,7 @@ let state = null;   // bleibt zwischen Neuzeichnungen erhalten
  */
 export async function renderKitchen(app, ctx) {
   if (!state) {
-    state = { week: mondayOf(new Date()), panel: null, timers: [] };
+    state = { week: mondayOf(new Date()), panel: null, timers: [], view: "calendar" };
     startTimers(ctx);
   }
   state.ctx = ctx;
@@ -79,14 +79,21 @@ export async function renderKitchen(app, ctx) {
       h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
         "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
-      h("button", { class: `k-btn text ${state.panel?.kind === "meals" ? "active" : ""}`, onclick: () => openPanel({ kind: "meals" }) }, "🍽️ Essen"),
+      h("button", { class: `k-btn text k-meals-btn ${state.view === "meals" ? "active" : ""}`, onclick: () => switchView(state.view === "meals" ? "calendar" : "meals") },
+        state.view === "meals" ? "📅 Kalender" : "🍽️ Essen"),
       h("button", { class: `k-btn text k-wish ${state.panel?.kind === "wishes" ? "active" : ""}`, onclick: () => openPanel({ kind: "wishes" }) },
         "⭐ Wünsche", openWishes.length ? h("span", { class: "badge" }, openWishes.length) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, onclick: () => openPanel({ kind: "budget" }) },
         ctx.me.parent_unlocked ? "🔓 Budget" : "🔒 Budget")),
   );
 
-  const grid = weekGrid(events, plan.meals);
+  const grid = state.view === "meals"
+    ? kitchenMealGrid(Array.from({ length: 7 }, (_, i) => addDays(state.week, i)), plan.meals, iso(new Date()), {
+        weekdays: WEEKDAYS,
+        onSlot: (day, slot) => openPanel({ kind: "meal", day, slot }),
+        onMeal: (meal) => openPanel({ kind: "meal", meal }),
+      })
+    : weekGrid(events, plan.meals);
   const panel = state.panel ? h("aside", { class: "k-panel", "aria-label": "Seitenleiste" }) : null;
   const scrim = state.panel ? h("div", { class: "k-scrim", onclick: closePanel }) : null;
   app.replaceChildren(h("div", { class: "kitchen" }, header, grid, scrim, panel));
@@ -108,7 +115,7 @@ function weekGrid(events, meals = []) {
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate())),
       h("div", { class: "k-events" },
         items.length ? items.map(eventChip) : h("div", { class: "k-free", "aria-label": "frei" }, "·")),
-      mealLine(meals.filter((m) => m.day === key), () => openPanel({ kind: "meals" })));
+      mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
   }));
 }
 
@@ -202,9 +209,13 @@ async function fillPanel(panel) {
     }
     return;
   }
-  if (p.kind === "meals") {
-    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🍽️ Essensplan"), close), body);
-    return mealPlanView(body, { week: state.week, kitchen: true, onChange: touch });
+  if (p.kind === "meal") {
+    const day = p.meal?.day ?? p.day;
+    const slotLabel = SLOTS.find(([k]) => k === (p.meal?.slot ?? p.slot))?.[2] ?? "";
+    const remove = p.meal ? h("button", { class: "btn secondary", onclick: async () => { await api(`/meals/${p.meal.id}`, { method: "DELETE" }); closePanel(); } }, "🗑️ Löschen") : null;
+    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, `🍽️ ${dayOf(`${day}T12:00`)} · ${slotLabel}`), close), body);
+    body.append(mealForm({ meal: p.meal ?? null, day: p.day, slot: p.slot, kitchen: true, onSaved: closePanel, onCancel: closePanel }), remove ?? "");
+    return;
   }
   if (p.kind === "wishes") {
     panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "⭐ Wünsche"), close), body);
@@ -301,6 +312,14 @@ export function leaveKitchen() {
   document.body.classList.remove("kitchen-mode");
 }
 
+function switchView(view) {
+  touch();
+  closeEvent();
+  state.view = view;
+  state.panel = null;
+  redraw();
+}
+
 function openPanel(panel) {
   touch();
   closeEvent();
@@ -352,9 +371,10 @@ function startTimers() {
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Grundansicht: aktuelle Woche, nichts geöffnet
     const modal = document.querySelector(".k-modal");
-    if (idle > IDLE_CLOSE_MS && (state.panel || modal || iso(state.week) !== iso(mondayOf(new Date())))) {
+    if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || iso(state.week) !== iso(mondayOf(new Date())))) {
       closeEvent();
       state.week = mondayOf(new Date());
+      state.view = "calendar";
       if (state.panel) closePanel(); else redraw();
       return;
     }
