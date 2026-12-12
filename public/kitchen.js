@@ -335,13 +335,13 @@ function monthGrid(events) {
       onclick: () => { touch(); state.range = "day"; setFocus(d); redraw(); },
     },
       h("span", { class: "k-mnum" }, d.getDate()),
-      items.slice(0, 3).map((e, n) => {
+      items.length ? (() => {
+        const e = items[0];
         const who = people(e);
-        return h("span", { class: `k-mchip ${n === 2 ? "third" : ""}`, style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}` },
+        return h("span", { class: "k-mchip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}` },
           e.all_day ? null : h("span", { class: "k-mtime" }, timeOf(e.start)), ` ${e.title}`);
-      }),
-      items.length > 3 ? h("span", { class: "k-mmore m3" }, `+${items.length - 3}`) : null,
-      items.length > 2 ? h("span", { class: "k-mmore m2" }, `+${items.length - 2}`) : null);
+      })() : null,
+      items.length > 1 ? h("span", { class: "k-mmore", "aria-hidden": "true" }, `+${items.length - 1}`) : null);
   });
   return h("div", { class: "k-month", style: `--weeks:${weeks}` },
     WEEKDAYS.map((w, i) => h("div", { class: `k-mhead ${i >= 5 ? "weekend" : ""}` }, w)),

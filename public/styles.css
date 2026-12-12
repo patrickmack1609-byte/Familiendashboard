@@ -235,8 +235,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-mcell.today .k-mnum { color: #8b74ff; }
 .k-mchip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--c); padding-left: 4px; line-height: 1.25; flex: none; }
 .k-mtime { color: var(--quiet); font-size: .9em; }
-.k-mmore { color: var(--quiet); font-size: .75rem; font-weight: 600; }
-.k-mmore.m2 { display: none; }
+.k-mmore { align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: #6a4cff; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.4; }
 .k-day-add { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font-size: 1.3rem; line-height: 1; padding: 0; }
 .k-event { text-align: left; background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 5px solid var(--c);
   border-radius: 10px; padding: 6px 8px; color: var(--ink); display: grid; gap: 3px; }
@@ -712,9 +711,3 @@ progress { accent-color: var(--accent); }
   .k-panel { width: 72vw; }
 }
 
-/* Monat auf 800×480: nur zwei Termine je Tag, Rest als „+n“ */
-@media (max-height: 520px) {
-  .k-mchip.third { display: none; }
-  .k-mmore.m3 { display: none; }
-  .k-mmore.m2 { display: inline; }
-}
