@@ -1,7 +1,7 @@
 // Haushaltsbudget (nur Eltern; am Küchen-Display nur kurz nach Eltern-PIN).
 
 import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
-import { parseReceipt, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
+import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -155,10 +155,10 @@ function receiptBox(categories, onSaved) {
     } catch (err) {
       status.textContent = `Das hat nicht geklappt (${err.message}). Bitte von Hand eintragen.`;
     }
-    box.replaceChildren(review(parseReceipt(text, categories), text, shown, photo));
+    box.replaceChildren(review(parseReceipt(text, categories), text, shown, photo, parseItems(text)));
   };
 
-  const review = (guess, text, thumb, photo) => {
+  const review = (guess, text, thumb, photo, items = { key: null, lines: [] }) => {
     const pdf = isPdf(photo);
     const check = (sure) => (sure ? "" : "unsure");
     const cat = h("select", { "aria-label": "Kategorie", class: check(guess.sure.category) },
@@ -191,6 +191,11 @@ function receiptBox(categories, onSaved) {
         } catch (err) {
           alertLater(`Ausgabe gespeichert, aber ${pdf ? "die PDF" : "das Foto"} nicht (${err.message}).`);
         }
+        // Posten merken für die Einkaufs-Vorschläge (Einkaufsliste, Kinder-Wünsche). Fehler hier stören die Ausgabe nicht.
+        if (items.lines.length) {
+          api("/purchases", { method: "POST", body: { key: items.key, bought_on: date.iso(), store: desc.value.trim(), total_cents: cents, lines: items.lines } })
+            .catch(() => {});
+        }
         reset();
         await onSaved({ ...saved, spent_on: date.iso(), category_id: Number(cat.value) });
       } catch (err) {
@@ -210,6 +215,7 @@ function receiptBox(categories, onSaved) {
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
         : "🧾 Das Foto wird im Belege-Familiendashboard 10 Jahre aufbewahrt."),
+      items.lines.length ? h("p", { class: "quiet" }, `🛒 ${items.lines.length} Posten erkannt: Sie helfen bei den Vorschlägen für die Einkaufsliste.`) : null,
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn" }, "Speichern"),

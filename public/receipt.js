@@ -127,6 +127,41 @@ export function parseReceipt(text, categories = [], today = new Date()) {
   };
 }
 
+// ---------- Posten des Kassenbons (für die Einkaufs-Vorschläge) ----------
+
+// "H-MILCH 3,5%   5,96 B" (Name, Preis, Steuerklasse A/B, evtl. * für ohne Rabatt)
+const ITEM = /^(?!\s*(summe|zwischensumme|geg\.|gegeben|r[uü]ckgeld|mwst|steuer|netto|brutto|betrag|total|ec|karte)\b)([A-ZÄÖÜ0-9][^\n]*?\S)\s+(-?\d{1,4},\d{2})\s*[AB12]?\s*\*?$/i;
+// "2 Stk x 1,45" unter dem Posten
+const QTY = /^(\d{1,2})\s*(stk|st)\.?\s*x\s*\d/i;
+
+/**
+ * Posten aus dem Text eines Kassenbons (REWE-eBon als PDF, Fotos ähnlich): Name, Menge, Preis.
+ * Liest bis zur Zeile „SUMME“. key = Datum|TSE-Transaktion|Summe, damit derselbe Bon nicht doppelt zählt.
+ * @returns {{key:string|null, lines:{raw:string, quantity:number, price_cents:number}[]}}
+ */
+export function parseItems(text) {
+  // Ohne cleanDigits: das machte aus „REISW.O.SALZZUG.“ ein „.0.“
+  const rows = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = [];
+  let total = null;
+  for (const row of rows) {
+    if (/^summe\b/i.test(row)) { total = amounts(row).pop() ?? null; break; }
+    const qty = row.match(QTY);
+    if (qty && lines.length) { lines[lines.length - 1].quantity = Number(qty[1]); continue; }
+    const m = row.match(ITEM);
+    if (!m || /kg\s*x|eur\/kg|handeingabe/i.test(row)) continue;
+    const raw = m[2].replace(/\s+/g, " ").trim();
+    if (raw.length < 3 || /^\d+$/.test(raw)) continue;
+    const price = amounts(m[3])[0] ?? 0;
+    if (price <= 0 || m[3].startsWith("-")) continue;   // Rabatt- oder Leergut-Zeile
+    lines.push({ raw, quantity: 1, price_cents: price });
+  }
+  const tse = text.match(/TSE-Transaktion:?\s*(\d+)/i)?.[1];
+  const date = text.match(/Datum:?\s*(\d{2}\.\d{2}\.\d{4})/)?.[1];
+  const key = tse && date && total != null ? `${date}|${tse}|${(total / 100).toFixed(2).replace(".", ",")}` : null;
+  return { key, lines };
+}
+
 // ---------- Texterkennung im Browser ----------
 
 let workerPromise = null;

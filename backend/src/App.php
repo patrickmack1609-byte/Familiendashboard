@@ -146,6 +146,11 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            // Was wir einkaufen (aus den Kassenbons): Vorschläge für Einkaufsliste und Kinder-Wünsche
+            ['POST', '#^/purchases$#', fn () => $this->importPurchases($r, $auth)],
+            ['GET', '#^/purchases/stats$#', fn () => $this->purchaseStats($auth)],
+            ['GET', '#^/purchases/suggestions$#', fn () => $this->purchaseSuggestions($auth)],
+            ['GET', '#^/purchases/kid-favorites$#', fn () => $this->kidFavorites($auth)],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Essensplan
@@ -1003,6 +1008,42 @@ final class App
     {
         $profile = $auth->requireParent();
         return Response::json($this->receipts()->store($expenseId, $r->body, $profile), 201);
+    }
+
+    // --- Was wir einkaufen -------------------------------------------------------------
+
+    private function purchases(): Purchases
+    {
+        return new Purchases($this->pdo, $this->today());
+    }
+
+    private function importPurchases(Request $r, Auth $auth): Response
+    {
+        $auth->requireParent();
+        $result = $this->purchases()->import($r->json());
+        return Response::json($result, $result['imported'] ? 201 : 200);
+    }
+
+    private function purchaseStats(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json($this->purchases()->stats());
+    }
+
+    /** Für die Einkaufsliste: Eltern und Küchen-Display. */
+    private function purchaseSuggestions(Auth $auth): Response
+    {
+        $auth->requireListAccess();
+        $lists = new Lists($this->pdo);
+        $open = array_column(array_filter($lists->items($lists->shoppingId(), false), fn ($i) => !$i['done']), 'title');
+        return Response::json($this->purchases()->suggestions($open));
+    }
+
+    /** Für die Wunsch-Auswahl: jedes angemeldete Gerät (Kinder-Tablet, Küche, Eltern). */
+    private function kidFavorites(Auth $auth): Response
+    {
+        $auth->requireDevice();
+        return Response::json($this->purchases()->kidFavorites());
     }
 
     private function listReceipts(Request $r, Auth $auth): Response
