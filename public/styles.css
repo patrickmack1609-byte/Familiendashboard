@@ -78,7 +78,7 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .btn.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
 .add { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .add input { flex: 1; min-width: 120px; }
-.done .main { text-decoration: line-through; color: var(--quiet); }
+.done .main, .done .main > span { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--quiet); }   /* auch auf dem Text selbst: Flex-Kinder erben die Linie nicht */
 .bar { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; }
 .bar > span { display: block; height: 100%; background: var(--good); }
 .bar.warn > span { background: var(--warn); }
