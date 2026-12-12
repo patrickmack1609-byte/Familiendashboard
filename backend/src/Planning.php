@@ -382,6 +382,7 @@ final class Planning
         $l['profile_id'] = $l['profile_id'] !== null ? (int) $l['profile_id'] : null;
         $l['principal_cents'] = (int) $l['principal_cents'];
         $l['payment_cents'] = (int) $l['payment_cents'];
+        $l['installments'] = $l['installments'] !== null ? (int) $l['installments'] : null;
         $l['rate_percent'] = (float) $l['rate_percent'];
         $l['known_balance_cents'] = $l['known_balance_cents'] !== null ? (int) $l['known_balance_cents'] : null;
         $l['extra'] = json_decode((string) $l['extra'], true) ?: [];
@@ -468,6 +469,13 @@ final class Planning
         $l['months_left'] = $l['payoff_date'] && $l['payoff_date'] > $todayStr
             ? (int) round(self::days($todayStr, $l['payoff_date']) / 30.4375) : 0;
         $l['daily_interest_cents'] = (int) round($todayBalance * $rate / 365);
+        // Raten bis heute und letzte Rate laut Vertrag (erste Rate + Anzahl Raten − 1)
+        $l['paid_installments'] = 0;
+        for ($i = 0; $i < 1200 && $this->monthDay($date, $day, $i) <= $todayStr; $i++) {
+            $l['paid_installments']++;
+        }
+        $l['paid_installments'] = min($l['paid_installments'], count($points) - 1);
+        $l['planned_end'] = $l['installments'] ? $this->monthDay($date, $day, $l['installments'] - 1) : null;
         return $l;
     }
 
@@ -650,7 +658,8 @@ final class Planning
         }
         $payment = filter_var($b['payment_cents'] ?? null, FILTER_VALIDATE_INT);
         $months = filter_var($b['months'] ?? null, FILTER_VALIDATE_INT);
-        if (($payment === false || $payment <= 0) && $months !== false && $months > 0) {
+        $months = $months === false || $months === null || $months <= 0 ? null : $months;
+        if (($payment === false || $payment === null || $payment <= 0) && $months !== null) {
             $payment = self::annuity($principal, $rate, $months);   // Rate aus der Laufzeit
         }
         if ($payment === false || $payment === null || $payment <= 0) {
@@ -674,18 +683,18 @@ final class Planning
         if ($profile !== null && !in_array($profile, array_map(fn ($p) => (int) $p['id'], $this->profiles()), true)) {
             throw new HttpError(400, 'Unbekannte Person');
         }
-        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $knownBalance, $knownDate,
+        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $months, $knownBalance, $knownDate,
             json_encode($extra), mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
         if ($id === null) {
             $this->pdo->prepare('INSERT INTO loans (name, profile_id, principal_cents, rate_percent, start_date, first_payment, payment_cents,
-                known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+                installments, known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
             $id = (int) $this->pdo->lastInsertId();
         } else {
             if (!$this->exists('loans', $id)) {
                 throw new HttpError(404, 'Kredit nicht gefunden');
             }
             $this->pdo->prepare('UPDATE loans SET name = ?, profile_id = ?, principal_cents = ?, rate_percent = ?, start_date = ?, first_payment = ?,
-                payment_cents = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
+                payment_cents = ?, installments = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
         }
         unset($this->loanCache[$id]);
         return $this->loan($id);

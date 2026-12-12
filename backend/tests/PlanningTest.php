@@ -110,6 +110,9 @@ function test_loan_balance_today_and_item_ends(): void
         'first_payment' => '2026-12-01', 'months' => 12]);
     $loan = $r->data();
     same(Planning::annuity(1000000, 6, 12), $loan['payment_cents']);
+    same(12, $loan['installments']);
+    same('2027-11-01', $loan['planned_end']);
+    same(1, $loan['paid_installments']);
     same(1000000 - ($loan['payment_cents'] - 5000), $loan['today_balance_cents']);
     same((int) round($loan['today_balance_cents'] * 0.06 * 9 / 365), $loan['accrued_interest_cents']);
     check($loan['payoff_date'] === '2027-11-01', 'abbezahlt nach 12 Raten: ' . $loan['payoff_date']);

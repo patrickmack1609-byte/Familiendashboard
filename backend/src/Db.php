@@ -191,6 +191,7 @@ final class Db
             start_date            TEXT NOT NULL,              -- Auszahlung
             first_payment         TEXT NOT NULL,              -- erste Rate (danach monatlich am selben Tag)
             payment_cents         INTEGER NOT NULL,           -- Monatsrate
+            installments          INTEGER,                    -- Anzahl Raten laut Vertrag (optional)
             known_balance_cents   INTEGER,                    -- Stand laut Bank (optional) ...
             known_date            TEXT,                       -- ... an diesem Tag; ab da wird weitergerechnet
             extra                 TEXT NOT NULL DEFAULT '[]', -- Sondertilgungen JSON [{date, cents}]
@@ -418,6 +419,10 @@ final class Db
                 $pdo->commit();
                 $pdo->exec('PRAGMA foreign_keys = ON');
             }
+        }
+        if (in_array('loans', $tables, true)
+            && !in_array('installments', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE loans ADD COLUMN installments INTEGER');
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

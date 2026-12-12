@@ -50,7 +50,7 @@ try {
         $loan = $planning->saveLoan([
             'name' => $k['name'], 'profile_id' => $person($k['person'] ?? null), 'principal_cents' => $cents($k['summe']),
             'rate_percent' => $k['zins'] ?? 0, 'start_date' => $k['auszahlung'], 'first_payment' => $k['erste_rate'] ?? null,
-            'payment_cents' => $cents($k['rate'] ?? null), 'months' => $k['laufzeit_monate'] ?? null,
+            'payment_cents' => $cents($k['rate'] ?? null), 'months' => $k['raten'] ?? $k['laufzeit_monate'] ?? null,
             'known_balance_cents' => $cents($k['stand'] ?? null), 'known_date' => $k['stand_am'] ?? null,
             'extra' => array_map(fn ($x) => ['date' => $x['datum'], 'cents' => $cents($x['betrag'])], $k['sondertilgungen'] ?? []),
             'note' => $k['notiz'] ?? '',

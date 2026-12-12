@@ -18,6 +18,7 @@ const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 
 const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
 const de = (iso) => (iso ? dateDe(new Date(`${iso}T12:00`)) : "—");
 const mmYYYY = (iso) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+const monthsApart = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
 const pct = (x) => `${(x * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
 /** „1.234,56“, „1234.56“ oder „1234“ → Cent; leer → null. */
@@ -508,7 +509,10 @@ function loanCard(ctx, l) {
       spark(l.schedule.map((p) => ({ date: p.date, value: p.balance_cents })), data.today, "s2")),
     h("div", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(l.progress * 100), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": `${l.name} getilgt` },
       h("span", { style: `width:${Math.min(100, l.progress * 100)}%` })),
-    h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${String(l.rate_percent).replace(".", ",")} %`),
+    h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${String(l.rate_percent).replace(".", ",")} %`,
+      l.installments ? ` · Rate ${Math.min(l.paid_installments, l.installments)} von ${l.installments}` : ""),
+    l.installments && l.planned_end && l.payoff_date && Math.abs(monthsApart(l.planned_end, l.payoff_date)) > 1
+      ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
     h("div", { class: "meta" }, l.never_ends ? "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig."
       : `Schuldenfrei ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
     h("div", { class: "meta" }, `Ursprünglich ${fullEuro(l.principal_cents)} am ${de(l.start_date)}, erste Rate ${de(l.first_payment)}`,
@@ -531,7 +535,7 @@ function loanForm({ data, redraw }, l, onCancel) {
   const start = h("input", { type: "date", value: v.start_date, "aria-label": "Auszahlung" });
   const first = h("input", { type: "date", value: v.first_payment, "aria-label": "Erste Rate" });
   const payment = euroInput(v.payment_cents, "Monatsrate");
-  const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Laufzeit in Monaten" });
+  const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
   const known = euroInput(v.known_balance_cents, "Stand laut Bank");
   const knownDate = h("input", { type: "date", value: v.known_date ?? "", "aria-label": "Stand am" });
   const extraBox = h("div", { class: "list" });
@@ -543,7 +547,7 @@ function loanForm({ data, redraw }, l, onCancel) {
     return row;
   };
   for (const x of v.extra) extraBox.append(extraRow(x));
-  const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
+  const note = h("textarea", { rows: 3, "aria-label": "Notiz" }, v.note ?? "");
   const msg = errorBox();
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
@@ -556,9 +560,9 @@ function loanForm({ data, redraw }, l, onCancel) {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
-    field("Name", name), field("Wer", person), field("Ursprüngliche Summe", principal, "€"), field("Zinssatz", rate, "% p. a. (Sollzins)"),
-    field("Auszahlung", start), field("Erste Rate", first, "danach monatlich am selben Tag"), field("Monatsrate", payment, "€"),
-    field("oder Laufzeit", months, "Monate: Rate wird ausgerechnet"),
+    field("Name", name), field("Wer", person), field("Startdatum", start, "Tag der Auszahlung"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
+    field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),
+    field("Monatsrate", payment, "€"), field("Erste Rate", first, "danach monatlich am selben Tag (leer = einen Monat nach Start)"),
     h("p", { class: "quiet" }, "Optional: Stand laut Kontoauszug. Ab diesem Tag rechnet die App von dort weiter (z. B. nach Umschuldung oder geänderter Rate)."),
     field("Stand laut Bank", known, "€"), field("am", knownDate),
     h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,
