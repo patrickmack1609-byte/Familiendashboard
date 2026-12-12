@@ -70,25 +70,11 @@ async function overview(root, { kitchen, open, changed }) {
   ].filter(Boolean));
 }
 
-// Reihenfolge, wie sie gerade zu sehen ist: Abhaken lässt den Eintrag an seinem Platz (durchgestrichen),
-// statt ihn sofort nach unten springen zu lassen. Erst beim nächsten Öffnen stehen Erledigte unten.
-let shownOrder = { id: null, ids: [] };
-
-function stableItems(id, items, keep) {
-  if (!keep || shownOrder.id !== id) return items;
-  const pos = new Map(shownOrder.ids.map((x, n) => [x, n]));
-  const known = items.filter((i) => pos.has(i.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id));
-  const fresh = items.filter((i) => !pos.has(i.id));
-  return [...fresh.filter((i) => !i.done), ...known, ...fresh.filter((i) => i.done)];
-}
-
-async function listDetail(root, id, { kitchen, back, open, changed, keepOrder = false, host = root }) {
+async function listDetail(root, id, { kitchen, back, open, changed, host = root }) {
   const list = await api(`/lists/${id}`);
-  list.items = stableItems(id, list.items, keepOrder);
-  shownOrder = { id, ids: list.items.map((i) => i.id) };
   // Neu zeichnen immer in den sichtbaren Bereich (host), nicht in den Zwischenspeicher des letzten Neuzeichnens:
   // sonst wirkte ab dem zweiten Haken nichts mehr sichtbar.
-  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed, keepOrder: true, host }); host.replaceChildren(...box.childNodes); };
+  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed, host }); host.replaceChildren(...box.childNodes); };
   const isShopping = list.kind === "shopping";
 
   const title = h("input", { placeholder: isShopping ? "Was fehlt?" : "Was soll auf die Liste?", "aria-label": "Eintrag", inputmode: kitchen ? "none" : null, autocomplete: "off" });
@@ -109,7 +95,19 @@ async function listDetail(root, id, { kitchen, back, open, changed, keepOrder = 
   const row = (i) => h("div", { class: `row item ${i.done ? "done" : ""}` },
     h("label", { class: "main" },
       h("input", { type: "checkbox", checked: i.done, onchange: async (ev) => {
-        await api(`/lists/${id}/items/${i.id}`, { method: "PATCH", body: { done: ev.target.checked } });
+        const done = ev.target.checked;
+        await api(`/lists/${id}/items/${i.id}`, { method: "PATCH", body: { done } });
+        // Erst kurz an Ort und Stelle durchstreichen (bzw. wieder normal), dann rutscht der Eintrag
+        // nach unten zu den Erledigten (bzw. zurück nach oben)
+        const rowEl = ev.target.closest(".row");
+        const text = rowEl?.querySelector(".item-text");
+        if (rowEl && text) {
+          rowEl.classList.toggle("done", done);
+          const swapped = h(done ? "s" : "span", { class: "item-text" }, ...text.childNodes);
+          text.replaceWith(swapped);
+          rowEl.classList.add("moving");
+          await new Promise((r) => setTimeout(r, 450));
+        }
         await refresh();
       } }),
       // Abgehakt: Text in <s>, so streicht jeder Browser durch (auch Safari im Flex-Layout)

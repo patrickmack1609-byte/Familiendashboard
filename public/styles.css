@@ -79,6 +79,7 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .add { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .add input { flex: 1; min-width: 120px; }
 .done .main { color: var(--quiet); }
+.row.item.moving { transition: opacity .35s ease, transform .35s ease; opacity: .55; transform: translateY(6px); }
 .done .main s { text-decoration: line-through; -webkit-text-decoration-line: line-through; text-decoration-thickness: 2px; text-decoration-color: currentColor; }
 .bar { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 6px; }
 .bar > span { display: block; height: 100%; background: var(--good); }
