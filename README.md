@@ -44,7 +44,7 @@ backend/     PHP-API mit SQLite, von außen nicht erreichbar
   src/       App.php (Routen), Auth.php (Anmeldung), Db.php (Schema), Calendar.php, Images.php
   bin/       Hilfsskripte: Familien-Passwort, Eltern-PIN, Backup-Schlüssel
   tests/     Tests ohne Zusatzpakete
-deploy/      Backup-Skripte für den Raspberry Pi (mit Versionen)
+deploy/      Backup-Skripte für den Raspberry Pi (mit Versionen); ablage/: Netzlaufwerk + Sicherung
 docs/        Einrichtung auf Strato und Backup
 config.example.php   Vorlage für config.php (Passwort-Hash, Zeiten)
 ```
@@ -71,7 +71,7 @@ Beim ersten Start entstehen vier Beispielprofile. Eigene Namen: `backend/seed.ex
 
 Tests: `php backend/tests/run.php`
 
-Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [docs/backup-pi.md](docs/backup-pi.md).
+Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [docs/backup-pi.md](docs/backup-pi.md). Netzlaufwerk am Pi statt Dropbox: [docs/familienablage.md](docs/familienablage.md).
 
 ## Anmeldung
 

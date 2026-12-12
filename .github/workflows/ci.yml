@@ -27,5 +27,9 @@ jobs:
         run: for f in public/*.js; do node --check "$f" || exit 1; done
       - name: Oberfläche (Kassenzettel-Auswertung)
         run: node --test tests/js/*.test.mjs
-      - name: Backup-Skript (Syntax, Versionen, Schutz der Belege)
-        run: sh -n deploy/pi-backup.sh && python3 -m unittest discover -s tests/backup
+      - name: rsync und rclone für die Tests der Familienablage
+        run: sudo apt-get update -q && sudo apt-get install -y -q rsync rclone
+      - name: Backup-Skripte (Syntax, Versionen, Schutz der Belege, Familienablage)
+        run: |
+          for f in deploy/pi-backup.sh deploy/ablage/*.sh; do sh -n "$f" || exit 1; done
+          python3 -m unittest discover -s tests/backup
