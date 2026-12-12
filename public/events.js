@@ -1,0 +1,167 @@
+// Termin anlegen und bearbeiten (Eltern-App und Küchen-Display nach Eltern-PIN).
+// Termine aus der App („app-…“) und aus dem Google-Kalender „Familie“ („g-…“) sind ganz änderbar
+// und löschbar; andere (z. B. Beispieltermine) nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
+
+import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton } from "./ui.js";
+
+/**
+ * @param e         Termin aus /api/calendar oder null für einen neuen Termin
+ * @param profiles  alle Profile (für „Für wen?“)
+ * @param onDone    nach Speichern/Löschen
+ * @param onCancel  Abbrechen (optional)
+ * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
+ * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
+ * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
+ */
+export function eventEditor(opts) {
+  if (opts.e?.birthday) return birthdayEditor(opts);
+  if (opts.e) return termEditor(opts);
+  // Neu: oben wählen, ob Termin oder Geburtstag
+  const box = h("div", { class: "event-new" });
+  const show = (kind) => box.replaceChildren(
+    h("div", { class: "kind-switch", role: "group", "aria-label": "Art" },
+      [["term", "📅 Termin"], ["birthday", "🎂 Geburtstag"]].map(([k, text]) =>
+        h("button", { type: "button", class: `kind-btn ${k === kind ? "active" : ""}`, "aria-pressed": String(k === kind), onclick: () => show(k) }, text))),
+    kind === "birthday" ? birthdayEditor(opts) : termEditor(opts));
+  show("term");
+  return box;
+}
+
+const MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+/**
+ * Geburtstag anlegen oder ändern: jedes Jahr, ganze Familie. Auswahllisten statt Tastatur,
+ * damit es auch an der Küche ohne Tippen geht. Geburtsjahr freiwillig (dann steht das Alter dabei).
+ */
+function birthdayEditor({ e = null, onDone, onCancel = null, kitchen = false, day = null }) {
+  const b = e?.birthday || null;
+  const msg = h("p", { class: "error", hidden: true });
+  const fail = (text) => { msg.textContent = text; msg.hidden = false; };
+  const base = day ? new Date(`${day}T12:00`) : new Date();
+  const start = e ? new Date(e.start) : base;
+  const name = h("input", { value: b?.name || "", placeholder: "Wer hat Geburtstag?", "aria-label": "Name", inputmode: kitchen ? "none" : null });
+  const dd = h("select", { "aria-label": "Tag" }, Array.from({ length: 31 }, (_, i) =>
+    h("option", { value: i + 1, selected: i + 1 === start.getDate() }, String(i + 1).padStart(2, "0"))));
+  const mm = h("select", { "aria-label": "Monat" }, MONTHS_DE.map((m, i) => h("option", { value: i + 1, selected: i === start.getMonth() }, m)));
+  const thisYear = new Date().getFullYear();
+  const yy = h("select", { "aria-label": "Geburtsjahr" }, h("option", { value: "" }, "Jahr unbekannt"),
+    Array.from({ length: thisYear - 1919 }, (_, i) => thisYear - i).map((y) => h("option", { value: y, selected: y === b?.year }, y)));
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    msg.hidden = true;
+    if (!name.value.trim()) return fail("Bitte einen Namen eingeben.");
+    const body = { name: name.value, day: Number(dd.value), month: Number(mm.value), year: yy.value ? Number(yy.value) : null };
+    try {
+      if (b) await api(`/birthdays/${b.id}`, { method: "PATCH", body });
+      else await api("/birthdays", { method: "POST", body });
+      onDone?.();
+    } catch (err) { fail(err.message); }
+  };
+  const form = h("form", { class: "event-form birthday-form", onsubmit: save },
+    name,
+    h("div", { class: "add" }, dd, mm, yy),
+    h("p", { class: "quiet hint" }, "🎂 Kommt jedes Jahr wieder und gilt für die ganze Familie. Mit Geburtsjahr steht das Alter dabei."),
+    msg,
+    h("div", { class: "actions left" },
+      h("button", { class: "btn" }, b ? "Speichern" : "Geburtstag eintragen"),
+      onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen") : null,
+      b ? confirmButton("Geburtstag löschen", "Wirklich löschen?", async () => {
+        try { await api(`/birthdays/${b.id}`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null));
+  if (kitchen) {
+    const proxy = h("input", { hidden: true });
+    form.append(proxy);
+    const board = screenKeyboard(proxy);
+    proxy.value = name.value;
+    proxy.addEventListener("input", () => { name.value = proxy.value; });
+    name.addEventListener("focus", () => { proxy.value = name.value; board.hidden = false; });
+    form.append(board);
+  }
+  return form;
+}
+
+/** „🎂 Oma Gerda · 70“ für Kalender-Anzeigen */
+export function birthdayLabel(e) {
+  const b = e.birthday;
+  return `🎂 ${b.name}${b.age ? ` · ${b.age}` : ""}`;
+}
+
+function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "" }) {
+  const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
+  const series = !!e?.recurring;
+  const msg = h("p", { class: "error", hidden: true });
+  const fail = (text) => { msg.textContent = text; msg.hidden = false; };
+  const text = (value, placeholder) => h("input", { value: value || "", placeholder, "aria-label": placeholder, inputmode: kitchen ? "none" : null });
+
+  const title = text(e?.title, "Was?");
+  const date = dateField(e ? isoDate(new Date(e.start)) : (day || isoDate(new Date())));
+  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : at);
+  const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : "");
+  const place = text(e?.location, "Ort");
+  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: !!e?.profile_ids?.includes(p.id) })]);
+  const bring = text(e?.bring, "Mitnehmen");
+  const pickup = text(e?.pickup, "Wer bringt/holt?");
+  const note = text(e?.note, "Notiz");
+  const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    msg.hidden = true;
+    try {
+      if (isApp) {
+        if (!title.value.trim()) return fail("Bitte einen Titel eingeben.");
+        if (!date.iso()) return fail("Bitte ein Datum als TT.MM.JJJJ eingeben.");
+        const body = {
+          title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
+          profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
+        };
+        const saved = e
+          ? await api(`/calendar/events/${e.id}`, { method: "PATCH", body })
+          : await api("/calendar/events", { method: "POST", body });
+        e = { ...(e || {}), id: saved.id };
+      }
+      if (e && (bring.value || pickup.value || note.value || e.bring || e.pickup || e.note)) {
+        await api(`/calendar/${encodeURIComponent(e.id)}/note`, { method: "PUT", body: { bring: bring.value, pickup: pickup.value, note: note.value } });
+      }
+      onDone?.();
+    } catch (err) {
+      fail(err.message);
+    }
+  };
+
+  const form = h("form", { class: "event-form", onsubmit: save },
+    isApp ? title : h("p", { class: "quiet" }, "Dieser Termin kommt aus dem Familienkalender. Titel und Uhrzeit dort ändern, hier die Zusatzinfos."),
+    isApp ? h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end) : null,
+    isApp ? h("p", { class: "quiet hint" }, series ? "Ohne Uhrzeit = ganztägig. Teil einer Serie: Änderungen gelten nur für diesen einen Termin." : "Ohne Uhrzeit = ganztägig.") : null,
+    isApp ? place : null,
+    isApp
+      ? h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
+          who.map(([p, c]) => h("label", { class: "check" }, c, face(p, 28), p.name)),
+          h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)"))
+      : null,
+    bring, pickup, note,
+    msg,
+    h("div", { class: "actions left" },
+      h("button", { class: "btn" }, e ? "Speichern" : "Termin anlegen"),
+      onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen") : null,
+      e && isApp ? confirmButton(series ? "Nur diesen Termin löschen" : "Termin löschen", "Wirklich löschen?", async () => {
+        try { await api(`/calendar/events/${e.id}`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null,
+      e && isApp && series ? confirmButton("Ganze Serie löschen", "Alle Termine dieser Serie löschen?", async () => {
+        try { await api(`/calendar/events/${e.id}?serie=1`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null,
+      isApp ? h("span", { class: "quiet" }, "Der andere Elternteil bekommt eine Mitteilung.") : null));
+
+  if (kitchen) {
+    // Eine Bildschirm-Tastatur, die in das zuletzt angetippte Textfeld schreibt.
+    const proxy = h("input", { hidden: true });
+    let target = textFields[0];
+    form.append(proxy);
+    const board = screenKeyboard(proxy);
+    proxy.addEventListener("input", () => { target.value = proxy.value; });
+    for (const f of textFields) f.addEventListener("focus", () => { target = f; proxy.value = f.value; board.hidden = false; });
+    form.append(board);
+  }
+  return form;
+}

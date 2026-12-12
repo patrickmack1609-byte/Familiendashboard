@@ -1,0 +1,283 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Familie;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use PDO;
+
+/**
+ * Eigener (privater) Alexa-Skill „Familienplaner“:
+ *  - „Alexa, sag Familienplaner: morgen gibt es Spaghetti“      → Essensplan
+ *  - „Alexa, frag Familienplaner, was es heute zu essen gibt“    → liest den Essensplan vor
+ *  - „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“   → Einkaufsliste
+ *  - „Alexa, frag Familienplaner, was morgen ansteht“            → liest Termine des Familienkalenders vor
+ *  - „Alexa, sag Familienplaner: neuer Termin“                   → fragt nach Was/Wann und trägt ein
+ * Private Kalender liest Alexa nie vor (sie steht in der Küche, alle hören mit).
+ * Die Echtheit der Anfrage prüft AlexaVerifier; hier nur die Bedeutung.
+ * Sprachmodell (Intents, Beispielsätze): deploy/alexa/skill-de-DE.json
+ */
+final class Alexa
+{
+    private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    private const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+
+    /**
+     * @param \Closure(DateTimeImmutable,DateTimeImmutable):list<Event>|null $events Termine des Familienkalenders
+     * @param \Closure(string,DateTimeImmutable,DateTimeImmutable,bool):void|null $addEvent Termin anlegen (mit Mitteilung)
+     */
+    public function __construct(private PDO $pdo, private DateTimeZone $tz, private DateTimeImmutable $today, private string $skillId,
+        private ?\Closure $events = null, private ?\Closure $addEvent = null)
+    {
+    }
+
+    /** @param array<string,mixed> $req geprüfte Alexa-Anfrage @return array<string,mixed> Antwort */
+    public function handle(array $req): array
+    {
+        $appId = $req['context']['System']['application']['applicationId'] ?? $req['session']['application']['applicationId'] ?? '';
+        if ($this->skillId === '' || !hash_equals($this->skillId, (string) $appId)) {
+            throw new HttpError(400, 'Falscher Skill');
+        }
+        $type = $req['request']['type'] ?? '';
+        if ($type === 'SessionEndedRequest') {
+            return ['version' => '1.0', 'response' => new \stdClass()];
+        }
+        if ($type === 'LaunchRequest') {
+            return self::say('Hallo! Sag zum Beispiel: morgen gibt es Spaghetti. Oder frag: was gibt es heute zu essen?', false);
+        }
+        if ($type !== 'IntentRequest') {
+            return self::say('Das kann ich leider nicht.');
+        }
+        $intent = $req['request']['intent'] ?? [];
+        $slots = $intent['slots'] ?? [];
+        // Neuer Termin: fehlende Angaben (Was? Wann?) fragt Alexa selbst nach (Dialog im Sprachmodell)
+        if (($intent['name'] ?? '') === 'EventAddIntent' && ($req['request']['dialogState'] ?? 'COMPLETED') !== 'COMPLETED') {
+            return ['version' => '1.0', 'response' => ['directives' => [['type' => 'Dialog.Delegate']], 'shouldEndSession' => false]];
+        }
+        try {
+            return match ($intent['name'] ?? '') {
+                'MealAddIntent' => $this->addMeal($slots),
+                'MealQueryIntent' => $this->queryMeals($slots),
+                'ShoppingAddIntent' => $this->addShopping($slots),
+                'EventQueryIntent' => $this->queryEvents($slots),
+                'EventAddIntent' => $this->addEvent($slots),
+                'AMAZON.HelpIntent' => self::say('Du kannst Essen eintragen, zum Beispiel: am Samstag zum Mittag Kaiserschmarrn. '
+                    . 'Oder fragen: was gibt es morgen zu essen? Termine abfragen: was steht morgen an? '
+                    . 'Einen Termin anlegen: neuer Termin Zahnarzt am Dienstag um zehn Uhr. '
+                    . 'Oder etwas auf die Einkaufsliste setzen: Milch auf die Einkaufsliste.', false),
+                'AMAZON.StopIntent', 'AMAZON.CancelIntent', 'AMAZON.NoIntent' => self::say('Tschüss!'),
+                default => self::say('Das habe ich nicht verstanden. Sag zum Beispiel: morgen gibt es Spaghetti.', false),
+            };
+        } catch (HttpError $e) {
+            return self::say($e->getMessage());
+        }
+    }
+
+    private function addMeal(array $slots): array
+    {
+        $title = self::slotName($slots['meal'] ?? []);
+        if ($title === '') {
+            return self::say('Was soll es geben? Sag zum Beispiel: morgen gibt es Spaghetti.', false);
+        }
+        $day = $this->day(self::slotValue($slots['day'] ?? []));
+        if ($day === null) {
+            return self::say('Für welchen Tag? Sag zum Beispiel: Spaghetti für Samstag.', false);
+        }
+        $slot = self::slotId($slots['slot'] ?? []) ?: 'abend';
+        $meal = (new Meals($this->pdo, $this->tz, $this->today))
+            ->create(['day' => $day, 'slot' => $slot, 'title' => $title, 'image' => Meals::imageFor($title)], 'Alexa');
+        return self::say(sprintf('Okay, %s %s zum %s steht im Essensplan.', $meal['title'], $this->spokenDay($day),
+            $slot === 'mittag' ? 'Mittagessen' : 'Abendessen'));
+    }
+
+    private function queryMeals(array $slots): array
+    {
+        $day = $this->day(self::slotValue($slots['day'] ?? [])) ?? $this->today->format('Y-m-d');
+        $only = self::slotId($slots['slot'] ?? []);
+        $meals = array_filter((new Meals($this->pdo, $this->tz, $this->today))->range($day, 1)['meals'],
+            fn ($m) => $only === '' || $m['slot'] === $only);
+        $when = ucfirst($this->spokenDay($day));
+        if (!$meals) {
+            return self::say("$when steht noch nichts im Essensplan.");
+        }
+        $parts = [];
+        foreach (['mittag' => 'zum Mittagessen', 'abend' => 'zum Abendessen'] as $key => $label) {
+            $names = array_column(array_filter($meals, fn ($m) => $m['slot'] === $key), 'title');
+            if ($names) {
+                $parts[] = $label . ' ' . self::join($names);
+            }
+        }
+        return self::say("$when gibt es " . implode(' und ', $parts) . '.');
+    }
+
+    private function addShopping(array $slots): array
+    {
+        $item = self::slotName($slots['item'] ?? []);
+        if ($item === '') {
+            return self::say('Was soll auf die Einkaufsliste?', false);
+        }
+        $lists = new Lists($this->pdo);
+        $lists->addItem($lists->shoppingId(), ['title' => $item], 'Alexa');
+        return self::say("$item steht auf der Einkaufsliste.");
+    }
+
+    /** Termine eines Tages, Wochenendes oder einer Woche; ohne Angabe die nächsten sieben Tage. */
+    private function queryEvents(array $slots): array
+    {
+        if (!$this->events) {
+            return self::say('Den Kalender kann ich gerade nicht lesen.');
+        }
+        $value = self::slotValue($slots['day'] ?? []);
+        [$from, $to, $label] = $this->range($value);
+        if ($from === null) {
+            return self::say('Für welchen Tag? Frag zum Beispiel: was steht morgen an?', false);
+        }
+        $events = array_values(array_filter(($this->events)($from, $to), fn (Event $e) => $e->calendar === 'familie'));
+        usort($events, fn (Event $a, Event $b) => [$a->start, !$a->allDay] <=> [$b->start, !$b->allDay]);
+        if (!$events) {
+            return self::say(ucfirst($label) . ' steht nichts im Familienkalender.');
+        }
+        $multiDay = $from->modify('+1 day') < $to;
+        $parts = [];
+        foreach (array_slice($events, 0, 8) as $e) {
+            $start = $e->start->setTimezone($this->tz);
+            $when = $multiDay ? $this->spokenDay($start->format('Y-m-d')) . ($e->allDay ? '' : ' ') : '';
+            $when .= $e->allDay ? '' : self::spokenTime($start->format('H:i'));
+            $parts[] = trim("$when " . $e->title);
+        }
+        $more = count($events) > 8 ? ' Und noch ' . (count($events) - 8) . ' weitere.' : '';
+        $intro = count($events) === 1 ? 'steht ein Termin an' : 'stehen ' . count($events) . ' Termine an';
+        return self::say(ucfirst($label) . " $intro: " . implode('. ', $parts) . ".$more");
+    }
+
+    private function addEvent(array $slots): array
+    {
+        if (!$this->addEvent) {
+            return self::say('Termine kann ich gerade nicht eintragen.');
+        }
+        $title = self::slotName($slots['title'] ?? []);
+        $date = self::slotValue($slots['date'] ?? []);
+        if ($title === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            return self::say('Sag zum Beispiel: neuer Termin Zahnarzt am Dienstag um zehn Uhr.', false);
+        }
+        $day = new DateTimeImmutable($date, $this->tz);
+        $time = self::clock(self::slotValue($slots['time'] ?? []));
+        if ($time === null) {
+            ($this->addEvent)($title, $day, $day->modify('+1 day'), true);
+        } else {
+            [$h, $m] = array_map('intval', explode(':', $time));
+            $start = $day->setTime($h, $m);
+            ($this->addEvent)($title, $start, $start->modify('+1 hour'), false);
+        }
+        return self::say(sprintf('Okay, %s %s%s steht im Familienkalender.', $title, $this->spokenDay($date),
+            $time === null ? '' : ' ' . self::spokenTime($time)));
+    }
+
+    /** @return array{0:?DateTimeImmutable,1:?DateTimeImmutable,2:string} [von, bis (exklusiv), „heute“/„am Wochenende“/…] */
+    private function range(string $value): array
+    {
+        if ($value === '') {
+            return [$this->today, $this->today->modify('+7 days'), 'in den nächsten sieben Tagen'];
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            $d = new DateTimeImmutable($value, $this->tz);
+            return [$d, $d->modify('+1 day'), $this->spokenDay($value)];
+        }
+        if (preg_match('/^(\d{4})-W(\d{2})(-WE)?$/', $value, $m)) {
+            $start = $this->today->setISODate((int) $m[1], (int) $m[2], isset($m[3]) ? 6 : 1);
+            $label = isset($m[3]) ? 'am Wochenende' : ($start <= $this->today ? 'diese Woche' : 'in der Woche ab ' . $this->spokenDay($start->format('Y-m-d')));
+            $from = max($start, $this->today);
+            return [$from, $start->modify(isset($m[3]) ? '+2 days' : '+7 days'), $label];
+        }
+        return [null, null, ''];
+    }
+
+    /** AMAZON.TIME → HH:MM; „morgens/nachmittags/abends/nachts“ als feste Uhrzeit; nichts = ganztägig. */
+    private static function clock(string $value): ?string
+    {
+        if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $value)) {
+            return $value;
+        }
+        return ['MO' => '09:00', 'AF' => '15:00', 'EV' => '18:00', 'NI' => '20:00'][$value] ?? null;
+    }
+
+    /** 08:00 → „um 8 Uhr“, 16:30 → „um 16 Uhr 30“ */
+    private static function spokenTime(string $hhmm): string
+    {
+        [$h, $m] = array_map('intval', explode(':', $hhmm));
+        return $m === 0 ? "um $h Uhr" : "um $h Uhr $m";
+    }
+
+    /** AMAZON.DATE → JJJJ-MM-TT. Ohne Angabe: heute; Wochenende: Samstag; Woche/Monat: unklar (null). */
+    private function day(string $value): ?string
+    {
+        if ($value === '') {
+            return $this->today->format('Y-m-d');
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return $value;
+        }
+        if (preg_match('/^(\d{4})-W(\d{2})-WE$/', $value, $m)) {
+            return $this->today->setISODate((int) $m[1], (int) $m[2], 6)->format('Y-m-d');
+        }
+        return null;
+    }
+
+    /** heute, morgen, am Samstag (bis 6 Tage), sonst am 24. Dezember */
+    private function spokenDay(string $day): string
+    {
+        $d = new DateTimeImmutable($day, $this->tz);
+        $diff = (int) $this->today->diff($d)->format('%r%a');
+        return match (true) {
+            $diff === 0 => 'heute',
+            $diff === 1 => 'morgen',
+            $diff > 1 && $diff < 7 => 'am ' . self::WEEKDAYS[(int) $d->format('w')],
+            default => sprintf('am %d. %s', (int) $d->format('j'), self::MONTHS[(int) $d->format('n') - 1]),
+        };
+    }
+
+    private static function slotValue(array $slot): string
+    {
+        return trim((string) ($slot['value'] ?? ''));
+    }
+
+    /** Gesprochener Wert, bei Treffer in der Liste dessen Schreibweise; erster Buchstabe groß. */
+    private static function slotName(array $slot): string
+    {
+        $match = self::match($slot);
+        $text = $match['name'] ?? self::slotValue($slot);
+        return mb_substr(mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1), 0, 80);
+    }
+
+    private static function slotId(array $slot): string
+    {
+        $match = self::match($slot);
+        return (string) ($match['id'] ?? '');
+    }
+
+    private static function match(array $slot): ?array
+    {
+        foreach ($slot['resolutions']['resolutionsPerAuthority'] ?? [] as $auth) {
+            if (($auth['status']['code'] ?? '') === 'ER_SUCCESS_MATCH') {
+                return $auth['values'][0]['value'] ?? null;
+            }
+        }
+        return null;
+    }
+
+    private static function join(array $names): string
+    {
+        return count($names) < 2 ? (string) ($names[0] ?? '') : implode(', ', array_slice($names, 0, -1)) . ' und ' . end($names);
+    }
+
+    private static function say(string $text, bool $end = true): array
+    {
+        $response = ['outputSpeech' => ['type' => 'PlainText', 'text' => $text], 'shouldEndSession' => $end];
+        if (!$end) {
+            $response['reprompt'] = ['outputSpeech' => ['type' => 'PlainText', 'text' => 'Was möchtest du eintragen?']];
+        }
+        return ['version' => '1.0', 'response' => $response];
+    }
+}

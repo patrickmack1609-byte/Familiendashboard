@@ -20,9 +20,45 @@ final class Config
         public readonly int $parentIdleMinutes = 10,
         /** Eltern-PIN mit "angemeldet bleiben" (eigenes Handy) */
         public readonly int $parentRememberDays = 90,
+        /** Küchen-Display: Eltern-PIN (Budget) sperrt nach so vielen Minuten ohne Nutzung */
+        public readonly int $kitchenUnlockMinutes = 2,
+        /** Kontakt für die Push-Dienste (VAPID "sub"), z. B. mailto:familie@deine-domain.de */
+        public readonly string $pushContact = '',
         /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
         public readonly bool $secureCookies = true,
+        /** Skill-ID des eigenen Alexa-Skills (amzn1.ask.skill.…); leer = Alexa aus */
+        public readonly string $alexaSkillId = '',
+        /** Nur für Tests: eigene Stammzertifikate statt der des Servers */
+        public readonly ?string $alexaCaFile = null,
+        /** Kalender-ID des Google-Kalenders „Familie“ (…@group.calendar.google.com); leer = Beispieltermine */
+        public readonly string $googleCalendarId = '',
+        /** Schlüsseldatei des Google-Dienstkontos (JSON), Standard: data/google-dienstkonto.json */
+        public readonly string $googleKeyFile = '',
     ) {
+    }
+
+    /** Ordner für die Profilfotos (neben der Datenbank, nie im Git und nicht im Web). */
+    /** Belege-Archiv (Fotos der Kassenzettel), nicht im Web erreichbar */
+    public function receiptDir(): string
+    {
+        return dirname($this->dbPath) . '/belege';
+    }
+
+    public function photoDir(): string
+    {
+        return dirname($this->dbPath) . '/fotos';
+    }
+
+    /** Schlüsseldatei des Google-Dienstkontos (neben der Datenbank, nie im Git und nicht im Web) */
+    public function googleKey(): string
+    {
+        return $this->googleKeyFile !== '' ? $this->googleKeyFile : dirname($this->dbPath) . '/google-dienstkonto.json';
+    }
+
+    /** Schlüssel für Push-Mitteilungen (entsteht beim ersten Gebrauch). */
+    public function vapidFile(): string
+    {
+        return dirname($this->dbPath) . '/vapid.json';
     }
 
     /** @param array<string,mixed> $c */
@@ -37,7 +73,13 @@ final class Config
             deviceDays: (int) ($c['device_days'] ?? 365),
             parentIdleMinutes: (int) ($c['parent_idle_minutes'] ?? 10),
             parentRememberDays: (int) ($c['parent_remember_days'] ?? 90),
+            kitchenUnlockMinutes: max(1, (int) ($c['kitchen_unlock_minutes'] ?? 2)),
+            pushContact: (string) ($c['push_contact'] ?? ''),
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
+            alexaSkillId: trim((string) ($c['alexa_skill_id'] ?? '')),
+            alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
+            googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
+            googleKeyFile: (string) ($c['google_key_file'] ?? ''),
         );
     }
 }

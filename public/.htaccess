@@ -22,8 +22,17 @@ RewriteRule (^|/)\. - [F]
     <Files "sw.js">
         Header set Cache-Control "no-cache"
     </Files>
+    # Texterkennung: große, unveränderliche Dateien (neue Version = neuer Ordnername nötig)
+    <If "%{REQUEST_URI} =~ m#^/vendor/#">
+        Header set Cache-Control "public, max-age=2592000"
+    </If>
 </IfModule>
 
 <IfModule mod_mime.c>
+    AddType font/woff2 .woff2
+    AddType text/javascript .mjs
+    AddType application/octet-stream .bcmap .pfb
     AddType application/manifest+json .webmanifest
+    AddType application/wasm .wasm
+    AddType application/octet-stream .traineddata
 </IfModule>

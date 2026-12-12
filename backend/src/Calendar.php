@@ -9,10 +9,8 @@ use DateTimeZone;
 /**
  * Kalenderquellen.
  *
- * Heute gibt es nur eine Demo-Quelle. Als Nächstes kommt die Anbindung an den
- * gemeinsamen Google-Kalender "Familie" (siehe README, Fahrplan). Weil es auf dem
- * Webspace keine Hintergrunddienste gibt, wird die Quelle beim Aufruf gelesen und
- * für einige Minuten zwischengespeichert.
+ * Google-Kalender „Familie“ (Google.php, wenn eingerichtet), sonst Beispieltermine,
+ * dazu die in der App entstandenen Termine (z. B. angenommene Wünsche).
  */
 final class Event
 {
@@ -27,6 +25,10 @@ final class Event
         public readonly string $description = '',
         public readonly string $calendar = 'familie',   // "familie" oder "privat"
         public readonly array $profileIds = [],
+        public readonly string $image = '',   // leer = Bild aus dem Titel (Images)
+        public readonly bool $recurring = false,   // Teil einer Serie (Google)
+        public readonly bool $editable = false,    // in der App ganz änderbar und löschbar (App- und Google-Termine)
+        public readonly array $meta = [],          // Zusatzangaben, z. B. Geburtstag: kind, birthday_id, name, age
     ) {
     }
 
@@ -40,6 +42,53 @@ interface CalendarSource
 {
     /** @return list<Event> Termine mit Beginn in [$start, $end), nach Beginn sortiert */
     public function events(DateTimeImmutable $start, DateTimeImmutable $end): array;
+}
+
+/**
+ * Termine, die in der App selbst entstehen (z. B. angenommene Terminwünsche der Kinder).
+ * Liegen in der eigenen Datenbank; später zusätzlich in den Google-Kalender übertragbar.
+ */
+final class AppCalendar implements CalendarSource
+{
+    public function __construct(private readonly \PDO $pdo, private readonly DateTimeZone $tz)
+    {
+    }
+
+    public function events(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        // Wenige Einträge: alle lesen und hier genau filtern (Zeitzonen-sicher)
+        $out = [];
+        foreach ($this->pdo->query('SELECT * FROM app_events')->fetchAll() as $row) {
+            $s = new DateTimeImmutable($row['start_at']);
+            if ($s < $start || $s >= $end) {
+                continue;
+            }
+            $out[] = new Event('app-' . $row['id'], $row['title'], $s->setTimezone($this->tz),
+                (new DateTimeImmutable($row['end_at']))->setTimezone($this->tz), (bool) $row['all_day'],
+                $row['location'], $row['description'], 'familie',
+                array_map('intval', json_decode((string) $row['profile_ids'], true) ?: []), $row['image'], editable: true);
+        }
+        return $out;
+    }
+}
+
+/** Mehrere Quellen zu einem Kalender zusammenführen. */
+final class MergedCalendar implements CalendarSource
+{
+    /** @param list<CalendarSource> $sources */
+    public function __construct(private readonly array $sources)
+    {
+    }
+
+    public function events(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        $all = [];
+        foreach ($this->sources as $source) {
+            array_push($all, ...$source->events($start, $end));
+        }
+        usort($all, fn (Event $a, Event $b) => $a->start <=> $b->start);
+        return $all;
+    }
 }
 
 /** Beispieltermine rund um den heutigen Tag, damit die Oberfläche etwas zeigt. */
@@ -65,16 +114,28 @@ final class DemoCalendar implements CalendarSource
         $day = fn (int $offset) => $today->modify("+$offset day");
         $kid1 = array_slice($this->childIds, 0, 1);
         $parent1 = array_slice($this->parentIds, 0, 1);
+        $kid2 = array_slice($this->childIds, 1, 1);
         $demo = [];
-        for ($offset = 0; $offset < 7; $offset++) {
-            $d = $day($offset);
-            if ((int) $d->format('N') <= 5) {
+        // Wiederkehrende Termine für jeden Tag im gefragten Zeitraum (z. B. ganze Woche ab Montag)
+        for ($d = $start->setTimezone($this->tz)->setTime(0, 0); $d < $end; $d = $d->modify('+1 day')) {
+            $weekday = (int) $d->format('N');
+            if ($weekday <= 5) {
                 $demo[] = new Event('kita-' . $d->format('Y-m-d'), 'Kita', $this->at($d, 8), $this->at($d, 15),
                     location: 'Kita', description: 'Brotdose und Wechselsachen', profileIds: $kid1);
             }
+            if ($weekday === (int) $today->format('N')) {
+                $demo[] = new Event('schwimmen-' . $d->format('Y-m-d'), 'Schwimmkurs', $this->at($d, 16), $this->at($d, 17),
+                    location: 'Hallenbad', description: 'Badesachen, Handtuch', profileIds: $kid1);
+            }
+            if ($weekday === 2) {
+                $demo[] = new Event('krabbel-' . $d->format('Y-m-d'), 'Krabbelgruppe', $this->at($d, 9, 30), $this->at($d, 11),
+                    location: 'Familienzentrum', profileIds: $kid2);
+            }
+            if ($weekday === 6) {
+                $demo[] = new Event('markt-' . $d->format('Y-m-d'), 'Wochenmarkt', $this->at($d, 9), $this->at($d, 10),
+                    location: 'Marktplatz', description: 'Obst und Eier');
+            }
         }
-        $demo[] = new Event('schwimmen-' . $today->format('Y-m-d'), 'Schwimmkurs', $this->at($today, 16), $this->at($today, 17),
-            location: 'Hallenbad', description: 'Badesachen, Handtuch', profileIds: $kid1);
         $demo[] = new Event('oma-' . $day(1)->format('Y-m-d'), 'Besuch bei Oma', $this->at($day(1), 15), $this->at($day(1), 18),
             location: 'Bei Oma', description: 'Kuchen mitbringen');
         $demo[] = new Event('zahnarzt-' . $day(2)->format('Y-m-d'), 'Zahnarzt', $this->at($day(2), 10), $this->at($day(2), 10, 30),

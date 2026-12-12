@@ -16,10 +16,24 @@ return [
 
     // Eltern-PIN ohne "angemeldet bleiben" (Tablet, Küche): Sperre nach X Minuten ohne Nutzung
     'parent_idle_minutes' => 10,
+    // Küchen-Display: nach Eltern-PIN (z. B. fürs Budget) sperrt es nach X Minuten ohne Nutzung
+    'kitchen_unlock_minutes' => 2,
     // Eltern-PIN mit "angemeldet bleiben" (eigenes Handy)
     'parent_remember_days' => 90,
     // Gerät bleibt so lange angemeldet (verlängert sich bei jeder Nutzung)
     'device_days' => 365,
+
+    // Kontakt für die Push-Dienste von Google/Apple/Mozilla (Pflichtangabe bei Web-Push)
+    'push_contact' => 'mailto:familie@deine-domain.de',
+
+    // Eigener Alexa-Skill (Essensplan und Einkaufsliste per Sprache), siehe docs/alexa.md.
+    // Skill-ID aus der Alexa-Konsole; leer lassen = Alexa aus.
+    'alexa_skill_id' => '',
+
+    // Google-Kalender „Familie“ lesen und schreiben, siehe docs/google-kalender.md.
+    // Kalender-ID aus den Google-Kalender-Einstellungen (…@group.calendar.google.com); leer = Beispieltermine.
+    // Die Schlüsseldatei des Dienstkontos liegt in data/google-dienstkonto.json.
+    'google_calendar_id' => '',
 
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,

@@ -6,7 +6,31 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Kinder** (gemeinsames Android-Tablet): Termine für heute, morgen und bald als große Bildkarten,
   Uhrzeit als analoge Uhr, „noch X Mal schlafen“ als Monde, Vorlesen per Tipp. Ganz ohne Lesen bedienbar.
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
-  gemeinsame Einkaufsliste, Haushaltsbudget je Kategorie mit Warnung ab 80 %.
+  Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
+- **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender als Wochenansicht, Einkaufsliste
+  und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
+- **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
+  Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
+- **Alexa** (eigener privater Skill „Familienplaner“): Termine abfragen und anlegen,
+  Essen in den Essensplan eintragen und vorlesen lassen,
+  Sachen auf die Einkaufsliste setzen. Einrichtung: [docs/alexa.md](docs/alexa.md).
+- **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
+  eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
+  Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
+- **Kassenzettel fotografieren** (Budget): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
+  `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
+  werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
+  direkt in der App (Hochladen geht auch). Das Foto kommt ins **Belege-Familiendashboard**: auf dem Server in
+  `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
+  Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
+  Haken oder Datum, wird er umsortiert.
+- **Rechnungen als PDF** (Budget, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
+  `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
+  werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
+- **Budget-Einträge** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
+- **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
+- **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
+- **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
 
 Läuft auf Strato Hosting Basic (PHP + SQLite). Konzept: siehe Konzept-Dokument im Projekt.
 
@@ -20,7 +44,7 @@ backend/     PHP-API mit SQLite, von außen nicht erreichbar
   src/       App.php (Routen), Auth.php (Anmeldung), Db.php (Schema), Calendar.php, Images.php
   bin/       Hilfsskripte: Familien-Passwort, Eltern-PIN, Backup-Schlüssel
   tests/     Tests ohne Zusatzpakete
-deploy/      Backup-Skript für den Raspberry Pi
+deploy/      Backup-Skripte für den Raspberry Pi (mit Versionen)
 docs/        Einrichtung auf Strato und Backup
 config.example.php   Vorlage für config.php (Passwort-Hash, Zeiten)
 ```
@@ -54,7 +78,9 @@ Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [d
 Jedes Gerät meldet sich einmal mit dem **Familien-Passwort** an und bleibt angemeldet (Cookie, nur HTTPS).
 Kinder wählen dann ihr Bild, Eltern brauchen zusätzlich ihre **PIN**. Ohne „angemeldet bleiben“
 sperrt die Eltern-Ansicht nach 10 Minuten ohne Nutzung (Tablet, Küchen-Display). Falsche Passwörter
-und PINs werden gebremst. Details: [docs/setup-strato.md](docs/setup-strato.md#so-funktioniert-die-anmeldung).
+und PINs werden gebremst. Am eigenen Handy können Eltern statt der PIN **Fingerabdruck oder Face ID**
+nutzen (Passkeys/WebAuthn, eingerichtet nach der ersten PIN-Eingabe oder unter ⚙️); am Küchen-Display
+und auf fremden Geräten bleibt die PIN. Details: [docs/setup-strato.md](docs/setup-strato.md#so-funktioniert-die-anmeldung).
 
 ## API (Kurzüberblick)
 
@@ -72,11 +98,47 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/profiles` | Gerät | Profile für die Auswahl |
 | GET | `/calendar?days=7` | alle | Termine; Kinder bekommen nur Bild, Titel, Zeit, „Mal schlafen“ |
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
-| GET/POST | `/shopping` | Eltern | Einkaufsliste lesen / Eintrag anlegen |
-| PATCH/DELETE | `/shopping/{id}` | Eltern | abhaken / löschen |
-| DELETE | `/shopping/done` | Eltern | Erledigte entfernen |
+| POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
+| DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
+| POST | `/auth/passkey/register-options`, `/auth/passkey/register` | Eltern (nicht Küche) | Fingerabdruck/Face ID auf diesem Handy einrichten |
+| POST | `/auth/passkey/options`, `/auth/passkey/login` | Gerät (nicht Küche) | Mit Fingerabdruck/Face ID entsperren (`profile_id`, Antwort des Handys) |
+| GET/DELETE | `/auth/passkeys`, `/auth/passkeys/{id}` | Eltern | Eingerichtete Geräte ansehen / entfernen |
+| GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
+| GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
+| POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
+| PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
+| DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
+| PATCH | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender ändern (nur dieses eine Vorkommen einer Serie) |
+| DELETE | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender löschen; `?serie=1` löscht die ganze Serie |
+| GET | `/birthdays` | Eltern | Alle Geburtstage (Name, Tag, Monat, Geburtsjahr oder leer) |
+| POST | `/birthdays` | Eltern | Geburtstag anlegen (`name`, `day`, `month`, `year` optional); erscheint jedes Jahr im Kalender, für alle |
+| PATCH/DELETE | `/birthdays/{id}` | Eltern | Geburtstag ändern oder löschen |
+| GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
+| POST | `/alexa` | Amazon (signiert) | Alexa-Skill, nur mit `alexa_skill_id` in config.php |
+| GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |
+| POST | `/meals` | Eltern, Küche | Essen eintragen (`day`, `slot` mittag/abend, `title`, `image`, `note`) |
+| PATCH/DELETE | `/meals/{id}` | Eltern, Küche | Essen ändern bzw. löschen |
+| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
+| PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |
+| GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |
+| POST | `/push/subscribe`, `/push/unsubscribe`, `/push/status`, `/push/test` | Eltern | Mitteilungen auf diesem Handy an/aus, Test |
+| GET/POST | `/lists` | Eltern, Küche | Alle Listen / neue Liste (`name`, `icon`, `template`, `from_id` = Kopie z. B. einer Vorlage) |
+| GET/PATCH/DELETE | `/lists/{id}` | Eltern, Küche | Liste mit Einträgen / umbenennen, Vorlage ja/nein / löschen |
+| POST | `/lists/{id}/reset` | Eltern, Küche | Alle Haken zurücksetzen |
+| POST | `/lists/{id}/items` | Eltern, Küche | Eintrag anlegen (`title`, `quantity`) |
+| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern / löschen |
+| DELETE | `/lists/{id}/items/done` | Eltern, Küche | Erledigte entfernen |
+| GET/POST | `/shopping` | Eltern, Küche | Kurzform für die Einkaufsliste (z. B. für Alexa) |
+| PATCH/DELETE | `/shopping/{id}` | Eltern, Küche | abhaken / löschen |
+| DELETE | `/shopping/done` | Eltern, Küche | Erledigte entfernen |
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
-| GET/POST | `/budget/expenses` | Eltern | Ausgaben lesen / erfassen (Cent) |
+| GET/POST | `/budget/expenses?month=JJJJ-MM&category_id=` | Eltern | Ausgaben lesen (optional nur eine Kategorie) / erfassen (Cent) |
+| PATCH/DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe ändern (Felder wie beim Erfassen) / löschen (Beleg bleibt im Archiv) |
+| | | | Ausgaben haben zusätzlich `tax` (true = Steuererklärung) |
+| POST | `/budget/expenses/{id}/receipt` | Eltern | Beleg: Foto (JPEG/PNG/WebP, max. 8 MB) oder Rechnung als PDF (max. 20 MB) |
+| GET | `/receipts?year=JJJJ&tax=1` | Eltern | Belege-Familiendashboard (`tax=1`: nur Ordner Steuererklärung) |
+| GET/DELETE | `/receipts/{id}/image`, `/receipts/{id}` | Eltern | Beleg ansehen / löschen |
+| GET | `/admin/receipts`, `/admin/receipts/{id}` | Backup-Schlüssel | Belege fürs Backup (Liste mit SHA-256, Datei) |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
 | GET | `/admin/backup` | Backup-Schlüssel | Kopie der Datenbank (für den Pi) |
 
@@ -88,11 +150,15 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Grundgerüst: Profile, Rollen, Kinder- und Eltern-Ansicht, Einkaufsliste, Budget, Demo-Kalender
 - [x] Umzug auf Strato Hosting (PHP + SQLite)
 - [x] Anmeldung: Familien-Passwort je Gerät, Eltern-PIN mit automatischer Sperre
-- [x] Backup: Raspberry Pi holt nachts ab, verschlüsselte Kopie in Dropbox
-- [ ] Google-Kalender „Familie“ anbinden (beim Aufruf lesen und einige Minuten zwischenspeichern,
-      weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
-- [ ] Bilder-Regeln und eigene Fotos in der Eltern-Ansicht pflegen
-- [ ] Alexa-Skill: Einträge per Sprache auf die Einkaufsliste („Alexa, sag Familienplaner: Milch auf die Liste“),
-      Endpunkt direkt auf Strato (HTTPS ist dort schon da)
-- [ ] Eigene Listen (Packlisten), Küchen-Ansicht für das Wanddisplay
+- [x] Backup: Raspberry Pi holt nachts ab (Versionen: 30 Tage, 12 Monate, Belege 10 Jahre), verschlüsselte Kopie in Dropbox
+- [x] Google-Kalender „Familie“ lesen und schreiben (Dienstkonto, beim Aufruf lesen und zwei Minuten
+      zwischenspeichern; anlegen, ändern, löschen, auch Serien): [docs/google-kalender.md](docs/google-kalender.md)
+- [ ] private Kalender der Eltern zusätzlich
+- [x] Profilfotos (per Skript, privat in `data/fotos/`)
+- [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
+- [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
+- [x] Termine am Küchen-Display anlegen („＋ Termin“ oben oder „+“ am Tag, nach Eltern-PIN; geht in den Google-Kalender)
+- [x] Küche: Kalender als Tag (Zeitleiste mit Stunden und Jetzt-Linie), Woche (Grundansicht, Zeitleiste 07–19 Uhr, jeder Tag einzeln scrollbar) oder Monat; nach 90 s ohne Berührung zurück zur Woche
+- [x] Geburtstage: jedes Jahr, ganze Familie, mit 🎂 und Alter golden hervorgehoben (App, Küche, Kinder)
+- [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
 - [ ] CSV-Import der Kontoumsätze ins Budget

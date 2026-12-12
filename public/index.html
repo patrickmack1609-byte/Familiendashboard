@@ -3,12 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#4f7cff">
+  <meta name="theme-color" content="#080c17">
   <title>Familiendashboard</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Design (hell/dunkel) sofort setzen, damit beim Laden nichts aufblitzt
+    try { var t = localStorage.getItem("fd-theme"); } catch (e) {}
+    // Ohne eigene Wahl: dunkles Design (Hauptlook)
+    document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+  </script>
 </head>
 <body>
   <main id="app" aria-live="polite"></main>

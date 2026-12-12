@@ -62,11 +62,35 @@ php backend/bin/pin-setzen.php "Elternteil 1"  # fragt die neue PIN ab
 Ohne SSH geht es auch: `passwort-hash.php` auf dem eigenen Rechner ausführen (PHP nötig),
 den Wert in `config.php` eintragen und die Datei hochladen. PINs dann über `seed.json` setzen.
 
+### Profilfotos
+
+Fotos der Familie gehören nicht ins Git und nicht in den öffentlichen Webordner. Sie liegen in
+`data/fotos/` (neben der Datenbank) und werden nur an angemeldete Geräte ausgeliefert.
+Am besten quadratische Ausschnitte der Gesichter, etwa 512 × 512 Pixel, oder gezeichnete Avatare als SVG
+(ohne Skripte). Per SFTP hochladen und dann:
+
+```sh
+php backend/bin/foto-setzen.php "Kind 1" ~/kind1.jpg   # Name wie im Profil
+php backend/bin/foto-setzen.php "Kind 1" --entfernen      # wieder Emoji
+```
+
+Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim Profil
+`"photo": "kind1.jpg"` eintragen (wirkt nur beim ersten Start mit leerer Datenbank).
+
 ## 4. Testen
 
 - `https://<deine-domain>/api/health` zeigt `{"status":"ok"}`.
 - `https://<deine-domain>` öffnen, mit dem Familien-Passwort anmelden, Profil wählen.
 - Auf dem Handy über das Browser-Menü „Zum Startbildschirm hinzufügen“.
+- Mitteilungen aufs Handy: in der Eltern-App unter „Wünsche“ den Schalter „Mitteilungen auf diesem Handy“
+  einschalten und „Testmitteilung“ tippen. Auf dem iPhone geht das erst, wenn die App über Teilen →
+  „Zum Home-Bildschirm“ hinzugefügt und von dort geöffnet wurde (ab iOS 16.4). In `config.php` bei
+  `push_contact` eine eigene Adresse eintragen (Pflichtangabe der Push-Dienste). Die Schlüssel dafür
+  entstehen von selbst in `data/vapid.json` und gehören ins Backup.
+- Küchen-Display: im Kiosk-Browser die Domain öffnen, mit dem Familien-Passwort anmelden, in der
+  Profilwahl „Als Küchen-Display einrichten“ tippen und mit einer Eltern-PIN bestätigen. Danach zeigt
+  das Gerät dauerhaft die Wochenansicht. Beenden: Budget mit PIN öffnen, „Küchenmodus beenden“.
+  Wie lange das Budget dort offen bleibt: `kitchen_unlock_minutes` in `config.php` (Standard 2).
 
 ## So funktioniert die Anmeldung
 
@@ -77,9 +101,64 @@ den Wert in `config.php` eintragen und die Datei hochladen. PINs dann über `see
    - Ohne „angemeldet bleiben“ (Tablet, Küche) sperrt die Eltern-Ansicht nach 10 Minuten ohne Nutzung.
    - Mit „angemeldet bleiben“ (eigenes Handy) bleibt sie 90 Tage offen.
    - „Sperren“ oben rechts sperrt sofort.
+   - **Fingerabdruck / Face ID** (eigenes Handy): Nach der ersten PIN-Eingabe fragt die App
+     „Nächstes Mal mit Fingerabdruck oder Face ID entsperren?“. Danach erscheint statt der PIN
+     gleich die Abfrage des Handys; die PIN geht weiter als Ersatz. Verwalten und entfernen unter ⚙️.
+     Der Fingerabdruck verlässt das Handy nie, der Server speichert nur einen öffentlichen Schlüssel.
+     Voraussetzung: HTTPS (bei Strato mit SSL-Zertifikat gegeben) und immer dieselbe Adresse; ein
+     Umzug auf eine andere Domain heißt neu einrichten. Am Küchen-Display gibt es nur die PIN.
 3. Nach 10 falschen Passwörtern bzw. 5 falschen PINs ist 15 Minuten Pause.
 
 Die Zeiten lassen sich in `config.php` ändern.
+
+## Kassenzettel fotografieren
+
+Im Budget „📷 Kassenzettel fotografieren“ antippen. Das Handy liest den Bon selbst (beim ersten Mal werden
+etwa 6 MB aus `vendor/ocr/` geladen, danach aus dem Speicher). Das Foto wird nicht hochgeladen und nicht
+gespeichert. Danach Betrag, Datum, Kategorie und „Wofür“ prüfen; gelb heißt „nicht sicher gelesen“.
+Tipp: Bon glatt hinlegen, von oben und hell fotografieren. Lange Bons notfalls nur den unteren Teil mit der Summe.
+
+## Rechnungen als PDF
+
+„📎 Foto oder PDF hochladen“ nimmt auch PDF-Rechnungen (z. B. aus einer E-Mail). Die App liest den Text direkt
+aus der PDF (PDF.js, Dateien in `vendor/pdf/`, etwa 5 MB, nur beim ersten PDF geladen); ist die PDF nur ein Scan,
+liest die Texterkennung die erste Seite. Vorgeschlagen werden Rechnungsbetrag bzw. Gesamtbetrag (brutto),
+Rechnungsdatum und Absender, wie beim Foto zum Prüfen. Gespeichert wird die PDF unverändert (bis 20 MB), mit denselben
+Regeln wie Fotos: Name, Ordner, Haken „Steuererklärung“, 10 Jahre, Pi-Backup und Dropbox. In der App öffnet ein
+Tippen auf „📄 PDF“ die Rechnung Seite für Seite; „Herunterladen“ speichert sie aufs Gerät.
+
+Falls große PDFs beim Hochladen scheitern: Im Strato-Kundenbereich bzw. in einer `.user.ini` im Ordner `public/`
+`post_max_size = 25M` setzen (PHP liest den Beleg als Rohdaten, daher zählt `post_max_size`).
+
+### Belege-Familiendashboard
+
+Beim Speichern kommt das Foto (verkleinert, meist 200–500 KB) ins Belege-Familiendashboard: auf dem
+Server unter `data/belege/JAHR/`, nicht über das Web erreichbar, nur für Eltern in der App. Aufbewahrt
+wird bis zum Ende des Kaufjahres plus 10 Jahre; danach löscht die App den Beleg von selbst (sie prüft
+das einmal am Tag beim Öffnen der Belege, ein Cronjob ist nicht nötig). Bei 300 Bons im Jahr sind das
+grob 100 MB pro Jahr. Der Pi holt die Belege beim nächtlichen Backup mit ab (Ordner
+`Belege-Familiendashboard`, nur neue Dateien) und spiegelt sie verschlüsselt in die Dropbox.
+Wird eine Ausgabe gelöscht, bleibt ihr Beleg im Archiv.
+
+Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familiendashboard/`):
+
+```
+Belege-Familiendashboard/
+├── 2026/                     Belege ohne Haken, nach Kaufjahr
+│   ├── 2026-12-09_Lebensmittel_01.jpg
+│   ├── 2026-12-09_Lebensmittel_02.jpg
+│   └── 2026-12-10_Haushalt_01.pdf     Rechnung als PDF
+└── Steuererklärung/
+    ├── 2025/                 Haken „Steuererklärung“, nach Kaufjahr
+    └── 2026/
+```
+
+Dateinamen: `Datum_Kategorie_Nummer` (Datum als JJJJ-MM-TT, damit der Ordner nach Datum sortiert ist;
+die Nummer zählt Belege mit gleichem Tag und gleicher Kategorie). Ändert sich Datum, Kategorie oder der
+Haken an der Ausgabe, benennt die App den Beleg um bzw. verschiebt ihn.
+
+Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
+`Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.
 
 ## Updates einspielen
 

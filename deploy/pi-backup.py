@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Nächtliches Backup auf dem Raspberry Pi, mit Versionen.
+
+Jede Nacht entsteht auf der SSD ein vollständiger Stand in versionen/JJJJ-MM-TT/:
+Datenbank und Belege-Familiendashboard. Unveränderte Dateien werden nicht neu gespeichert,
+sondern als Hardlink auf den Vortag angelegt; ein Stand kostet so nur den Platz der Änderungen.
+
+Aufbewahrt werden die letzten 30 Tagesstände und je Monat der erste Stand für 12 Monate
+(FD_KEEP_DAILY, FD_KEEP_MONTHLY). Belege gehen dabei nie vor Ablauf ihrer 10 Jahre verloren:
+verschwindet ein Beleg vorzeitig vom Server (versehentlich gelöscht, Fehler, Angriff) oder ändert
+sich sein Inhalt, bleibt die alte Datei in Belege-Familiendashboard/Vom-Server-entfernt/ bis zum
+Ende ihrer Aufbewahrungsfrist in jedem neuen Stand.
+
+Aufruf über deploy/pi-backup.sh (liest /etc/familiendashboard-backup.conf).
+  pi-backup.py            Backup machen
+  pi-backup.py --liste    Versionen anzeigen
+  pi-backup.py --suche T  Versionen finden, in denen ein Beleg mit T im Namen liegt
+Anleitung und Wiederherstellen: docs/backup-pi.md
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+import urllib.request
+
+BELEGE = "Belege-Familiendashboard"
+ENTFERNT = "Vom-Server-entfernt"
+DB_NAME = "familiendashboard.db"
+LISTE = ".liste.json"
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def env(name, default=None):
+    value = os.environ.get(name, "")
+    return value if value != "" else default
+
+
+DEST = env("FD_BACKUP_DIR", "/mnt/ssd/familiendashboard-backups")
+VERSIONEN = os.path.join(DEST, "versionen")
+TODAY = env("FD_TODAY", dt.date.today().isoformat())   # FD_TODAY nur für Tests
+RETRY_DELAY = int(env("FD_RETRY_DELAY", "60"))
+copied_instead_of_linked = False
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def fetch(path, timeout=300):
+    """Von der App holen, bei Netzproblemen bis zu 5 Versuche."""
+    url = env("FD_URL").rstrip("/") + path
+    req = urllib.request.Request(url, headers={"X-Backup-Token": env("FD_BACKUP_TOKEN")})
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except Exception as err:   # noqa: BLE001 – jeder Fehler: nochmal versuchen
+            if attempt == 4 or getattr(err, "code", 0) in (401, 403, 404):
+                raise SystemExit(f"Abholen fehlgeschlagen ({path}): {err}")
+            time.sleep(RETRY_DELAY)
+
+
+def link_or_copy(src, dst):
+    """Unveränderte Datei aus dem Vortag übernehmen: Hardlink, sonst (z.B. exFAT) Kopie."""
+    global copied_instead_of_linked
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.link(src, dst)
+    except OSError:
+        copied_instead_of_linked = True
+        shutil.copy2(src, dst)
+
+
+def write_new(dst, data):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst + ".part", "wb") as f:
+        f.write(data)
+    os.replace(dst + ".part", dst)
+
+
+def safe_rel(rel):
+    if not rel or rel.startswith("/") or ".." in rel.split("/") or "\\" in rel:
+        raise SystemExit(f"Ungültiger Pfad vom Server: {rel}")
+    return rel
+
+
+def versions():
+    if not os.path.isdir(VERSIONEN):
+        return []
+    return sorted(d for d in os.listdir(VERSIONEN) if DATE_RE.match(d) and os.path.isdir(os.path.join(VERSIONEN, d)))
+
+
+def load_previous():
+    """Letzten Stand finden: neueste Version, sonst das alte Verzeichnis ohne Versionen (Umstieg)."""
+    for d in reversed(versions()):
+        if d == TODAY:
+            continue
+        root = os.path.join(VERSIONEN, d)
+        with open(os.path.join(root, LISTE)) as f:
+            return root, json.load(f)
+    old = os.path.join(DEST, BELEGE)
+    if os.path.isfile(os.path.join(old, LISTE)):
+        with open(os.path.join(old, LISTE)) as f:
+            items = json.load(f)
+        # Altes Verzeichnis: Belege liegen direkt darin, ohne Datenbank
+        return DEST, {"belege": items, "entfernt": [], "alt": True}
+    return None, {"belege": [], "entfernt": []}
+
+
+def check_db(path):
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        result = con.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            raise SystemExit(f"Backup beschädigt: {result}")
+        if con.execute("SELECT COUNT(*) FROM profiles").fetchone()[0] == 0:
+            raise SystemExit("Backup verdächtig: keine Profile in der Datenbank")
+    finally:
+        con.close()
+
+
+def backup():
+    for name in ("FD_URL", "FD_BACKUP_TOKEN"):
+        if not env(name):
+            raise SystemExit(f"{name} fehlt in der Einstellungsdatei")
+    os.makedirs(VERSIONEN, exist_ok=True)
+    prev_root, prev = load_previous()
+    stage = os.path.join(VERSIONEN, ".neu")
+    shutil.rmtree(stage, ignore_errors=True)
+    os.makedirs(os.path.join(stage, BELEGE))
+
+    # 1. Datenbank (die App liefert eine in sich stimmige Kopie)
+    db = os.path.join(stage, DB_NAME)
+    write_new(db, fetch("/api/admin/backup"))
+    check_db(db)
+    prev_db = os.path.join(prev_root, DB_NAME) if prev_root and not prev.get("alt") else None
+    if prev_db and os.path.isfile(prev_db) and sha256(prev_db) == sha256(db):
+        os.remove(db)
+        link_or_copy(prev_db, db)
+
+    # 2. Belege: unverändert = Hardlink, neu = herunterladen und Prüfsumme prüfen
+    items = json.loads(fetch("/api/admin/receipts", timeout=120))
+    prev_base = os.path.join(prev_root, BELEGE) if prev_root and not prev.get("alt") else os.path.join(DEST, BELEGE)
+    by_sha = {}
+    for it in prev.get("belege", []):
+        p = os.path.join(prev_base, it["file"])
+        if os.path.isfile(p):
+            by_sha.setdefault(it["sha256"], p)
+    for it in prev.get("entfernt", []):
+        p = os.path.join(prev_base, it["datei"])
+        if os.path.isfile(p):
+            by_sha.setdefault(it["sha256"], p)
+    downloaded = 0
+    for it in items:
+        dst = os.path.join(stage, BELEGE, safe_rel(it["file"]))
+        src = by_sha.get(it["sha256"])
+        if src:
+            link_or_copy(src, dst)
+            continue
+        data = fetch(f"/api/admin/receipts/{int(it['id'])}", timeout=120)
+        if hashlib.sha256(data).hexdigest() != it["sha256"]:
+            raise SystemExit(f"Prüfsumme falsch: {it['file']}")
+        write_new(dst, data)
+        downloaded += 1
+
+    # 3. Schutz der 10 Jahre: was vor Ablauf vom Server verschwindet oder sich ändert, bleibt erhalten
+    now = {it["id"]: it for it in items}
+    keep = [e for e in prev.get("entfernt", []) if e.get("delete_after", "9999") >= TODAY]
+    newly = []
+    for it in prev.get("belege", []):
+        cur = now.get(it["id"])
+        if cur and cur["sha256"] == it["sha256"]:
+            continue
+        if it.get("delete_after", "9999") < TODAY:
+            continue   # Frist abgelaufen: darf weg
+        if not any(e["sha256"] == it["sha256"] for e in keep):
+            newly.append(dict(it, grund="geändert" if cur else "entfernt", seit=TODAY))
+    entfernt = []
+    for e in keep + newly:
+        src = by_sha.get(e["sha256"])
+        if not src:
+            print(f"WARNUNG: alte Datei nicht mehr auffindbar: {e.get('datei', e['file'])}")
+            continue
+        rel = e.get("datei") or f"{ENTFERNT}/{e['file']}"
+        if any(x["datei"] == rel for x in entfernt):
+            stem, ext = os.path.splitext(rel)
+            rel = f"{stem}_id{e['id']}{ext}"
+        link_or_copy(src, os.path.join(stage, BELEGE, rel))
+        entfernt.append(dict(e, datei=rel))
+    if newly:
+        print(f"WARNUNG: {len(newly)} Beleg(e) vor Ablauf der Frist vom Server entfernt oder geändert. "
+              f"Alte Fassung bleibt in {BELEGE}/{ENTFERNT}/ erhalten:")
+        for e in newly:
+            print(f"  {e['grund']}: {e['file']}")
+
+    with open(os.path.join(stage, LISTE), "w") as f:
+        json.dump({"datum": TODAY, "belege": items, "entfernt": entfernt}, f, ensure_ascii=False, indent=1)
+
+    # 4. Stand fertig: umbenennen (ein zweiter Lauf am selben Tag ersetzt den ersten)
+    final = os.path.join(VERSIONEN, TODAY)
+    if os.path.isdir(final):
+        old = os.path.join(VERSIONEN, ".ersetzt")
+        shutil.rmtree(old, ignore_errors=True)
+        os.rename(final, old)
+        os.rename(stage, final)
+        shutil.rmtree(old)
+    else:
+        os.rename(stage, final)
+    tmp_link = os.path.join(DEST, ".aktuell")
+    if os.path.lexists(tmp_link):
+        os.remove(tmp_link)
+    os.symlink(os.path.join("versionen", TODAY), tmp_link)
+    os.replace(tmp_link, os.path.join(DEST, "aktuell"))
+
+    # Umstieg vom alten Aufbau: Belege-Verzeichnis ist jetzt in den Versionen enthalten
+    if prev.get("alt"):
+        shutil.rmtree(os.path.join(DEST, BELEGE))
+        print("Umstieg auf Versionen: altes Verzeichnis Belege-Familiendashboard übernommen.")
+
+    removed = rotate()
+    cleanup_old_db_files()
+    if copied_instead_of_linked:
+        print("Hinweis: Hardlinks gehen auf diesem Laufwerk nicht, Dateien wurden kopiert (braucht mehr Platz). "
+              "Die SSD sollte ext4 sein, siehe docs/backup-pi.md.")
+    dropbox(final)
+    print(f"Backup ok: {final} (Belege: {len(items)}, neu geladen: {downloaded}, geschützt: {len(entfernt)}, "
+          f"Versionen: {len(versions())}, gelöscht: {', '.join(removed) or '-'})")
+
+
+def keep_set(dates, daily, monthly):
+    """Die letzten `daily` Stände plus je Monat der erste Stand für die letzten `monthly` Monate."""
+    keep = set(dates[-daily:]) if daily > 0 else set()
+    first_of_month = {}
+    for d in dates:
+        first_of_month.setdefault(d[:7], d)
+    for month in sorted(first_of_month)[-monthly:] if monthly > 0 else []:
+        keep.add(first_of_month[month])
+    if dates:
+        keep.add(dates[-1])   # den neuesten nie
+    return keep
+
+
+def rotate():
+    dates = versions()
+    keep = keep_set(dates, int(env("FD_KEEP_DAILY", "30")), int(env("FD_KEEP_MONTHLY", "12")))
+    removed = [d for d in dates if d not in keep]
+    for d in removed:
+        # Löscht nur die Verweise dieses Standes; Dateien, die andere Stände noch haben, bleiben
+        shutil.rmtree(os.path.join(VERSIONEN, d))
+    return removed
+
+
+def cleanup_old_db_files():
+    """Dateien familiendashboard-JJJJ-MM-TT.db aus der Zeit vor den Versionen nach 90 Tagen löschen."""
+    limit = time.time() - int(env("FD_KEEP_DAYS", "90")) * 86400
+    for name in os.listdir(DEST):
+        p = os.path.join(DEST, name)
+        if re.match(r"^familiendashboard-\d{4}-\d{2}-\d{2}\.db$", name) and os.path.getmtime(p) < limit:
+            os.remove(p)
+
+
+def dropbox(final):
+    """Zweite Kopie: verschlüsselt in Dropbox (rclone "crypt", der Schlüssel bleibt auf dem Pi)."""
+    remote = env("FD_RCLONE_REMOTE")
+    if not remote:
+        return
+    run = lambda *args: subprocess.run(["rclone", *args, "--quiet"], check=True)   # noqa: E731
+    run("copyto", os.path.join(final, DB_NAME), f"{remote}/familiendashboard-{TODAY}.db")
+    run("sync", os.path.join(final, BELEGE), f"{remote}/{BELEGE}", "--exclude", LISTE)
+    run("delete", remote, "--min-age", env("FD_RCLONE_KEEP", "60d"), "--exclude", f"{BELEGE}/**")
+
+
+def show_list():
+    dates = versions()
+    if not dates:
+        print(f"Noch keine Versionen in {VERSIONEN}")
+        return
+    print(f"Versionen in {VERSIONEN}:")
+    for d in dates:
+        root = os.path.join(VERSIONEN, d)
+        with open(os.path.join(root, LISTE)) as f:
+            info = json.load(f)
+        size = os.path.getsize(os.path.join(root, DB_NAME)) / 1024
+        extra = f", {len(info['entfernt'])} geschützt" if info.get("entfernt") else ""
+        print(f"  {d}   Datenbank {size:,.0f} KB   {len(info['belege'])} Belege{extra}")
+
+
+def search(text):
+    """Belege finden: je Datei, in welchen Versionen sie liegt, und den Pfad der neuesten."""
+    text = text.lower()
+    hits = {}
+    for d in versions():
+        base = os.path.join(VERSIONEN, d, BELEGE)
+        for dirpath, _, files in os.walk(base):
+            for name in files:
+                if text in name.lower() and name != LISTE:
+                    rel = os.path.relpath(os.path.join(dirpath, name), base)
+                    hits.setdefault(rel, []).append(d)
+    if not hits:
+        print("Nichts gefunden.")
+    for rel, dates in sorted(hits.items()):
+        span = dates[0] if len(dates) == 1 else f"{dates[0]} bis {dates[-1]}"
+        print(f"{rel}\n  in {len(dates)} Version(en), {span}\n  {os.path.join(VERSIONEN, dates[-1], BELEGE, rel)}")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--liste"]:
+        show_list()
+    elif sys.argv[1:2] == ["--suche"] and len(sys.argv) > 2:
+        search(sys.argv[2])
+    elif len(sys.argv) == 1:
+        backup()
+    else:
+        sys.exit(__doc__)

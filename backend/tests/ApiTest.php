@@ -27,7 +27,7 @@ function test_profiles_seeded(): void
 function test_profiles_hide_pin_hash(): void
 {
     foreach (client()->login()->get('/api/profiles')->data() as $p) {
-        same(['id', 'name', 'role', 'avatar', 'color'], array_keys($p));
+        same(['id', 'name', 'role', 'avatar', 'color', 'photo'], array_keys($p));
     }
 }
 
@@ -119,6 +119,24 @@ function test_budget_summary_and_warning(): void
     same(1, count($c->get('/api/budget/expenses?month=2026-12')->data()));
 }
 
+function test_budget_entries_per_category_and_delete(): void
+{
+    $c = client()->asParent();
+    $cats = array_column($c->get('/api/budget?month=2026-12')->data()['categories'], 'id', 'name');
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 450, 'description' => 'Zahnpasta', 'spent_on' => '2026-12-02']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 1299, 'description' => 'Windeln', 'spent_on' => '2026-12-05']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Freizeit'], 'amount_cents' => 2000, 'spent_on' => '2026-12-04']);
+    $c->post('/api/budget/expenses', ['category_id' => $cats['Drogerie'], 'amount_cents' => 300, 'spent_on' => '2026-11-30']);
+    $list = $c->get("/api/budget/expenses?month=2026-12&category_id={$cats['Drogerie']}")->data();
+    same(['Windeln', 'Zahnpasta'], array_column($list, 'description'), 'nur Drogerie im Dezember, neueste zuerst');
+    same($c->profile('parent')['name'], $list[0]['created_by_name']);
+    same(400, $c->get('/api/budget/expenses?category_id=abc')->status);
+    same(['deleted' => (int) $list[0]['id']], $c->delete("/api/budget/expenses/{$list[0]['id']}")->data());
+    same(404, $c->delete("/api/budget/expenses/{$list[0]['id']}")->status);
+    same(1, count($c->get("/api/budget/expenses?month=2026-12&category_id={$cats['Drogerie']}")->data()));
+    same(403, client()->asChild()->get('/api/budget/expenses')->status);
+}
+
 function test_budget_validation(): void
 {
     $c = client()->asParent();
@@ -146,4 +164,32 @@ function test_unknown_route(): void
     $c = client();
     same(404, $c->get('/api/gibtsnicht')->status);
     same(405, $c->call('PUT', '/api/health', [])->status);
+}
+
+function test_profile_photo_only_for_logged_in_devices(): void
+{
+    $app = new_app();
+    $dir = $app->config->photoDir();
+    mkdir($dir, 0700, true);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    file_put_contents("$dir/kind.png", $png);
+    $app->pdo->exec("UPDATE profiles SET photo = 'kind.png' WHERE role = 'child'");
+
+    $c = client($app)->login();
+    $url = $c->profile('child')['photo'];
+    check(is_string($url) && str_starts_with($url, '/api/profiles/'), 'Foto-Adresse');
+    $r = $c->get($url);
+    same(200, $r->status);
+    same('image/png', $r->headers['Content-Type']);
+    same($png, $r->body);
+    same(401, client($app)->get($url)->status, 'ohne Anmeldung kein Foto');
+    same(null, $c->profile('parent')['photo']);
+    same(404, $c->get('/api/profiles/' . $c->profile('parent')['id'] . '/photo')->status);
+
+    // Gezeichneter Avatar als SVG, mit strenger Inhaltsrichtlinie
+    file_put_contents("$dir/avatar.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><circle cx="1" cy="1" r="1"/></svg>');
+    $app->pdo->exec("UPDATE profiles SET photo = 'avatar.svg' WHERE role = 'parent'");
+    $r = $c->get($c->profile('parent')['photo']);
+    same('image/svg+xml', $r->headers['Content-Type']);
+    check(str_contains($r->headers['Content-Security-Policy'], "default-src 'none'"), 'CSP für SVG');
 }

@@ -9,9 +9,33 @@ Strato (App)  <── holt nachts ab ──  Raspberry Pi 2 + SSD  ── versch
   in sich stimmige Kopie der Datenbank, auch wenn gerade jemand etwas einträgt.
   Außerdem liegt auf dem Pi so nur ein Backup-Schlüssel, nicht das Strato-Passwort.
   Der Schlüssel erlaubt nur das Abholen des Backups, sonst nichts.
-- Jede Nacht entsteht eine Datei `familiendashboard-JJJJ-MM-TT.db` auf der SSD (90 Tage aufbewahrt).
-- Dieselbe Datei geht **verschlüsselt** nach Dropbox (60 Tage aufbewahrt).
+- Jede Nacht entsteht auf der SSD eine **Version**: ein vollständiger Stand mit Datenbank und
+  Belege-Familiendashboard in `versionen/JJJJ-MM-TT/`. `aktuell` zeigt immer auf den neuesten Stand.
+- Aufbewahrt werden die **letzten 30 Tagesstände** und **je Monat der erste Stand für 12 Monate**.
+  Wird auf Strato etwas gelöscht, kaputt gemacht oder verschlüsselt, landet das zwar im nächsten
+  Stand, die älteren Stände davor bleiben aber unverändert.
+- Unveränderte Dateien werden nicht neu gespeichert, sondern als Hardlink auf den Vortag angelegt.
+  Ein weiterer Stand kostet nur den Platz der Änderungen (die Datenbank, meist unter 1 MB, und neue Belege).
+- **Belege gehen nie vor Ablauf ihrer 10 Jahre verloren**, auch wenn die Versionen älter als 12 Monate
+  gelöscht werden: Verschwindet ein Beleg vorzeitig vom Server oder ändert sich sein Inhalt, behält
+  das Backup die alte Datei in `Belege-Familiendashboard/Vom-Server-entfernt/`, und zwar in jedem
+  neuen Stand bis zum Ende der Frist. Im Protokoll steht dann eine WARNUNG mit dem Dateinamen.
+- Datenbank und Belege gehen zusätzlich **verschlüsselt** nach Dropbox (Datenbank 60 Tage aufbewahrt).
   Der Schlüssel dafür liegt nur auf dem Pi. Dropbox sieht weder Inhalt noch Dateinamen.
+
+```
+/mnt/ssd/familiendashboard-backups/
+├── aktuell -> versionen/2027-03-19
+└── versionen/
+    ├── 2027-01-01/                     Monatsstand
+    ├── 2027-02-01/                     Monatsstand
+    ├── 2027-02-18/ … 2027-03-19/       Tagesstände
+    │   ├── familiendashboard.db
+    │   └── Belege-Familiendashboard/
+    │       ├── 2027/ …
+    │       ├── Steuererklärung/2027/ …
+    │       └── Vom-Server-entfernt/    nur wenn auf Strato etwas vorzeitig fehlt
+```
 
 ## 1. Pi vorbereiten
 
@@ -24,7 +48,8 @@ sudo apt update && sudo apt full-upgrade -y
 sudo apt install -y curl python3 rclone git
 ```
 
-SSD einbinden (**löscht alles auf der SSD**):
+SSD einbinden (**löscht alles auf der SSD**). Die SSD muss `ext4` sein: Das vorformatierte exFAT
+kann keine Hardlinks, dann bräuchte jede Version den vollen Platz.
 
 ```sh
 lsblk                                  # SSD finden, z.B. /dev/sda1
@@ -57,14 +82,19 @@ sudo chown pi:pi /etc/familiendashboard-backup.conf && chmod 600 /etc/familienda
 
 Das Repository ist privat. Für `git clone` braucht der Pi deshalb einen
 [Zugriffsschlüssel](https://docs.github.com/de/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys);
-alternativ nur `deploy/pi-backup.sh` per `scp` auf den Pi kopieren.
+alternativ nur `deploy/pi-backup.sh` und `deploy/pi-backup.py` per `scp` auf den Pi kopieren
+(beide in denselben Ordner).
 
 Erster Test ohne Dropbox (`FD_RCLONE_REMOTE=` leer lassen):
 
 ```sh
 /opt/familiendashboard/deploy/pi-backup.sh
-ls -l /mnt/ssd/familiendashboard-backups
+/opt/familiendashboard/deploy/pi-backup.sh --liste
 ```
+
+Wer das Backup schon vor den Versionen eingerichtet hatte: Der erste Lauf übernimmt das alte Verzeichnis
+`Belege-Familiendashboard` in die erste Version. Alte Dateien `familiendashboard-JJJJ-MM-TT.db` bleiben liegen
+und werden nach 90 Tagen gelöscht.
 
 ## 4. Verschlüsselte Kopie in Dropbox (rclone)
 
@@ -108,10 +138,45 @@ crontab -e
 30 3 * * * /opt/familiendashboard/deploy/pi-backup.sh >> /mnt/ssd/familiendashboard-backups/backup.log 2>&1
 ```
 
-## Wiederherstellen
+## Version zurückholen
 
-1. Passende Datei wählen: von der SSD oder aus Dropbox mit
-   `rclone copy dropbox-crypt:familiendashboard/familiendashboard-JJJJ-MM-TT.db .`
-2. Per SFTP auf Strato `familiendashboard/data/familiendashboard.db` durch die Datei ersetzen
-   (gleicher Name). Falls dort `familiendashboard.db-wal` und `-shm` liegen, diese löschen.
-3. App neu laden. Angemeldete Geräte bleiben angemeldet, sofern die Sitzung im Backup schon existierte.
+Der Pi kommt nicht an Strato heran (Absicht: auf ihm liegt kein Strato-Passwort). Zurückholen heißt deshalb:
+Datei vom Pi auf den eigenen Rechner holen und von dort per SFTP auf Strato legen.
+
+**Welche Versionen gibt es?**
+
+```sh
+/opt/familiendashboard/deploy/pi-backup.sh --liste
+#   2027-03-18   Datenbank 140 KB   312 Belege
+#   2027-03-19   Datenbank 140 KB   311 Belege, 1 geschützt
+```
+
+Ein Sprung bei den Belegen oder „geschützt“ zeigt, wann auf Strato etwas verschwunden ist. Die Zeile
+mit WARNUNG im Protokoll (`backup.log`) nennt die Datei.
+
+**Einzelnen Beleg zurückholen** (z.B. versehentlich gelöscht):
+
+```sh
+/opt/familiendashboard/deploy/pi-backup.sh --suche 2026-12-09_Lebensmittel
+# zeigt, in welchen Versionen die Datei liegt, und den vollständigen Pfad
+```
+
+Auf dem eigenen Rechner: `scp "pi@familie.local:<Pfad von oben>" .` und die Datei aufbewahren.
+In der App ist der Beleg damit nicht wieder verknüpft; dafür die ganze Datenbank (unten) samt Belegen zurückholen.
+
+**Ganzen Stand zurückholen** (Datenbank und Belege, z.B. nach einem Fehler oder Angriff):
+
+1. Version wählen, etwa den letzten Stand vor dem Problem: `2027-03-18`.
+2. Auf dem eigenen Rechner abholen:
+   `scp -r pi@familie.local:/mnt/ssd/familiendashboard-backups/versionen/2027-03-18 .`
+   (Ohne Pi: `rclone copy dropbox-crypt:familiendashboard/familiendashboard-2027-03-18.db .` und
+   `rclone copy dropbox-crypt:familiendashboard/Belege-Familiendashboard ./Belege-Familiendashboard`;
+   die Belege in Dropbox sind immer der neueste Stand.)
+3. Per SFTP auf Strato `familiendashboard/data/familiendashboard.db` durch `familiendashboard.db` aus der
+   Version ersetzen (gleicher Name). Falls dort `familiendashboard.db-wal` und `-shm` liegen, diese löschen.
+4. Den Ordner `familiendashboard/data/belege/` durch den Inhalt von `Belege-Familiendashboard/` ersetzen
+   (ohne `Vom-Server-entfernt/` und ohne `.liste.json`). Dateien aus `Vom-Server-entfernt/` gehören zu
+   Belegen, die die Datenbank dieser Version nicht mehr kennt; sie bleiben auf dem Pi aufbewahrt.
+5. App neu laden. Angemeldete Geräte bleiben angemeldet, sofern die Sitzung im Backup schon existierte.
+
+Die Versionen auf dem Pi bleiben dabei unverändert; der nächste nächtliche Lauf legt einfach einen neuen Stand an.

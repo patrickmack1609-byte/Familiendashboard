@@ -1,0 +1,253 @@
+// Gemeinsame Bausteine für alle Ansichten (Handy, Tablet, Küchen-Display).
+
+/** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+
+export function svg(tag, attrs = {}, ...children) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...children);
+  return el;
+}
+
+/** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
+export async function api(path, options = {}) {
+  const res = await fetch(`/api${path}`, {
+    ...options,
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", ...options.headers },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.error || `Fehler ${res.status}`);
+    err.code = data.code;   // login_required, profile_required, pin_required
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+export const euro = (cents) => (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+// Deutsche Anzeige unabhängig von der Spracheinstellung des Geräts: 10.12.2026 und 07:05 (24 Stunden).
+const pad = (n) => String(n).padStart(2, "0");
+export const WEEKDAY_NAMES = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+export const dateDe = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const dayOf = (iso) => { const d = new Date(iso); return `${WEEKDAY_NAMES[d.getDay()]}, ${dateDe(d)}`; };
+
+/** Liest „TT.MM.JJJJ“ (auch „1.2.26“); gibt JJJJ-MM-TT oder null zurück. */
+export function parseDateDe(text) {
+  const m = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?\s*$/.exec(text);
+  if (!m) return null;
+  const year = !m[3] ? new Date().getFullYear() : m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const d = new Date(year, Number(m[2]) - 1, Number(m[1]));
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? isoDate(d) : null;
+}
+
+/**
+ * Datumsfeld im Format TT.MM.JJJJ mit ‹ › für einen Tag zurück/vor (gut per Touch).
+ * Eigenes Feld statt <input type="date">, weil das je nach Gerätesprache MM/DD/YYYY zeigt.
+ * Element mit .iso() → "JJJJ-MM-TT", "" (leer) oder null (ungültig).
+ */
+export function dateField(iso = "", label = "Datum") {
+  const input = h("input", { class: "date-de", inputmode: "decimal", placeholder: "TT.MM.JJJJ", "aria-label": `${label} (TT.MM.JJJJ)`,
+    value: iso ? dateDe(new Date(`${iso}T12:00`)) : "", maxlength: 10 });
+  const step = (n) => {
+    const cur = parseDateDe(input.value);
+    const d = cur ? new Date(`${cur}T12:00`) : new Date();
+    if (cur) d.setDate(d.getDate() + n);
+    input.value = dateDe(d);
+  };
+  const el = h("span", { class: "date-field" },
+    h("button", { type: "button", class: "step", "aria-label": "Einen Tag früher", onclick: () => step(-1) }, "‹"),
+    input,
+    h("button", { type: "button", class: "step", "aria-label": "Einen Tag später", onclick: () => step(1) }, "›"));
+  el.iso = () => (input.value.trim() ? parseDateDe(input.value) : "");
+  return el;
+}
+
+/** Uhrzeit im 24-Stunden-Format (00:00–23:59) mit zwei Auswahllisten. .value() → "HH:MM" oder "". */
+export function timeField(label = "Uhrzeit", value = "") {
+  const [hh, mm] = value ? value.split(":") : ["", ""];
+  const hour = h("select", { "aria-label": `${label}, Stunde` }, h("option", { value: "" }, "--"),
+    Array.from({ length: 24 }, (_, i) => h("option", { value: pad(i), selected: pad(i) === hh }, pad(i))));
+  const minute = h("select", { "aria-label": `${label}, Minute` },
+    Array.from({ length: 12 }, (_, i) => h("option", { value: pad(i * 5), selected: pad(i * 5) === mm }, pad(i * 5))));
+  const el = h("span", { class: "time-field" }, hour, ":", minute, h("span", { class: "quiet" }, "Uhr"));
+  el.value = () => (hour.value ? `${hour.value}:${minute.value}` : "");
+  return el;
+}
+const isImageUrl = (s) => /^(\/|https?:)/.test(s);
+
+export function picture(image, alt) {
+  return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
+}
+
+/** Vorlesen (Kinder können noch nicht lesen). */
+export function speak(text, card) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "de-DE";
+  u.rate = 0.9;
+  card?.classList.add("speaking");
+  u.onend = () => card?.classList.remove("speaking");
+  speechSynthesis.speak(u);
+}
+
+/** Gesicht einer Person: Foto, wenn vorhanden, sonst das Emoji. */
+export function face(profile, size = 64) {
+  const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);
+  if (!profile.photo) return fallback();
+  const img = h("img", { class: "face", style: `--size:${size}px; border-color:${profile.color}`, src: profile.photo, alt: profile.name });
+  img.addEventListener("error", () => img.replaceWith(fallback()), { once: true });
+  return img;
+}
+
+// ---------- Hell / Dunkel ----------
+
+const THEME_KEY = "fd-theme";
+
+function storedTheme() {
+  try { return localStorage.getItem(THEME_KEY); } catch { return null; }
+}
+
+/** Aktuelles Design: gespeicherte Wahl dieses Geräts, sonst Einstellung des Systems. */
+export function currentTheme() {
+  const t = storedTheme();
+  return t === "light" ? "light" : "dark";   // ohne Wahl: dunkel (Hauptlook)
+}
+
+export function applyTheme(theme = currentTheme()) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#080c17" : "#eef1f9");
+}
+
+/** Schalter für das dunkle Design; die Wahl gilt für dieses Gerät. */
+export function themeSwitch({ label = true } = {}) {
+  const knob = h("span", { class: "knob", "aria-hidden": "true" });
+  const btn = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Dunkles Design" },
+    label ? h("span", {}, "Dunkel") : null, h("span", { class: "track" }, knob));
+  const paint = () => {
+    const dark = currentTheme() === "dark";
+    btn.setAttribute("aria-checked", String(dark));
+    knob.textContent = dark ? "🌙" : "☀️";
+  };
+  btn.addEventListener("click", () => {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* ohne Speicher nur bis zum Neuladen */ }
+    applyTheme(next);
+    document.querySelectorAll(".theme-switch").forEach((s) => s !== btn && s.dispatchEvent(new Event("repaint")));
+    paint();
+  });
+  btn.addEventListener("repaint", paint);
+  paint();
+  return btn;
+}
+
+
+/** PIN-Tastatur. onSubmit(pin) wirft bei falscher PIN einen Fehler; dann erscheint die Meldung. */
+export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbrechen", extra = null }) {
+  let pin = "";
+  const message = h("p", { class: "error", hidden: true });
+  const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
+  const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  const submit = async () => {
+    try {
+      await onSubmit(pin);
+    } catch (err) {
+      pin = "";
+      showDots();
+      message.textContent = err.message;
+      message.hidden = false;
+    }
+  };
+  const press = (key) => {
+    if (key === "⌫") pin = pin.slice(0, -1);
+    else if (key === "OK") return pin.length >= 4 && submit();
+    else if (pin.length < 8) pin += key;
+    showDots();
+  };
+  showDots();
+  return h("div", { class: "pin" },
+    profile ? face(profile, 96) : null,
+    h("h1", {}, title),
+    message,
+    dots,
+    h("div", { class: "pin-pad" },
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK"].map((k) =>
+        h("button", { type: "button", class: k === "OK" ? "btn" : "btn secondary", "aria-label": k === "⌫" ? "löschen" : k, onclick: () => press(k) }, k))),
+    extra,
+    onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, cancelLabel) : null,
+  );
+}
+
+/**
+ * Bildschirm-Tastatur für das Küchen-Display (Touchscreen ohne echte Tastatur).
+ * Schreibt in das übergebene Eingabefeld; Enter schickt das Formular ab.
+ */
+export function screenKeyboard(input) {
+  let shift = true;   // erster Buchstabe groß
+  const rows = ["1234567890ß", "qwertzuiopü", "asdfghjklöä", "yxcvbnm,.-"];
+  const letterButtons = [];
+  const type = (text) => {
+    input.value += text;
+    input.dispatchEvent(new Event("input"));
+    if (shift) { shift = false; paint(); }
+  };
+  const upper = (ch) => (shift && ch !== "ß" ? ch.toUpperCase() : ch);
+  const paint = () => letterButtons.forEach(([b, ch]) => { b.textContent = upper(ch); });
+  const key = (label, action, cls = "") => h("button", { type: "button", class: `key ${cls}`, onclick: action }, label);
+  const board = h("div", { class: "osk", "aria-label": "Bildschirm-Tastatur" },
+    rows.map((row) => h("div", { class: "osk-row" }, [...row].map((ch) => {
+      const b = key(ch, () => type(upper(ch)));
+      letterButtons.push([b, ch]);
+      return b;
+    }))),
+    h("div", { class: "osk-row" },
+      key("⇧", () => { shift = !shift; paint(); }, "wide"),
+      key("Leertaste", () => type(" "), "space"),
+      key("⌫", () => { input.value = input.value.slice(0, -1); if (!input.value) { shift = true; paint(); } }, "wide"),
+      key("↵", () => input.form?.requestSubmit(), "wide enter"),
+      key("⌄", () => { board.hidden = true; }, "wide")),
+  );
+  // Erst zeigen, wenn jemand ins Feld tippt; so bleibt Platz für die Liste.
+  board.hidden = true;
+  input.addEventListener("focus", () => { board.hidden = false; });
+  input.form?.addEventListener("submit", () => { shift = true; paint(); });
+  paint();
+  return board;
+}
+
+/** Ein Knopf, der beim ersten Tippen nachfragt und erst beim zweiten Tippen ausführt (statt confirm()). */
+export function confirmButton(label, confirmLabel, action, cls = "btn secondary") {
+  let armed = false;
+  let timer;
+  const b = h("button", {
+    type: "button", class: cls,
+    onclick: async () => {
+      if (!armed) {
+        armed = true;
+        b.textContent = confirmLabel;
+        b.classList.add("danger");
+        timer = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove("danger"); }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      await action();
+    },
+  }, label);
+  return b;
+}

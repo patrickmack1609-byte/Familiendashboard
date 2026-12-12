@@ -21,18 +21,26 @@ final class Client
     /** @var array<string,string> */
     public array $cookies = [];
     public string $ip = '203.0.113.5';
+    /** @var array<string,string> immer mitgeschickte Kopfzeilen (z. B. Host, User-Agent) */
+    public array $headers = [];
 
     public function __construct(public App $app)
     {
     }
 
-    public function call(string $method, string $path, ?array $json = null, array $headers = []): Response
+    /** Rohdaten schicken (z. B. ein Foto). */
+    public function upload(string $path, string $bytes, string $type = 'image/jpeg'): Response
+    {
+        return $this->call('POST', $path, null, ['Content-Type' => $type], $bytes);
+    }
+
+    public function call(string $method, string $path, ?array $json = null, array $headers = [], ?string $raw = null): Response
     {
         $url = parse_url($path);
         parse_str($url['query'] ?? '', $query);
-        $headers = array_change_key_case($headers + ($method === 'GET' ? [] : ['Content-Type' => 'application/json']));
+        $headers = array_change_key_case($headers + $this->headers + ($method === 'GET' ? [] : ['Content-Type' => 'application/json']));
         $request = new Request($method, preg_replace('#^/api#', '', $url['path']), $query, $headers,
-            $json === null ? '' : json_encode($json), $this->cookies, $this->ip);
+            $raw ?? ($json === null ? '' : json_encode($json)), $this->cookies, $this->ip);
         $response = $this->app->handle($request);
         foreach ($response->cookies as $line) {
             [$pair] = explode(';', $line, 2);
@@ -83,6 +91,15 @@ final class Client
         check($r->status === 200, 'Elternteil wählen: ' . $r->body);
         return $this;
     }
+
+    /** Gerät als Küchen-Display einrichten (mit der PIN des ersten Elternteils). */
+    public function asKitchen(): self
+    {
+        $this->login();
+        $r = $this->post('/api/auth/kitchen', ['profile_id' => $this->profile('parent')['id'], 'pin' => TEST_PIN]);
+        check($r->status === 200, 'Küchen-Display einrichten: ' . $r->body);
+        return $this;
+    }
 }
 
 final class Clock
@@ -126,7 +143,12 @@ function new_app(?Clock $clock = null, array $overrides = []): App
         'backup_token_hash' => hash('sha256', TEST_BACKUP_TOKEN),
         'secure_cookies' => true,
     ], $dir);
-    $app = new App($config, $clock ?? new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin')));
+    $GLOBALS['push_sent'] = [];
+    $transport = static function (string $url, array $headers, string $body): int {
+        $GLOBALS['push_sent'][] = ['url' => $url, 'headers' => $headers, 'body' => $body];
+        return $GLOBALS['push_status'] ?? 201;
+    };
+    $app = new App($config, $clock ?? new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin')), null, $transport);
     $app->pdo->prepare("UPDATE profiles SET pin_hash = ? WHERE id = (SELECT MIN(id) FROM profiles WHERE role = 'parent')")
         ->execute([password_hash(TEST_PIN, PASSWORD_DEFAULT, ['cost' => 4])]);
     return $app;

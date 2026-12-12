@@ -149,6 +149,6 @@ function test_backup_returns_sqlite_copy(): void
     $file = tempnam(sys_get_temp_dir(), 'fd-check-');
     file_put_contents($file, $r->body);
     $copy = new PDO("sqlite:$file");
-    same('Brot', $copy->query('SELECT title FROM shopping_items')->fetchColumn());
+    same('Brot', $copy->query('SELECT title FROM list_items WHERE title = \'Brot\'')->fetchColumn());
     unlink($file);
 }
