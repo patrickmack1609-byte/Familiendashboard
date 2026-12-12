@@ -1,5 +1,7 @@
 # Backup: Raspberry Pi als Hauptbackup, Dropbox als zweite Kopie
 
+Eigene Dateien (Netzlaufwerk statt Dropbox) und deren Sicherung: [familienablage.md](familienablage.md).
+
 ```
 Strato (App)  <── holt nachts ab ──  Raspberry Pi 2 + SSD  ── verschlüsselt ──>  Dropbox
 ```
@@ -129,6 +131,19 @@ Test:
 rclone ls dropbox-crypt:familiendashboard      # zeigt die Datei im Klartext
 rclone ls dropbox:Familiendashboard-Backup     # so sieht Dropbox sie: verschlüsselt
 ```
+
+### Kopie außer Haus ohne Dropbox
+
+Wer die Dropbox kündigt (siehe [familienablage.md](familienablage.md)), legt die verschlüsselte Kopie
+stattdessen auf die Storage Box. Das crypt-Ziel `aussenkopie` gibt es dann schon (familienablage.md, Abschnitt 5).
+In `/etc/familiendashboard-backup.conf`:
+
+```sh
+FD_RCLONE_REMOTE=aussenkopie:familiendashboard
+```
+
+Nach dem nächsten Lauf prüfen: `rclone ls aussenkopie:familiendashboard`. Erst dann die alte Kopie in Dropbox
+(`Familiendashboard-Backup`) löschen und die Dropbox kündigen.
 
 ## 5. Jede Nacht automatisch
 

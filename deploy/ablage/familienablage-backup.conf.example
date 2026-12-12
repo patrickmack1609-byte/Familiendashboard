@@ -1,0 +1,23 @@
+# Einstellungen für deploy/ablage/ablage-backup.sh
+# Kopieren nach /etc/familienablage-backup.conf, dann: sudo chmod 600 /etc/familienablage-backup.conf
+
+# Das Netzlaufwerk und seine Versionen auf der SSD
+FA_QUELLE=/mnt/ssd/familienablage
+FA_VERSIONEN=/mnt/ssd/familienablage-versionen
+# Versionen: die letzten 30 Tagesstände und je Monat der erste Stand für 12 Monate
+FA_KEEP_DAILY=30
+FA_KEEP_MONTHLY=12
+
+# Kopie außer Haus, verschlüsselt (leer lassen = nur Versionen auf der SSD)
+# Hetzner Storage Box:  FA_RCLONE_REMOTE=aussenkopie:familienablage
+FA_RCLONE_REMOTE=
+# rclone-Einstellungen des Benutzers pi (die Sicherung läuft als root)
+RCLONE_CONFIG=/home/pi/.config/rclone/rclone.conf
+# Geänderte und gelöschte Dateien bleiben außer Haus so viele Tage erhalten
+FA_RCLONE_KEEP_DAYS=90
+# Schutz: löscht ein Lauf außer Haus mehr Dateien als das, bricht er ab (z.B. Ordner versehentlich gelöscht)
+FA_MAX_DELETE=2000
+# Upload bremsen, damit das Internet tagsüber nicht stockt (leer = volle Geschwindigkeit), z.B. 2M = 2 MB/s
+FA_RCLONE_BWLIMIT=
+# Nur bei Tausch-SSD: Kopie nur machen, wenn diese Platte eingehängt ist
+FA_PRUEFE_PFAD=
