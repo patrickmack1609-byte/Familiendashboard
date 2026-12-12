@@ -96,8 +96,9 @@ async function listDetail(root, id, { kitchen, back, open, changed }) {
         await api(`/lists/${id}/items/${i.id}`, { method: "PATCH", body: { done: ev.target.checked } });
         await refresh();
       } }),
-      h("span", {}, i.title, i.quantity ? h("span", { class: "quiet" }, ` · ${i.quantity}`) : null,
-        kitchen || i.added_by === "app" ? null : h("span", { class: "meta" }, ` von ${i.added_by}`))),
+      // Abgehakt: Text in <s>, so streicht jeder Browser durch (auch Safari im Flex-Layout)
+      h("span", {}, h(i.done ? "s" : "span", { class: "item-text" }, i.title, i.quantity ? h("span", { class: "quiet" }, ` · ${i.quantity}`) : null,
+        kitchen || i.added_by === "app" ? null : h("span", { class: "meta" }, ` von ${i.added_by}`)))),
     h("button", { type: "button", class: "icon-btn", "aria-label": `${i.title} löschen`, onclick: async () => {
       await api(`/lists/${id}/items/${i.id}`, { method: "DELETE" });
       await refresh();
