@@ -413,7 +413,8 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 :root {
   --bg: #eef1f9; --card: #ffffff; --card-hi: #ffffff; --ink: #141b30; --quiet: #687391; --line: #e0e5f1; --field: #f2f4fa;
   --accent: #6a4cff; --accent2: #2fb3ff; --warn: #ff5d73; --good: #22c55e;
-  --grad: linear-gradient(100deg, #2fb3ff 0%, #6a4cff 55%, #a23dff 100%);
+  /* border-box no-repeat: Verlauf liegt auch unter dem Rand und wiederholt sich nicht (sonst rechts ein blauer Streifen) */
+  --grad: linear-gradient(100deg, #2fb3ff 0%, #6a4cff 55%, #a23dff 100%) border-box no-repeat;
   --grad-soft: linear-gradient(100deg, rgb(47 179 255 / .16), rgb(162 61 255 / .16));
   --r: 22px; --r-sm: 14px;
   --shadow: 0 6px 20px rgb(30 40 90 / .08);
