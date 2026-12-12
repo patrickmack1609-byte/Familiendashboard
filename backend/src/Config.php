@@ -30,6 +30,10 @@ final class Config
         public readonly string $alexaSkillId = '',
         /** Nur für Tests: eigene Stammzertifikate statt der des Servers */
         public readonly ?string $alexaCaFile = null,
+        /** Kalender-ID des Google-Kalenders „Familie“ (…@group.calendar.google.com); leer = Beispieltermine */
+        public readonly string $googleCalendarId = '',
+        /** Schlüsseldatei des Google-Dienstkontos (JSON), Standard: data/google-dienstkonto.json */
+        public readonly string $googleKeyFile = '',
     ) {
     }
 
@@ -43,6 +47,12 @@ final class Config
     public function photoDir(): string
     {
         return dirname($this->dbPath) . '/fotos';
+    }
+
+    /** Schlüsseldatei des Google-Dienstkontos (neben der Datenbank, nie im Git und nicht im Web) */
+    public function googleKey(): string
+    {
+        return $this->googleKeyFile !== '' ? $this->googleKeyFile : dirname($this->dbPath) . '/google-dienstkonto.json';
     }
 
     /** Schlüssel für Push-Mitteilungen (entsteht beim ersten Gebrauch). */
@@ -68,6 +78,8 @@ final class Config
             secureCookies: (bool) ($c['secure_cookies'] ?? true),
             alexaSkillId: trim((string) ($c['alexa_skill_id'] ?? '')),
             alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
+            googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
+            googleKeyFile: (string) ($c['google_key_file'] ?? ''),
         );
     }
 }

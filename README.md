@@ -108,6 +108,8 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
 | PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
+| PATCH | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender ändern (nur dieses eine Vorkommen einer Serie) |
+| DELETE | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender löschen; `?serie=1` löscht die ganze Serie |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
 | POST | `/alexa` | Amazon (signiert) | Alexa-Skill, nur mit `alexa_skill_id` in config.php |
 | GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |
@@ -146,8 +148,9 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Umzug auf Strato Hosting (PHP + SQLite)
 - [x] Anmeldung: Familien-Passwort je Gerät, Eltern-PIN mit automatischer Sperre
 - [x] Backup: Raspberry Pi holt nachts ab (Versionen: 30 Tage, 12 Monate, Belege 10 Jahre), verschlüsselte Kopie in Dropbox
-- [ ] Google-Kalender „Familie“ anbinden (beim Aufruf lesen und einige Minuten zwischenspeichern,
-      weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
+- [x] Google-Kalender „Familie“ lesen und schreiben (Dienstkonto, beim Aufruf lesen und zwei Minuten
+      zwischenspeichern; anlegen, ändern, löschen, auch Serien): [docs/google-kalender.md](docs/google-kalender.md)
+- [ ] private Kalender der Eltern zusätzlich
 - [x] Profilfotos (per Skript, privat in `data/fotos/`)
 - [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
 - [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay

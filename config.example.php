@@ -30,6 +30,11 @@ return [
     // Skill-ID aus der Alexa-Konsole; leer lassen = Alexa aus.
     'alexa_skill_id' => '',
 
+    // Google-Kalender „Familie“ lesen und schreiben, siehe docs/google-kalender.md.
+    // Kalender-ID aus den Google-Kalender-Einstellungen (…@group.calendar.google.com); leer = Beispieltermine.
+    // Die Schlüsseldatei des Dienstkontos liegt in data/google-dienstkonto.json.
+    'google_calendar_id' => '',
+
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,
 

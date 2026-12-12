@@ -9,10 +9,8 @@ use DateTimeZone;
 /**
  * Kalenderquellen.
  *
- * Heute gibt es nur eine Demo-Quelle. Als Nächstes kommt die Anbindung an den
- * gemeinsamen Google-Kalender "Familie" (siehe README, Fahrplan). Weil es auf dem
- * Webspace keine Hintergrunddienste gibt, wird die Quelle beim Aufruf gelesen und
- * für einige Minuten zwischengespeichert.
+ * Google-Kalender „Familie“ (Google.php, wenn eingerichtet), sonst Beispieltermine,
+ * dazu die in der App entstandenen Termine (z. B. angenommene Wünsche).
  */
 final class Event
 {
@@ -28,6 +26,8 @@ final class Event
         public readonly string $calendar = 'familie',   // "familie" oder "privat"
         public readonly array $profileIds = [],
         public readonly string $image = '',   // leer = Bild aus dem Titel (Images)
+        public readonly bool $recurring = false,   // Teil einer Serie (Google)
+        public readonly bool $editable = false,    // in der App ganz änderbar und löschbar (App- und Google-Termine)
     ) {
     }
 
@@ -65,7 +65,7 @@ final class AppCalendar implements CalendarSource
             $out[] = new Event('app-' . $row['id'], $row['title'], $s->setTimezone($this->tz),
                 (new DateTimeImmutable($row['end_at']))->setTimezone($this->tz), (bool) $row['all_day'],
                 $row['location'], $row['description'], 'familie',
-                array_map('intval', json_decode((string) $row['profile_ids'], true) ?: []), $row['image']);
+                array_map('intval', json_decode((string) $row['profile_ids'], true) ?: []), $row['image'], editable: true);
         }
         return $out;
     }

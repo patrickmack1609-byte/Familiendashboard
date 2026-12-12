@@ -27,6 +27,8 @@ final class App
     private ?Request $request = null;
     /** @var callable|null Zertifikat laden (Tests) */
     private $alexaFetch = null;
+    /** @var \Closure|null Anfragen an Google (Tests ersetzen sie) */
+    private ?\Closure $googleHttp = null;
 
     public function __construct(
         public readonly Config $config,
@@ -34,8 +36,10 @@ final class App
         ?callable $calendarFactory = null,
         ?callable $pushTransport = null,
         ?callable $alexaFetch = null,
+        ?callable $googleHttp = null,
     ) {
         $this->alexaFetch = $alexaFetch;
+        $this->googleHttp = $googleHttp ? \Closure::fromCallable($googleHttp) : null;
         $this->pushTransport = $pushTransport;
         $this->pdo = Db::connect($config->dbPath);
         Db::init($this->pdo, $config->seedFile);
@@ -99,6 +103,8 @@ final class App
             ['POST', '#^/calendar/events$#', fn () => $this->addEvent($r, $auth)],
             ['PATCH', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->updateEvent($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
+            ['PATCH', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->updateGoogleEvent($r, $auth, $a['id'])],
+            ['DELETE', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->deleteGoogleEvent($r, $auth, $a['id'])],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
@@ -338,12 +344,28 @@ final class App
     {
         if ($this->calendarFactory) {
             $external = ($this->calendarFactory)($today);
+        } elseif ($google = $this->google()) {
+            $external = $google;
         } else {
             $ids = fn (string $role) => array_map('intval', array_column(
                 $this->rows('SELECT id FROM profiles WHERE role = ? ORDER BY id', [$role]), 'id'));
             $external = new DemoCalendar($this->tz, $ids('child'), $ids('parent'), $today);
         }
         return new MergedCalendar([$external, new AppCalendar($this->pdo, $this->tz)]);
+    }
+
+    /** Google-Kalender „Familie“, wenn eingerichtet (Kalender-ID in config.php und Schlüsseldatei vorhanden). */
+    private function google(): ?GoogleCalendar
+    {
+        if ($this->config->googleCalendarId === '' || (!$this->googleHttp && !is_file($this->config->googleKey()))) {
+            return null;
+        }
+        $people = [];
+        foreach ($this->rows('SELECT id, name FROM profiles ORDER BY id') as $p) {
+            $people[mb_strtolower(trim($p['name']))] = (int) $p['id'];
+        }
+        return new GoogleCalendar($this->config->googleCalendarId, $this->config->googleKey(),
+            dirname($this->config->dbPath) . '/google-cache', $this->tz, $people, $this->googleHttp, $this->clock);
     }
 
     private function calendar(Request $r, Auth $auth): Response
@@ -402,7 +424,7 @@ final class App
                 'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
                 'start' => $e->start->format(DATE_ATOM), 'end' => $e->end->format(DATE_ATOM), 'all_day' => $e->allDay,
                 'location' => $e->location, 'description' => $e->description, 'calendar' => $e->calendar,
-                'profile_ids' => $e->profileIds,
+                'profile_ids' => $e->profileIds, 'editable' => $e->editable, 'recurring' => $e->recurring,
                 'note' => $n['note'] ?? '', 'bring' => $n['bring'] ?? '', 'pickup' => $n['pickup'] ?? '',
             ];
         }
@@ -513,9 +535,9 @@ final class App
         return $in['all_day'] ? $this->germanDay($in['start']) : $this->germanDay($in['start']) . ', ' . $in['time'] . ' Uhr';
     }
 
-    private function eventResponse(int $id, array $in, int $status = 200): Response
+    private function eventResponse(string $id, array $in, int $status = 200): Response
     {
-        return Response::json(['id' => "app-$id", 'title' => $in['title'], 'start' => $in['start']->format(DATE_ATOM),
+        return Response::json(['id' => $id, 'title' => $in['title'], 'start' => $in['start']->format(DATE_ATOM),
             'end' => $in['end']->format(DATE_ATOM), 'all_day' => $in['all_day'], 'profile_ids' => $in['ids'],
             'location' => $in['location'], 'description' => $in['description']], $status);
     }
@@ -526,11 +548,16 @@ final class App
         $profile = $auth->requireParent();
         $b = $r->json();
         $in = $this->eventInput($b);
-        $this->pdo->prepare('INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, location, description, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$in['title'], mb_substr($this->str($b['image'] ?? ''), 0, 16), $in['start']->format(DATE_ATOM), $in['end']->format(DATE_ATOM),
-                (int) $in['all_day'], json_encode($in['ids']), $in['location'], $in['description'], $profile['name']]);
-        $id = (int) $this->pdo->lastInsertId();
+        if ($google = $this->google()) {
+            // Neue Termine landen im Google-Kalender „Familie“ und sind so auch auf den Handys zu sehen
+            $id = $google->create($in);
+        } else {
+            $this->pdo->prepare('INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, location, description, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$in['title'], mb_substr($this->str($b['image'] ?? ''), 0, 16), $in['start']->format(DATE_ATOM), $in['end']->format(DATE_ATOM),
+                    (int) $in['all_day'], json_encode($in['ids']), $in['location'], $in['description'], $profile['name']]);
+            $id = 'app-' . $this->pdo->lastInsertId();
+        }
         $this->push()->notifyParents([
             'title' => "📅 Neuer Termin von {$profile['name']}",
             'body' => "{$in['title']} · {$this->eventWhen($in)}",
@@ -556,7 +583,32 @@ final class App
             'body' => "{$in['title']} · {$this->eventWhen($in)}",
             'url' => '/#kalender', 'tag' => "event-$id",
         ], exceptProfileId: (int) $profile['id']);
-        return $this->eventResponse($id, $in);
+        return $this->eventResponse("app-$id", $in);
+    }
+
+    /** Elternteil (auch an der Küche nach PIN) ändert einen Termin im Google-Kalender, bei Serien nur dieses eine Mal. */
+    private function updateGoogleEvent(Request $r, Auth $auth, string $googleId): Response
+    {
+        $profile = $auth->requireParent();
+        $google = $this->google() ?? throw new HttpError(404, 'Der Google-Kalender ist nicht eingerichtet');
+        $in = $this->eventInput($r->json());
+        $google->update($googleId, $in);
+        $this->push()->notifyParents([
+            'title' => "✏️ Termin geändert von {$profile['name']}",
+            'body' => "{$in['title']} · {$this->eventWhen($in)}",
+            'url' => '/#kalender', 'tag' => "event-g-$googleId",
+        ], exceptProfileId: (int) $profile['id']);
+        return $this->eventResponse("g-$googleId", $in);
+    }
+
+    /** Termin im Google-Kalender löschen; ?serie=1 löscht bei einem Serientermin die ganze Serie. */
+    private function deleteGoogleEvent(Request $r, Auth $auth, string $googleId): Response
+    {
+        $auth->requireParent();
+        $google = $this->google() ?? throw new HttpError(404, 'Der Google-Kalender ist nicht eingerichtet');
+        $google->delete($googleId, ($r->query['serie'] ?? '') === '1');
+        $this->pdo->prepare('DELETE FROM event_notes WHERE event_id = ?')->execute(["g-$googleId"]);
+        return Response::json(['deleted' => "g-$googleId"]);
     }
 
     private function deleteEvent(Auth $auth, int $id): Response
@@ -593,9 +645,14 @@ final class App
             fn (DateTimeImmutable $from, DateTimeImmutable $to) => $this->calendarSource($today)->events($from, $to),
             function (string $title, DateTimeImmutable $start, DateTimeImmutable $end, bool $allDay): void {
                 // Wie ein Termin aus der App: ganze Familie, beide Eltern bekommen eine Mitteilung
-                $this->pdo->prepare('INSERT INTO app_events (title, start_at, end_at, all_day, profile_ids, created_by) VALUES (?, ?, ?, ?, ?, ?)')
-                    ->execute([$title, $start->format(DATE_ATOM), $end->format(DATE_ATOM), (int) $allDay, '[]', 'Alexa']);
-                $id = (int) $this->pdo->lastInsertId();
+                if ($google = $this->google()) {
+                    $id = $google->create(['title' => $title, 'start' => $start, 'end' => $end, 'all_day' => $allDay,
+                        'ids' => [], 'location' => '', 'description' => '']);
+                } else {
+                    $this->pdo->prepare('INSERT INTO app_events (title, start_at, end_at, all_day, profile_ids, created_by) VALUES (?, ?, ?, ?, ?, ?)')
+                        ->execute([$title, $start->format(DATE_ATOM), $end->format(DATE_ATOM), (int) $allDay, '[]', 'Alexa']);
+                    $id = 'app-' . $this->pdo->lastInsertId();
+                }
                 $this->push()->notifyParents(['title' => '📅 Neuer Termin über Alexa',
                     'body' => $title . ' · ' . $this->germanDay($start) . ($allDay ? '' : ', ' . $start->format('H:i') . ' Uhr'),
                     'url' => '/#kalender', 'tag' => "event-$id"]);

@@ -1,6 +1,6 @@
 // Termin anlegen und bearbeiten (Eltern-App und Küchen-Display nach Eltern-PIN).
-// In der App angelegte Termine (id "app-…") sind ganz änderbar; Termine aus dem
-// Familien-/Google-Kalender nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
+// Termine aus der App („app-…“) und aus dem Google-Kalender „Familie“ („g-…“) sind ganz änderbar
+// und löschbar; andere (z. B. Beispieltermine) nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
 
 import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton } from "./ui.js";
 
@@ -12,7 +12,8 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
  */
 export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false }) {
-  const isApp = !e || String(e.id).startsWith("app-");
+  const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
+  const series = !!e?.recurring;
   const msg = h("p", { class: "error", hidden: true });
   const fail = (text) => { msg.textContent = text; msg.hidden = false; };
   const text = (value, placeholder) => h("input", { value: value || "", placeholder, "aria-label": placeholder, inputmode: kitchen ? "none" : null });
@@ -56,7 +57,7 @@ export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitch
   const form = h("form", { class: "event-form", onsubmit: save },
     isApp ? title : h("p", { class: "quiet" }, "Dieser Termin kommt aus dem Familienkalender. Titel und Uhrzeit dort ändern, hier die Zusatzinfos."),
     isApp ? h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end) : null,
-    isApp ? h("p", { class: "quiet hint" }, "Ohne Uhrzeit = ganztägig.") : null,
+    isApp ? h("p", { class: "quiet hint" }, series ? "Ohne Uhrzeit = ganztägig. Teil einer Serie: Änderungen gelten nur für diesen einen Termin." : "Ohne Uhrzeit = ganztägig.") : null,
     isApp ? place : null,
     isApp
       ? h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
@@ -68,8 +69,11 @@ export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitch
     h("div", { class: "actions left" },
       h("button", { class: "btn" }, e ? "Speichern" : "Termin anlegen"),
       onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen") : null,
-      e && isApp ? confirmButton("Termin löschen", "Wirklich löschen?", async () => {
+      e && isApp ? confirmButton(series ? "Nur diesen Termin löschen" : "Termin löschen", "Wirklich löschen?", async () => {
         try { await api(`/calendar/events/${e.id}`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null,
+      e && isApp && series ? confirmButton("Ganze Serie löschen", "Alle Termine dieser Serie löschen?", async () => {
+        try { await api(`/calendar/events/${e.id}?serie=1`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
       }) : null,
       isApp ? h("span", { class: "quiet" }, "Der andere Elternteil bekommt eine Mitteilung.") : null));
 
