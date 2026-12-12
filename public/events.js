@@ -11,8 +11,9 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param onCancel  Abbrechen (optional)
  * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
  * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
+ * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
  */
-export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null }) {
+export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "" }) {
   const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
   const series = !!e?.recurring;
   const msg = h("p", { class: "error", hidden: true });
@@ -21,7 +22,7 @@ export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitch
 
   const title = text(e?.title, "Was?");
   const date = dateField(e ? isoDate(new Date(e.start)) : (day || isoDate(new Date())));
-  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : "");
+  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : at);
   const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : "");
   const place = text(e?.location, "Ort");
   const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: !!e?.profile_ids?.includes(p.id) })]);

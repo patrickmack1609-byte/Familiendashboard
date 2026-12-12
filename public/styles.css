@@ -169,18 +169,27 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-range-btn.active { background: var(--grad); color: #fff; }
 /* Tagesansicht */
 .k-dayview { display: grid; grid-template-columns: 1fr 260px; gap: 8px; padding: 8px; min-height: 0; }
-.k-dv-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-content: start; gap: 8px; overflow: auto; min-height: 0; }
-.k-dv-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; text-align: left; padding: 12px 14px; border-radius: 18px;
-  border: 0; border-left: 6px solid var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card-hi, var(--card))); color: var(--ink); font: inherit; }
-.k-dv-pic { font-size: 2.4rem; line-height: 1; }
-.k-dv-main { display: grid; gap: 3px; min-width: 0; }
-.k-dv-time { color: var(--quiet); font-weight: 600; }
-.k-dv-title { font-size: 1.3rem; line-height: 1.2; overflow-wrap: break-word; }
-.k-dv-info { font-size: .95rem; }
-.k-dv-who { display: flex; flex-wrap: wrap; gap: 4px; justify-content: end; max-width: 84px; }
-.k-dv-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 8px; padding: 40px 0; color: var(--quiet); }
-.k-dv-empty-pic { font-size: 3rem; }
-.k-dv-meals { background: var(--card); border-radius: 20px; padding: 12px; display: grid; align-content: start; gap: 8px; }
+.k-timeline { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--card); border-radius: 20px; overflow: hidden; }
+.k-tl-allday { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.k-tl-allday .k-tl-label { position: static; width: 56px; flex: none; transform: none; font-size: .75rem; }
+.k-tl-allday-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.k-tl-chip { border: 0; border-radius: 10px; padding: 6px 10px; background: color-mix(in srgb, var(--c) 40%, var(--card-hi, var(--card))); color: var(--ink); font: inherit; font-weight: 600; }
+.k-tl-scroll { --hour: 60px; overflow-y: auto; min-height: 0; position: relative; scroll-behavior: auto; }
+.k-tl-body { position: relative; height: calc(var(--hour) * 24); margin-right: 8px; }
+.k-tl-hour { position: absolute; left: 0; right: 0; height: var(--hour); }
+.k-tl-label { position: absolute; left: 0; width: 56px; text-align: right; padding-right: 8px; transform: translateY(-50%); color: var(--quiet); font-size: .85rem; }
+.k-tl-slot { position: absolute; left: 64px; right: 0; top: 0; bottom: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; padding: 0; min-height: 0; }
+.k-tl-slot:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.k-tl-events { position: absolute; left: 64px; right: 0; top: 0; bottom: 0; pointer-events: none; }
+.k-tl-event { pointer-events: auto; position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; min-height: 0; line-height: 1.2; gap: 1px; overflow: hidden; text-align: left;
+  border: 0; border-left: 5px solid var(--c); border-radius: 10px; padding: 4px 8px; margin-top: 1px; background: color-mix(in srgb, var(--c) 45%, var(--card-hi, var(--card))); color: var(--ink); font: inherit; }
+.k-tl-event.short { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; }
+.k-tl-title { font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.k-tl-time, .k-tl-info { font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.k-tl-who { display: flex; gap: 3px; }
+.k-tl-now { position: absolute; left: 58px; right: 0; height: 2px; background: #fff; pointer-events: none; z-index: 2; }
+.k-tl-now::before { content: ""; position: absolute; left: -6px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.k-dv-meals { background: var(--card); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .k-dv-meals h3 { margin: 0; font-size: 1.05rem; }
 .k-dv-meal { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font: inherit; }
 /* Monatsansicht */
@@ -626,13 +635,17 @@ progress { accent-color: var(--accent); }
   .k-range { padding: 2px; }
   .k-range-btn { height: 38px; padding: 0 10px; font-size: .85rem; }
   .k-dayview { grid-template-columns: 1fr 200px; gap: 6px; padding: 6px; }
-  .k-dv-events { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
-  .k-dv-card { padding: 8px 10px; gap: 8px; border-radius: 14px; }
-  .k-dv-pic { font-size: 1.8rem; }
-  .k-dv-title { font-size: 1.05rem; }
-  .k-dv-info, .k-dv-time { font-size: .82rem; }
-  .k-dv-who .face { --size: 28px !important; }
   .k-dv-meals { padding: 8px; border-radius: 14px; }
+  .k-timeline { border-radius: 14px; }
+  .k-tl-scroll { --hour: 48px; }
+  .k-tl-label { width: 46px; font-size: .75rem; padding-right: 6px; }
+  .k-tl-slot, .k-tl-events { left: 52px; }
+  .k-tl-now { left: 47px; }
+  .k-tl-event { padding: 2px 6px; border-radius: 8px; border-left-width: 4px; }
+  .k-tl-title { font-size: .9rem; }
+  .k-tl-time, .k-tl-info { font-size: .75rem; }
+  .k-tl-who .face { --size: 20px !important; }
+  .k-tl-chip { padding: 4px 8px; font-size: .85rem; }
   .k-month { gap: 3px; padding: 3px 4px 4px; }
   .k-mhead { font-size: .72rem; }
   .k-mcell { padding: 2px 4px; border-radius: 8px; font-size: .7rem; gap: 1px; }

@@ -149,22 +149,70 @@ function weekGrid(events, meals = []) {
   }));
 }
 
-// ---------- Tagesansicht: Termine groß mit allen Infos, daneben das Essen ----------
+// ---------- Tagesansicht: Zeitleiste wie im Google-Kalender, daneben das Essen ----------
 
 function dayView(events, meals = []) {
   const key = iso(state.day);
-  const items = events.filter((e) => iso(new Date(e.start)) === key)
-    .sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start));
+  const dayStart = startOfDay(state.day);
+  const dayEnd = addDays(dayStart, 1);
+  const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
+  const allDay = mine.filter((e) => e.all_day).sort((a, b) => a.title.localeCompare(b.title));
+  const timed = mine.filter((e) => !e.all_day).map((e) => {
+    const s = Math.max(0, (new Date(e.start) - dayStart) / 60000);
+    const end = Math.min(1440, (new Date(e.end || e.start) - dayStart) / 60000);
+    return { e, s, end: Math.max(end, s + 30) };   // kurze Termine mindestens eine halbe Stunde hoch
+  }).sort((a, b) => a.s - b.s || b.end - a.end);
+  layoutColumns(timed);
   const isToday = key === iso(new Date());
   const past = key < iso(new Date());
+  const minutes = (d) => d.getHours() * 60 + d.getMinutes();
+
+  const now = isToday ? h("div", { class: "k-tl-now", "aria-hidden": "true" }) : null;
+  const paintNow = () => { if (now) now.style.top = `calc(var(--hour) * ${minutes(new Date()) / 60})`; };
+  paintNow();
+  state.paintNow = paintNow;
+
+  const hours = Array.from({ length: 24 }, (_, hr) => {
+    const at = `${String(hr).padStart(2, "0")}:00`;
+    return h("div", { class: "k-tl-hour", style: `top: calc(var(--hour) * ${hr})` },
+      h("span", { class: "k-tl-label" }, hr ? at : ""),
+      h("button", { class: "k-tl-slot", "aria-label": `Termin um ${at} Uhr anlegen`, disabled: past, onclick: () => newEvent(key, at) }));
+  });
+  const blocks = timed.map(({ e, s, end, col, cols }) => {
+    const who = people(e);
+    const color = who.length === 1 ? who[0].color : "var(--accent)";
+    const short = end - s < 50;
+    const roomy = end - s >= 90;
+    return h("button", {
+      class: `k-tl-event ${short ? "short" : ""}`,
+      style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${(end - s) / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 4px)`,
+      onclick: () => showEvent(e),
+    },
+      h("span", { class: "k-tl-title" }, h("span", { "aria-hidden": "true" }, e.image ? `${e.image} ` : ""), e.title),
+      h("span", { class: "k-tl-time" }, `${timeOf(e.start)}–${timeOf(e.end)}`, e.location ? ` · ${e.location}` : ""),
+      !roomy ? null : h("span", { class: "k-tl-who" }, who.length ? who.map((p) => face(p, 26)) : h("span", { class: "k-all" }, "Alle")),
+      roomy && e.bring ? h("span", { class: "k-tl-info" }, `🎒 ${e.bring}`) : null);
+  });
+  const scroller = h("div", { class: "k-tl-scroll" },
+    h("div", { class: "k-tl-body" }, hours, h("div", { class: "k-tl-events" }, blocks), now));
+  // Start: eine Stunde vor jetzt (heute), sonst kurz vor dem ersten Termin, sonst 7 Uhr
+  const startHour = isToday ? minutes(new Date()) / 60 - 1 : timed.length ? timed[0].s / 60 - 0.5 : 7;
+  requestAnimationFrame(() => {
+    const hourPx = parseFloat(getComputedStyle(scroller).getPropertyValue("--hour")) || 56;
+    scroller.scrollTop = Math.max(0, startHour * hourPx);
+  });
+
   return h("div", { class: `k-dayview ${isToday ? "today" : ""}` },
-    h("section", { class: "k-dv-events" },
-      items.length
-        ? items.map(dayCard)
-        : h("div", { class: "k-dv-empty" },
-            h("span", { class: "k-dv-empty-pic", "aria-hidden": "true" }, "🌤️"),
-            h("p", {}, "Keine Termine"),
-            past ? null : h("button", { class: "btn", onclick: () => newEvent(key) }, "＋ Termin anlegen"))),
+    h("section", { class: "k-timeline" },
+      allDay.length
+        ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
+            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => {
+              const who = people(e);
+              return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
+                e.image ? `${e.image} ` : "", e.title);
+            })))
+        : null,
+      scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Essen" },
       h("h3", {}, "🍽️ Essen"),
       SLOTS.map(([slot, icon, name]) => {
@@ -175,18 +223,24 @@ function dayView(events, meals = []) {
       })));
 }
 
-function dayCard(e) {
-  const who = people(e);
-  const color = who.length === 1 ? who[0].color : "var(--accent)";
-  return h("button", { class: "k-dv-card", style: `--c:${color}`, onclick: () => showEvent(e) },
-    h("span", { class: "k-dv-pic", "aria-hidden": "true" }, e.image),
-    h("span", { class: "k-dv-main" },
-      h("span", { class: "k-dv-time" }, e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
-      h("strong", { class: "k-dv-title" }, e.title),
-      e.location ? h("span", { class: "k-dv-info" }, `📍 ${e.location}`) : null,
-      e.bring ? h("span", { class: "k-dv-info" }, `🎒 ${e.bring}`) : null,
-      e.pickup ? h("span", { class: "k-dv-info" }, `🚗 ${e.pickup}`) : null),
-    h("span", { class: "k-dv-who" }, who.length ? who.map((p) => face(p, 36)) : h("span", { class: "k-all" }, "Alle")));
+/** Überlappende Termine nebeneinander: jede Gruppe von Überschneidungen teilt sich die Breite. */
+function layoutColumns(items) {
+  let group = [], groupEnd = -1;
+  const flush = () => {
+    const cols = Math.max(1, ...group.map((x) => x.col + 1));
+    for (const x of group) x.cols = cols;
+    group = [];
+  };
+  for (const it of items) {
+    if (it.s >= groupEnd && group.length) flush();
+    const used = new Set(group.filter((x) => x.end > it.s).map((x) => x.col));
+    let c = 0;
+    while (used.has(c)) c++;
+    it.col = c;
+    group.push(it);
+    groupEnd = Math.max(groupEnd, it.end);
+  }
+  if (group.length) flush();
 }
 
 // ---------- Monatsansicht: Kalenderblatt, Tag antippen = Tagesansicht ----------
@@ -268,17 +322,17 @@ function showEvent(e) {
 }
 
 /** Neuer Termin an der Küchenwand (geht in den Google-Kalender „Familie“, wenn eingerichtet). */
-function newEvent(day) {
+function newEvent(day, at = "") {
   touch();
   closeEvent();
   const body = h("div", { class: "k-card" });
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } }, body);
   document.querySelector(".kitchen")?.append(card);
-  editEvent(null, body, day);
+  editEvent(null, body, day, at);
 }
 
 /** Anlegen/Bearbeiten an der Küchenwand: erst Eltern-PIN, nach dem Speichern sofort wieder sperren. */
-function editEvent(e, cardBody, day = null) {
+function editEvent(e, cardBody, day = null, at = "") {
   touch();
   const done = async () => {
     closeEvent();
@@ -290,7 +344,7 @@ function editEvent(e, cardBody, day = null) {
   const show = () => cardBody.replaceChildren(
     e ? h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, `${e.title} bearbeiten`))
       : h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, "📅"), h("h2", {}, "Neuer Termin")),
-    eventEditor({ e, day, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
+    eventEditor({ e, day, at, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
   if (state.ctx.me.parent_unlocked) return show();
   const gate = h("div");
   cardBody.replaceChildren(h("h2", {}, e ? "🔒 Termin bearbeiten" : "🔒 Neuer Termin"), gate);
@@ -519,6 +573,7 @@ function startTimers() {
   document.addEventListener("pointerdown", touch, { capture: true });
   state.timers.push(setInterval(() => {
     state.paintClock?.();
+    if (state.range === "day") state.paintNow?.();
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Grundansicht: aktuelle Woche, nichts geöffnet
