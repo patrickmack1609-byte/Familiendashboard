@@ -75,6 +75,9 @@ export async function renderKitchen(app, ctx) {
       h("button", { class: "k-btn", "aria-label": "Nächste Woche", onclick: () => moveWeek(1) }, "›"),
       thisWeek ? null : h("button", { class: "k-btn text", onclick: () => { state.week = mondayOf(new Date()); redraw(); } }, "Heute")),
     h("nav", { class: "k-actions" },
+      state.view === "calendar"
+        ? h("button", { class: "k-btn text k-new-event", onclick: () => newEvent(thisWeek ? iso(new Date()) : iso(state.week)) }, "＋ Termin")
+        : null,
       h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
         "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
       h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
@@ -111,7 +114,8 @@ function weekGrid(events, meals = []) {
     const items = byDay.get(key).sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start));
     const past = key < today;
     return h("section", { class: `k-day ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
-      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate())),
+      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
+        past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
       h("div", { class: "k-events" },
         items.length ? items.map(eventChip) : h("div", { class: "k-free", "aria-label": "frei" }, "·")),
       mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
@@ -158,8 +162,18 @@ function showEvent(e) {
   document.querySelector(".kitchen")?.append(card);
 }
 
-/** Bearbeiten an der Küchenwand: erst Eltern-PIN, nach dem Speichern sofort wieder sperren. */
-function editEvent(e, cardBody) {
+/** Neuer Termin an der Küchenwand (geht in den Google-Kalender „Familie“, wenn eingerichtet). */
+function newEvent(day) {
+  touch();
+  closeEvent();
+  const body = h("div", { class: "k-card" });
+  const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } }, body);
+  document.querySelector(".kitchen")?.append(card);
+  editEvent(null, body, day);
+}
+
+/** Anlegen/Bearbeiten an der Küchenwand: erst Eltern-PIN, nach dem Speichern sofort wieder sperren. */
+function editEvent(e, cardBody, day = null) {
   touch();
   const done = async () => {
     closeEvent();
@@ -169,12 +183,13 @@ function editEvent(e, cardBody) {
     redraw();
   };
   const show = () => cardBody.replaceChildren(
-    h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, `${e.title} bearbeiten`)),
-    eventEditor({ e, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
+    e ? h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, `${e.title} bearbeiten`))
+      : h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, "📅"), h("h2", {}, "Neuer Termin")),
+    eventEditor({ e, day, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
   if (state.ctx.me.parent_unlocked) return show();
   const gate = h("div");
-  cardBody.replaceChildren(h("h2", {}, "🔒 Termin bearbeiten"), gate);
-  parentGate(gate, "Termine bearbeiten nur Eltern. Wer bist du?", show, closeEvent);
+  cardBody.replaceChildren(h("h2", {}, e ? "🔒 Termin bearbeiten" : "🔒 Neuer Termin"), gate);
+  parentGate(gate, e ? "Termine bearbeiten nur Eltern. Wer bist du?" : "Termine anlegen nur Eltern. Wer bist du?", show, closeEvent);
 }
 
 // ---------- Seitenleiste: Listen und Budget ----------

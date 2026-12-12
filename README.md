@@ -154,5 +154,6 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Profilfotos (per Skript, privat in `data/fotos/`)
 - [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
 - [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
-- [ ] Pi 3 B+ als Kiosk einrichten (Anleitung), Termine am Küchen-Display anlegen (braucht Google-Kalender)
+- [x] Termine am Küchen-Display anlegen („＋ Termin“ oben oder „+“ am Tag, nach Eltern-PIN; geht in den Google-Kalender)
+- [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
 - [ ] CSV-Import der Kontoumsätze ins Budget

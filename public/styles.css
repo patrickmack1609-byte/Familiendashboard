@@ -163,6 +163,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-day.today .k-dayhead span { color: var(--accent); }
 .k-events { display: grid; align-content: start; gap: 6px; padding: 4px 6px 8px; overflow-y: auto; }
 .k-free { color: var(--line); text-align: center; font-size: 2rem; }
+.k-day-add { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font-size: 1.3rem; line-height: 1; padding: 0; }
 .k-event { text-align: left; background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 5px solid var(--c);
   border-radius: 10px; padding: 6px 8px; color: var(--ink); display: grid; gap: 3px; }
 .k-event.allday { background: color-mix(in srgb, var(--c) 30%, var(--card)); }
@@ -522,6 +523,8 @@ progress { accent-color: var(--accent); }
 .k-btn { background: var(--card-hi); border: 1px solid var(--line); border-radius: 18px; color: var(--ink); }
 .k-btn.active { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgb(106 76 255 / .4); }
 .k-weeknav .k-btn { border-radius: 50%; }
+.k-btn.k-new-event { background: var(--grad); color: #fff; border-color: transparent; font-weight: 600; }
+.k-dayhead { align-items: center; }
 .k-clock strong { font-weight: 700; }
 .k-grid { background: var(--bg); }
 .k-day { border-radius: 20px; }
@@ -582,6 +585,7 @@ progress { accent-color: var(--accent); }
   .k-who .face { --size: 20px !important; border-width: 1px; }
   .k-all, .k-note { font-size: .7rem; }
   .k-free { font-size: 1.4rem; }
+  .k-day-add { width: 30px; height: 30px; font-size: 1.1rem; }
   .k-meals { font-size: .75rem; padding: 3px 5px; }
   .k-meal-slots { gap: 4px; padding: 2px 4px 4px; }
   .k-meal-slot { padding: 4px; gap: 4px; border-radius: 8px; }

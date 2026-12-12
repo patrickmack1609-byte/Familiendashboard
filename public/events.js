@@ -10,8 +10,9 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param onDone    nach Speichern/Löschen
  * @param onCancel  Abbrechen (optional)
  * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
+ * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
  */
-export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false }) {
+export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null }) {
   const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
   const series = !!e?.recurring;
   const msg = h("p", { class: "error", hidden: true });
@@ -19,7 +20,7 @@ export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitch
   const text = (value, placeholder) => h("input", { value: value || "", placeholder, "aria-label": placeholder, inputmode: kitchen ? "none" : null });
 
   const title = text(e?.title, "Was?");
-  const date = dateField(e ? isoDate(new Date(e.start)) : isoDate(new Date()));
+  const date = dateField(e ? isoDate(new Date(e.start)) : (day || isoDate(new Date())));
   const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : "");
   const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : "");
   const place = text(e?.location, "Ort");
