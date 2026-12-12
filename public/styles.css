@@ -163,6 +163,36 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-day.today .k-dayhead span { color: var(--accent); }
 .k-events { display: grid; align-content: start; gap: 6px; padding: 4px 6px 8px; overflow-y: auto; }
 .k-free { color: var(--line); text-align: center; font-size: 2rem; }
+/* Wochenansicht als Zeitleiste (07:00–19:00 sichtbar, jede Spalte einzeln scrollbar) */
+.k-wgrid { grid-template-rows: auto auto 1fr auto; }
+.k-wgrid .k-wday { grid-row: span 4; grid-template-rows: subgrid; gap: 0; }
+.k-wt-allday { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 4px 3px; min-width: 0; }
+.k-wt-allday:empty { padding: 0; }
+.k-wt-allday .k-tl-chip { padding: 2px 6px; font-size: .75rem; border-radius: 7px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 0; }
+.k-wt-wrap { position: relative; min-height: 0; }
+.k-wt-scroll { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; }
+.k-wt-scroll::-webkit-scrollbar { display: none; }
+.k-wt-body { position: relative; height: calc(var(--hour, 40px) * 24); }
+.k-wt-hour { position: absolute; left: 0; right: 0; height: var(--hour, 40px); }
+.k-wt-label { position: absolute; left: 3px; top: 1px; font-size: .62rem; color: var(--quiet); pointer-events: none; }
+.k-wt-slot { position: absolute; inset: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; padding: 0; min-height: 0; }
+.k-wt-slot:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.k-wt-events { position: absolute; left: 18px; right: 3px; top: 0; bottom: 0; pointer-events: none; }
+.k-wt-event { pointer-events: auto; position: absolute; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 1px; min-height: 0; overflow: hidden;
+  text-align: left; border: 0; border-left: 4px solid var(--c); border-radius: 8px; padding: 2px 4px; margin-top: 1px;
+  background: color-mix(in srgb, var(--c) 45%, var(--card-hi, var(--card))); color: var(--ink); font: inherit; font-size: .8rem; line-height: 1.15; }
+.k-wt-event.short { flex-direction: row; align-items: center; gap: 4px; padding-top: 0; padding-bottom: 0; }
+.k-wt-event.short .k-wt-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.k-wt-title { font-weight: 700; overflow-wrap: anywhere; hyphens: auto; }
+.k-wt-time { font-size: .72rem; opacity: .85; }
+.k-wt-event .k-who .face { --size: 22px !important; }
+.k-wt-now { left: 14px; }
+.k-wt-now::before { left: -4px; top: -3px; width: 8px; height: 8px; }
+.k-wt-more { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; border: 0; border-radius: 999px; padding: 2px 8px; min-height: 0;
+  font: inherit; font-size: .7rem; font-weight: 600; white-space: nowrap; background: #6a4cff; color: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .4); }
+.k-wt-more.up { top: 3px; }
+.k-wt-more.down { bottom: 3px; }
+.k-wt-more[hidden] { display: none; }
 /* Umschalter Tag | Woche | Monat */
 .k-range { display: flex; background: var(--card-hi, var(--bg)); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
 .k-range-btn { border: 0; background: none; color: var(--quiet); font: inherit; font-weight: 600; font-size: 1rem; padding: 0 16px; height: 48px; border-radius: 999px; }
@@ -630,6 +660,11 @@ progress { accent-color: var(--accent); }
   .k-all, .k-note { font-size: .7rem; }
   .k-free { font-size: 1.4rem; }
   .k-day-add { width: 30px; height: 30px; font-size: 1.1rem; }
+  .k-wt-event { font-size: .72rem; padding: 1px 3px; border-left-width: 3px; border-radius: 6px; }
+  .k-wt-time { font-size: .65rem; }
+  .k-wt-event .k-who .face { --size: 18px !important; }
+  .k-wt-events { left: 15px; right: 2px; }
+  .k-wt-label { font-size: .56rem; left: 2px; }
   .k-btn .lbl { display: none; }
   .k-btn.text:has(.lbl) { padding: 0; min-width: 44px; font-size: 1.2rem; }
   .k-range { padding: 2px; }

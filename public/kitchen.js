@@ -131,29 +131,12 @@ export async function renderKitchen(app, ctx) {
 
 // ---------- Wochenansicht ----------
 
-function weekGrid(events, meals = []) {
-  const today = iso(new Date());
-  const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
-  const byDay = new Map(days.map((d) => [iso(d), []]));
-  for (const e of events) byDay.get(iso(new Date(e.start)))?.push(e);
-  return h("div", { class: "k-grid" }, days.map((d, i) => {
-    const key = iso(d);
-    const items = byDay.get(key).sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start));
-    const past = key < today;
-    return h("section", { class: `k-day ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
-      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
-        past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
-      h("div", { class: "k-events" },
-        items.length ? items.map(eventChip) : h("div", { class: "k-free", "aria-label": "frei" }, "·")),
-      mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
-  }));
-}
+// Wochenansicht als Zeitleiste: jede Tagesspalte zeigt 07:00–19:00 und lässt sich einzeln scrollen
+const WEEK_FROM = 7, WEEK_TO = 19;
 
-// ---------- Tagesansicht: Zeitleiste wie im Google-Kalender, daneben das Essen ----------
-
-function dayView(events, meals = []) {
-  const key = iso(state.day);
-  const dayStart = startOfDay(state.day);
+/** Termine eines Tages: ganztägige und zeitliche (mit Minuten ab Mitternacht und Spalten bei Überschneidung). */
+function splitDay(events, day) {
+  const dayStart = startOfDay(day);
   const dayEnd = addDays(dayStart, 1);
   const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
   const allDay = mine.filter((e) => e.all_day).sort((a, b) => a.title.localeCompare(b.title));
@@ -163,6 +146,90 @@ function dayView(events, meals = []) {
     return { e, s, end: Math.max(end, s + 30) };   // kurze Termine mindestens eine halbe Stunde hoch
   }).sort((a, b) => a.s - b.s || b.end - a.end);
   layoutColumns(timed);
+  return { allDay, timed };
+}
+
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+function weekGrid(events, meals = []) {
+  const today = iso(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
+  const scrollers = [];
+  let now = null;
+  const columns = days.map((d, i) => {
+    const key = iso(d);
+    const past = key < today;
+    const { allDay, timed } = splitDay(events, d);
+    const hours = Array.from({ length: 24 }, (_, hr) => h("div", { class: "k-wt-hour", style: `top: calc(var(--hour) * ${hr})` },
+      hr ? h("span", { class: "k-wt-label" }, String(hr).padStart(2, "0")) : null,
+      h("button", { class: "k-wt-slot", tabindex: "-1", "aria-label": `Termin am ${dateDe(d)} um ${hr} Uhr anlegen`, disabled: past,
+        onclick: () => newEvent(key, `${String(hr).padStart(2, "0")}:00`) })));
+    const blocks = timed.map(({ e, s, end, col, cols }) => {
+      const who = people(e);
+      const color = who.length === 1 ? who[0].color : "var(--accent)";
+      const len = end - s;
+      return h("button", {
+        class: `k-wt-event ${len < 50 ? "short" : ""}`,
+        style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${len / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 2px)`,
+        onclick: () => showEvent(e),
+      },
+        h("span", { class: "k-wt-title" }, e.image ? h("span", { class: "k-pic", "aria-hidden": "true" }, e.image) : null, e.title),
+        h("span", { class: "k-wt-time" }, timeOf(e.start)),
+        len >= 90 ? h("span", { class: "k-who" }, who.length ? who.map((p) => face(p, 22)) : h("span", { class: "k-all" }, "Alle")) : null);
+    });
+    const early = timed.filter((t) => t.end <= WEEK_FROM * 60);
+    const late = timed.filter((t) => t.s >= WEEK_TO * 60);
+    const body = h("div", { class: "k-wt-body" }, hours, h("div", { class: "k-wt-events" }, blocks));
+    if (key === today) { now = h("div", { class: "k-tl-now k-wt-now", "aria-hidden": "true" }); body.append(now); }
+    const scroller = h("div", { class: "k-wt-scroll" }, body);
+    const hourPx = () => parseFloat(scroller.style.getPropertyValue("--hour")) || 40;
+    const jump = (hour) => scroller.scrollTo({ top: hour * hourPx(), behavior: "smooth" });
+    const span = WEEK_TO - WEEK_FROM;
+    const up = early.length ? h("button", { class: "k-wt-more up", onclick: () => jump(Math.max(0, early[0].s / 60 - 0.25)) }, `▲ ${early.length} früher`) : null;
+    const down = late.length ? h("button", { class: "k-wt-more down", onclick: () => jump(Math.min(24 - span, Math.max(...late.map((t) => t.end)) / 60 - span + 0.25)) }, `▼ ${late.length} später`) : null;
+    // Hinweise nur, solange die Termine außerhalb des sichtbaren Bereichs liegen
+    const marks = () => {
+      const top = scroller.scrollTop / hourPx(), bottom = top + scroller.clientHeight / hourPx();
+      if (up) up.hidden = early.every((t) => t.s / 60 >= top - 0.01);
+      if (down) down.hidden = late.every((t) => t.end / 60 <= bottom + 0.01);
+    };
+    scroller.addEventListener("scroll", marks, { passive: true });
+    scrollers.push([scroller, marks]);
+    return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
+      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
+        past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
+      h("div", { class: "k-wt-allday" }, allDay.map((e) => {
+        const who = people(e);
+        return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
+          e.image ? `${e.image} ` : "", e.title);
+      })),
+      h("div", { class: "k-wt-wrap" }, scroller, up, down),
+      mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
+  });
+  const paintNow = () => { if (now) now.style.top = `calc(var(--hour) * ${nowMinutes() / 60})`; };
+  paintNow();
+  state.paintNow = paintNow;
+  // Stundenhöhe so, dass 07:00–19:00 genau in die Spalte passt; dann auf 07:00 scrollen
+  const fit = () => {
+    for (const [sc, marks] of scrollers) {
+      if (!sc.isConnected) continue;
+      const hour = Math.max(24, sc.clientHeight / (WEEK_TO - WEEK_FROM));
+      sc.style.setProperty("--hour", `${hour}px`);
+      sc.scrollTop = WEEK_FROM * hour;
+      marks();
+    }
+  };
+  requestAnimationFrame(fit);
+  if (!state.fitBound) { state.fitBound = true; window.addEventListener("resize", () => state.refit?.()); }
+  state.refit = fit;
+  return h("div", { class: "k-grid k-wgrid" }, columns);
+}
+
+// ---------- Tagesansicht: Zeitleiste wie im Google-Kalender, daneben das Essen ----------
+
+function dayView(events, meals = []) {
+  const key = iso(state.day);
+  const { allDay, timed } = splitDay(events, state.day);
   const isToday = key === iso(new Date());
   const past = key < iso(new Date());
   const minutes = (d) => d.getHours() * 60 + d.getMinutes();
@@ -283,17 +350,6 @@ function monthGrid(events) {
 
 function people(e) {
   return e.profile_ids.length ? e.profile_ids.map((id) => state.profiles[id]).filter(Boolean) : [];
-}
-
-function eventChip(e) {
-  const who = people(e);
-  const color = who.length === 1 ? who[0].color : "var(--accent)";
-  return h("button", { class: `k-event ${e.all_day ? "allday" : ""}`, style: `--c:${color}`, onclick: () => showEvent(e) },
-    h("span", { class: "k-time" }, e.all_day ? "ganztags" : timeOf(e.start)),
-    h("span", { class: "k-title" }, h("span", { class: "k-pic", "aria-hidden": "true" }, e.image), e.title),
-    h("span", { class: "k-who" }, who.length ? who.map((p) => face(p, 32)) : h("span", { class: "k-all" }, "Alle")),
-    e.bring ? h("span", { class: "k-note" }, `🎒 ${e.bring}`) : null,
-    e.pickup ? h("span", { class: "k-note" }, `🚗 ${e.pickup}`) : null);
 }
 
 function closeEvent() {
@@ -573,7 +629,7 @@ function startTimers() {
   document.addEventListener("pointerdown", touch, { capture: true });
   state.timers.push(setInterval(() => {
     state.paintClock?.();
-    if (state.range === "day") state.paintNow?.();
+    state.paintNow?.();
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Grundansicht: aktuelle Woche, nichts geöffnet
