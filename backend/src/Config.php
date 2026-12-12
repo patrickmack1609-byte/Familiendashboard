@@ -49,6 +49,12 @@ final class Config
         return dirname($this->dbPath) . '/fotos';
     }
 
+    /** Fotos der Rezepte (von Cookidoo geladen): privat, nicht im Web und nicht im Git */
+    public function recipePhotoDir(): string
+    {
+        return dirname($this->dbPath) . '/rezeptbilder';
+    }
+
     /** Schlüsseldatei des Google-Dienstkontos (neben der Datenbank, nie im Git und nicht im Web) */
     public function googleKey(): string
     {

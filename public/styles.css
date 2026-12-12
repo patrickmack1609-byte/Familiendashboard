@@ -848,3 +848,39 @@ progress { accent-color: var(--accent); }
 .plan-form .field > small { grid-column: 2; font-size: .75rem; }
 .plan-form .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
 .plan-form textarea { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm, 10px); border: 1px solid var(--line); background: var(--field, var(--card)); color: var(--ink); resize: vertical; }
+
+/* Gerichte mit Foto (was wir gern kochen, aus Cookidoo) */
+.has-photo { display: inline-grid; place-items: center; overflow: hidden; line-height: 0; }
+.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wish-tile .wish-pic.has-photo { width: 100%; aspect-ratio: 1; border-radius: 18px; }
+.wish-grid.meal .wish-tile.fav { padding: 8px 8px 12px; }
+.wish-mini .wish-pic.has-photo { width: 52px; height: 52px; border-radius: 14px; margin-top: 4px; }
+.wish-row .wish-pic.has-photo, .wish-kids .wish-pic.has-photo { width: 52px; height: 52px; border-radius: 14px; flex: none; }
+.meal-pic.has-photo, .k-meal-big.has-photo { padding: 0; }
+.meal-pic.has-photo { width: 44px; height: 44px; border-radius: 14px; flex: none; }
+.kid-meal-pic.has-photo { width: 72px; height: 72px; border-radius: 18px; }
+.k-meal-mini { display: inline-block; vertical-align: middle; }
+.k-meal-mini.has-photo { width: 1.5em; height: 1.5em; border-radius: 6px; }
+
+.meal-ideas { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md, 18px); padding: 12px; margin: 10px 0 14px; display: grid; gap: 8px; }
+.meal-ideas-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.meal-ideas-title .quiet { font-size: .8rem; }
+.meal-ideas-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; }
+.meal-idea { flex: none; width: 128px; display: grid; gap: 6px; padding: 6px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg, transparent);
+  color: var(--ink); text-align: left; cursor: pointer; scroll-snap-align: start; font: inherit; }
+.meal-idea.due { border-color: var(--accent); }
+.meal-idea.new { border-style: dashed; }
+.meal-idea-pic { width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; background: var(--grad-soft); display: grid; place-items: center; font-size: 2.2rem; }
+.meal-idea-text { display: grid; gap: 2px; }
+.meal-idea-text strong { font-size: .8rem; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meal-idea-text small { font-size: .7rem; color: var(--quiet); }
+.meal-idea.due small { color: var(--accent); }
+.meal-idea-pick { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.meal-idea-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.meal-idea-head strong { flex: 1; min-width: 10em; }
+.meal-idea-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.meal-quick.ideas { display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap; }
+.meal-quick.ideas:empty { display: none; }
+.meal-chip.idea { display: grid; gap: 4px; justify-items: center; width: 84px; height: auto; flex: none; padding: 4px; font-size: .7rem; line-height: 1.2; color: var(--ink); }
+.meal-chip-pic { width: 72px; height: 54px; border-radius: 10px; background: var(--grad-soft); display: grid; place-items: center; font-size: 1.6rem; }
+.meal-chip.idea span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

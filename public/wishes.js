@@ -1,7 +1,7 @@
 // Wünsche der Kinder: per Bildkacheln wünschen (ohne Lesen), Eltern sagen Ja oder Nein.
 // Dazu die Push-Mitteilungen fürs Eltern-Handy.
 
-import { h, api, face, speak, dateField, timeField } from "./ui.js";
+import { h, api, face, speak, dateField, timeField, dishPic } from "./ui.js";
 import { MEAL_CHOICES, SLOTS } from "./meals.js";
 
 const SHOP = [
@@ -35,6 +35,15 @@ async function kidFavorites() {
   }
 }
 
+/** Was wir gern kochen (Cookidoo), mit Foto: [Bild, kurzer Name, Titel des Rezepts]; ohne Rezepte leer. */
+async function kidDishes() {
+  try {
+    return await api("/recipes/kid-favorites");
+  } catch {
+    return [];
+  }
+}
+
 /** Leiste in der Kinder-Ansicht: großer Wunsch-Knopf und die eigenen Wünsche mit Stand als Bild. */
 export async function kidWishBar(onWish) {
   const wishes = await api("/wishes");
@@ -42,7 +51,7 @@ export async function kidWishBar(onWish) {
     const st = STATUS[w.status];
     const sentence = `${w.title}: ${st.say}`;
     const b = h("button", { class: `wish-mini ${w.status}`, "aria-label": sentence, onclick: () => speak(sentence, b) },
-      h("span", { class: "wish-pic" }, w.image), h("span", { class: "wish-state", "aria-hidden": "true" }, st.icon));
+      dishPic(w.image, "wish-pic"), h("span", { class: "wish-state", "aria-hidden": "true" }, st.icon));
     return b;
   };
   return h("div", { class: "wish-bar" },
@@ -57,7 +66,7 @@ export async function kidWishBar(onWish) {
 export function wishFlow(root, { send, onDone, onCancel, who = null }) {
   const big = (icon, label, onclick, cls = "") => {
     const b = h("button", { class: `wish-tile ${cls}`, "aria-label": label, onclick: () => { speak(label, b); onclick(b); } },
-      h("span", { class: "wish-pic", "aria-hidden": "true" }, icon), h("span", { class: "wish-label" }, label));
+      dishPic(icon, "wish-pic"), h("span", { class: "wish-label" }, label));
     return b;
   };
   const screen = (...children) => root.replaceChildren(h("div", { class: "wish-flow" },
@@ -86,13 +95,13 @@ export function wishFlow(root, { send, onDone, onCancel, who = null }) {
       big(icon, label, () => done({ kind, title, image, when: key })))));
 
   const pickItem = async (kind) => {
-    // Einkauf: was wir oft kaufen (aus den Kassenbons) mit Stern vorne, dann die üblichen Bilder
-    const favs = kind === "shopping" ? await kidFavorites() : [];
+    // Einkauf: was wir oft kaufen (aus den Kassenbons); Essen: was wir gern kochen (mit Foto). Mit Stern vorne, dann die üblichen Bilder.
+    const favs = kind === "shopping" ? await kidFavorites() : kind === "meal" ? await kidDishes() : [];
     const names = new Set(favs.map(([, label]) => label.toLowerCase()));
-    const choices = [...favs.map((c) => [...c, "fav"]),
+    const choices = [...favs.map(([icon, label, title]) => [icon, label, "fav", title ?? label]),
       ...({ shopping: SHOP, event: DO, meal: MEAL_CHOICES })[kind].filter(([, label]) => !names.has(label.toLowerCase()))];
-    screen(h("div", { class: "wish-grid" }, choices.map(([icon, label, cls = ""]) =>
-      big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(kind, label, icon)), cls))));
+    screen(h("div", { class: `wish-grid ${kind}` }, choices.map(([icon, label, cls = "", title = label]) =>
+      big(icon, label, () => (kind === "shopping" ? done({ kind, title, image: icon }) : pickWhen(kind, title, icon)), cls))));
   };
 
   screen(h("div", { class: "wish-grid kinds" },
@@ -147,7 +156,7 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
     const when = w.when ? ` · ${WHEN_TEXT[w.when]}` : "";
     return h("div", { class: `row wish-row ${w.status}` },
       kid ? face(kid, 48) : null,
-      h("span", { class: "wish-pic", "aria-hidden": "true" }, w.image),
+      dishPic(w.image, "wish-pic"),
       h("div", { class: "main" },
         h("strong", {}, w.title),
         h("div", { class: "meta" }, `${KIND[w.kind] ?? w.kind}${when} · von ${w.profile_name}`),

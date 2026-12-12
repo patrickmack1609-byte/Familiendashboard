@@ -1,7 +1,7 @@
 // Essensplan: je Tag Mittag- und Abendessen. Eltern und Küche tragen ein, Kinder sehen die Bilder.
 // Angenommene Essenswünsche der Kinder landen hier (mit „Wunsch von …“).
 
-import { h, api, speak, dateDe, isoDate, WEEKDAY_NAMES, screenKeyboard, confirmButton } from "./ui.js";
+import { h, api, speak, dateDe, isoDate, WEEKDAY_NAMES, screenKeyboard, confirmButton, dishPic } from "./ui.js";
 
 /** Gerichte als Bildkacheln: für Kinder-Wünsche und als Schnellauswahl beim Eintragen. */
 export const MEAL_CHOICES = [
@@ -10,6 +10,15 @@ export const MEAL_CHOICES = [
   ["🥨", "Brezn"], ["🍗", "Hähnchen"], ["🥗", "Salat"], ["🌯", "Wraps"], ["🥟", "Maultaschen"], ["🧆", "Knödel"],
 ];
 export const SLOTS = [["mittag", "☀️", "Mittag"], ["abend", "🌙", "Abend"]];
+
+/** Vorschläge aus dem, was wir gern kochen (Cookidoo), für die Woche ab Montag; ohne Rezepte leer. */
+export async function mealSuggestions(monday) {
+  try {
+    return await api(`/recipes/suggestions?from=${isoDate(monday)}`);
+  } catch {
+    return { favorites: [], new: [] };
+  }
+}
 
 const mealMonday = (d) => { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const mealAddDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -52,13 +61,57 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
       }));
   };
 
+  const ideas = await mealSuggestions(monday);
   root.append(
     h("div", { class: "month-nav meal-nav" },
       h("button", { class: "btn secondary small", "aria-label": "Vorige Woche", onclick: () => redraw(mealAddDays(monday, -7)) }, "‹"),
       h("strong", {}, `${dateDe(monday)} – ${dateDe(mealAddDays(monday, 6))}`),
       h("button", { class: "btn secondary small", "aria-label": "Nächste Woche", onclick: () => redraw(mealAddDays(monday, 7)) }, "›"),
       thisWeek ? null : h("button", { class: "btn secondary small", onclick: () => redraw(new Date()) }, "Heute")),
+    suggestionBar(ideas, monday, { kitchen, onChange: changed }),
     h("div", { class: "meal-week" }, Array.from({ length: 7 }, (_, i) => dayCard(i))));
+}
+
+/**
+ * „Das kochen wir gern“: Vorschläge für die Woche. Antippen → Tag und Mahlzeit wählen → eingetragen.
+ */
+function suggestionBar(ideas, monday, { kitchen, onChange }) {
+  const list = [...ideas.favorites, ...ideas.new];
+  if (!list.length) return null;
+  const picker = h("div", { class: "meal-idea-pick", hidden: true });
+  const choose = (r, chip) => {
+    if (!picker.hidden && picker.dataset.id === r.id) { picker.hidden = true; return; }
+    picker.dataset.id = r.id;
+    picker.hidden = false;
+    const slot = h("select", { "aria-label": "Mahlzeit" }, SLOTS.map(([key, icon, label]) => h("option", { value: key, selected: key === "abend" }, `${icon} ${label}`)));
+    const msg = h("p", { class: "error", hidden: true });
+    const add = async (day) => {
+      try {
+        await api("/meals", { method: "POST", body: { day, slot: slot.value, title: r.title, image: r.image } });
+        await onChange();
+      } catch (err) { msg.textContent = err.message; msg.hidden = false; }
+    };
+    picker.replaceChildren(
+      h("div", { class: "meal-idea-head" }, dishPic(r.image, "meal-pic"), h("strong", {}, r.title), slot),
+      h("div", { class: "meal-idea-days" }, Array.from({ length: 7 }, (_, i) => {
+        const d = mealAddDays(monday, i);
+        return h("button", { type: "button", class: "btn secondary small", "aria-label": `${r.title} am ${WEEKDAY_NAMES[d.getDay()]} eintragen`,
+          onclick: () => add(isoDate(d)) }, `${WEEKDAY_NAMES[d.getDay()].slice(0, 2)} ${d.getDate()}.`);
+      })),
+      msg);
+  };
+  const chip = (r) => {
+    const b = h("button", { type: "button", class: `meal-idea ${r.due ? "due" : ""} ${r.reason === "Neu ausprobieren" ? "new" : ""}`,
+      title: r.reason, onclick: () => choose(r, row) },
+      dishPic(r.image, "meal-idea-pic"),
+      h("span", { class: "meal-idea-text" }, h("strong", {}, r.title), h("small", {}, r.reason)));
+    return b;
+  };
+  const row = h("div", { class: "meal-ideas-row" }, list.map(chip));
+  return h("section", { class: `meal-ideas ${kitchen ? "kitchen" : ""}`, "aria-label": "Vorschläge" },
+    h("div", { class: "meal-ideas-title" }, h("strong", {}, "💡 Das kochen wir gern"),
+      h("span", { class: "quiet" }, "aus eurer Thermomix-Historie – antippen zum Eintragen")),
+    row, picker);
 }
 
 function mealRow(m, { kitchen, onChange }) {
@@ -68,7 +121,7 @@ function mealRow(m, { kitchen, onChange }) {
       edit.hidden = !edit.hidden;
       edit.replaceChildren(...(edit.hidden ? [] : [mealForm({ meal: m, kitchen, onSaved: onChange, onCancel: () => { edit.hidden = true; } })]));
     } },
-      h("span", { class: "meal-pic", "aria-hidden": "true" }, m.image),
+      dishPic(m.image, "meal-pic"),
       h("span", { class: "meal-main" }, h("strong", {}, m.title),
         m.wished_by_name ? h("span", { class: "tag wish" }, `⭐ Wunsch von ${m.wished_by_name}`) : null,
         m.note && !m.note.startsWith("Wunsch von") ? h("span", { class: "meta" }, m.note) : null)),
@@ -85,6 +138,15 @@ export function mealForm({ meal = null, day, slot, kitchen, onSaved, onCancel })
   const msg = h("p", { class: "error", hidden: true });
   const quick = h("div", { class: "meal-quick" }, MEAL_CHOICES.map(([icon, name]) =>
     h("button", { type: "button", class: "meal-chip", title: name, "aria-label": name, onclick: () => { title.value = name; image = icon; } }, icon)));
+  // Was wir gern kochen (Cookidoo): als Fotos mit Namen, passend zur Woche des Tages
+  const ideas = h("div", { class: "meal-quick ideas" });
+  if (day || meal?.day) {
+    mealSuggestions(mealMonday(mealDayDate(day ?? meal.day))).then(({ favorites, new: fresh }) => {
+      ideas.replaceChildren(...[...favorites, ...fresh].map((r) =>
+        h("button", { type: "button", class: "meal-chip idea", title: r.reason, "aria-label": r.title,
+          onclick: () => { title.value = r.title; image = r.image; } }, dishPic(r.image, "meal-chip-pic"), h("span", {}, r.kid_title))));
+    });
+  }
   title.addEventListener("input", () => { image = ""; });
   const save = async (ev) => {
     ev.preventDefault();
@@ -100,6 +162,7 @@ export function mealForm({ meal = null, day, slot, kitchen, onSaved, onCancel })
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   };
   return h("form", { class: "meal-form", onsubmit: save },
+    ideas,
     quick,
     h("div", { class: "add" }, title, slotSel),
     note,
@@ -120,7 +183,7 @@ export async function kidMeals() {
     const sentence = `${when} gibt es ${m.title}`;
     const b = h("button", { class: "kid-meal", "aria-label": sentence, onclick: () => speak(sentence, b) },
       h("span", { class: "kid-meal-when", "aria-hidden": "true" }, m.slot === "mittag" ? "☀️" : "🌙"),
-      h("span", { class: "kid-meal-pic", "aria-hidden": "true" }, m.image));
+      dishPic(m.image, "kid-meal-pic"));
     return b;
   };
   const group = (day, label, icon) => {
@@ -146,7 +209,7 @@ export function kitchenMealGrid(days, meals, today, { onSlot, onMeal, weekdays }
         return h("div", { class: "k-meal-slot" },
           h("div", { class: "k-meal-slot-head" }, h("span", { "aria-hidden": "true" }, icon), label),
           list.map((m) => h("button", { class: "k-meal-card", "aria-label": `${label}: ${m.title} ändern`, onclick: () => onMeal(m) },
-            h("span", { class: "k-meal-big", "aria-hidden": "true" }, m.image),
+            dishPic(m.image, "k-meal-big"),
             h("span", { class: "k-meal-title" }, m.title),
             m.wished_by_name ? h("span", { class: "k-meal-wish" }, `⭐ ${m.wished_by_name}`) : null)),
           h("button", { class: "k-meal-add", "aria-label": `${label} am ${dateDe(d)} eintragen`, onclick: () => onSlot(key, slot) }, "＋"));
@@ -158,6 +221,6 @@ export function kitchenMealGrid(days, meals, today, { onSlot, onMeal, weekdays }
 export function mealLine(meals, onclick) {
   return h("button", { class: "k-meals", "aria-label": meals.length ? `Essen: ${meals.map((m) => m.title).join(", ")}` : "Essen eintragen", onclick },
     meals.length
-      ? meals.map((m) => h("span", { class: "k-meal" }, h("span", { "aria-hidden": "true" }, m.slot === "mittag" ? "☀️" : "🌙"), ` ${m.image} ${m.title}`))
+      ? meals.map((m) => h("span", { class: "k-meal" }, h("span", { "aria-hidden": "true" }, m.slot === "mittag" ? "☀️" : "🌙"), " ", dishPic(m.image, "k-meal-mini"), ` ${m.title}`))
       : h("span", { class: "k-meal empty" }, "🍽️ ＋"));
 }

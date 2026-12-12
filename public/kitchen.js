@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch } from "./ui.js";
+import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch, dishPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -289,7 +289,7 @@ function dayView(events, meals = []) {
         const m = meals.find((x) => x.day === key && x.slot === slot);
         return h("button", { class: "k-dv-meal", onclick: () => openPanel(m ? { kind: "meal", meal: m } : { kind: "meal", day: key, slot }) },
           h("span", { class: "quiet" }, `${icon} ${name}`),
-          m ? h("strong", {}, `${m.image || ""} ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
+          m ? h("strong", {}, dishPic(m.image, "k-meal-mini"), ` ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
       })));
 }
 

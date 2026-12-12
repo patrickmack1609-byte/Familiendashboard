@@ -33,6 +33,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
   Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
   Einzelheiten und Import: [docs/budgetplanung.md](docs/budgetplanung.md).
+- **Was wir gern kochen** (aus der Thermomix-/Cookidoo-Historie, nur Hauptgerichte): Lieblingsgerichte mit Foto
+  vorne beim Essenswunsch der Kinder und Vorschläge im Essensplan (lange nicht gekocht, passt zur Jahreszeit,
+  neu ausprobieren). Einzelheiten und Import: [docs/essens-vorschlaege.md](docs/essens-vorschlaege.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
@@ -123,6 +126,8 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |
 | POST | `/meals` | Eltern, Küche | Essen eintragen (`day`, `slot` mittag/abend, `title`, `image`, `note`) |
 | PATCH/DELETE | `/meals/{id}` | Eltern, Küche | Essen ändern bzw. löschen |
+| GET | `/recipes/suggestions?from=JJJJ-MM-TT` | Eltern, Küche | Vorschläge für den Essensplan aus dem, was wir gern kochen |
+| GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
 | POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
 | PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |
 | GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |

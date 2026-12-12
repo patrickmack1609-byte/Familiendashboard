@@ -109,7 +109,7 @@ final class Meals
         if ($title === '') {
             throw new HttpError(400, 'Was gibt es? (title fehlt)');
         }
-        return [$day, $slot, $title, self::text($body['image'] ?? '', 16) ?: '🍽️', self::text($body['note'] ?? '', 200)];
+        return [$day, $slot, $title, Recipes::image($body['image'] ?? '') ?: '🍽️', self::text($body['note'] ?? '', 200)];
     }
 
     private function date(string $value, string $field): string

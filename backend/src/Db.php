@@ -236,6 +236,22 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_purchases_receipt ON purchases (receipt_key);
 
+        -- Was wir gern kochen (aus Cookidoo/Thermomix eingelesen): nur Hauptgerichte
+        CREATE TABLE IF NOT EXISTS recipes (
+            id         TEXT PRIMARY KEY,                -- Cookidoo-Nummer, z. B. r781675
+            title      TEXT NOT NULL,
+            kid_title  TEXT NOT NULL DEFAULT '',        -- kurz, wird den Kindern vorgelesen
+            image      TEXT NOT NULL DEFAULT '🍽️',      -- Emoji, falls kein Foto da ist
+            photo      TEXT,                            -- Dateiname in data/rezeptbilder/ (privat)
+            kids       INTEGER NOT NULL DEFAULT 0,      -- 1: mögen die Kinder, kommt in die Wunsch-Auswahl
+            saved      INTEGER NOT NULL DEFAULT 0       -- 1: gemerkt (Rezeptliste), auch wenn noch nie gekocht
+        );
+        CREATE TABLE IF NOT EXISTS recipe_cooks (
+            recipe_id  TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+            day        TEXT NOT NULL,                   -- JJJJ-MM-TT
+            PRIMARY KEY (recipe_id, day)
+        );
+
         -- Kleine Merkwerte (z. B. wann zuletzt aufgeräumt wurde)
         CREATE TABLE IF NOT EXISTS settings (
             key    TEXT PRIMARY KEY,

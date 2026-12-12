@@ -74,7 +74,7 @@ final class Wishes
             throw new HttpError(429, 'Erst auf die Antwort zu den anderen Wünschen warten', 'too_many_wishes');
         }
         $this->pdo->prepare('INSERT INTO wishes (profile_id, kind, title, image, wish_when) VALUES (?, ?, ?, ?, ?)')
-            ->execute([$profileId, $kind, $title, self::text($body['image'] ?? '', 16) ?: '⭐', $when]);
+            ->execute([$profileId, $kind, $title, Recipes::image($body['image'] ?? '') ?: '⭐', $when]);
         return [$this->get((int) $this->pdo->lastInsertId()), true];
     }
 
