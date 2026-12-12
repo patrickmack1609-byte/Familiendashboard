@@ -134,6 +134,69 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
 
+        -- Budgetplanung (nur Eltern): feste Posten je Monat/Jahr mit Aufschlüsselung auf die Personen.
+        -- split: alle = gleich auf alle, erwachsene = gleich auf die Eltern, auswahl = gleich auf persons,
+        --        person = Betrag je Person (amounts), ausgaben = Ist-Werte aus den Ausgaben (expense_categories),
+        --        amounts sind dann der Plan je Person.
+        CREATE TABLE IF NOT EXISTS plan_items (
+            id                  INTEGER PRIMARY KEY,
+            name                TEXT NOT NULL,
+            kind                TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
+            category            TEXT NOT NULL DEFAULT 'Divers',
+            split               TEXT NOT NULL DEFAULT 'alle' CHECK (split IN ('alle', 'erwachsene', 'auswahl', 'person', 'ausgaben')),
+            interval            TEXT NOT NULL DEFAULT 'monat' CHECK (interval IN ('monat', 'quartal', 'halbjahr', 'jahr')),
+            amount_cents        INTEGER NOT NULL DEFAULT 0,
+            amounts             TEXT NOT NULL DEFAULT '{}',   -- JSON {profile_id: cents}
+            persons             TEXT NOT NULL DEFAULT '[]',   -- JSON [profile_id]
+            expense_categories  TEXT NOT NULL DEFAULT '[]',   -- JSON [budget_categories.id]
+            loan_id             INTEGER REFERENCES loans(id) ON DELETE SET NULL,
+            from_month          TEXT,                         -- JJJJ-MM, leer = immer
+            to_month            TEXT,
+            note                TEXT NOT NULL DEFAULT '',
+            sort                INTEGER NOT NULL DEFAULT 0
+        );
+
+        -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
+        CREATE TABLE IF NOT EXISTS salaries (
+            profile_id   INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            month        TEXT NOT NULL,                       -- JJJJ-MM
+            gross_cents  INTEGER NOT NULL DEFAULT 0,
+            net_cents    INTEGER NOT NULL DEFAULT 0,
+            note         TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (profile_id, month)
+        );
+
+        -- Gehaltssimulation: Grundentgelt × (1 + Punkte × Prozent je Punkt) × Wochenstunden / Tarifstunden
+        CREATE TABLE IF NOT EXISTS salary_scenarios (
+            id                 INTEGER PRIMARY KEY,
+            profile_id         INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            name               TEXT NOT NULL,
+            base_cents         INTEGER NOT NULL,
+            points             REAL NOT NULL DEFAULT 0,
+            percent_per_point  REAL NOT NULL DEFAULT 0.28,
+            hours              REAL NOT NULL DEFAULT 35,
+            standard_hours     REAL NOT NULL DEFAULT 35,
+            from_month         TEXT,                          -- ab wann es für die Planung gilt
+            use_in_plan        INTEGER NOT NULL DEFAULT 0,    -- 1 = Monate ohne Eintrag rechnen damit
+            net_ratio          REAL                           -- Netto-Anteil, leer = aus den erfassten Monaten
+        );
+
+        -- Kredite: Tilgungsplan aus Summe, Zins und Rate; Stand wird tagesgenau gerechnet
+        CREATE TABLE IF NOT EXISTS loans (
+            id                    INTEGER PRIMARY KEY,
+            name                  TEXT NOT NULL,
+            profile_id            INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+            principal_cents       INTEGER NOT NULL,           -- ursprüngliche Summe
+            rate_percent          REAL NOT NULL DEFAULT 0,    -- Sollzins p. a.
+            start_date            TEXT NOT NULL,              -- Auszahlung
+            first_payment         TEXT NOT NULL,              -- erste Rate (danach monatlich am selben Tag)
+            payment_cents         INTEGER NOT NULL,           -- Monatsrate
+            known_balance_cents   INTEGER,                    -- Stand laut Bank (optional) ...
+            known_date            TEXT,                       -- ... an diesem Tag; ab da wird weitergerechnet
+            extra                 TEXT NOT NULL DEFAULT '[]', -- Sondertilgungen JSON [{date, cents}]
+            note                  TEXT NOT NULL DEFAULT ''
+        );
+
         -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
         -- Angaben zur Ausgabe sind kopiert, damit der Beleg auch ohne die Ausgabe verständlich bleibt.
         CREATE TABLE IF NOT EXISTS receipts (

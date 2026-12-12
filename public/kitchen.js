@@ -1,7 +1,7 @@
 // Küchen-Display: 10,1"-Touchscreen im Querformat (Pi 3 B+ im Kiosk-Browser).
-// Grundansicht ist der Familienkalender als Wochenansicht. Listen und Budget öffnen
+// Grundansicht ist der Familienkalender als Wochenansicht. Listen und Ausgaben öffnen
 // sich als Seitenleiste und schließen nach kurzer Zeit ohne Berührung von selbst,
-// damit an der Wand immer wieder der Kalender steht. Das Budget braucht die Eltern-PIN
+// damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
 import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch } from "./ui.js";
@@ -110,8 +110,8 @@ export async function renderKitchen(app, ctx) {
         state.view === "meals" ? ["📅", lbl("Kalender")] : ["🍽️", lbl("Essen")]),
       h("button", { class: `k-btn text k-wish ${state.panel?.kind === "wishes" ? "active" : ""}`, "aria-label": "Wünsche", onclick: () => openPanel({ kind: "wishes" }) },
         "⭐", lbl("Wünsche"), openWishes.length ? h("span", { class: "badge" }, openWishes.length) : null),
-      h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, "aria-label": "Budget", onclick: () => openPanel({ kind: "budget" }) },
-        ctx.me.parent_unlocked ? "🔓" : "🔒", lbl("Budget"))),
+      h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, "aria-label": "Ausgaben", onclick: () => openPanel({ kind: "budget" }) },
+        ctx.me.parent_unlocked ? "🔓" : "🔒", lbl("Ausgaben"))),
   );
 
   const grid = state.view === "meals"
@@ -420,7 +420,7 @@ async function fillPanel(panel) {
   const body = h("div", { class: "k-panel-body" });
   if (p.kind === "budget") {
     if (!state.ctx.me.parent_unlocked) {
-      panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🔒 Budget"), close), body);
+      panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🔒 Ausgaben"), close), body);
       return budgetLogin(body);
     }
     const countdown = h("span", { class: "k-countdown", "aria-live": "off" });
@@ -429,7 +429,7 @@ async function fillPanel(panel) {
     paintCountdown();
     panel.append(
       h("div", { class: "k-panel-head" },
-        h("h2", {}, "🔓 Budget"), countdown,
+        h("h2", {}, "🔓 Ausgaben"), countdown,
         h("button", { class: "btn secondary", onclick: lockBudget }, "Sperren"), close),
       body,
       h("div", { class: "k-panel-foot" },
@@ -487,7 +487,7 @@ async function refreshWishBadge() {
 }
 
 function budgetLogin(body) {
-  parentGate(body, "Das Budget sehen nur Eltern. Wer bist du?", redraw);
+  parentGate(body, "Die Ausgaben sehen nur Eltern. Wer bist du?", redraw);
 }
 
 /** Elternteil wählen und PIN eingeben; danach onUnlocked(). */
@@ -565,7 +565,7 @@ function openPanel(panel) {
 async function closePanel() {
   const wasBudget = state.panel?.kind === "budget";
   state.panel = null;
-  // Budget nach dem Schließen sofort wieder sperren
+  // Ausgaben nach dem Schließen sofort wieder sperren
   if (wasBudget && state.ctx.me.parent_unlocked) return lockBudget();
   redraw();
 }

@@ -11,3 +11,7 @@ backend/seed.json
 .env
 # Einstellungen mit Passwort-Hashes bleiben auf dem Server
 config.php
+
+# Private Budgetplanung (echte Zahlen), siehe docs/budgetplanung.md
+/budgetplanung*.json
+backend/budgetplanung*.json

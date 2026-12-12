@@ -1,0 +1,46 @@
+# Budgetplanung
+
+Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am Küchen-Display.
+„Budget“ heißt jetzt **Ausgaben**: dort werden nur Ausgaben erfasst (Kassenzettel, Rechnungen).
+
+## Was drin ist
+
+- **Monat**: Einnahmen, Ausgaben, Saldo, Spar- und Kreditquote, Restschuld heute; Tabelle *Einkünfte / Ausgaben / Delta*
+  je Person (wie in der Excel-Vorlage), Kostenarten und alle Posten mit Aufteilung auf die Personen.
+- **Analysen**: Einnahmen und Ausgaben je Monat, Saldo je Monat und aufsummiert, Kostenarten im Jahr, Kennzahlen
+  (Anteil am Netto für Wohnen, Kredite, Versicherungen, Vorsorge/Sparen, Fixkosten), je Person im Jahr,
+  Lebensmittel und Konsum Plan gegen Ist, größte Posten, Ausblick 5 Jahre (Saldo und Restschuld, wann welcher Kredit endet).
+  Jede Grafik zeigt beim Antippen die Werte und hat darunter „Zahlen als Tabelle“.
+- **Posten**: feste Einnahmen und Ausgaben.
+  - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
+    *je Person* (eigener Betrag je Person) oder *aus den Ausgaben*.
+  - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich; ein Jahresbetrag zählt je Monat zu einem Zwölftel.
+  - *aus den Ausgaben* (Lebensmittel, Konsum): je Monat die Summe der gewählten Ausgaben-Kategorien, verteilt im
+    Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
+    vor der ersten erfassten Ausgabe: der Plan.
+  - Ein Posten kann zu einem Kredit gehören: dann zählt er nur, solange der Kredit läuft.
+- **Gehalt**: je Elternteil und Monat Brutto und Netto eintragen (Monat antippen). Monate ohne Eintrag rechnen mit der
+  **Gehaltssimulation**: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / Tarifstunden, wie in der Excel-Datei
+  (z. B. 6.104 × (1 + 65 × 0,28 %) × 40/35 = 8.245,63 €). Gilt die Simulation „in der Planung“ ab einem Monat, nimmt
+  jeder spätere Monat ohne Eintrag die jüngste. Das Netto schätzt die App mit eurem Netto-Anteil der letzten 12
+  erfassten Monate (oder einem festen Anteil je Simulation). Weitere Simulationen (z. B. EG12B, 50 Punkte) dienen
+  dem Vergleich.
+- **Kredite**: ursprüngliche Summe, Sollzins, Auszahlung, erste Rate und Monatsrate (oder Laufzeit, dann wird die Rate
+  ausgerechnet). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
+  nach der letzten fälligen Rate plus die seitdem aufgelaufenen Zinsen (taggenau, Tage / 365). Optional: Stand laut
+  Kontoauszug an einem Tag (ab da wird von dort weitergerechnet, z. B. nach Umschuldung) und Sondertilgungen.
+  Grafiken: Restschuld aller Kredite über die Zeit mit „heute“, Laufzeiten, Restschuld je Kredit, Mini-Verlauf je Kredit.
+
+## Eigene Werte einlesen
+
+Die echten Zahlen gehören nicht ins Git. Eine private JSON-Datei (Format wie
+[budgetplanung-beispiel.json](budgetplanung-beispiel.json), Beträge in Euro, Personen mit ihrem Namen in der App)
+auf den Server laden und einlesen:
+
+```sh
+php backend/bin/budgetplanung-import.php budgetplanung.json --ersetzen
+rm budgetplanung.json
+```
+
+`--ersetzen` löscht vorher alle Posten, Gehälter, Simulationen und Kredite; ohne kommt alles dazu.
+Danach lässt sich alles in der App ändern. Die Daten liegen in der SQLite-Datenbank und sind damit im nächtlichen Backup.

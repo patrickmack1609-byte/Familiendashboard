@@ -1,4 +1,4 @@
-// Haushaltsbudget (nur Eltern; am Küchen-Display nur kurz nach Eltern-PIN).
+// Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
 import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
@@ -227,7 +227,7 @@ function receiptBox(categories, onSaved) {
   return box;
 }
 
-/** Hinweis oben im Budget, der nach dem Neuzeichnen stehen bleibt. */
+/** Hinweis oben in den Ausgaben, der nach dem Neuzeichnen stehen bleibt. */
 let pendingNote = "";
 function alertLater(text) { pendingNote = text; }
 

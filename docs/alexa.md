@@ -56,7 +56,7 @@ Beta Test** ihre E-Mail-Adresse einladen.
   werden geprüft, Anfragen älter als 150 Sekunden abgelehnt) und deren Skill-ID zu `alexa_skill_id`
   passt. Fremde Skills oder nachgebaute Anfragen bekommen „400“.
 - Ohne `alexa_skill_id` ist die Schnittstelle aus.
-- Der Skill kann eintragen sowie Essensplan und Familienkalender vorlesen. Private Termine, Budget,
+- Der Skill kann eintragen sowie Essensplan und Familienkalender vorlesen. Private Termine, Ausgaben, Budgetplanung,
   Belege und Wünsche sind über Alexa nicht erreichbar, und gelöscht oder geändert wird nichts.
 - Amazons Zertifikat wird beim ersten Aufruf geladen und in `data/alexa-zertifikate/` gespeichert
   (dafür braucht der Server ausgehende HTTPS-Verbindungen; das prüfen wir beim ersten Test im Reiter **Test**).

@@ -1,0 +1,129 @@
+<?php
+declare(strict_types=1);
+
+// Budgetplanung: Aufschlüsselung, Gehalt (erfasst/simuliert), Lebensmittel aus den Ausgaben, Kredite.
+
+use Familie\Planning;
+
+/** @return array{0:Client,1:array<string,int>} Elternteil-Client und Profil-IDs nach Rolle */
+function planning_setup(): array
+{
+    $parent = client()->asParent();
+    $ids = ['parents' => [], 'children' => []];
+    foreach ($parent->get('/api/profiles')->data() as $p) {
+        $ids[$p['role'] === 'parent' ? 'parents' : 'children'][] = (int) $p['id'];
+    }
+    return [$parent, $ids];
+}
+
+function plan_month(Client $c, string $ym): array
+{
+    $data = $c->get('/api/planning?year=' . substr($ym, 0, 4))->data();
+    foreach ($data['months'] as $m) {
+        if ($m['month'] === $ym) {
+            return $m;
+        }
+    }
+    throw new RuntimeException("Monat $ym fehlt");
+}
+
+function test_simulation_like_excel(): void
+{
+    // =6104*(1+(0,0028*65))*(40/35) = 8245,632
+    same(824563, Planning::simulate(610400, 65, 0.28, 40, 35));
+    same(866400, Planning::simulate(665000, 50, 0.28, 40, 35));
+    same(Planning::equal(1001, [1, 2, 3]), ['1' => 334, '2' => 334, '3' => 333]);
+}
+
+function test_split_rules(): void
+{
+    [$c, $ids] = planning_setup();
+    [$a, $b] = $ids['parents'];
+    same(201, $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'split' => 'alle', 'amount_cents' => 100000])->status);
+    $c->post('/api/planning/items', ['name' => 'Leasing', 'category' => 'Auto', 'split' => 'erwachsene', 'amount_cents' => 80000]);
+    $c->post('/api/planning/items', ['name' => 'Hausrat', 'category' => 'Versicherung', 'split' => 'erwachsene', 'interval' => 'jahr', 'amount_cents' => 12000]);
+    $c->post('/api/planning/items', ['name' => 'Kita', 'category' => 'Kinder', 'split' => 'person', 'amounts' => [$ids['children'][0] => 14400]]);
+    $c->post('/api/planning/items', ['name' => 'Kindergeld', 'kind' => 'income', 'category' => 'Einkommen', 'split' => 'person',
+        'amounts' => [$ids['children'][0] => 25900, $ids['children'][1] => 25900]]);
+    same(400, $c->post('/api/planning/items', ['name' => 'X', 'split' => 'auswahl', 'persons' => []])->status);
+    $m = plan_month($c, '2027-01');
+    same(25000 + 40000 + 500, $m['persons'][(string) $a]['expense_cents']);
+    same(25000 + 14400, $m['persons'][(string) $ids['children'][0]]['expense_cents']);
+    same(25900, $m['persons'][(string) $ids['children'][1]]['income_cents']);
+    same(100000 + 80000 + 1000 + 14400, $m['expense_cents']);
+    same(51800 - $m['expense_cents'], $m['saldo_cents'], 'ohne Gehalt');
+    same(100000, $m['categories']['Wohnen']);
+    same(403, client()->asChild()->get('/api/planning')->status, 'nur Eltern');
+}
+
+function test_salary_entered_or_simulated(): void
+{
+    [$c, $ids] = planning_setup();
+    $p = $ids['parents'][0];
+    same(200, $c->put("/api/planning/salaries/$p/2026-11", ['gross_cents' => 1000000, 'net_cents' => 650000])->status);
+    same(400, $c->put("/api/planning/salaries/{$ids['children'][0]}/2026-11", ['gross_cents' => 1, 'net_cents' => 1])->status, 'nur Eltern');
+    same(201, $c->post('/api/planning/scenarios', ['profile_id' => $p, 'name' => 'Tarifrunde', 'base_cents' => 610400, 'points' => 65,
+        'hours' => 40, 'standard_hours' => 35, 'use_in_plan' => true, 'from_month' => '2026-04'])->status);
+    $m = plan_month($c, '2026-11');
+    same('erfasst', $m['salaries'][(string) $p]['source']);
+    same(650000, $m['income_cents']);
+    $m = plan_month($c, '2027-02');
+    same('simuliert', $m['salaries'][(string) $p]['source']);
+    same(824563, $m['salaries'][(string) $p]['gross_cents']);
+    same((int) round(824563 * 0.65), $m['salaries'][(string) $p]['net_cents'], 'Netto-Quote aus erfasstem Monat');
+    same('leer', plan_month($c, '2026-03')['salaries'][(string) $p]['source'], 'vor Beginn der Simulation');
+}
+
+function test_food_comes_from_expenses(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    $food = array_values(array_filter($c->get('/api/budget')->data()['categories'], fn ($x) => $x['name'] === 'Lebensmittel'))[0]['id'];
+    $plan = array_fill_keys(array_map('strval', array_merge($ids['parents'], $ids['children'])), 15000);
+    $c->post('/api/planning/items', ['name' => 'Lebensmittel', 'category' => 'Lebensmittel', 'split' => 'ausgaben', 'amounts' => $plan, 'expense_categories' => [$food]]);
+    $c->post('/api/budget/expenses', ['category_id' => $food, 'amount_cents' => 48000, 'spent_on' => '2026-11-05']);
+    $c->post('/api/budget/expenses', ['category_id' => $food, 'amount_cents' => 20000, 'spent_on' => '2026-12-02']);
+    $nov = plan_month($c, '2026-11');
+    $item = array_values($nov['items'])[0];
+    same(48000, $item['total_cents'], 'Vormonat = Ist');
+    same(12000, $item['persons'][(string) $ids['parents'][0]], 'nach Plan-Anteilen verteilt');
+    same(60000, array_values(plan_month($c, '2026-12')['items'])[0]['total_cents'], 'laufender Monat: mindestens Plan');
+    same(60000, array_values(plan_month($c, '2027-03')['items'])[0]['total_cents'], 'Zukunft = Plan');
+    same(60000, array_values(plan_month($c, '2026-10')['items'])[0]['total_cents'], 'vor der ersten erfassten Ausgabe = Plan');
+}
+
+function test_loan_balance_today_and_item_ends(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    $r = $c->post('/api/planning/loans', ['name' => 'Auto', 'principal_cents' => 1200000, 'rate_percent' => 0, 'start_date' => '2026-01-01',
+        'first_payment' => '2026-02-01', 'payment_cents' => 100000]);
+    same(201, $r->status, $r->body);
+    $loan = $r->data();
+    same(100000 * 1, $loan['today_balance_cents'], '11 Raten bezahlt (Feb–Dez)');
+    same('2027-01-01', $loan['payoff_date']);
+    same(0.9167, $loan['progress']);
+    $c->post('/api/planning/items', ['name' => 'Rate Auto', 'category' => 'Schuldentilgung', 'split' => 'erwachsene', 'amount_cents' => 100000, 'loan_id' => $loan['id']]);
+    same(100000, plan_month($c, '2027-01')['expense_cents']);
+    same(0, plan_month($c, '2027-02')['expense_cents'], 'nach der letzten Rate');
+
+    // Annuität mit Zinsen: Rate aus der Laufzeit, aufgelaufene Zinsen seit der letzten Rate
+    $r = $c->post('/api/planning/loans', ['name' => 'Bank', 'principal_cents' => 1000000, 'rate_percent' => 6, 'start_date' => '2026-11-15',
+        'first_payment' => '2026-12-01', 'months' => 12]);
+    $loan = $r->data();
+    same(Planning::annuity(1000000, 6, 12), $loan['payment_cents']);
+    same(1000000 - ($loan['payment_cents'] - 5000), $loan['today_balance_cents']);
+    same((int) round($loan['today_balance_cents'] * 0.06 * 9 / 365), $loan['accrued_interest_cents']);
+    check($loan['payoff_date'] === '2027-11-01', 'abbezahlt nach 12 Raten: ' . $loan['payoff_date']);
+    $never = $c->post('/api/planning/loans', ['name' => 'Ewig', 'principal_cents' => 1000000, 'rate_percent' => 12, 'start_date' => '2026-01-01', 'payment_cents' => 5000])->data();
+    same(true, $never['never_ends'], 'Rate deckt die Zinsen nicht');
+    same(null, $never['payoff_date']);
+}
+
+function test_loan_known_balance_and_extra(): void
+{
+    [$c] = planning_setup();
+    $loan = $c->post('/api/planning/loans', ['name' => 'Alt', 'principal_cents' => 3000000, 'rate_percent' => 0, 'start_date' => '2020-01-01',
+        'first_payment' => '2020-02-01', 'payment_cents' => 10000, 'known_balance_cents' => 500000, 'known_date' => '2026-06-15',
+        'extra' => [['date' => '2026-09-10', 'cents' => 100000]]])->data();
+    // 15.06.: 5.000 €, Raten Juli–Dez (6 × 100 €) und 1.000 € Sondertilgung
+    same(500000 - 60000 - 100000, $loan['today_balance_cents']);
+}

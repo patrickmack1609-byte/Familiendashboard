@@ -1,0 +1,757 @@
+<?php
+declare(strict_types=1);
+
+namespace Familie;
+
+use DateTimeImmutable;
+use PDO;
+
+/**
+ * Budgetplanung (nur Eltern): feste Posten mit Aufschlüsselung auf die Personen,
+ * Gehalt je Monat (erfasst oder simuliert), Lebensmittel und Konsum aus den Ausgaben
+ * und Kredite mit tagesaktuellem Restwert.
+ *
+ * Alle Beträge in Cent. Ein Jahresbetrag zählt wie in der Excel-Vorlage je Monat zu einem Zwölftel.
+ */
+final class Planning
+{
+    public const SPLITS = ['alle', 'erwachsene', 'auswahl', 'person', 'ausgaben'];
+    public const INTERVALS = ['monat' => 1, 'quartal' => 3, 'halbjahr' => 6, 'jahr' => 12];
+    public const CATEGORIES = ['Wohnen', 'Versicherung', 'Vorsorge', 'Schuldentilgung', 'Konsum', 'Lebensmittel', 'Auto',
+        'Sparen', 'Pendelkosten', 'Kinder', 'Divers', 'Einkommen'];
+    private const OUTLOOK_MONTHS = 60;
+
+    /** @var list<array<string,mixed>>|null */
+    private ?array $profiles = null;
+    /** @var array<int,array<string,mixed>> berechnete Kredite je id */
+    private array $loanCache = [];
+    /** @var array<string,array<int,int>> Ausgaben je Monat und Kategorie */
+    private array $expenseCache = [];
+
+    public function __construct(private readonly PDO $pdo, private readonly DateTimeImmutable $today)
+    {
+    }
+
+    // --- Lesen ---------------------------------------------------------------------
+
+    /** Alles für die Ansicht eines Jahres. */
+    public function overview(int $year): array
+    {
+        $items = $this->items();
+        $loans = array_map(fn ($l) => $this->loanState($l), $this->loanRows());
+        foreach ($loans as $l) {
+            $this->loanCache[$l['id']] = $l;
+        }
+        $months = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $months[] = $this->month(sprintf('%04d-%02d', $year, $m), $items);
+        }
+        $outlook = [];
+        $start = $this->today->modify('first day of this month');
+        for ($i = 0; $i < self::OUTLOOK_MONTHS; $i++) {
+            $ym = $start->modify("+$i month")->format('Y-m');
+            $mm = $this->month($ym, $items);
+            $debt = 0;
+            foreach ($loans as $l) {
+                $debt += $this->balanceAt($l, $ym . '-28');
+            }
+            $outlook[] = ['month' => $ym, 'income_cents' => $mm['income_cents'], 'expense_cents' => $mm['expense_cents'],
+                'saldo_cents' => $mm['saldo_cents'], 'debt_cents' => $debt,
+                'loan_rates_cents' => $mm['categories']['Schuldentilgung'] ?? 0];
+        }
+        $scenarios = $this->scenarios();
+        $salaryMonths = [];
+        foreach ($this->parents() as $p) {
+            $list = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $list[] = $this->salary((int) $p['id'], sprintf('%04d-%02d', $year, $m));
+            }
+            $salaryMonths[(string) $p['id']] = $list;
+        }
+        return [
+            'today' => $this->today->format('Y-m-d'),
+            'year' => $year,
+            'profiles' => $this->profiles(),
+            'categories' => self::CATEGORIES,
+            'expense_categories' => $this->pdo->query('SELECT id, name FROM budget_categories ORDER BY name')->fetchAll(),
+            'items' => $items,
+            'scenarios' => $scenarios,
+            'salaries' => $salaryMonths,
+            'net_ratio' => array_combine(array_map(fn ($p) => (string) $p['id'], $this->parents()),
+                array_map(fn ($p) => $this->netRatio((int) $p['id']), $this->parents())),
+            'months' => $months,
+            'loans' => $loans,
+            'outlook' => $outlook,
+        ];
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function items(): array
+    {
+        $rows = $this->pdo->query('SELECT * FROM plan_items ORDER BY kind DESC, sort, id')->fetchAll();
+        return array_map(fn ($r) => $this->itemOut($r), $rows);
+    }
+
+    private function itemOut(array $r): array
+    {
+        $r['id'] = (int) $r['id'];
+        $r['amount_cents'] = (int) $r['amount_cents'];
+        $r['amounts'] = array_map('intval', json_decode((string) $r['amounts'], true) ?: []);
+        $r['persons'] = array_map('intval', json_decode((string) $r['persons'], true) ?: []);
+        $r['expense_categories'] = array_map('intval', json_decode((string) $r['expense_categories'], true) ?: []);
+        $r['loan_id'] = $r['loan_id'] !== null ? (int) $r['loan_id'] : null;
+        $r['sort'] = (int) $r['sort'];
+        return $r;
+    }
+
+    // --- Monatsrechnung ------------------------------------------------------------
+
+    /**
+     * Ein Monat: Einnahmen und Ausgaben je Person, je Kostenart und je Posten.
+     * @param list<array<string,mixed>> $items
+     */
+    public function month(string $ym, array $items): array
+    {
+        $persons = [];
+        foreach ($this->profiles() as $p) {
+            $persons[(string) $p['id']] = ['income_cents' => 0, 'expense_cents' => 0];
+        }
+        $categories = [];
+        $values = [];
+        $book = function (string $kind, string $category, array $perPerson) use (&$persons, &$categories): int {
+            $total = 0;
+            foreach ($perPerson as $pid => $cents) {
+                if (!isset($persons[(string) $pid])) {
+                    continue;
+                }
+                $persons[(string) $pid][$kind === 'income' ? 'income_cents' : 'expense_cents'] += $cents;
+                $total += $cents;
+            }
+            if ($kind === 'expense') {
+                $categories[$category] = ($categories[$category] ?? 0) + $total;
+            }
+            return $total;
+        };
+        // Gehälter der Eltern
+        $salaries = [];
+        foreach ($this->parents() as $p) {
+            $s = $this->salary((int) $p['id'], $ym);
+            $salaries[(string) $p['id']] = $s;
+            $book('income', 'Einkommen', [(string) $p['id'] => $s['net_cents']]);
+        }
+        $current = $this->today->format('Y-m');
+        foreach ($items as $item) {
+            if (!$this->active($item, $ym)) {
+                continue;
+            }
+            $actual = null;
+            $plan = $this->distribute($item);
+            // Ist-Werte gibt es ab dem ersten Monat mit erfassten Ausgaben; davor zählt der Plan.
+            if ($item['split'] === 'ausgaben' && $ym <= $current && $ym >= $this->firstExpenseMonth()) {
+                $actual = $this->expenses($ym, $item['expense_categories']);
+                $planTotal = array_sum($plan);
+                // laufender Monat: mindestens der Plan, bis der Monat vorbei ist
+                $used = $ym === $current ? max($actual, $planTotal) : $actual;
+                $perPerson = $this->shareLike($used, $plan);
+            } else {
+                $perPerson = $plan;
+            }
+            $total = $book($item['kind'], $item['category'], $perPerson);
+            $values[(string) $item['id']] = ['total_cents' => $total, 'persons' => $perPerson]
+                + ($actual !== null ? ['actual_cents' => $actual, 'plan_cents' => array_sum($plan)] : []);
+        }
+        $income = array_sum(array_column($persons, 'income_cents'));
+        $expense = array_sum(array_column($persons, 'expense_cents'));
+        arsort($categories);
+        return [
+            'month' => $ym,
+            'past' => $ym < $current,
+            'income_cents' => $income,
+            'expense_cents' => $expense,
+            'saldo_cents' => $income - $expense,
+            'persons' => $persons,
+            'categories' => $categories,
+            'items' => $values,
+            'salaries' => $salaries,
+        ];
+    }
+
+    /** Gilt der Posten in diesem Monat? Ein Kredit-Posten endet, wenn der Kredit abbezahlt ist. */
+    private function active(array $item, string $ym): bool
+    {
+        if ($item['from_month'] && $ym < $item['from_month']) {
+            return false;
+        }
+        if ($item['to_month'] && $ym > $item['to_month']) {
+            return false;
+        }
+        if ($item['loan_id'] !== null) {
+            $loan = $this->loan((int) $item['loan_id']);
+            if ($loan !== null) {
+                if ($loan['payoff_date'] !== null && $ym > substr($loan['payoff_date'], 0, 7)) {
+                    return false;
+                }
+                if ($ym < substr($loan['first_payment'], 0, 7)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Plan je Person und Monat. @return array<string,int> */
+    public function distribute(array $item): array
+    {
+        $div = self::INTERVALS[$item['interval']] ?? 1;
+        if (in_array($item['split'], ['person', 'ausgaben'], true)) {
+            $out = [];
+            foreach ($item['amounts'] as $pid => $cents) {
+                if ($cents) {
+                    $out[(string) $pid] = (int) round($cents / $div);
+                }
+            }
+            return $out;
+        }
+        $ids = match ($item['split']) {
+            'erwachsene' => array_map(fn ($p) => (int) $p['id'], $this->parents()),
+            'auswahl' => $item['persons'],
+            default => array_map(fn ($p) => (int) $p['id'], $this->profiles()),
+        };
+        return self::equal((int) round($item['amount_cents'] / $div), $ids);
+    }
+
+    /** Betrag gleich verteilen; der Rest-Cent geht an die ersten. @return array<string,int> */
+    public static function equal(int $cents, array $ids): array
+    {
+        $ids = array_values(array_unique($ids));
+        if (!$ids) {
+            return [];
+        }
+        $n = count($ids);
+        $base = intdiv($cents, $n);
+        $rest = $cents - $base * $n;
+        $out = [];
+        foreach ($ids as $i => $id) {
+            $out[(string) $id] = $base + ($i < $rest ? 1 : 0);
+        }
+        return $out;
+    }
+
+    /** Ist-Betrag im Verhältnis des Plans auf die Personen verteilen (ohne Plan: gleich auf alle). */
+    private function shareLike(int $cents, array $plan): array
+    {
+        $sum = array_sum($plan);
+        if ($sum <= 0) {
+            return self::equal($cents, array_map(fn ($p) => (int) $p['id'], $this->profiles()));
+        }
+        $out = [];
+        $given = 0;
+        $keys = array_keys($plan);
+        foreach ($keys as $i => $pid) {
+            $share = $i === count($keys) - 1 ? $cents - $given : (int) round($cents * $plan[$pid] / $sum);
+            $out[(string) $pid] = $share;
+            $given += $share;
+        }
+        return $out;
+    }
+
+    private ?string $firstExpense = null;
+
+    /** Erster Monat mit erfassten Ausgaben (ohne Ausgaben: '9999-12', also immer Plan). */
+    private function firstExpenseMonth(): string
+    {
+        return $this->firstExpense ??= (string) ($this->pdo->query('SELECT substr(MIN(spent_on), 1, 7) FROM expenses')->fetchColumn() ?: '9999-12');
+    }
+
+    /** Summe der Ausgaben eines Monats in diesen Kategorien. */
+    public function expenses(string $ym, array $categoryIds): int
+    {
+        if (!isset($this->expenseCache[$ym])) {
+            $stmt = $this->pdo->prepare('SELECT category_id, SUM(amount_cents) AS s FROM expenses WHERE substr(spent_on, 1, 7) = ? GROUP BY category_id');
+            $stmt->execute([$ym]);
+            $this->expenseCache[$ym] = array_map('intval', array_column($stmt->fetchAll(), 's', 'category_id'));
+        }
+        $sum = 0;
+        foreach ($categoryIds as $id) {
+            $sum += $this->expenseCache[$ym][$id] ?? 0;
+        }
+        return $sum;
+    }
+
+    // --- Gehalt ----------------------------------------------------------------------
+
+    /** Gehalt eines Monats: erfasst, sonst aus der Simulation (Netto über die Netto-Quote geschätzt). */
+    public function salary(int $profileId, string $ym): array
+    {
+        $stmt = $this->pdo->prepare('SELECT gross_cents, net_cents, note FROM salaries WHERE profile_id = ? AND month = ?');
+        $stmt->execute([$profileId, $ym]);
+        $row = $stmt->fetch();
+        if ($row) {
+            return ['month' => $ym, 'gross_cents' => (int) $row['gross_cents'], 'net_cents' => (int) $row['net_cents'],
+                'note' => $row['note'], 'source' => 'erfasst'];
+        }
+        $scenario = $this->planScenario($profileId, $ym);
+        if ($scenario === null) {
+            return ['month' => $ym, 'gross_cents' => 0, 'net_cents' => 0, 'note' => '', 'source' => 'leer'];
+        }
+        return ['month' => $ym, 'gross_cents' => $scenario['gross_cents'], 'net_cents' => $scenario['net_cents'],
+            'note' => $scenario['name'], 'source' => 'simuliert'];
+    }
+
+    /** Die für die Planung gültige Simulation: die jüngste mit „in Planung“, die schon begonnen hat. */
+    private function planScenario(int $profileId, string $ym): ?array
+    {
+        $best = null;
+        foreach ($this->scenarios() as $s) {
+            if ($s['profile_id'] !== $profileId || !$s['use_in_plan']) {
+                continue;
+            }
+            $from = $s['from_month'] ?? '0000-00';
+            if ($from <= $ym && ($best === null || $from > ($best['from_month'] ?? '0000-00'))) {
+                $best = $s;
+            }
+        }
+        return $best;
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function scenarios(): array
+    {
+        $rows = $this->pdo->query('SELECT * FROM salary_scenarios ORDER BY profile_id, from_month, id')->fetchAll();
+        return array_map(function ($s) {
+            $s['id'] = (int) $s['id'];
+            $s['profile_id'] = (int) $s['profile_id'];
+            $s['base_cents'] = (int) $s['base_cents'];
+            $s['use_in_plan'] = (bool) $s['use_in_plan'];
+            $s['gross_cents'] = self::simulate($s['base_cents'], (float) $s['points'], (float) $s['percent_per_point'],
+                (float) $s['hours'], (float) $s['standard_hours']);
+            $ratio = $s['net_ratio'] !== null ? (float) $s['net_ratio'] : $this->netRatio($s['profile_id']);
+            $s['net_cents'] = (int) round($s['gross_cents'] * $ratio);
+            $s['ratio_used'] = round($ratio, 4);
+            return $s;
+        }, $rows);
+    }
+
+    /** Wie in der Excel-Vorlage: Grundentgelt × (1 + Punkte × Prozent je Punkt) × Wochenstunden / Tarifstunden. */
+    public static function simulate(int $baseCents, float $points, float $percentPerPoint, float $hours, float $standardHours): int
+    {
+        if ($standardHours <= 0) {
+            return $baseCents;
+        }
+        return (int) round($baseCents * (1 + $points * $percentPerPoint / 100) * ($hours / $standardHours));
+    }
+
+    /** Netto-Anteil aus den letzten 12 erfassten Monaten (Summe netto / Summe brutto), sonst 0,7. */
+    public function netRatio(int $profileId): float
+    {
+        $stmt = $this->pdo->prepare('SELECT SUM(net_cents) AS n, SUM(gross_cents) AS g FROM
+            (SELECT net_cents, gross_cents FROM salaries WHERE profile_id = ? AND gross_cents > 0 AND net_cents > 0 ORDER BY month DESC LIMIT 12)');
+        $stmt->execute([$profileId]);
+        $row = $stmt->fetch();
+        return $row && (int) $row['g'] > 0 ? round((int) $row['n'] / (int) $row['g'], 4) : 0.7;
+    }
+
+    // --- Kredite ---------------------------------------------------------------------
+
+    /** @return list<array<string,mixed>> */
+    private function loanRows(): array
+    {
+        return $this->pdo->query('SELECT * FROM loans ORDER BY id')->fetchAll();
+    }
+
+    private function loan(int $id): ?array
+    {
+        if (!array_key_exists($id, $this->loanCache)) {
+            $stmt = $this->pdo->prepare('SELECT * FROM loans WHERE id = ?');
+            $stmt->execute([$id]);
+            $row = $stmt->fetch();
+            $this->loanCache[$id] = $row ? $this->loanState($row) : null;
+        }
+        return $this->loanCache[$id];
+    }
+
+    /**
+     * Tilgungsplan und Stand heute.
+     * Zinsen monatlich (Sollzins / 12 auf die Restschuld), Rate am Tag der ersten Rate jeden Monat.
+     * Sondertilgungen mindern die Restschuld an ihrem Tag. Ist ein Stand laut Bank angegeben,
+     * wird ab diesem Tag von dort weitergerechnet.
+     */
+    public function loanState(array $l): array
+    {
+        $l['id'] = (int) $l['id'];
+        $l['profile_id'] = $l['profile_id'] !== null ? (int) $l['profile_id'] : null;
+        $l['principal_cents'] = (int) $l['principal_cents'];
+        $l['payment_cents'] = (int) $l['payment_cents'];
+        $l['rate_percent'] = (float) $l['rate_percent'];
+        $l['known_balance_cents'] = $l['known_balance_cents'] !== null ? (int) $l['known_balance_cents'] : null;
+        $l['extra'] = json_decode((string) $l['extra'], true) ?: [];
+        $rate = $l['rate_percent'] / 100;
+        $extras = [];
+        foreach ($l['extra'] as $x) {
+            $extras[] = ['date' => (string) $x['date'], 'cents' => (int) $x['cents']];
+        }
+        usort($extras, fn ($a, $b) => strcmp($a['date'], $b['date']));
+
+        $balance = $l['principal_cents'];
+        $date = new DateTimeImmutable($l['first_payment']);
+        $day = (int) $date->format('d');
+        $known = $l['known_balance_cents'] !== null && $l['known_date'] ? $l['known_date'] : null;
+        $points = [['date' => $l['start_date'], 'balance_cents' => $balance, 'interest_cents' => 0, 'principal_cents' => 0]];
+        $interestPaid = 0;
+        $paid = 0;
+        $todayStr = $this->today->format('Y-m-d');
+        $last = ['date' => $l['start_date'], 'balance' => $balance];
+        $lastBeforeToday = $last;
+        $payoff = null;
+        $neverEnds = false;
+        $interestToday = 0;
+        $paidToday = 0;
+        $extraIdx = 0;
+        for ($i = 0; $i < 1200 && $balance > 0; $i++) {
+            $due = $this->monthDay($date, $day, $i);
+            // Sondertilgungen vor dieser Rate
+            while ($extraIdx < count($extras) && $extras[$extraIdx]['date'] <= $due) {
+                $balance = max(0, $balance - $extras[$extraIdx]['cents']);
+                $paid += $extras[$extraIdx]['cents'];
+                if ($extras[$extraIdx]['date'] <= $todayStr) {
+                    $paidToday += $extras[$extraIdx]['cents'];
+                }
+                $extraIdx++;
+            }
+            if ($known !== null && $known <= $due && $last['date'] < $known) {
+                $balance = $l['known_balance_cents'];
+            }
+            if ($balance <= 0) {
+                break;
+            }
+            $interest = (int) round($balance * $rate / 12);
+            $pay = min($l['payment_cents'], $balance + $interest);
+            if ($pay <= $interest && $balance > 0) {
+                $neverEnds = true;
+                break;
+            }
+            $balance -= $pay - $interest;
+            $interestPaid += $interest;
+            $paid += $pay - $interest;
+            if ($due <= $todayStr) {
+                $interestToday += $interest;
+                $paidToday += $pay - $interest;
+            }
+            $points[] = ['date' => $due, 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
+            $last = ['date' => $due, 'balance' => $balance];
+            if ($due <= $todayStr) {
+                $lastBeforeToday = $last;
+            }
+            if ($balance <= 0) {
+                $payoff = $due;
+            }
+        }
+        // Stand heute: Restschuld nach der letzten fälligen Rate, dazu die seitdem aufgelaufenen Zinsen (Tage / 365)
+        if ($known !== null && $known <= $todayStr && $lastBeforeToday['date'] < $known) {
+            $lastBeforeToday = ['date' => $known, 'balance' => $l['known_balance_cents']];
+        }
+        $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
+        $days = max(0, self::days($lastBeforeToday['date'], $todayStr));
+        $accrued = $todayBalance > 0 ? (int) round($todayBalance * $rate * $days / 365) : 0;
+        $start = $l['known_balance_cents'] !== null && $known !== null && $known <= $todayStr ? max($l['principal_cents'], $l['known_balance_cents']) : $l['principal_cents'];
+        $l['schedule'] = $this->thin($points);
+        $l['today_balance_cents'] = $todayBalance;
+        $l['today_with_interest_cents'] = $todayBalance + $accrued;
+        $l['accrued_interest_cents'] = $accrued;
+        $l['repaid_cents'] = max(0, $start - $todayBalance);
+        $l['progress'] = $start > 0 ? round(1 - $todayBalance / $start, 4) : 1.0;
+        $l['interest_paid_cents'] = $interestToday;
+        $l['interest_total_cents'] = $interestPaid;
+        $l['interest_left_cents'] = $interestPaid - $interestToday;
+        $l['payoff_date'] = $neverEnds ? null : ($payoff ?? $last['date']);
+        $l['never_ends'] = $neverEnds;
+        $l['months_left'] = $l['payoff_date'] && $l['payoff_date'] > $todayStr
+            ? (int) round(self::days($todayStr, $l['payoff_date']) / 30.4375) : 0;
+        $l['daily_interest_cents'] = (int) round($todayBalance * $rate / 365);
+        return $l;
+    }
+
+    /** Tage zwischen zwei Daten JJJJ-MM-TT (ohne Zeitzone, also ohne Sommerzeit-Fehler). */
+    public static function days(string $from, string $to): int
+    {
+        $utc = new \DateTimeZone('UTC');
+        return (int) round(((new DateTimeImmutable($to, $utc))->getTimestamp() - (new DateTimeImmutable($from, $utc))->getTimestamp()) / 86400);
+    }
+
+    /** Restschuld (ohne laufende Zinsen) an einem Tag aus dem Tilgungsplan. */
+    public function balanceAt(array $loan, string $date): int
+    {
+        if ($date < $loan['start_date']) {
+            return 0;
+        }
+        $balance = $loan['principal_cents'];
+        foreach ($loan['schedule'] as $p) {
+            if ($p['date'] > $date) {
+                break;
+            }
+            $balance = $p['balance_cents'];
+        }
+        return $balance;
+    }
+
+    /** Tag $day im Monat $i nach $first (am Monatsende gekürzt, z. B. 31. → 30.). */
+    private function monthDay(DateTimeImmutable $first, int $day, int $i): string
+    {
+        $m = $first->modify('first day of this month')->modify("+$i month");
+        return $m->format('Y-m-') . sprintf('%02d', min($day, (int) $m->format('t')));
+    }
+
+    /** Für die Grafik reicht ein Punkt je Monat; sehr lange Pläne werden ausgedünnt. */
+    private function thin(array $points): array
+    {
+        if (count($points) <= 400) {
+            return $points;
+        }
+        $step = (int) ceil(count($points) / 400);
+        $out = [];
+        foreach ($points as $i => $p) {
+            if ($i % $step === 0 || $i === count($points) - 1) {
+                $out[] = $p;
+            }
+        }
+        return $out;
+    }
+
+    /** Monatsrate für eine Annuität aus Summe, Zins und Laufzeit in Monaten. */
+    public static function annuity(int $principalCents, float $ratePercent, int $months): int
+    {
+        if ($months <= 0) {
+            return $principalCents;
+        }
+        $q = $ratePercent / 100 / 12;
+        if ($q == 0.0) {
+            return (int) ceil($principalCents / $months);
+        }
+        return (int) ceil($principalCents * $q / (1 - (1 + $q) ** -$months));
+    }
+
+    // --- Schreiben -------------------------------------------------------------------
+
+    public function saveItem(array $b, ?int $id = null): array
+    {
+        $name = trim((string) ($b['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 120) {
+            throw new HttpError(400, 'Bezeichnung nötig (höchstens 120 Zeichen)');
+        }
+        $kind = ($b['kind'] ?? 'expense') === 'income' ? 'income' : 'expense';
+        $split = (string) ($b['split'] ?? 'alle');
+        $interval = (string) ($b['interval'] ?? 'monat');
+        if (!in_array($split, self::SPLITS, true) || !isset(self::INTERVALS[$interval])) {
+            throw new HttpError(400, 'Unbekannte Aufschlüsselung oder unbekannter Rhythmus');
+        }
+        $category = trim((string) ($b['category'] ?? 'Divers')) ?: 'Divers';
+        $ids = array_map(fn ($p) => (int) $p['id'], $this->profiles());
+        $amounts = [];
+        foreach ((array) ($b['amounts'] ?? []) as $pid => $cents) {
+            if (in_array((int) $pid, $ids, true) && (int) $cents !== 0) {
+                $amounts[(string) (int) $pid] = (int) $cents;
+            }
+        }
+        $persons = array_values(array_intersect(array_map('intval', (array) ($b['persons'] ?? [])), $ids));
+        $cats = array_map('intval', (array) ($b['expense_categories'] ?? []));
+        $loan = isset($b['loan_id']) && $b['loan_id'] !== '' && $b['loan_id'] !== null ? (int) $b['loan_id'] : null;
+        if ($loan !== null && !$this->loan($loan)) {
+            throw new HttpError(400, 'Unbekannter Kredit');
+        }
+        if ($split === 'auswahl' && !$persons) {
+            throw new HttpError(400, 'Bitte mindestens eine Person wählen');
+        }
+        if ($split === 'ausgaben' && !$cats) {
+            throw new HttpError(400, 'Bitte mindestens eine Kategorie aus den Ausgaben wählen');
+        }
+        $from = $this->ym($b['from_month'] ?? null);
+        $to = $this->ym($b['to_month'] ?? null);
+        $values = [$name, $kind, $category, $split, $interval, (int) ($b['amount_cents'] ?? 0), json_encode($amounts ?: new \stdClass()),
+            json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
+        if ($id === null) {
+            $sort = (int) $this->pdo->query('SELECT COALESCE(MAX(sort), 0) + 1 FROM plan_items')->fetchColumn();
+            $this->pdo->prepare('INSERT INTO plan_items (name, kind, category, split, interval, amount_cents, amounts, persons, expense_categories,
+                loan_id, from_month, to_month, note, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$values, $sort]);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            $stmt = $this->pdo->prepare('UPDATE plan_items SET name = ?, kind = ?, category = ?, split = ?, interval = ?, amount_cents = ?, amounts = ?,
+                persons = ?, expense_categories = ?, loan_id = ?, from_month = ?, to_month = ?, note = ? WHERE id = ?');
+            $stmt->execute([...$values, $id]);
+            if (!$stmt->rowCount() && !$this->exists('plan_items', $id)) {
+                throw new HttpError(404, 'Posten nicht gefunden');
+            }
+        }
+        $stmt = $this->pdo->prepare('SELECT * FROM plan_items WHERE id = ?');
+        $stmt->execute([$id]);
+        return $this->itemOut($stmt->fetch());
+    }
+
+    public function saveSalary(int $profileId, string $ym, array $b): array
+    {
+        $this->requireParentProfile($profileId);
+        $month = $this->ym($ym);
+        $gross = filter_var($b['gross_cents'] ?? 0, FILTER_VALIDATE_INT);
+        $net = filter_var($b['net_cents'] ?? 0, FILTER_VALIDATE_INT);
+        if ($month === null || $gross === false || $net === false || $gross < 0 || $net < 0) {
+            throw new HttpError(400, 'Monat JJJJ-MM und Brutto/Netto in Cent nötig');
+        }
+        $this->pdo->prepare('INSERT INTO salaries (profile_id, month, gross_cents, net_cents, note) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (profile_id, month) DO UPDATE SET gross_cents = excluded.gross_cents, net_cents = excluded.net_cents, note = excluded.note')
+            ->execute([$profileId, $month, $gross, $net, mb_substr(trim((string) ($b['note'] ?? '')), 0, 200)]);
+        return $this->salary($profileId, $month);
+    }
+
+    public function deleteSalary(int $profileId, string $ym): void
+    {
+        $this->pdo->prepare('DELETE FROM salaries WHERE profile_id = ? AND month = ?')->execute([$profileId, $ym]);
+    }
+
+    public function saveScenario(array $b, ?int $id = null): array
+    {
+        $profileId = (int) ($b['profile_id'] ?? 0);
+        $this->requireParentProfile($profileId);
+        $name = trim((string) ($b['name'] ?? ''));
+        $base = filter_var($b['base_cents'] ?? null, FILTER_VALIDATE_INT);
+        if ($name === '' || $base === false || $base <= 0) {
+            throw new HttpError(400, 'Name und Grundentgelt nötig');
+        }
+        $num = fn ($k, $d) => is_numeric($b[$k] ?? null) ? (float) $b[$k] : $d;
+        $ratio = is_numeric($b['net_ratio'] ?? null) && (float) $b['net_ratio'] > 0 && (float) $b['net_ratio'] <= 1 ? (float) $b['net_ratio'] : null;
+        $values = [$profileId, mb_substr($name, 0, 80), $base, $num('points', 0), $num('percent_per_point', 0.28), $num('hours', 35),
+            max(1, $num('standard_hours', 35)), $this->ym($b['from_month'] ?? null), (int) !empty($b['use_in_plan']), $ratio];
+        if ($id === null) {
+            $this->pdo->prepare('INSERT INTO salary_scenarios (profile_id, name, base_cents, points, percent_per_point, hours, standard_hours,
+                from_month, use_in_plan, net_ratio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            if (!$this->exists('salary_scenarios', $id)) {
+                throw new HttpError(404, 'Simulation nicht gefunden');
+            }
+            $this->pdo->prepare('UPDATE salary_scenarios SET profile_id = ?, name = ?, base_cents = ?, points = ?, percent_per_point = ?, hours = ?,
+                standard_hours = ?, from_month = ?, use_in_plan = ?, net_ratio = ? WHERE id = ?')->execute([...$values, $id]);
+        }
+        foreach ($this->scenarios() as $s) {
+            if ($s['id'] === $id) {
+                return $s;
+            }
+        }
+        throw new HttpError(500, 'Simulation verschwunden');
+    }
+
+    public function saveLoan(array $b, ?int $id = null): array
+    {
+        $name = trim((string) ($b['name'] ?? ''));
+        $principal = filter_var($b['principal_cents'] ?? null, FILTER_VALIDATE_INT);
+        $rate = is_numeric($b['rate_percent'] ?? null) ? (float) $b['rate_percent'] : null;
+        $start = $this->date($b['start_date'] ?? null);
+        $first = $this->date($b['first_payment'] ?? null) ?? ($start ? (new DateTimeImmutable($start))->modify('+1 month')->format('Y-m-d') : null);
+        if ($name === '' || $principal === false || $principal <= 0 || $rate === null || $rate < 0 || $rate > 30 || $start === null) {
+            throw new HttpError(400, 'Name, ursprüngliche Summe, Zinssatz (0–30 %) und Auszahlungsdatum nötig');
+        }
+        $payment = filter_var($b['payment_cents'] ?? null, FILTER_VALIDATE_INT);
+        $months = filter_var($b['months'] ?? null, FILTER_VALIDATE_INT);
+        if (($payment === false || $payment <= 0) && $months !== false && $months > 0) {
+            $payment = self::annuity($principal, $rate, $months);   // Rate aus der Laufzeit
+        }
+        if ($payment === false || $payment === null || $payment <= 0) {
+            throw new HttpError(400, 'Monatsrate oder Laufzeit in Monaten nötig');
+        }
+        $knownBalance = filter_var($b['known_balance_cents'] ?? null, FILTER_VALIDATE_INT);
+        $knownDate = $this->date($b['known_date'] ?? null);
+        if ($knownBalance === false || $knownDate === null) {
+            $knownBalance = null;
+            $knownDate = null;
+        }
+        $extra = [];
+        foreach ((array) ($b['extra'] ?? []) as $x) {
+            $d = $this->date($x['date'] ?? null);
+            $c = filter_var($x['cents'] ?? null, FILTER_VALIDATE_INT);
+            if ($d !== null && $c !== false && $c > 0) {
+                $extra[] = ['date' => $d, 'cents' => $c];
+            }
+        }
+        $profile = isset($b['profile_id']) && $b['profile_id'] !== '' && $b['profile_id'] !== null ? (int) $b['profile_id'] : null;
+        if ($profile !== null && !in_array($profile, array_map(fn ($p) => (int) $p['id'], $this->profiles()), true)) {
+            throw new HttpError(400, 'Unbekannte Person');
+        }
+        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $knownBalance, $knownDate,
+            json_encode($extra), mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
+        if ($id === null) {
+            $this->pdo->prepare('INSERT INTO loans (name, profile_id, principal_cents, rate_percent, start_date, first_payment, payment_cents,
+                known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            if (!$this->exists('loans', $id)) {
+                throw new HttpError(404, 'Kredit nicht gefunden');
+            }
+            $this->pdo->prepare('UPDATE loans SET name = ?, profile_id = ?, principal_cents = ?, rate_percent = ?, start_date = ?, first_payment = ?,
+                payment_cents = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
+        }
+        unset($this->loanCache[$id]);
+        return $this->loan($id);
+    }
+
+    public function delete(string $table, int $id): void
+    {
+        if (!in_array($table, ['plan_items', 'salary_scenarios', 'loans'], true)) {
+            throw new \InvalidArgumentException($table);
+        }
+        $stmt = $this->pdo->prepare("DELETE FROM $table WHERE id = ?");
+        $stmt->execute([$id]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Nicht gefunden');
+        }
+    }
+
+    // --- Hilfen ----------------------------------------------------------------------
+
+    /** @return list<array<string,mixed>> */
+    public function profiles(): array
+    {
+        return $this->profiles ??= array_map(fn ($p) => ['id' => (int) $p['id'], 'name' => $p['name'], 'role' => $p['role'], 'color' => $p['color']],
+            $this->pdo->query('SELECT id, name, role, color FROM profiles ORDER BY role DESC, id')->fetchAll());
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function parents(): array
+    {
+        return array_values(array_filter($this->profiles(), fn ($p) => $p['role'] === 'parent'));
+    }
+
+    private function requireParentProfile(int $id): void
+    {
+        if (!in_array($id, array_map(fn ($p) => (int) $p['id'], $this->parents()), true)) {
+            throw new HttpError(400, 'Gehalt gibt es nur für Eltern');
+        }
+    }
+
+    private function exists(string $table, int $id): bool
+    {
+        $stmt = $this->pdo->prepare("SELECT 1 FROM $table WHERE id = ?");
+        $stmt->execute([$id]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    private function ym(mixed $v): ?string
+    {
+        if ($v === null || $v === '') {
+            return null;
+        }
+        if (!is_string($v) || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $v)) {
+            throw new HttpError(400, 'Monat im Format JJJJ-MM');
+        }
+        return $v;
+    }
+
+    private function date(mixed $v): ?string
+    {
+        if (!is_string($v) || $v === '') {
+            return null;
+        }
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+        if ($d === false || $d->format('Y-m-d') !== $v) {
+            throw new HttpError(400, 'Datum im Format JJJJ-MM-TT');
+        }
+        return $v;
+    }
+}

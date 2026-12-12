@@ -146,6 +146,23 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
+            ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->overview($this->year($r)))],
+            ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
+            ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'plan_items', (int) $a['id']))],
+            ['PUT', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->saveSalary((int) $a['profile'], $a['month'], $r->json()))],
+            ['DELETE', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth, function (Planning $p) use ($a) {
+                $p->deleteSalary((int) $a['profile'], $a['month']);
+                return ['deleted' => $a['month']];
+            })],
+            ['POST', '#^/planning/scenarios$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveScenario($r->json()), 201)],
+            ['PATCH', '#^/planning/scenarios/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveScenario($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/scenarios/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'salary_scenarios', (int) $a['id']))],
+            ['POST', '#^/planning/loans$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json()), 201)],
+            ['PATCH', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'loans', (int) $a['id']))],
             // Was wir einkaufen (aus den Kassenbons): Vorschläge für Einkaufsliste und Kinder-Wünsche
             ['POST', '#^/purchases$#', fn () => $this->importPurchases($r, $auth)],
             ['GET', '#^/purchases/stats$#', fn () => $this->purchaseStats($auth)],
@@ -995,6 +1012,36 @@ final class App
             throw $e;
         }
         return Response::json(['id' => (int) $this->pdo->lastInsertId(), 'name' => $name, 'monthly_limit_cents' => $limit], 201);
+    }
+
+    // --- Budgetplanung --------------------------------------------------------------------
+
+    /** Nur Eltern am eigenen Gerät: am Küchen-Display gibt es keine Budgetplanung. */
+    private function withPlanning(Auth $auth, callable $action, int $status = 200): Response
+    {
+        $auth->requireParent();
+        if ($auth->isKitchen()) {
+            throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
+        }
+        return Response::json($action(new Planning($this->pdo, $this->today())), $status);
+    }
+
+    private function deleted(Planning $p, string $table, int $id): array
+    {
+        $p->delete($table, $id);
+        return ['deleted' => $id];
+    }
+
+    private function year(Request $r): int
+    {
+        $year = $r->query['year'] ?? '';
+        if ($year === '' || $year === null) {
+            return (int) $this->today()->format('Y');
+        }
+        if (!is_string($year) || !preg_match('/^(19|20)\d{2}$/', $year)) {
+            throw new HttpError(400, 'year als Jahreszahl');
+        }
+        return (int) $year;
     }
 
     // --- Belege-Archiv ------------------------------------------------------------------

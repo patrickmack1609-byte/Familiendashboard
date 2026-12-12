@@ -8,6 +8,7 @@ import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from ".
 import { listsView } from "./lists.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView } from "./budget.js";
+import { planningView } from "./planung.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
@@ -116,7 +117,7 @@ function renderKitchenSetup(profiles) {
   app.replaceChildren(
     h("h1", {}, "Küchen-Display einrichten"),
     h("p", { class: "quiet" }, "Dieses Gerät zeigt dann den Familienkalender als Wochenansicht und die Listen. "
-      + "Private Termine erscheinen dort nicht, das Budget nur nach Eltern-PIN. Welches Elternteil bestätigt?"),
+      + "Private Termine erscheinen dort nicht, die Ausgaben nur nach Eltern-PIN. Welches Elternteil bestätigt?"),
     h("div", { class: "profiles" }, parents.map((p) =>
       h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => confirm(p) }, face(p, 110), h("strong", {}, p.name)))),
     h("button", { class: "btn secondary", style: "margin-top:24px", onclick: render }, "Abbrechen"),
@@ -206,7 +207,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wuensche: "Wünsche", budget: "Budget", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
@@ -246,6 +247,7 @@ async function renderParent(profile) {
       await wishesView(box, { profiles, onChange: updateWishBadge });
     },
     budget: (root) => budgetView(root),
+    planung: (root) => planningView(root),
     einstellungen: async (root) => {
       root.append(h("h2", {}, "Einstellungen"));
       const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));
