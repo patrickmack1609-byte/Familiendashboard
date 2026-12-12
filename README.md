@@ -44,7 +44,7 @@ backend/     PHP-API mit SQLite, von außen nicht erreichbar
   src/       App.php (Routen), Auth.php (Anmeldung), Db.php (Schema), Calendar.php, Images.php
   bin/       Hilfsskripte: Familien-Passwort, Eltern-PIN, Backup-Schlüssel
   tests/     Tests ohne Zusatzpakete
-deploy/      Backup-Skript für den Raspberry Pi
+deploy/      Backup-Skripte für den Raspberry Pi (mit Versionen)
 docs/        Einrichtung auf Strato und Backup
 config.example.php   Vorlage für config.php (Passwort-Hash, Zeiten)
 ```
@@ -145,7 +145,7 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Grundgerüst: Profile, Rollen, Kinder- und Eltern-Ansicht, Einkaufsliste, Budget, Demo-Kalender
 - [x] Umzug auf Strato Hosting (PHP + SQLite)
 - [x] Anmeldung: Familien-Passwort je Gerät, Eltern-PIN mit automatischer Sperre
-- [x] Backup: Raspberry Pi holt nachts ab, verschlüsselte Kopie in Dropbox
+- [x] Backup: Raspberry Pi holt nachts ab (Versionen: 30 Tage, 12 Monate, Belege 10 Jahre), verschlüsselte Kopie in Dropbox
 - [ ] Google-Kalender „Familie“ anbinden (beim Aufruf lesen und einige Minuten zwischenspeichern,
       weil es auf dem Webspace keine Hintergrundjobs gibt), private Kalender der Eltern zusätzlich
 - [x] Profilfotos (per Skript, privat in `data/fotos/`)

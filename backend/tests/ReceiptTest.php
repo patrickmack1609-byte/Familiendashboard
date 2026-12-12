@@ -102,6 +102,7 @@ function test_receipt_backup_endpoints(): void
     $list = $pi->call('GET', '/api/admin/receipts', null, ['X-Backup-Token' => TEST_BACKUP_TOKEN])->data();
     same(hash('sha256', jpeg_bytes()), $list[0]['sha256']);
     same('2026/', substr($list[0]['file'], 0, 5));
+    same('2036-12-31', $list[0]['delete_after'], 'Pi kennt die Aufbewahrungsfrist');
     $file = $pi->call('GET', "/api/admin/receipts/{$rec['id']}", null, ['X-Backup-Token' => TEST_BACKUP_TOKEN]);
     same(jpeg_bytes(), $file->body);
 }

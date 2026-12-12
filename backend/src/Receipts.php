@@ -245,7 +245,8 @@ final class Receipts
     /** Für das Backup: alle Belege mit Prüfsumme. */
     public function manifest(): array
     {
-        return array_map(fn ($r) => ['id' => (int) $r['id'], 'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256']],
+        return array_map(fn ($r) => ['id' => (int) $r['id'], 'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256'],
+            'delete_after' => $r['delete_after']],
             $this->rows('SELECT * FROM receipts ORDER BY id'));
     }
 

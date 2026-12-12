@@ -7,7 +7,10 @@ FD_URL=https://deine-domain.de
 FD_BACKUP_TOKEN=hier-den-schluessel-eintragen
 # Hauptbackup auf der SSD
 FD_BACKUP_DIR=/mnt/ssd/familiendashboard-backups
-FD_KEEP_DAYS=90
+# Versionen: die letzten 30 Tagesstände und je Monat der erste Stand für 12 Monate.
+# Belege bleiben unabhängig davon bis zum Ende ihrer 10 Jahre erhalten.
+FD_KEEP_DAILY=30
+FD_KEEP_MONTHLY=12
 # Zweite Kopie, verschlüsselt in Dropbox (leer lassen = keine Dropbox-Kopie)
 FD_RCLONE_REMOTE=dropbox-crypt:familiendashboard
 FD_RCLONE_KEEP=60d
