@@ -14,11 +14,16 @@ import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const RANGES = [["day", "Tag"], ["week", "Woche"], ["month", "Monat"]];
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const mondayOf = (d) => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const monthOf = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+const daysInMonth = (m) => new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
 function isoWeek(d) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
@@ -33,19 +38,24 @@ let state = null;   // bleibt zwischen Neuzeichnungen erhalten
  */
 export async function renderKitchen(app, ctx) {
   if (!state) {
-    state = { week: mondayOf(new Date()), panel: null, timers: [], view: "calendar" };
+    state = { week: mondayOf(new Date()), day: startOfDay(new Date()), month: monthOf(new Date()), range: "week", panel: null, timers: [], view: "calendar" };
     startTimers(ctx);
   }
   state.ctx = ctx;
   state.lastRefresh = Date.now();
   document.body.classList.add("kitchen-mode");
 
+  // Zeitraum der Kalenderansicht: Tag, Woche (Grundansicht) oder Monat; der Essensplan ist immer eine Woche
+  const range = state.view === "meals" ? "week" : state.range;
+  const [from, days] = range === "day" ? [state.day, 1]
+    : range === "month" ? [state.month, daysInMonth(state.month)]
+    : [state.week, 7];
   const [events, profiles, lists, openWishes, plan] = await Promise.all([
-    api(`/calendar?from=${iso(state.week)}&days=7`),
+    api(`/calendar?from=${iso(from)}&days=${days}`),
     api("/profiles"),
     api("/lists"),
     api("/wishes?status=open"),
-    api(`/meals?from=${iso(state.week)}&days=7`).catch(() => ({ meals: [] })),
+    api(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
   ]);
   state.allProfiles = profiles;
   state.children = profiles.filter((p) => p.role === "child");
@@ -63,30 +73,45 @@ export async function renderKitchen(app, ctx) {
   paintClock();
   state.paintClock = paintClock;
 
-  const thisWeek = iso(state.week) === iso(mondayOf(new Date()));
-  const sunday = addDays(state.week, 6);
-  const range = `${dateDe(state.week)} – ${dateDe(sunday)}`;
+  const today = new Date();
+  const thisWeek = iso(state.week) === iso(mondayOf(today));
+  const current = range === "day" ? iso(state.day) === iso(today)
+    : range === "month" ? iso(state.month) === iso(monthOf(today))
+    : thisWeek;
+  const label = range === "day"
+    ? [h("strong", {}, `${WEEKDAYS[(state.day.getDay() + 6) % 7]} ${dateDe(state.day).slice(0, 6)}`), h("span", {}, WEEKDAYS_LONG[(state.day.getDay() + 6) % 7])]
+    : range === "month"
+      ? [h("strong", {}, MONTH_NAMES[state.month.getMonth()]), h("span", {}, String(state.month.getFullYear()))]
+      : [h("strong", {}, `KW ${isoWeek(state.week)}`), h("span", {}, `${dateDe(state.week)} – ${dateDe(addDays(state.week, 6))}`)];
+  const unit = { day: "Tag", week: "Woche", month: "Monat" }[range];
+  // Vorschlag für „＋ Termin“: heute, wenn der angezeigte Zeitraum heute enthält, sonst sein erster Tag
+  const newDay = range === "day" ? iso(state.day) : current ? iso(today) : iso(range === "month" ? state.month : state.week);
+  const lbl = (text) => h("span", { class: "lbl" }, ` ${text}`);
 
   const header = h("header", { class: "k-head" },
     clock,
     h("div", { class: "k-weeknav" },
-      h("button", { class: "k-btn", "aria-label": "Vorige Woche", onclick: () => moveWeek(-1) }, "‹"),
-      h("div", { class: "k-week" }, h("strong", {}, `KW ${isoWeek(state.week)}`), h("span", {}, range)),
-      h("button", { class: "k-btn", "aria-label": "Nächste Woche", onclick: () => moveWeek(1) }, "›"),
-      thisWeek ? null : h("button", { class: "k-btn text", onclick: () => { state.week = mondayOf(new Date()); redraw(); } }, "Heute")),
+      h("button", { class: "k-btn", "aria-label": `Vorige(r) ${unit}`, onclick: () => move(-1) }, "‹"),
+      h("div", { class: "k-week" }, label),
+      h("button", { class: "k-btn", "aria-label": `Nächste(r) ${unit}`, onclick: () => move(1) }, "›"),
+      current ? null : h("button", { class: "k-btn text", onclick: () => goTo(new Date()) }, "Heute")),
+    state.view === "calendar"
+      ? h("div", { class: "k-range", role: "group", "aria-label": "Ansicht" },
+          RANGES.map(([r, text]) => h("button", { class: `k-range-btn ${r === range ? "active" : ""}`, "aria-pressed": String(r === range), onclick: () => switchRange(r) }, text)))
+      : null,
     h("nav", { class: "k-actions" },
       state.view === "calendar"
-        ? h("button", { class: "k-btn text k-new-event", onclick: () => newEvent(thisWeek ? iso(new Date()) : iso(state.week)) }, "＋ Termin")
+        ? h("button", { class: "k-btn text k-new-event", onclick: () => newEvent(newDay) }, "＋ Termin")
         : null,
-      h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
-        "🛒 Einkauf", shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
-      h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, onclick: () => openPanel({ kind: "lists" }) }, "📋 Listen"),
-      h("button", { class: `k-btn text k-meals-btn ${state.view === "meals" ? "active" : ""}`, onclick: () => switchView(state.view === "meals" ? "calendar" : "meals") },
-        state.view === "meals" ? "📅 Kalender" : "🍽️ Essen"),
-      h("button", { class: `k-btn text k-wish ${state.panel?.kind === "wishes" ? "active" : ""}`, onclick: () => openPanel({ kind: "wishes" }) },
-        "⭐ Wünsche", openWishes.length ? h("span", { class: "badge" }, openWishes.length) : null),
-      h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, onclick: () => openPanel({ kind: "budget" }) },
-        ctx.me.parent_unlocked ? "🔓 Budget" : "🔒 Budget")),
+      h("button", { class: `k-btn text k-shop ${state.panel?.kind === "shopping" ? "active" : ""}`, "aria-label": "Einkauf", onclick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
+        "🛒", lbl("Einkauf"), shopping?.open_count ? h("span", { class: "badge" }, shopping.open_count) : null),
+      h("button", { class: `k-btn text ${state.panel?.kind === "lists" ? "active" : ""}`, "aria-label": "Listen", onclick: () => openPanel({ kind: "lists" }) }, "📋", lbl("Listen")),
+      h("button", { class: `k-btn text k-meals-btn ${state.view === "meals" ? "active" : ""}`, "aria-label": state.view === "meals" ? "Kalender" : "Essen", onclick: () => switchView(state.view === "meals" ? "calendar" : "meals") },
+        state.view === "meals" ? ["📅", lbl("Kalender")] : ["🍽️", lbl("Essen")]),
+      h("button", { class: `k-btn text k-wish ${state.panel?.kind === "wishes" ? "active" : ""}`, "aria-label": "Wünsche", onclick: () => openPanel({ kind: "wishes" }) },
+        "⭐", lbl("Wünsche"), openWishes.length ? h("span", { class: "badge" }, openWishes.length) : null),
+      h("button", { class: `k-btn text ${state.panel?.kind === "budget" ? "active" : ""}`, "aria-label": "Budget", onclick: () => openPanel({ kind: "budget" }) },
+        ctx.me.parent_unlocked ? "🔓" : "🔒", lbl("Budget"))),
   );
 
   const grid = state.view === "meals"
@@ -95,6 +120,8 @@ export async function renderKitchen(app, ctx) {
         onSlot: (day, slot) => openPanel({ kind: "meal", day, slot }),
         onMeal: (meal) => openPanel({ kind: "meal", meal }),
       })
+    : range === "day" ? dayView(events, plan.meals)
+    : range === "month" ? monthGrid(events)
     : weekGrid(events, plan.meals);
   const panel = state.panel ? h("aside", { class: "k-panel", "aria-label": "Seitenleiste" }) : null;
   const scrim = state.panel ? h("div", { class: "k-scrim", onclick: closePanel }) : null;
@@ -120,6 +147,84 @@ function weekGrid(events, meals = []) {
         items.length ? items.map(eventChip) : h("div", { class: "k-free", "aria-label": "frei" }, "·")),
       mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
   }));
+}
+
+// ---------- Tagesansicht: Termine groß mit allen Infos, daneben das Essen ----------
+
+function dayView(events, meals = []) {
+  const key = iso(state.day);
+  const items = events.filter((e) => iso(new Date(e.start)) === key)
+    .sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start));
+  const isToday = key === iso(new Date());
+  const past = key < iso(new Date());
+  return h("div", { class: `k-dayview ${isToday ? "today" : ""}` },
+    h("section", { class: "k-dv-events" },
+      items.length
+        ? items.map(dayCard)
+        : h("div", { class: "k-dv-empty" },
+            h("span", { class: "k-dv-empty-pic", "aria-hidden": "true" }, "🌤️"),
+            h("p", {}, "Keine Termine"),
+            past ? null : h("button", { class: "btn", onclick: () => newEvent(key) }, "＋ Termin anlegen"))),
+    h("aside", { class: "k-dv-meals", "aria-label": "Essen" },
+      h("h3", {}, "🍽️ Essen"),
+      SLOTS.map(([slot, icon, name]) => {
+        const m = meals.find((x) => x.day === key && x.slot === slot);
+        return h("button", { class: "k-dv-meal", onclick: () => openPanel(m ? { kind: "meal", meal: m } : { kind: "meal", day: key, slot }) },
+          h("span", { class: "quiet" }, `${icon} ${name}`),
+          m ? h("strong", {}, `${m.image || ""} ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
+      })));
+}
+
+function dayCard(e) {
+  const who = people(e);
+  const color = who.length === 1 ? who[0].color : "var(--accent)";
+  return h("button", { class: "k-dv-card", style: `--c:${color}`, onclick: () => showEvent(e) },
+    h("span", { class: "k-dv-pic", "aria-hidden": "true" }, e.image),
+    h("span", { class: "k-dv-main" },
+      h("span", { class: "k-dv-time" }, e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
+      h("strong", { class: "k-dv-title" }, e.title),
+      e.location ? h("span", { class: "k-dv-info" }, `📍 ${e.location}`) : null,
+      e.bring ? h("span", { class: "k-dv-info" }, `🎒 ${e.bring}`) : null,
+      e.pickup ? h("span", { class: "k-dv-info" }, `🚗 ${e.pickup}`) : null),
+    h("span", { class: "k-dv-who" }, who.length ? who.map((p) => face(p, 36)) : h("span", { class: "k-all" }, "Alle")));
+}
+
+// ---------- Monatsansicht: Kalenderblatt, Tag antippen = Tagesansicht ----------
+
+function monthGrid(events) {
+  const first = state.month;
+  const start = mondayOf(first);
+  const last = addDays(first, daysInMonth(first) - 1);
+  const weeks = Math.ceil((((first.getDay() + 6) % 7) + daysInMonth(first)) / 7);
+  const today = iso(new Date());
+  const byDay = new Map();
+  for (const e of events) {
+    const k = iso(new Date(e.start));
+    if (!byDay.has(k)) byDay.set(k, []);
+    byDay.get(k).push(e);
+  }
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
+    const d = addDays(start, i);
+    const key = iso(d);
+    const inMonth = d >= first && d <= last;
+    const items = inMonth ? (byDay.get(key) || []).sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start)) : [];
+    return h("button", {
+      class: `k-mcell ${inMonth ? "" : "out"} ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i % 7 >= 5 ? "weekend" : ""}`,
+      "aria-label": `${dayOf(d)}: ${items.length ? items.map((e) => e.title).join(", ") : "frei"}`,
+      onclick: () => { touch(); state.range = "day"; setFocus(d); redraw(); },
+    },
+      h("span", { class: "k-mnum" }, d.getDate()),
+      items.slice(0, 3).map((e, n) => {
+        const who = people(e);
+        return h("span", { class: `k-mchip ${n === 2 ? "third" : ""}`, style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}` },
+          e.all_day ? null : h("span", { class: "k-mtime" }, timeOf(e.start)), ` ${e.title}`);
+      }),
+      items.length > 3 ? h("span", { class: "k-mmore m3" }, `+${items.length - 3}`) : null,
+      items.length > 2 ? h("span", { class: "k-mmore m2" }, `+${items.length - 2}`) : null);
+  });
+  return h("div", { class: "k-month", style: `--weeks:${weeks}` },
+    WEEKDAYS.map((w, i) => h("div", { class: `k-mhead ${i >= 5 ? "weekend" : ""}` }, w)),
+    cells);
 }
 
 function people(e) {
@@ -360,9 +465,41 @@ async function refreshBadges() {
   if (shopping?.open_count) btn.append(h("span", { class: "badge" }, shopping.open_count));
 }
 
-function moveWeek(n) {
+/** Alle drei Ansichten auf einen Tag ausrichten (Tag, seine Woche, sein Monat). */
+function setFocus(d) {
+  state.day = startOfDay(d);
+  state.week = mondayOf(d);
+  state.month = monthOf(d);
+}
+
+/** Der Tag, auf den die aktuelle Ansicht zeigt: heute, wenn er darin liegt, sonst ihr erster Tag. */
+function focusDay() {
+  const today = startOfDay(new Date());
+  if (state.range === "day") return state.day;
+  if (state.range === "month") return iso(monthOf(today)) === iso(state.month) ? today : state.month;
+  return iso(mondayOf(today)) === iso(state.week) ? today : state.week;
+}
+
+function switchRange(r) {
   touch();
-  state.week = addDays(state.week, 7 * n);
+  closeEvent();
+  setFocus(focusDay());
+  state.range = r;
+  redraw();
+}
+
+function goTo(d) {
+  touch();
+  setFocus(d);
+  redraw();
+}
+
+function move(n) {
+  touch();
+  const range = state.view === "meals" ? "week" : state.range;
+  if (range === "day") setFocus(addDays(state.day, n));
+  else if (range === "month") setFocus(new Date(state.month.getFullYear(), state.month.getMonth() + n, 1));
+  else setFocus(addDays(state.week, 7 * n));
   redraw();
 }
 
@@ -386,9 +523,10 @@ function startTimers() {
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Grundansicht: aktuelle Woche, nichts geöffnet
     const modal = document.querySelector(".k-modal");
-    if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || iso(state.week) !== iso(mondayOf(new Date())))) {
+    if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || state.range !== "week" || iso(state.week) !== iso(mondayOf(new Date())))) {
       closeEvent();
-      state.week = mondayOf(new Date());
+      setFocus(new Date());
+      state.range = "week";
       state.view = "calendar";
       if (state.panel) closePanel(); else redraw();
       return;

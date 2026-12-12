@@ -163,6 +163,41 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-day.today .k-dayhead span { color: var(--accent); }
 .k-events { display: grid; align-content: start; gap: 6px; padding: 4px 6px 8px; overflow-y: auto; }
 .k-free { color: var(--line); text-align: center; font-size: 2rem; }
+/* Umschalter Tag | Woche | Monat */
+.k-range { display: flex; background: var(--card-hi, var(--bg)); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
+.k-range-btn { border: 0; background: none; color: var(--quiet); font: inherit; font-weight: 600; font-size: 1rem; padding: 0 16px; height: 48px; border-radius: 999px; }
+.k-range-btn.active { background: var(--grad); color: #fff; }
+/* Tagesansicht */
+.k-dayview { display: grid; grid-template-columns: 1fr 260px; gap: 8px; padding: 8px; min-height: 0; }
+.k-dv-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-content: start; gap: 8px; overflow: auto; min-height: 0; }
+.k-dv-card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; text-align: left; padding: 12px 14px; border-radius: 18px;
+  border: 0; border-left: 6px solid var(--c); background: color-mix(in srgb, var(--c) 16%, var(--card-hi, var(--card))); color: var(--ink); font: inherit; }
+.k-dv-pic { font-size: 2.4rem; line-height: 1; }
+.k-dv-main { display: grid; gap: 3px; min-width: 0; }
+.k-dv-time { color: var(--quiet); font-weight: 600; }
+.k-dv-title { font-size: 1.3rem; line-height: 1.2; overflow-wrap: break-word; }
+.k-dv-info { font-size: .95rem; }
+.k-dv-who { display: flex; flex-wrap: wrap; gap: 4px; justify-content: end; max-width: 84px; }
+.k-dv-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 8px; padding: 40px 0; color: var(--quiet); }
+.k-dv-empty-pic { font-size: 3rem; }
+.k-dv-meals { background: var(--card); border-radius: 20px; padding: 12px; display: grid; align-content: start; gap: 8px; }
+.k-dv-meals h3 { margin: 0; font-size: 1.05rem; }
+.k-dv-meal { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font: inherit; }
+/* Monatsansicht */
+.k-month { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto repeat(var(--weeks), 1fr); gap: 4px; padding: 6px 8px 8px; min-height: 0; }
+.k-mhead { text-align: center; color: var(--quiet); font-weight: 600; font-size: .85rem; }
+.k-mcell { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 0; overflow: hidden; text-align: left; padding: 4px 6px;
+  border-radius: 12px; border: 0; background: var(--card); color: var(--ink); font: inherit; font-size: .8rem; }
+.k-mcell.weekend { background: color-mix(in srgb, var(--card) 88%, #a23dff 12%); }
+.k-mcell.out { opacity: .3; }
+.k-mcell.past:not(.out) { opacity: .6; }
+.k-mcell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.k-mnum { font-weight: 700; font-size: 1rem; }
+.k-mcell.today .k-mnum { color: #8b74ff; }
+.k-mchip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--c); padding-left: 4px; line-height: 1.25; flex: none; }
+.k-mtime { color: var(--quiet); font-size: .9em; }
+.k-mmore { color: var(--quiet); font-size: .75rem; font-weight: 600; }
+.k-mmore.m2 { display: none; }
 .k-day-add { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font-size: 1.3rem; line-height: 1; padding: 0; }
 .k-event { text-align: left; background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 5px solid var(--c);
   border-radius: 10px; padding: 6px 8px; color: var(--ink); display: grid; gap: 3px; }
@@ -586,6 +621,22 @@ progress { accent-color: var(--accent); }
   .k-all, .k-note { font-size: .7rem; }
   .k-free { font-size: 1.4rem; }
   .k-day-add { width: 30px; height: 30px; font-size: 1.1rem; }
+  .k-btn .lbl { display: none; }
+  .k-btn.text:has(.lbl) { padding: 0; min-width: 44px; font-size: 1.2rem; }
+  .k-range { padding: 2px; }
+  .k-range-btn { height: 38px; padding: 0 10px; font-size: .85rem; }
+  .k-dayview { grid-template-columns: 1fr 200px; gap: 6px; padding: 6px; }
+  .k-dv-events { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+  .k-dv-card { padding: 8px 10px; gap: 8px; border-radius: 14px; }
+  .k-dv-pic { font-size: 1.8rem; }
+  .k-dv-title { font-size: 1.05rem; }
+  .k-dv-info, .k-dv-time { font-size: .82rem; }
+  .k-dv-who .face { --size: 28px !important; }
+  .k-dv-meals { padding: 8px; border-radius: 14px; }
+  .k-month { gap: 3px; padding: 3px 4px 4px; }
+  .k-mhead { font-size: .72rem; }
+  .k-mcell { padding: 2px 4px; border-radius: 8px; font-size: .7rem; gap: 1px; }
+  .k-mnum { font-size: .85rem; }
   .k-meals { font-size: .75rem; padding: 3px 5px; }
   .k-meal-slots { gap: 4px; padding: 2px 4px 4px; }
   .k-meal-slot { padding: 4px; gap: 4px; border-radius: 8px; }
@@ -605,9 +656,17 @@ progress { accent-color: var(--accent); }
 }
 /* 800×480: Wochenbereich nur als KW, Knöpfe nur mit Bild */
 @media (max-width: 880px) {
+  .k-range-btn { padding: 0 8px; font-size: .8rem; }
   .k-week span { display: none; }
   .k-week { min-width: 64px; }
   .k-clock span { display: none; }
   .k-btn.text { padding: 0 8px; font-size: .82rem; }
   .k-panel { width: 72vw; }
+}
+
+/* Monat auf 800×480: nur zwei Termine je Tag, Rest als „+n“ */
+@media (max-height: 520px) {
+  .k-mchip.third { display: none; }
+  .k-mmore.m3 { display: none; }
+  .k-mmore.m2 { display: inline; }
 }

@@ -155,5 +155,6 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [ ] Bilder-Regeln und Fotos in der Eltern-Ansicht pflegen
 - [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
 - [x] Termine am Küchen-Display anlegen („＋ Termin“ oben oder „+“ am Tag, nach Eltern-PIN; geht in den Google-Kalender)
+- [x] Küche: Kalender als Tag, Woche (Grundansicht) oder Monat; nach 90 s ohne Berührung zurück zur Woche
 - [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
 - [ ] CSV-Import der Kontoumsätze ins Budget
