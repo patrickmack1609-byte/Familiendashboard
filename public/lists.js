@@ -70,9 +70,23 @@ async function overview(root, { kitchen, open, changed }) {
   ].filter(Boolean));
 }
 
-async function listDetail(root, id, { kitchen, back, open, changed }) {
+// Reihenfolge, wie sie gerade zu sehen ist: Abhaken lässt den Eintrag an seinem Platz (durchgestrichen),
+// statt ihn sofort nach unten springen zu lassen. Erst beim nächsten Öffnen stehen Erledigte unten.
+let shownOrder = { id: null, ids: [] };
+
+function stableItems(id, items, keep) {
+  if (!keep || shownOrder.id !== id) return items;
+  const pos = new Map(shownOrder.ids.map((x, n) => [x, n]));
+  const known = items.filter((i) => pos.has(i.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id));
+  const fresh = items.filter((i) => !pos.has(i.id));
+  return [...fresh.filter((i) => !i.done), ...known, ...fresh.filter((i) => i.done)];
+}
+
+async function listDetail(root, id, { kitchen, back, open, changed, keepOrder = false }) {
   const list = await api(`/lists/${id}`);
-  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed }); root.replaceChildren(...box.childNodes); };
+  list.items = stableItems(id, list.items, keepOrder);
+  shownOrder = { id, ids: list.items.map((i) => i.id) };
+  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed, keepOrder: true }); root.replaceChildren(...box.childNodes); };
   const isShopping = list.kind === "shopping";
 
   const title = h("input", { placeholder: isShopping ? "Was fehlt?" : "Was soll auf die Liste?", "aria-label": "Eintrag", inputmode: kitchen ? "none" : null, autocomplete: "off" });
