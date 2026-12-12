@@ -82,11 +82,13 @@ function stableItems(id, items, keep) {
   return [...fresh.filter((i) => !i.done), ...known, ...fresh.filter((i) => i.done)];
 }
 
-async function listDetail(root, id, { kitchen, back, open, changed, keepOrder = false }) {
+async function listDetail(root, id, { kitchen, back, open, changed, keepOrder = false, host = root }) {
   const list = await api(`/lists/${id}`);
   list.items = stableItems(id, list.items, keepOrder);
   shownOrder = { id, ids: list.items.map((i) => i.id) };
-  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed, keepOrder: true }); root.replaceChildren(...box.childNodes); };
+  // Neu zeichnen immer in den sichtbaren Bereich (host), nicht in den Zwischenspeicher des letzten Neuzeichnens:
+  // sonst wirkte ab dem zweiten Haken nichts mehr sichtbar.
+  const refresh = async () => { changed(); const box = h("div"); await listDetail(box, id, { kitchen, back, open, changed, keepOrder: true, host }); host.replaceChildren(...box.childNodes); };
   const isShopping = list.kind === "shopping";
 
   const title = h("input", { placeholder: isShopping ? "Was fehlt?" : "Was soll auf die Liste?", "aria-label": "Eintrag", inputmode: kitchen ? "none" : null, autocomplete: "off" });
