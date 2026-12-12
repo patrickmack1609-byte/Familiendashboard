@@ -1,10 +1,10 @@
-// Kassenzettel: Foto → Text (Tesseract, läuft im Browser) → Vorschlag für eine Ausgabe.
-// Das Foto verlässt das Handy nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
+// Kassenzettel und Rechnungen: Foto oder PDF → Text (Tesseract bzw. PDF.js, beides im Browser) → Vorschlag für eine Ausgabe.
+// Foto/PDF verlassen das Handy nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
 
 // Bekannte Geschäfte → Kategorie (Name der Budget-Kategorie, ohne Groß/klein)
 const STORES = [
   [/\brewe\b/i, "REWE", "Lebensmittel"], [/\bedeka\b/i, "EDEKA", "Lebensmittel"], [/\baldi\b/i, "ALDI", "Lebensmittel"],
-  [/\blidl\b/i, "Lidl", "Lebensmittel"], [/\bnetto\b(?!\s*betrag)/i, "Netto", "Lebensmittel"], [/\bpenny\b/i, "Penny", "Lebensmittel"],
+  [/\blidl\b/i, "Lidl", "Lebensmittel"], [/(?<!(summe|betrag|gesamt|preis|wert)\s*)\bnetto\b(?!\s*(betrag|summe|preis|wert|\d))/i, "Netto", "Lebensmittel"], [/\bpenny\b/i, "Penny", "Lebensmittel"],
   [/\bkaufland\b/i, "Kaufland", "Lebensmittel"], [/\bnorma\b/i, "Norma", "Lebensmittel"], [/\bglobus\b/i, "Globus", "Lebensmittel"],
   [/\btegut\b/i, "tegut", "Lebensmittel"], [/\bdenn'?s\b/i, "denn's Biomarkt", "Lebensmittel"], [/\balnatura\b/i, "Alnatura", "Lebensmittel"],
   [/\bb[aä]ckerei\b|\bb[aä]cker\b/i, "Bäckerei", "Lebensmittel"], [/\bmetzgerei\b/i, "Metzgerei", "Lebensmittel"],
@@ -15,13 +15,16 @@ const STORES = [
   [/\bzoo\b|\btierpark\b|\bschwimmbad\b|\bkino\b|\bfreibad\b/i, null, "Freizeit"],
 ];
 
+// Rechnungen: Endbetrag (auch „brutto“ und „inkl. MwSt“ ist hier richtig)
+const INVOICE_TOTAL = /rechnungsbetrag|rechnungssumme|gesamtbetrag|gesamtsumme|endbetrag|zahlbetrag|zu\s*zahlende[rn]?\s*betrag|offener\s*betrag|betrag\s*brutto|summe\s*brutto|brutto\s*(summe|betrag|gesamt)|total\s*eur/i;
+const INVOICE_NOT = /netto|zwischensumme|rabatt|skonto|bereits\s*(bezahlt|gezahlt)|anzahlung|abschlag/i;
 // Zeilen mit der Endsumme, wichtigste zuerst
 const TOTAL_WORDS = [/zu\s*zahlen/i, /\bsumme\b|\bsumme\s*eur|\bsum\b/i, /\bgesamt(betrag|summe)?\b/i, /\btotal\b/i, /\bbetrag\b/i,
   /\b(ec|karte|kartenzahlung|girocard|visa|mastercard)\b/i];
 // Zeilen, deren Betrag nie die Summe ist
 const NOT_TOTAL = /gegeben|r[uü]ckgeld|zur[uü]ck|wechselgeld|mwst|ust|steuer|netto\s*betrag|brutto|rabatt|pfand|bonus|punkte|zwischensumme/i;
 
-const AMOUNT = /(-?\d{1,4}(?:[.\s]\d{3})*)\s?[,.]\s?(\d{2})(?!\d)/g;
+const AMOUNT = /(?<![\d.,])(-?\d{1,4}(?:[.\s]\d{3})*)\s?[,.]\s?(\d{2})(?!\d|[.,]\d)/g;   // nicht in Datumsangaben wie 14.12.2026
 
 function amounts(line) {
   const out = [];
@@ -41,12 +44,27 @@ function cleanDigits(line) {
     .replace(/(\d)\s*[,.]\s*(\d)\s+(\d)\b/g, "$1,$2$3");   // "12, 4 9" → "12,49"
 }
 
+const RECEIPT_MONTHS = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+
 function findDate(text, today) {
-  const re = /(\d{1,2})\s?[.\-/]\s?(\d{1,2})\s?[.\-/]\s?(\d{4}|\d{2})(?!\d)/g;
+  // Rechnungen: „Rechnungsdatum“ hat Vorrang vor Liefer- und Fälligkeitsdatum
+  const labelled = text.split("\n").filter((l) => /rechnungs-?datum|belegdatum|^datum\b|\bdatum\s*:/i.test(l) && !/liefer|fällig|faellig|leistung|bestell/i.test(l));
+  for (const part of [labelled.join("\n"), text]) {
+    const found = firstDate(part, today);
+    if (found) return found;
+  }
+  return null;
+}
+
+function firstDate(text, today) {
+  const re = /(\d{1,2})\s?(?:[.\-/]\s?(\d{1,2})\s?[.\-/]|\.\s?([a-zäöü]{3,9})\.?)\s?(\d{4}|\d{2})(?!\d)/gi;
   for (const m of text.matchAll(re)) {
-    const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-    const d = new Date(y, Number(m[2]) - 1, Number(m[1]), 12);
-    if (d.getDate() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1) continue;
+    const monthName = m[3] ? RECEIPT_MONTHS.findIndex((n) => n.startsWith(m[3].toLowerCase().replace("mrz", "mär"))) + 1 : 0;
+    const month = m[2] ? Number(m[2]) : monthName;
+    if (!month || (m[3] && m[3].length < 3)) continue;
+    const y = m[4].length === 2 ? 2000 + Number(m[4]) : Number(m[4]);
+    const d = new Date(y, month - 1, Number(m[1]), 12);
+    if (d.getDate() !== Number(m[1]) || d.getMonth() !== month - 1) continue;
     const ageDays = (today - d) / 864e5;
     if (ageDays < -1 || ageDays > 400) continue;   // Zukunft oder uralt: wohl keine Kaufdatum
     return `${y}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -66,7 +84,15 @@ export function parseReceipt(text, categories = [], today = new Date()) {
   // Summe: erst nach Stichwort (Reihenfolge = Priorität), dann größter plausibler Betrag
   let amount = null;
   let sureAmount = false;
-  for (const word of TOTAL_WORDS) {
+  // Rechnung: das letzte „Rechnungsbetrag/Gesamtbetrag …“ gilt (steht unter Netto und MwSt)
+  for (let i = lines.length - 1; i >= 0 && amount === null; i--) {
+    if (!INVOICE_TOTAL.test(lines[i]) || INVOICE_NOT.test(lines[i])) continue;
+    const found = amounts(lines[i]).filter((c) => c > 0);
+    const next = !found.length && lines[i + 1] ? amounts(lines[i + 1]).filter((c) => c > 0) : [];
+    const pick = found.length ? found : next;
+    if (pick.length) { amount = pick[pick.length - 1]; sureAmount = true; }
+  }
+  for (const word of amount === null ? TOTAL_WORDS : []) {
     for (let i = 0; i < lines.length && amount === null; i++) {
       if (!word.test(lines[i]) || NOT_TOTAL.test(lines[i])) continue;
       // Betrag steht in derselben Zeile oder (bei schmalen Bons) in der nächsten
@@ -158,6 +184,91 @@ export async function recognize(file, onProgress = () => {}) {
   onProgress(0, "Kassenzettel wird gelesen …");
   const { data } = await worker.recognize(image);
   return data.text || "";
+}
+
+// ---------- Rechnungen als PDF ----------
+
+export const MAX_PDF_BYTES = 20 * 1024 * 1024;
+
+export function isPdf(file) {
+  return file?.type === "application/pdf" || /\.pdf$/i.test(file?.name || "");
+}
+
+let pdfjsPromise = null;
+function loadPdfJs() {
+  const base = new URL("vendor/pdf/", document.baseURI).href;
+  pdfjsPromise ??= import(base + "pdf.min.mjs").then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.mjs";
+    return { lib, base };
+  }).catch((err) => { pdfjsPromise = null; throw new Error("PDF-Leser konnte nicht geladen werden"); });
+  return pdfjsPromise;
+}
+
+/** PDF öffnen (nur im Browser, ohne Skripte aus der PDF). Danach doc.close() aufrufen. */
+export async function openPdf(file) {
+  const { lib, base } = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const task = lib.getDocument({ data, cMapUrl: base + "cmaps/", cMapPacked: true, standardFontDataUrl: base + "standard_fonts/",
+    wasmUrl: base + "wasm/", isEvalSupported: false, enableScripting: false });
+  const doc = await task.promise;
+  doc.close = () => task.destroy();   // Speicher und Worker wieder freigeben
+  return doc;
+}
+
+/** Seite als Bild (Canvas), Breite in Pixeln. */
+export async function renderPdfPage(pdf, number, width) {
+  const page = await pdf.getPage(number);
+  const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(viewport.width);
+  canvas.height = Math.round(viewport.height);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, canvas, viewport }).promise;
+  return canvas;
+}
+
+/** Text einer Seite, Zeile für Zeile (Stücke mit gleicher Höhe = eine Zeile). */
+async function pageText(page) {
+  const { items } = await page.getTextContent();
+  const rows = [];
+  for (const it of items) {
+    if (!it.str?.trim()) continue;
+    const y = it.transform[5];
+    let row = rows.find((r) => Math.abs(r.y - y) < Math.max(2, (it.height || 8) * 0.4));
+    if (!row) rows.push(row = { y, parts: [] });
+    row.parts.push({ x: it.transform[4], s: it.str });
+  }
+  return rows.sort((a, b) => b.y - a.y)
+    .map((r) => r.parts.sort((a, b) => a.x - b.x).map((p) => p.s).join(" ").replace(/\s+/g, " ").trim()).join("\n");
+}
+
+/**
+ * Rechnung als PDF lesen: Text direkt aus der PDF; ist sie nur ein Scan, erste Seite per Texterkennung.
+ * @returns {{text:string, preview:Blob|null, pages:number, scanned:boolean}}
+ */
+export async function readPdf(file, onProgress = () => {}) {
+  onProgress(0, "PDF wird geöffnet …");
+  const pdf = await openPdf(file);
+  try {
+    const first = await renderPdfPage(pdf, 1, 600);
+    const preview = await new Promise((r) => first.toBlob(r, "image/jpeg", 0.85));
+    let text = "";
+    const pages = Math.min(pdf.numPages, 3);   // Endbetrag steht fast immer auf den ersten Seiten
+    for (let n = 1; n <= pages; n++) {
+      onProgress((n - 1) / pages, "Rechnung wird gelesen …");
+      text += (text ? "\n" : "") + await pageText(await pdf.getPage(n));
+    }
+    const scanned = text.replace(/\s/g, "").length < 30;
+    if (scanned) {
+      const big = await renderPdfPage(pdf, 1, 1800);
+      text = await recognize(big, onProgress);
+    }
+    return { text, preview, pages: pdf.numPages, scanned };
+  } finally {
+    pdf.close();
+  }
 }
 
 // ---------- Kamera in der App ----------

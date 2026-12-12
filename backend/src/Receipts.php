@@ -9,7 +9,7 @@ use DateTimeZone;
 use PDO;
 
 /**
- * Belege-Archiv: Fotos von Kassenzetteln, 10 Jahre aufbewahrt.
+ * Belege-Archiv: Fotos von Kassenzetteln und Rechnungen als PDF, 10 Jahre aufbewahrt.
  *
  * - Dateien liegen in data/belege/JJJJ/ bzw. bei Haken „Steuererklärung“ in
  *   data/belege/Steuererklärung/JJJJ/ (Jahr = Kaufdatum), außerhalb von public/, nie direkt im Web.
@@ -27,6 +27,7 @@ final class Receipts
     public const KEEP_YEARS = 10;
     public const TAX_FOLDER = 'Steuererklärung';
     public const MAX_BYTES = 8 * 1024 * 1024;
+    public const MAX_PDF_BYTES = 20 * 1024 * 1024;
     private const TYPES = [IMAGETYPE_JPEG => ['image/jpeg', 'jpg'], IMAGETYPE_PNG => ['image/png', 'png'], IMAGETYPE_WEBP => ['image/webp', 'webp']];
 
     public function __construct(private PDO $pdo, private string $dir, private DateTimeZone $tz, private DateTimeImmutable $today)
@@ -40,14 +41,21 @@ final class Receipts
         if ($expense === null) {
             throw new HttpError(404, 'Ausgabe nicht gefunden');
         }
-        if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
-            throw new HttpError(413, 'Foto fehlt oder ist größer als 8 MB');
+        if (self::isPdf($bytes)) {
+            if (strlen($bytes) > self::MAX_PDF_BYTES) {
+                throw new HttpError(413, 'Die PDF-Datei ist größer als 20 MB');
+            }
+            [$mime, $ext] = ['application/pdf', 'pdf'];
+        } else {
+            if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
+                throw new HttpError(413, 'Foto fehlt oder ist größer als 8 MB');
+            }
+            $info = @getimagesizefromstring($bytes);
+            if ($info === false || !isset(self::TYPES[$info[2]])) {
+                throw new HttpError(415, 'Bitte ein Foto (JPEG, PNG, WebP) oder eine PDF-Datei');
+            }
+            [$mime, $ext] = self::TYPES[$info[2]];
         }
-        $info = @getimagesizefromstring($bytes);
-        if ($info === false || !isset(self::TYPES[$info[2]])) {
-            throw new HttpError(415, 'Bitte ein Foto als JPEG, PNG oder WebP');
-        }
-        [$mime, $ext] = self::TYPES[$info[2]];
         $folder = self::folder($expense);
         $this->ensureDir($this->dir . '/' . $folder);
         // Nächste freie Nummer; 'x' legt die Datei nur an, wenn es sie noch nicht gibt (zwei gleichzeitige Uploads).
@@ -91,6 +99,13 @@ final class Receipts
         }
         $this->purge();
         return $this->public($this->row('SELECT * FROM receipts WHERE id = ?', [$id]));
+    }
+
+    /** PDF erkennt man am Anfang „%PDF-“ (höchstens nach ein paar Bytes Vorspann) und am Ende „%%EOF“. */
+    public static function isPdf(string $bytes): bool
+    {
+        $start = strpos(substr($bytes, 0, 1024), '%PDF-');
+        return $start !== false && str_contains(substr($bytes, -2048), '%%EOF');
     }
 
     /** Ordner (relativ) für eine Ausgabe: JJJJ oder Steuererklärung/JJJJ, Jahr = Kaufdatum. */
@@ -250,7 +265,7 @@ final class Receipts
             'store' => $r['store'], 'amount_cents' => (int) $r['amount_cents'], 'spent_on' => $r['spent_on'],
             'category' => $r['category'], 'created_by' => $r['created_by'], 'bytes' => (int) $r['bytes'],
             'tax' => (bool) $r['tax'], 'folder' => dirname((string) $r['file']), 'name' => basename((string) $r['file']),
-            'delete_after' => $r['delete_after'], 'image' => "/api/receipts/{$r['id']}/image",
+            'delete_after' => $r['delete_after'], 'image' => "/api/receipts/{$r['id']}/image", 'mime' => $r['mime'],
         ];
     }
 

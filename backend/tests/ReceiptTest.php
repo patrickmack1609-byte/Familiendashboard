@@ -193,3 +193,34 @@ function test_receipt_file_name_is_date_category_number(): void
     same(['2026-12-10_Haus-Garten_01.jpg'], array_map('basename', glob("$root/2026/2026-12-10_*")));
     same(jpeg_bytes(), $c->get($r1['image'])->body);
 }
+
+function pdf_bytes(): string
+{
+    return "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+}
+
+function test_pdf_invoice_as_receipt(): void
+{
+    $app = new_app();
+    $root = dirname($app->config->dbPath) . '/belege';
+    $c = client($app)->asParent();
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $e = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 8999, 'description' => 'Elektro Meier', 'spent_on' => '2026-11-30', 'tax' => true])->data();
+    $r = $c->upload("/api/budget/expenses/{$e['id']}/receipt", pdf_bytes(), 'application/pdf');
+    same(201, $r->status, $r->body);
+    $rec = $r->data();
+    same('2026-11-30_Drogerie_01.pdf', $rec['name']);
+    same('application/pdf', $rec['mime']);
+    same(true, is_file("$root/Steuererklärung/2026/2026-11-30_Drogerie_01.pdf"), 'Steuer-Ordner nach Kaufjahr');
+    $file = $c->get($rec['image']);
+    same('application/pdf', $file->headers['Content-Type']);
+    same("inline; filename*=UTF-8''2026-11-30_Drogerie_01.pdf", $file->headers['Content-Disposition']);
+    same(pdf_bytes(), $file->body);
+    same('application/pdf', $c->get('/api/budget/expenses?month=2026-11')->data()[0]['receipt_mime']);
+    // Haken weg: PDF wandert in den Jahresordner
+    $c->patch("/api/budget/expenses/{$e['id']}", ['category_id' => $cat, 'amount_cents' => 8999, 'description' => 'Elektro Meier', 'spent_on' => '2026-11-30', 'tax' => false]);
+    same(true, is_file("$root/2026/2026-11-30_Drogerie_01.pdf"));
+    // Gefälschte PDF (kein Ende) und PDF mit falschem Typ-Kopf
+    same(415, $c->upload("/api/budget/expenses/{$e['id']}/receipt", "%PDF-1.4\n<script>", 'application/pdf')->status);
+    same(415, $c->upload("/api/budget/expenses/{$e['id']}/receipt", pdf_bytes(), 'text/html')->status);
+}

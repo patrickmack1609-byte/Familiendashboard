@@ -327,6 +327,16 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .tag.receipt { flex: none; margin: 0; background: #e3f5e9; color: #1f7a3d; }
 :root[data-theme="dark"] .tag.receipt { background: #1f3d2a; color: #8fdcaa; }
 .receipt-view-name { color: #fff; margin: 0 0 8px; font-size: .9rem; word-break: break-all; }
+.pdf-thumb, .pdf-tile { display: grid; place-content: center; text-align: center; font-size: 1.8rem; line-height: 1; background: var(--field, var(--bg)); color: var(--ink); }
+.pdf-thumb small, .pdf-tile small { font-size: .65rem; font-weight: 700; letter-spacing: .08em; margin-top: 4px; color: var(--quiet); }
+.pdf-tile { width: 48px; height: 64px; border-radius: 6px; border: 1px solid var(--line); flex: none; cursor: zoom-in; padding: 0; font-size: 1.4rem; }
+.receipt-view { overflow: auto; }
+.receipt-view > div { max-width: min(900px, 100%); }
+.receipt-pages { display: grid; gap: 10px; max-height: 80vh; overflow: auto; border-radius: 8px; }
+.receipt-pages canvas { width: 100%; height: auto; border-radius: 8px; background: #fff; }
+.receipt-pages .quiet { color: #ddd; }
+.receipt-view .actions .btn { margin-top: 12px; }
+.receipt-view a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .expense-tap { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; background: none; border: 0; padding: 4px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .expense-tap:disabled { cursor: default; opacity: 1; }
 .expense-edit { margin: 4px 0 8px; }

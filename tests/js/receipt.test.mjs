@@ -76,3 +76,23 @@ test("Leerer Text", () => {
   assert.equal(r.amount_cents, null);
   assert.equal(r.store, null);
 });
+
+test("Rechnung (PDF-Text): Rechnungsbetrag brutto, Rechnungsdatum vor Lieferdatum", () => {
+  const text = [
+    "Elektro Meier GmbH", "Hauptstraße 5, 80331 München", "Rechnung Nr. 2026-1187",
+    "Lieferdatum: 02.12.2026", "Rechnungsdatum: 30.11.2026", "Fällig am 14.12.2026",
+    "Pos. Artikel Menge Preis", "1 Waschmaschine Montage 1 75,62", "Summe netto 75,62", "zzgl. 19 % MwSt 14,37",
+    "Rechnungsbetrag brutto 89,99 €", "Zahlbar ohne Abzug bis 14.12.2026",
+  ].join("\n");
+  const r = parseReceipt(text, [], new Date(2026, 11, 10));
+  assert.equal(r.amount_cents, 8999);
+  assert.equal(r.sure.amount, true);
+  assert.equal(r.spent_on, "2026-11-30");
+  assert.equal(r.store, "Elektro Meier GmbH");
+});
+
+test("Rechnung mit ausgeschriebenem Monat und Gesamtbetrag inkl. MwSt", () => {
+  const r = parseReceipt("Stadtwerke\nDatum: 3. Dezember 2026\nNettobetrag 100,00\nGesamtbetrag inkl. MwSt 119,00", [], new Date(2026, 11, 10));
+  assert.equal(r.amount_cents, 11900);
+  assert.equal(r.spent_on, "2026-12-03");
+});

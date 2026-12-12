@@ -118,6 +118,18 @@ etwa 6 MB aus `vendor/ocr/` geladen, danach aus dem Speicher). Das Foto wird nic
 gespeichert. Danach Betrag, Datum, Kategorie und „Wofür“ prüfen; gelb heißt „nicht sicher gelesen“.
 Tipp: Bon glatt hinlegen, von oben und hell fotografieren. Lange Bons notfalls nur den unteren Teil mit der Summe.
 
+## Rechnungen als PDF
+
+„📎 Foto oder PDF hochladen“ nimmt auch PDF-Rechnungen (z. B. aus einer E-Mail). Die App liest den Text direkt
+aus der PDF (PDF.js, Dateien in `vendor/pdf/`, etwa 5 MB, nur beim ersten PDF geladen); ist die PDF nur ein Scan,
+liest die Texterkennung die erste Seite. Vorgeschlagen werden Rechnungsbetrag bzw. Gesamtbetrag (brutto),
+Rechnungsdatum und Absender, wie beim Foto zum Prüfen. Gespeichert wird die PDF unverändert (bis 20 MB), mit denselben
+Regeln wie Fotos: Name, Ordner, Haken „Steuererklärung“, 10 Jahre, Pi-Backup und Dropbox. In der App öffnet ein
+Tippen auf „📄 PDF“ die Rechnung Seite für Seite; „Herunterladen“ speichert sie aufs Gerät.
+
+Falls große PDFs beim Hochladen scheitern: Im Strato-Kundenbereich bzw. in einer `.user.ini` im Ordner `public/`
+`post_max_size = 25M` setzen (PHP liest den Beleg als Rohdaten, daher zählt `post_max_size`).
+
 ### Belege-Familiendashboard
 
 Beim Speichern kommt das Foto (verkleinert, meist 200–500 KB) ins Belege-Familiendashboard: auf dem
@@ -134,7 +146,8 @@ Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familienda
 Belege-Familiendashboard/
 ├── 2026/                     Belege ohne Haken, nach Kaufjahr
 │   ├── 2026-12-09_Lebensmittel_01.jpg
-│   └── 2026-12-09_Lebensmittel_02.jpg
+│   ├── 2026-12-09_Lebensmittel_02.jpg
+│   └── 2026-12-10_Haushalt_01.pdf     Rechnung als PDF
 └── Steuererklärung/
     ├── 2025/                 Haken „Steuererklärung“, nach Kaufjahr
     └── 2026/

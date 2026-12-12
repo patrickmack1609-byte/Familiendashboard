@@ -52,8 +52,8 @@ final class App
             if (!in_array($request->method, ['GET', 'HEAD'], true)
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
-                    && preg_match('#^image/(jpeg|png|webp)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belegfotos als Bild.
+                    && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))) {
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege als Bild oder PDF.
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
@@ -786,7 +786,7 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file FROM expenses e
+        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
              LEFT JOIN receipts rc ON rc.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
@@ -922,6 +922,7 @@ final class App
         // Kein langes Zwischenspeichern: nach dem Umbenennen soll der neue Dateiname kommen.
         $response->headers['Cache-Control'] = 'private, no-cache';
         $response->headers['Content-Disposition'] = "inline; filename*=UTF-8''" . rawurlencode($name);
+        $response->headers['X-Content-Type-Options'] = 'nosniff';
         return $response;
     }
 

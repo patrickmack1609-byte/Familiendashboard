@@ -39,7 +39,7 @@ con.execute("SELECT COUNT(*) FROM profiles").fetchone()
 PY
 mv "$TMP" "$FILE"
 
-# 3. Belege-Familiendashboard (Fotos der Kassenzettel): nur fehlende oder geänderte holen.
+# 3. Belege-Familiendashboard (Kassenzettel-Fotos und PDF-Rechnungen): nur fehlende oder geänderte holen.
 #    Die Liste enthält Pfad und SHA-256; was auf dem Server gelöscht wurde (nach 10 Jahren),
 #    wird auch hier entfernt, damit die Aufbewahrungsfrist überall gilt.
 BELEGE="$DEST/Belege-Familiendashboard"

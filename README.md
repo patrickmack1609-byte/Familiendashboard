@@ -24,6 +24,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
   Haken oder Datum, wird er umsortiert.
+- **Rechnungen als PDF** (Budget, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
+  `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
+  werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
 - **Budget-Einträge** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
@@ -127,7 +130,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET/POST | `/budget/expenses?month=JJJJ-MM&category_id=` | Eltern | Ausgaben lesen (optional nur eine Kategorie) / erfassen (Cent) |
 | PATCH/DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe ändern (Felder wie beim Erfassen) / löschen (Beleg bleibt im Archiv) |
 | | | | Ausgaben haben zusätzlich `tax` (true = Steuererklärung) |
-| POST | `/budget/expenses/{id}/receipt` | Eltern | Foto des Kassenzettels (Body: JPEG/PNG/WebP, max. 8 MB) |
+| POST | `/budget/expenses/{id}/receipt` | Eltern | Beleg: Foto (JPEG/PNG/WebP, max. 8 MB) oder Rechnung als PDF (max. 20 MB) |
 | GET | `/receipts?year=JJJJ&tax=1` | Eltern | Belege-Familiendashboard (`tax=1`: nur Ordner Steuererklärung) |
 | GET/DELETE | `/receipts/{id}/image`, `/receipts/{id}` | Eltern | Beleg ansehen / löschen |
 | GET | `/admin/receipts`, `/admin/receipts/{id}` | Backup-Schlüssel | Belege fürs Backup (Liste mit SHA-256, Datei) |

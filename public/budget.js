@@ -1,7 +1,7 @@
 // Haushaltsbudget (nur Eltern; am Küchen-Display nur kurz nach Eltern-PIN).
 
 import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
-import { parseReceipt, recognize, takePhoto, compressForArchive } from "./receipt.js";
+import { parseReceipt, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -62,7 +62,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         onChange?.();
         await again({ openCat: c.id });
       }, "btn secondary small"));
-    return h("div", {}, line, receiptLink(x.receipt_image, x.receipt_name), edit);
+    return h("div", {}, line, receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime), edit);
   };
   const catRow = (c) => {
     const box = h("div", { hidden: c.id !== openCat });
@@ -107,7 +107,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
  */
 function receiptBox(categories, onSaved) {
   const box = h("div", { class: "receipt" });
-  const file = h("input", { type: "file", accept: "image/*", hidden: true, "aria-label": "Foto vom Kassenzettel" });
+  const file = h("input", { type: "file", accept: "image/*,application/pdf,.pdf", hidden: true, "aria-label": "Foto vom Kassenzettel oder Rechnung als PDF" });
   const camMsg = h("p", { class: "quiet", hidden: true });
   const camera = async () => {
     camMsg.hidden = true;
@@ -117,31 +117,49 @@ function receiptBox(categories, onSaved) {
     } catch (err) {
       // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Handys
       camMsg.textContent = err?.name === "NotAllowedError"
-        ? "Die Kamera ist für diese Seite nicht erlaubt (Einstellungen des Browsers). Du kannst ein Foto hochladen."
-        : "Die Kamera ließ sich nicht öffnen. Du kannst ein Foto hochladen.";
+        ? "Die Kamera ist für diese Seite nicht erlaubt (Einstellungen des Browsers). Du kannst ein Foto oder eine PDF hochladen."
+        : "Die Kamera ließ sich nicht öffnen. Du kannst ein Foto oder eine PDF hochladen.";
       camMsg.hidden = false;
     }
   };
   const start = h("div", { class: "receipt-start" },
     h("button", { type: "button", class: "btn", onclick: camera }, "📷 Kassenzettel fotografieren"),
-    h("button", { type: "button", class: "btn secondary", onclick: () => file.click() }, "🖼️ Foto hochladen"));
+    h("button", { type: "button", class: "btn secondary", onclick: () => file.click() }, "📎 Foto oder PDF hochladen"));
   const reset = () => { file.value = ""; box.replaceChildren(start, camMsg, file); };
   file.addEventListener("change", () => { const photo = file.files?.[0]; if (photo) handle(photo); });
   const handle = async (photo) => {
+    const pdf = isPdf(photo);
+    if (pdf && photo.size > MAX_PDF_BYTES) {
+      camMsg.textContent = "Die PDF-Datei ist größer als 20 MB. Bitte eine kleinere Datei wählen.";
+      camMsg.hidden = false; file.value = ""; return;
+    }
+    camMsg.hidden = true;
     const bar = h("progress", { max: 1, value: 0 });
-    const status = h("span", { class: "quiet" }, "Texterkennung wird geladen …");
-    const thumb = h("img", { class: "receipt-thumb", alt: "Kassenzettel", src: URL.createObjectURL(photo) });
+    const status = h("span", { class: "quiet" }, pdf ? "PDF wird geöffnet …" : "Texterkennung wird geladen …");
+    const thumb = pdf ? h("div", { class: "receipt-thumb pdf-thumb", "aria-label": "Rechnung (PDF)" }, "📄", h("small", {}, "PDF"))
+      : h("img", { class: "receipt-thumb", alt: "Kassenzettel", src: URL.createObjectURL(photo) });
     box.replaceChildren(h("div", { class: "receipt-progress" }, thumb, h("div", {}, status, bar)));
+    const onProgress = (p, label) => { bar.value = p; status.textContent = `${label} ${Math.round(p * 100)} %`; };
     let text = "";
+    let shown = thumb;
     try {
-      text = await recognize(photo, (p, label) => { bar.value = p; status.textContent = `${label} ${Math.round(p * 100)} %`; });
+      if (pdf) {
+        const read = await readPdf(photo, onProgress);
+        text = read.text;
+        if (read.preview) {
+          shown = h("img", { class: "receipt-thumb", alt: "Erste Seite der Rechnung", src: URL.createObjectURL(read.preview) });
+        }
+      } else {
+        text = await recognize(photo, onProgress);
+      }
     } catch (err) {
       status.textContent = `Das hat nicht geklappt (${err.message}). Bitte von Hand eintragen.`;
     }
-    box.replaceChildren(review(parseReceipt(text, categories), text, thumb, photo));
+    box.replaceChildren(review(parseReceipt(text, categories), text, shown, photo));
   };
 
   const review = (guess, text, thumb, photo) => {
+    const pdf = isPdf(photo);
     const check = (sure) => (sure ? "" : "unsure");
     const cat = h("select", { "aria-label": "Kategorie", class: check(guess.sure.category) },
       h("option", { value: "" }, "Kategorie wählen …"),
@@ -161,15 +179,17 @@ function receiptBox(categories, onSaved) {
       if (!date.iso()) { msg.textContent = "Bitte das Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
       try {
         const saved = await api("/budget/expenses", { method: "POST", body: {
-          category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim() || "Kassenzettel", spent_on: date.iso(), tax: tax.checked } });
+          category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim() || (pdf ? "Rechnung" : "Kassenzettel"), spent_on: date.iso(), tax: tax.checked } });
         // Foto ins Belege-Familiendashboard (10 Jahre). Klappt das nicht, bleibt die Ausgabe trotzdem gespeichert.
         msg.hidden = true;
         try {
-          const jpeg = await compressForArchive(photo);
-          const res = await fetch(`/api/budget/expenses/${saved.id}/receipt`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
+          // PDF unverändert (bleibt durchsuchbar), Fotos verkleinert als JPEG
+          const body = pdf ? photo : await compressForArchive(photo);
+          const res = await fetch(`/api/budget/expenses/${saved.id}/receipt`, { method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": pdf ? "application/pdf" : "image/jpeg" }, body });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Fehler ${res.status}`);
         } catch (err) {
-          alertLater(`Ausgabe gespeichert, aber das Foto nicht (${err.message}).`);
+          alertLater(`Ausgabe gespeichert, aber ${pdf ? "die PDF" : "das Foto"} nicht (${err.message}).`);
         }
         reset();
         await onSaved({ ...saved, spent_on: date.iso(), category_id: Number(cat.value) });
@@ -188,12 +208,13 @@ function receiptBox(categories, onSaved) {
       h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
-      h("p", { class: "quiet" }, "🧾 Das Foto wird im Belege-Familiendashboard 10 Jahre aufbewahrt."),
+      h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
+        : "🧾 Das Foto wird im Belege-Familiendashboard 10 Jahre aufbewahrt."),
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn" }, "Speichern"),
         h("button", { type: "button", class: "btn secondary", onclick: reset }, "Verwerfen")),
-      text ? h("details", { class: "receipt-text" }, h("summary", { class: "quiet" }, "Erkannter Text"), h("pre", {}, text)) : null);
+      text ? h("details", { class: "receipt-text" }, h("summary", { class: "quiet" }, pdf ? "Text der Rechnung" : "Erkannter Text"), h("pre", {}, text)) : null);
   };
 
   reset();
@@ -228,27 +249,51 @@ function expenseEditor(x, categories, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     h("label", { class: "check tax-check" }, tax, x.receipt_id ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
-    x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
+    x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
 }
 
 /** Markierung „Beleg vorhanden“ mit Link (Dateiname wie im Archiv); ohne Beleg nichts. */
-function receiptLink(src, name) {
+function receiptLink(src, name, mime = "") {
   if (!src) return null;
-  return h("a", { class: "receipt-link", href: src, target: "_blank", rel: "noopener", title: "Beleg ansehen",
-    onclick: (e) => { e.preventDefault(); showReceipt(src, name); } },
-    h("span", { class: "tag receipt" }, "🧾 Beleg"), h("span", { class: "receipt-name" }, name || "ansehen"));
+  const pdf = mime === "application/pdf" || /\.pdf$/i.test(name || "");
+  return h("a", { class: "receipt-link", href: src, target: "_blank", rel: "noopener", title: pdf ? "Rechnung (PDF) ansehen" : "Beleg ansehen",
+    onclick: (e) => { e.preventDefault(); showReceipt(src, name, mime); } },
+    h("span", { class: "tag receipt" }, pdf ? "📄 PDF" : "🧾 Beleg"), h("span", { class: "receipt-name" }, name || "ansehen"));
 }
 
-/** Beleg groß ansehen. */
-function showReceipt(src, name = "") {
+/** Beleg groß ansehen. PDFs werden in der App Seite für Seite gezeigt (ohne Skripte der PDF). */
+function showReceipt(src, name = "", mime = "") {
+  const pdf = mime === "application/pdf" || /\.pdf$/i.test(name || "");
   const close = () => view.remove();
+  const pages = h("div", { class: "receipt-pages" }, pdf ? h("p", { class: "quiet" }, "PDF wird geladen …") : h("img", { src, alt: "Kassenzettel" }));
   const view = h("div", { class: "receipt-view", onclick: (e) => { if (e.target === view) close(); } },
-    h("div", {}, name ? h("p", { class: "receipt-view-name" }, name) : null, h("img", { src, alt: "Kassenzettel" }),
-      h("div", { class: "actions" }, h("button", { class: "btn", onclick: close }, "Schließen"))));
+    h("div", {}, name ? h("p", { class: "receipt-view-name" }, name) : null, pages,
+      h("div", { class: "actions" },
+        pdf ? h("a", { class: "btn secondary", href: src, download: name || "Rechnung.pdf" }, "⬇️ Herunterladen") : null,
+        h("button", { class: "btn", onclick: close }, "Schließen"))));
   document.body.append(view);
+  if (pdf) {
+    (async () => {
+      const res = await fetch(src, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`Fehler ${res.status}`);
+      const doc = await openPdf(await res.blob());
+      try {
+        const width = Math.min(1400, Math.round(Math.min(window.innerWidth, 900) * (window.devicePixelRatio || 1)));
+        const canvases = [];
+        for (let n = 1; n <= Math.min(doc.numPages, 20); n++) {
+          const c = await renderPdfPage(doc, n, width);
+          c.setAttribute("role", "img");
+          c.setAttribute("aria-label", `Seite ${n} von ${doc.numPages}`);
+          canvases.push(c);
+          pages.replaceChildren(...canvases);
+        }
+        if (doc.numPages > 20) pages.append(h("p", { class: "quiet" }, `Nur die ersten 20 von ${doc.numPages} Seiten. Zum Ansehen aller Seiten herunterladen.`));
+      } finally { doc.close(); }
+    })().catch((err) => pages.replaceChildren(h("p", { class: "error" }, `Die PDF ließ sich nicht anzeigen (${err.message}). Bitte herunterladen.`)));
+  }
 }
 
 /** Bereich „Belege-Familiendashboard“: Ordner wie auf dem Server – Jahre und Steuererklärung/Jahr. */
@@ -264,7 +309,7 @@ function archiveBox() {
     const folderBtn = (label, on) => h("button", { type: "button", class: `chip ${taxOnly === on ? "on" : ""}`, "aria-pressed": String(taxOnly === on),
       onclick: () => { taxOnly = on; load(current); } }, label);
     body.replaceChildren(
-      h("p", { class: "quiet" }, `Fotos der Kassenzettel, ${data.keep_years} Jahre aufbewahrt (bis Ende des Kaufjahres + ${data.keep_years}), danach automatisch gelöscht. Nur für Eltern.`),
+      h("p", { class: "quiet" }, `Kassenzettel-Fotos und Rechnungen (PDF), ${data.keep_years} Jahre aufbewahrt (bis Ende des Kaufjahres + ${data.keep_years}), danach automatisch gelöscht. Nur für Eltern.`),
       h("div", { class: "chips" }, folderBtn("📁 Alle Belege", false), folderBtn("📁 Steuererklärung", true)),
       h("div", { class: "month-nav" },
         h("select", { "aria-label": "Jahr", onchange: (e) => load(e.target.value) }, years.map((y) => h("option", { value: y, selected: String(y) === current }, y))),
@@ -272,14 +317,16 @@ function archiveBox() {
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
+            r.mime === "application/pdf"
+              ? h("button", { type: "button", class: "pdf-tile", "aria-label": `Rechnung ${r.store} (PDF) ansehen`, onclick: () => showReceipt(r.image, r.name, r.mime) }, "📄", h("small", {}, "PDF"))
+              : h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },
               h("strong", {}, r.store || "Kassenzettel", " · ", euro(r.amount_cents)), r.tax ? h("span", { class: "tag tax" }, "Steuer") : null,
               h("div", { class: "meta" }, `${dateDe(new Date(`${r.spent_on}T12:00`))} · ${r.category} · ${r.created_by}`),
-              receiptLink(r.image, r.name),
+              receiptLink(r.image, r.name, r.mime),
               h("div", { class: "meta" }, `aufbewahrt bis ${dateDe(new Date(`${r.delete_after}T12:00`))}`, r.expense_id ? "" : " · Ausgabe gelöscht")),
             confirmButton("Löschen", "Beleg wirklich löschen?", async () => { await api(`/receipts/${r.id}`, { method: "DELETE" }); await load(current); }, "btn secondary small"))))
-        : h("p", { class: "quiet" }, taxOnly ? "Keine Belege für die Steuererklärung in diesem Jahr. Haken „Steuererklärung“ bei der Ausgabe setzen." : "Noch keine Belege. Mit „📷 Kassenzettel fotografieren“ landen sie hier."));
+        : h("p", { class: "quiet" }, taxOnly ? "Keine Belege für die Steuererklärung in diesem Jahr. Haken „Steuererklärung“ bei der Ausgabe setzen." : "Noch keine Belege. Mit „📷 Kassenzettel fotografieren“ oder „📎 Foto oder PDF hochladen“ landen sie hier."));
   };
   const box = h("details", { class: "archive", ontoggle: () => { if (box.open && !body.childElementCount) load(); } },
     h("summary", {}, "🧾 Belege-Familiendashboard"), body);
