@@ -268,7 +268,7 @@ async function updateWishBadge() {
 /** Neuer Termin; der andere Elternteil bekommt eine Mitteilung aufs Handy. */
 function newEventForm(profiles) {
   return h("details", { class: "new-event" },
-    h("summary", { class: "btn" }, "＋ Termin anlegen"),
+    h("summary", { class: "btn" }, "＋ Termin oder Geburtstag"),
     eventEditor({ profiles, onDone: render }));
 }
 
@@ -298,6 +298,16 @@ function eventRow(e, names, profiles) {
     editBox.replaceChildren(eventEditor({ e, profiles, onDone: render, onCancel: toggle }));
     editBox.hidden = false;
   };
+  if (e.birthday) {
+    return h("div", { class: "row event-row bday" },
+      h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
+        h("div", { class: "pic" }, picture("🎂", "")),
+        h("div", { class: "main" },
+          h("strong", {}, e.birthday.name),
+          h("div", { class: "meta" }, "Geburtstag", e.birthday.age ? ` · wird ${e.birthday.age}` : "", " · ganze Familie")),
+        h("span", { class: "edit-hint", "aria-hidden": "true" }, "✏️")),
+      editBox);
+  }
   return h("div", { class: `row event-row ${e.calendar === "privat" ? "private" : ""}` },
     h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
       h("div", { class: "pic" }, picture(e.image, "")),

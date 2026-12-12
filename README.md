@@ -110,6 +110,9 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
 | PATCH | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender ändern (nur dieses eine Vorkommen einer Serie) |
 | DELETE | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender löschen; `?serie=1` löscht die ganze Serie |
+| GET | `/birthdays` | Eltern | Alle Geburtstage (Name, Tag, Monat, Geburtsjahr oder leer) |
+| POST | `/birthdays` | Eltern | Geburtstag anlegen (`name`, `day`, `month`, `year` optional); erscheint jedes Jahr im Kalender, für alle |
+| PATCH/DELETE | `/birthdays/{id}` | Eltern | Geburtstag ändern oder löschen |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
 | POST | `/alexa` | Amazon (signiert) | Alexa-Skill, nur mit `alexa_skill_id` in config.php |
 | GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |
@@ -156,5 +159,6 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Eigene Listen (Packlisten) mit Vorlagen, Küchen-Ansicht für das Wanddisplay
 - [x] Termine am Küchen-Display anlegen („＋ Termin“ oben oder „+“ am Tag, nach Eltern-PIN; geht in den Google-Kalender)
 - [x] Küche: Kalender als Tag (Zeitleiste mit Stunden und Jetzt-Linie), Woche (Grundansicht, Zeitleiste 07–19 Uhr, jeder Tag einzeln scrollbar) oder Monat; nach 90 s ohne Berührung zurück zur Woche
+- [x] Geburtstage: jedes Jahr, ganze Familie, mit 🎂 und Alter golden hervorgehoben (App, Küche, Kinder)
 - [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
 - [ ] CSV-Import der Kontoumsätze ins Budget

@@ -28,6 +28,7 @@ final class Event
         public readonly string $image = '',   // leer = Bild aus dem Titel (Images)
         public readonly bool $recurring = false,   // Teil einer Serie (Google)
         public readonly bool $editable = false,    // in der App ganz änderbar und löschbar (App- und Google-Termine)
+        public readonly array $meta = [],          // Zusatzangaben, z. B. Geburtstag: kind, birthday_id, name, age
     ) {
     }
 

@@ -13,7 +13,81 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
  * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
  */
-export function eventEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "" }) {
+export function eventEditor(opts) {
+  if (opts.e?.birthday) return birthdayEditor(opts);
+  if (opts.e) return termEditor(opts);
+  // Neu: oben wählen, ob Termin oder Geburtstag
+  const box = h("div", { class: "event-new" });
+  const show = (kind) => box.replaceChildren(
+    h("div", { class: "kind-switch", role: "group", "aria-label": "Art" },
+      [["term", "📅 Termin"], ["birthday", "🎂 Geburtstag"]].map(([k, text]) =>
+        h("button", { type: "button", class: `kind-btn ${k === kind ? "active" : ""}`, "aria-pressed": String(k === kind), onclick: () => show(k) }, text))),
+    kind === "birthday" ? birthdayEditor(opts) : termEditor(opts));
+  show("term");
+  return box;
+}
+
+const MONTHS_DE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+/**
+ * Geburtstag anlegen oder ändern: jedes Jahr, ganze Familie. Auswahllisten statt Tastatur,
+ * damit es auch an der Küche ohne Tippen geht. Geburtsjahr freiwillig (dann steht das Alter dabei).
+ */
+function birthdayEditor({ e = null, onDone, onCancel = null, kitchen = false, day = null }) {
+  const b = e?.birthday || null;
+  const msg = h("p", { class: "error", hidden: true });
+  const fail = (text) => { msg.textContent = text; msg.hidden = false; };
+  const base = day ? new Date(`${day}T12:00`) : new Date();
+  const start = e ? new Date(e.start) : base;
+  const name = h("input", { value: b?.name || "", placeholder: "Wer hat Geburtstag?", "aria-label": "Name", inputmode: kitchen ? "none" : null });
+  const dd = h("select", { "aria-label": "Tag" }, Array.from({ length: 31 }, (_, i) =>
+    h("option", { value: i + 1, selected: i + 1 === start.getDate() }, String(i + 1).padStart(2, "0"))));
+  const mm = h("select", { "aria-label": "Monat" }, MONTHS_DE.map((m, i) => h("option", { value: i + 1, selected: i === start.getMonth() }, m)));
+  const thisYear = new Date().getFullYear();
+  const yy = h("select", { "aria-label": "Geburtsjahr" }, h("option", { value: "" }, "Jahr unbekannt"),
+    Array.from({ length: thisYear - 1919 }, (_, i) => thisYear - i).map((y) => h("option", { value: y, selected: y === b?.year }, y)));
+
+  const save = async (ev) => {
+    ev.preventDefault();
+    msg.hidden = true;
+    if (!name.value.trim()) return fail("Bitte einen Namen eingeben.");
+    const body = { name: name.value, day: Number(dd.value), month: Number(mm.value), year: yy.value ? Number(yy.value) : null };
+    try {
+      if (b) await api(`/birthdays/${b.id}`, { method: "PATCH", body });
+      else await api("/birthdays", { method: "POST", body });
+      onDone?.();
+    } catch (err) { fail(err.message); }
+  };
+  const form = h("form", { class: "event-form birthday-form", onsubmit: save },
+    name,
+    h("div", { class: "add" }, dd, mm, yy),
+    h("p", { class: "quiet hint" }, "🎂 Kommt jedes Jahr wieder und gilt für die ganze Familie. Mit Geburtsjahr steht das Alter dabei."),
+    msg,
+    h("div", { class: "actions left" },
+      h("button", { class: "btn" }, b ? "Speichern" : "Geburtstag eintragen"),
+      onCancel ? h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen") : null,
+      b ? confirmButton("Geburtstag löschen", "Wirklich löschen?", async () => {
+        try { await api(`/birthdays/${b.id}`, { method: "DELETE" }); onDone?.(); } catch (err) { fail(err.message); }
+      }) : null));
+  if (kitchen) {
+    const proxy = h("input", { hidden: true });
+    form.append(proxy);
+    const board = screenKeyboard(proxy);
+    proxy.value = name.value;
+    proxy.addEventListener("input", () => { name.value = proxy.value; });
+    name.addEventListener("focus", () => { proxy.value = name.value; board.hidden = false; });
+    form.append(board);
+  }
+  return form;
+}
+
+/** „🎂 Oma Gerda · 70“ für Kalender-Anzeigen */
+export function birthdayLabel(e) {
+  const b = e.birthday;
+  return `🎂 ${b.name}${b.age ? ` · ${b.age}` : ""}`;
+}
+
+function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "" }) {
   const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
   const series = !!e?.recurring;
   const msg = h("p", { class: "error", hidden: true });

@@ -185,6 +185,16 @@ final class Db
             last_used_at   INTEGER
         );
 
+        -- Geburtstage: jedes Jahr, ganze Familie; year leer = Geburtsjahr unbekannt
+        CREATE TABLE IF NOT EXISTS birthdays (
+            id          INTEGER PRIMARY KEY,
+            name        TEXT NOT NULL,
+            day         INTEGER NOT NULL,
+            month       INTEGER NOT NULL,
+            year        INTEGER,
+            created_by  TEXT NOT NULL DEFAULT 'app'
+        );
+
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
         CREATE TABLE IF NOT EXISTS auth_failures (
             id    INTEGER PRIMARY KEY,

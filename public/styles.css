@@ -151,7 +151,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .badge { position: absolute; top: -6px; right: -6px; background: var(--warn); color: #fff; border-radius: 99px;
   font-size: .8rem; min-width: 22px; height: 22px; display: grid; place-items: center; padding: 0 6px; }
-.k-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; padding: 8px; min-height: 0; }
+.k-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; padding: 8px; min-height: 0; }
 .k-day { background: var(--card); border-radius: 14px; border: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr auto; min-height: 0; overflow: hidden; }
 .k-day.weekend { background: color-mix(in srgb, var(--card) 85%, var(--accent) 6%); }
 .k-day.past { opacity: .55; }
@@ -704,6 +704,9 @@ progress { accent-color: var(--accent); }
 /* 800×480: Wochenbereich nur als KW, Knöpfe nur mit Bild */
 @media (max-width: 880px) {
   .k-range-btn { padding: 0 8px; font-size: .8rem; }
+  .k-head { gap: 6px; }
+  .k-weeknav .k-btn.text { padding: 0 6px; font-size: .78rem; }
+  .k-btn.text:has(.lbl) { min-width: 40px; }
   .k-week span { display: none; }
   .k-week { min-width: 64px; }
   .k-clock span { display: none; }
@@ -711,3 +714,14 @@ progress { accent-color: var(--accent); }
   .k-panel { width: 72vw; }
 }
 
+
+/* Geburtstage: golden hervorgehoben, ohne Farbverlauf */
+.k-tl-chip.bday, .k-mchip.bday { background: #ffc145; color: #2a1800; font-weight: 700; }
+.k-mchip.bday { border-left: 0; border-radius: 6px; padding: 0 5px; }
+.k-tl-chip.bday { box-shadow: 0 0 0 2px #ffe19a inset; }
+.event-row.bday { border-left: 4px solid #ffc145; background: color-mix(in srgb, #ffc145 14%, var(--card)); }
+.bday-line { color: #ffc145; font-weight: 700; }
+.kind-switch { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--card-hi, var(--bg)); }
+.kind-btn { border: 0; background: none; color: var(--quiet); font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 999px; min-height: 0; }
+.kind-btn.active { background: var(--grad); color: #fff; }
+.birthday-form .add select { min-width: 0; }

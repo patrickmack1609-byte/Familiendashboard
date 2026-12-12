@@ -8,7 +8,7 @@ import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch } from "./ui.j
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
-import { eventEditor } from "./events.js";
+import { eventEditor, birthdayLabel } from "./events.js";
 import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -139,7 +139,7 @@ function splitDay(events, day) {
   const dayStart = startOfDay(day);
   const dayEnd = addDays(dayStart, 1);
   const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
-  const allDay = mine.filter((e) => e.all_day).sort((a, b) => a.title.localeCompare(b.title));
+  const allDay = mine.filter((e) => e.all_day).sort((a, b) => !!b.birthday - !!a.birthday || a.title.localeCompare(b.title));
   const timed = mine.filter((e) => !e.all_day).map((e) => {
     const s = Math.max(0, (new Date(e.start) - dayStart) / 60000);
     const end = Math.min(1440, (new Date(e.end || e.start) - dayStart) / 60000);
@@ -147,6 +147,17 @@ function splitDay(events, day) {
   }).sort((a, b) => a.s - b.s || b.end - a.end);
   layoutColumns(timed);
   return { allDay, timed };
+}
+
+/** Geburtstage zuerst, dann ganztägige, dann nach Uhrzeit */
+const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
+
+/** Ganztägiger Termin als Leiste; Geburtstage besonders hervorgehoben */
+function allDayChip(e) {
+  if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => showEvent(e) }, birthdayLabel(e));
+  const who = people(e);
+  return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
+    e.image ? `${e.image} ` : "", e.title);
 }
 
 const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -198,11 +209,7 @@ function weekGrid(events, meals = []) {
     return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
         past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
-      h("div", { class: "k-wt-allday" }, allDay.map((e) => {
-        const who = people(e);
-        return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
-          e.image ? `${e.image} ` : "", e.title);
-      })),
+      h("div", { class: "k-wt-allday" }, allDay.map(allDayChip)),
       h("div", { class: "k-wt-wrap" }, scroller, up, down),
       mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
   });
@@ -273,11 +280,7 @@ function dayView(events, meals = []) {
     h("section", { class: "k-timeline" },
       allDay.length
         ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
-            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => {
-              const who = people(e);
-              return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
-                e.image ? `${e.image} ` : "", e.title);
-            })))
+            h("div", { class: "k-tl-allday-items" }, allDay.map(allDayChip)))
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Essen" },
@@ -328,7 +331,7 @@ function monthGrid(events) {
     const d = addDays(start, i);
     const key = iso(d);
     const inMonth = d >= first && d <= last;
-    const items = inMonth ? (byDay.get(key) || []).sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start)) : [];
+    const items = inMonth ? (byDay.get(key) || []).sort(byBirthdayFirst) : [];
     return h("button", {
       class: `k-mcell ${inMonth ? "" : "out"} ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i % 7 >= 5 ? "weekend" : ""}`,
       "aria-label": `${dayOf(d)}: ${items.length ? items.map((e) => e.title).join(", ") : "frei"}`,
@@ -338,6 +341,7 @@ function monthGrid(events) {
       items.length ? (() => {
         const e = items[0];
         const who = people(e);
+        if (e.birthday) return h("span", { class: "k-mchip bday" }, birthdayLabel(e));
         return h("span", { class: "k-mchip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}` },
           e.all_day ? null : h("span", { class: "k-mtime" }, timeOf(e.start)), ` ${e.title}`);
       })() : null,
@@ -365,9 +369,10 @@ function showEvent(e) {
       h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, e.title)),
       h("p", {}, dayOf(e.start),
         e.all_day ? " · ganztägig" : ` · ${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
+      e.birthday ? h("p", { class: "bday-line" }, `🎂 Geburtstag${e.birthday.age ? ` · wird ${e.birthday.age}` : ""} · jedes Jahr`) : null,
       h("div", { class: "k-who big" }, who.length ? who.map((p) => h("span", { class: "k-person" }, face(p, 40), p.name)) : "Ganze Familie"),
       e.location ? h("p", {}, `📍 ${e.location}`) : null,
-      e.description ? h("p", {}, e.description) : null,
+      e.description && !e.birthday ? h("p", {}, e.description) : null,
       e.bring ? h("p", {}, `🎒 Mitnehmen: ${e.bring}`) : null,
       e.pickup ? h("p", {}, `🚗 Bringt/holt: ${e.pickup}`) : null,
       e.note ? h("p", {}, `📝 ${e.note}`) : null,

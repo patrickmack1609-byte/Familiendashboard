@@ -105,6 +105,10 @@ final class App
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PATCH', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->updateGoogleEvent($r, $auth, $a['id'])],
             ['DELETE', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->deleteGoogleEvent($r, $auth, $a['id'])],
+            ['GET', '#^/birthdays$#', fn () => $this->listBirthdays($auth)],
+            ['POST', '#^/birthdays$#', fn () => $this->addBirthday($r, $auth)],
+            ['PATCH', '#^/birthdays/(?<id>\d+)$#', fn (array $a) => $this->updateBirthday($r, $auth, (int) $a['id'])],
+            ['DELETE', '#^/birthdays/(?<id>\d+)$#', fn (array $a) => $this->deleteBirthday($auth, (int) $a['id'])],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
@@ -392,7 +396,9 @@ final class App
             }
             $from = $parsed;
         }
-        $events = $this->calendarSource($today)->events($from, $from->modify("+$days day"));
+        $to = $from->modify("+$days day");
+        $events = array_merge($this->birthdays()->events($from, $to), $this->calendarSource($today)->events($from, $to));
+        usort($events, fn (Event $a, Event $b) => $a->start <=> $b->start ?: $b->allDay <=> $a->allDay);
         $rules = Images::loadRules($this->pdo);
 
         if ($profile !== null && $profile['role'] === 'child') {
@@ -400,11 +406,15 @@ final class App
             foreach ($events as $e) {
                 if ($e->concerns((int) $profile['id']) && $e->calendar === 'familie') {
                     // Kinder bekommen nur, was sie ohne Lesen brauchen.
-                    $out[] = [
+                    $kid = [
                         'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
                         'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay,
                         'sleeps' => (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a'),
                     ];
+                    if (($e->meta['kind'] ?? '') === 'birthday') {
+                        $kid['birthday'] = ['name' => $e->meta['name'], 'age' => $e->meta['age']];
+                    }
+                    $out[] = $kid;
                 }
             }
             return Response::json($out);
@@ -425,6 +435,8 @@ final class App
                 'start' => $e->start->format(DATE_ATOM), 'end' => $e->end->format(DATE_ATOM), 'all_day' => $e->allDay,
                 'location' => $e->location, 'description' => $e->description, 'calendar' => $e->calendar,
                 'profile_ids' => $e->profileIds, 'editable' => $e->editable, 'recurring' => $e->recurring,
+                'birthday' => ($e->meta['kind'] ?? '') === 'birthday'
+                    ? ['id' => $e->meta['birthday_id'], 'name' => $e->meta['name'], 'age' => $e->meta['age'], 'year' => $e->meta['year']] : null,
                 'note' => $n['note'] ?? '', 'bring' => $n['bring'] ?? '', 'pickup' => $n['pickup'] ?? '',
             ];
         }
@@ -620,6 +632,38 @@ final class App
             throw new HttpError(404, 'Termin nicht gefunden');
         }
         return Response::json(['deleted' => "app-$id"]);
+    }
+
+    // --- Geburtstage (jedes Jahr, ganze Familie) ----------------------------------------
+
+    private function birthdays(): Birthdays
+    {
+        return new Birthdays($this->pdo, $this->tz);
+    }
+
+    private function listBirthdays(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json($this->birthdays()->all());
+    }
+
+    private function addBirthday(Request $r, Auth $auth): Response
+    {
+        $parent = $auth->requireParent();
+        return Response::json($this->birthdays()->create($r->json(), (string) ($parent['name'] ?? 'app')), 201);
+    }
+
+    private function updateBirthday(Request $r, Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        return Response::json($this->birthdays()->update($id, $r->json()));
+    }
+
+    private function deleteBirthday(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $this->birthdays()->delete($id);
+        return Response::json(['deleted' => $id]);
     }
 
     private function germanDay(DateTimeImmutable $d): string
