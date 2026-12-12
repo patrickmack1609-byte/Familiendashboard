@@ -475,10 +475,10 @@ progress { accent-color: var(--accent); }
 .profile strong { font-weight: 600; }
 .pin-pad button { background: var(--card-hi); color: var(--ink); border: 1px solid var(--line); border-radius: 50%; width: 72px; height: 72px; font-weight: 500; }
 .pin-pad button.btn:not(.secondary) { background: var(--grad); color: #fff; border: 0; box-shadow: 0 6px 16px rgb(106 76 255 / .35); }
-.pin-dots span.on { background: var(--grad); border-color: transparent; }
+.pin-dots span.on { background: #6a4cff; border-color: transparent; }   /* kleine Grafiken: einfarbig, kein Verlauf */
 
 /* Schalter */
-.theme-switch[aria-checked="true"] .track, .switch[aria-checked="true"] .track { background: var(--grad); }
+.theme-switch[aria-checked="true"] .track, .switch[aria-checked="true"] .track { background: #6a4cff; }
 
 /* Tags */
 .tag { background: var(--field); color: var(--quiet); }
@@ -524,7 +524,7 @@ progress { accent-color: var(--accent); }
 .k-day { border-radius: 20px; }
 .k-day.weekend { background: linear-gradient(160deg, var(--card-hi), color-mix(in srgb, var(--card) 88%, #a23dff 12%)); }
 .k-day.today { border: 0; box-shadow: 0 0 0 2px var(--accent), 0 10px 30px rgb(106 76 255 / .25); }
-.k-day.today .k-dayhead strong { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.k-day.today .k-dayhead strong { color: #8b74ff; }
 .k-event { border-radius: 12px; border-left-width: 4px; background: color-mix(in srgb, var(--c) 16%, var(--card-hi)); }
 .k-event.allday { background: color-mix(in srgb, var(--c) 30%, var(--card-hi)); }
 .k-meals { border-top: 1px solid var(--line); }
