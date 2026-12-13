@@ -195,6 +195,14 @@ final class Db
             created_by  TEXT NOT NULL DEFAULT 'app'
         );
 
+        -- Homeoffice: welcher Elternteil an welchem Tag zu Hause arbeitet
+        CREATE TABLE IF NOT EXISTS homeoffice (
+            day         TEXT NOT NULL,                                   -- JJJJ-MM-TT
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            set_by      TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (day, profile_id)
+        );
+
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
         CREATE TABLE IF NOT EXISTS auth_failures (
             id    INTEGER PRIMARY KEY,

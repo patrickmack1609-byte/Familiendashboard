@@ -9,6 +9,7 @@ import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor, birthdayLabel } from "./events.js";
+import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
 import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -50,13 +51,15 @@ export async function renderKitchen(app, ctx) {
   const [from, days] = range === "day" ? [state.day, 1]
     : range === "month" ? [state.month, daysInMonth(state.month)]
     : [state.week, 7];
-  const [events, profiles, lists, openWishes, plan] = await Promise.all([
+  const [events, profiles, lists, openWishes, plan, ho] = await Promise.all([
     api(`/calendar?from=${iso(from)}&days=${days}`),
     api("/profiles"),
     api("/lists"),
     api("/wishes?status=open"),
     api(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
+    loadHomeoffice(iso(from), days),
   ]);
+  state.ho = ho;
   state.allProfiles = profiles;
   state.children = profiles.filter((p) => p.role === "child");
   state.profiles = Object.fromEntries(profiles.map((p) => [p.id, p]));
@@ -209,7 +212,9 @@ function weekGrid(events, meals = []) {
     return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
         past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
-      h("div", { class: "k-wt-allday" }, allDay.map(allDayChip)),
+      h("div", { class: "k-wt-allday" },
+        h("div", { class: "ho-row" }, state.parents.map((p) => homeofficeToggle(state.ho, key, p, { compact: true }))),
+        allDay.map(allDayChip)),
       h("div", { class: "k-wt-wrap" }, scroller, up, down),
       mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
   });
@@ -283,7 +288,9 @@ function dayView(events, meals = []) {
             h("div", { class: "k-tl-allday-items" }, allDay.map(allDayChip)))
         : null,
       scroller),
-    h("aside", { class: "k-dv-meals", "aria-label": "Essen" },
+    h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
+      h("h3", {}, "🏠 Homeoffice"),
+      state.parents.map((p) => homeofficeToggle(state.ho, key, p)),
       h("h3", {}, "🍽️ Essen"),
       SLOTS.map(([slot, icon, name]) => {
         const m = meals.find((x) => x.day === key && x.slot === slot);
@@ -337,7 +344,9 @@ function monthGrid(events) {
       "aria-label": `${dayOf(d)}: ${items.length ? items.map((e) => e.title).join(", ") : "frei"}`,
       onclick: () => { touch(); state.range = "day"; setFocus(d); redraw(); },
     },
-      h("span", { class: "k-mnum" }, d.getDate()),
+      h("span", { class: "k-mnum" }, d.getDate(),
+        inMonth ? state.parents.filter((p) => state.ho.has(`${key}|${p.id}`)).map((p) =>
+          h("span", { class: "k-mho", title: `${p.name} Homeoffice` }, "🏠", face(p, 14))) : null),
       items.length ? (() => {
         const e = items[0];
         const who = people(e);

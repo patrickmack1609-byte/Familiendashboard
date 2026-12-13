@@ -725,3 +725,17 @@ progress { accent-color: var(--accent); }
 .kind-btn { border: 0; background: none; color: var(--quiet); font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 999px; min-height: 0; }
 .kind-btn.active { background: var(--grad); color: #fff; }
 .birthday-form .add select { min-width: 0; }
+
+/* Homeoffice: je Tag und Elternteil; an = grün (ohne Farbverlauf), aus = blass */
+.ho-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px 4px 4px; min-height: 0; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card-hi, var(--card)); color: var(--quiet); font: inherit; font-weight: 600; opacity: .6; }
+.ho-toggle .ho-house { filter: grayscale(1); }
+.ho-toggle.on { background: #1f9d6b; border-color: #1f9d6b; color: #fff; opacity: 1; }
+.ho-toggle.on .ho-house { filter: none; }
+.ho-toggle.compact { padding: 1px 5px 1px 1px; gap: 2px; font-size: .75rem; opacity: .35; }
+.ho-toggle.compact.on { opacity: 1; }
+.ho-row { display: flex; gap: 3px; flex-wrap: wrap; }
+.ho-day { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.k-dv-meals .ho-toggle { width: 100%; justify-content: flex-start; padding: 6px 12px 6px 6px; }
+.k-mho { display: inline-flex; align-items: center; margin-left: 4px; font-size: .7rem; vertical-align: middle; }
+.free-day { margin: 0 0 8px; }
