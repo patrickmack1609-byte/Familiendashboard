@@ -45,7 +45,7 @@ export async function planningView(root) {
       onclick: () => { ui.tab = k; redraw(); } }, label)));
   const yearNav = h("div", { class: "month-nav" },
     h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; redraw(); } }, "‹"),
-    h("strong", {}, `Budgetplanung ${ui.year}`),
+    h("strong", {}, String(ui.year)),
     h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"));
   const body = h("div", { class: "plan" });
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
