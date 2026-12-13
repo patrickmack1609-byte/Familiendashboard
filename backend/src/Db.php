@@ -208,6 +208,23 @@ final class Db
             note                  TEXT NOT NULL DEFAULT ''
         );
 
+        -- Verdienstnachweise der Eltern als PDF (Dateien in data/verdienstnachweise/), nicht automatisch gelöscht
+        CREATE TABLE IF NOT EXISTS payslips (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+            month         TEXT,                    -- Abrechnungsmonat JJJJ-MM (NULL = noch nicht erkannt)
+            file          TEXT NOT NULL UNIQUE,    -- relativ zu data/verdienstnachweise
+            bytes         INTEGER NOT NULL,
+            sha256        TEXT NOT NULL,
+            source        TEXT NOT NULL,           -- upload | foto | mail
+            status        TEXT NOT NULL DEFAULT 'neu',   -- neu | erfasst (Brutto/Netto als Gehalt eingetragen)
+            gross_cents   INTEGER,
+            net_cents     INTEGER,
+            from_addr     TEXT NOT NULL DEFAULT '',
+            subject       TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL
+        );
+
         -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
         -- Angaben zur Ausgabe sind kopiert, damit der Beleg auch ohne die Ausgabe verständlich bleibt.
         CREATE TABLE IF NOT EXISTS receipts (

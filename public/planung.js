@@ -2,8 +2,9 @@
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
 // Ausgaben, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, euro, dateDe, confirmButton } from "./ui.js";
+import { h, api, euro, dateDe, confirmButton, dateField, monthField } from "./ui.js";
 import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
+import { payslipBox, autoPayslips } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -12,7 +13,7 @@ const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
 const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Posten", gehalt: "Einnahmen", kredite: "Kredite" };
 
-const ui = { tab: "monat", year: null, month: null };
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "" };
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -47,9 +48,21 @@ export async function planningView(root) {
     h("strong", {}, `Budgetplanung ${ui.year}`),
     h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"));
   const body = h("div", { class: "plan" });
-  root.append(yearNav, nav, body);
+  const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
+  ui.notice = "";
+  root.append(yearNav, nav, notice ?? "", body);
   const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
   views[ui.tab](body, ctx);
+  // Verdienstnachweise per Mail: einmal beim Öffnen abrufen und sicher Erkanntes eintragen (im Hintergrund)
+  if (!ui.mailChecked) {
+    ui.mailChecked = true;
+    autoPayslips(data, ui.year).then((n) => {
+      if (n && root.isConnected) {
+        ui.notice = `✓ ${n} Verdienstnachweis${n > 1 ? "e" : ""} per Mail eingetragen (Einnahmen).`;
+        redraw();
+      }
+    }).catch(() => {});
+  }
 }
 
 // ---------- Bausteine ----------
@@ -64,7 +77,22 @@ function saldoTile(label, cents, sub) {
 }
 
 function field(label, input, hint = null) {
-  return h("label", { class: "field" }, h("span", {}, label), input, hint ? h("small", { class: "quiet" }, hint) : null);
+  // Zusammengesetzte Felder (Datum mit ‹ ›, Monat + Jahr) nicht in <label>: ein Tipp auf den Text würde sonst ‹ auslösen
+  const tag = ["INPUT", "SELECT", "TEXTAREA"].includes(input.tagName) ? "label" : "div";
+  return h(tag, { class: "field" }, h("span", {}, label), input, hint ? h("small", { class: "quiet" }, hint) : null);
+}
+
+/** Datum TT.MM.JJJJ und Monat als Auswahl (statt type=date/month, die je nach Gerätesprache anders aussehen). .value wie bei einem Eingabefeld. */
+function dateIn(iso, label) {
+  const f = dateField(iso ?? "", label);
+  Object.defineProperty(f, "value", { get: () => { const v = f.iso(); return v === null ? "ungültig" : v; } });
+  return f;
+}
+function monthIn(ym, label) {
+  const f = monthField(ym ?? "", label, { empty: true });
+  const read = f.value;
+  Object.defineProperty(f, "value", { get: read });
+  return f;
 }
 
 const euroInput = (cents, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": label, placeholder: "0,00", value: euroIn(cents) });
@@ -354,8 +382,8 @@ function itemForm({ data, redraw }, it, onCancel) {
   const checks = Object.fromEntries(data.profiles.map((p) => [p.id, h("input", { type: "checkbox", checked: v.persons.includes(p.id) })]));
   const expCats = Object.fromEntries(data.expense_categories.map((c) => [c.id, h("input", { type: "checkbox", checked: v.expense_categories.includes(c.id) })]));
   const loan = h("select", {}, h("option", { value: "" }, "—"), data.loans.map((l) => h("option", { value: l.id, selected: l.id === v.loan_id }, l.name)));
-  const from = h("input", { type: "month", value: v.from_month ?? "", "aria-label": "ab Monat" });
-  const to = h("input", { type: "month", value: v.to_month ?? "", "aria-label": "bis Monat" });
+  const from = monthIn(v.from_month, "ab Monat");
+  const to = monthIn(v.to_month, "bis Monat");
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
   const amountRow = field("Betrag", amount, "gesamt je Rhythmus");
   const personRows = h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id])));
@@ -411,8 +439,9 @@ function salaryView(root, ctx) {
       tile("Zusammen netto", fullEuro(sums.reduce((s, x) => s + x.net, 0)), `Netto-Anteil ${pct(sums.reduce((s, x) => s + x.net, 0) / Math.max(1, sums.reduce((s, x) => s + x.gross, 0)))}`),
       tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `Ø ${fullEuro(Math.round(sums.reduce((s, x) => s + x.gross, 0) / 12))} / Monat`),
       tile(`Sondereinnahmen ${ui.year}`, fullEuro((data.extra_income ?? []).reduce((s, x) => s + x.amount_cents, 0)), `${(data.extra_income ?? []).length} Einträge`)),
+    payslipBox(ctx, ui.year),
     extraIncomeBox(ctx),
-    h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen. Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
+    h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen (oder oben einen Verdienstnachweis einlesen). Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
       + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));
   for (const x of sums) {
     const labels = MON;
@@ -469,7 +498,7 @@ function extraForm({ data, redraw }, x, onCancel) {
   const v = x ?? { received_on: `${ui.year}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`, amount_cents: null, description: "", profile_id: null };
   const desc = h("input", { value: v.description, placeholder: "z. B. Steuerrückerstattung", "aria-label": "Bezeichnung" });
   const amount = euroInput(v.amount_cents, "Betrag");
-  const date = h("input", { type: "date", value: v.received_on, "aria-label": "Eingang am" });
+  const date = dateIn(v.received_on, "Eingang am");
   const person = h("select", { "aria-label": "Wer" }, h("option", { value: "" }, "gemeinsam (gleich auf die Eltern)"),
     data.profiles.map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
   const msg = errorBox();
@@ -546,7 +575,7 @@ function scenarioForm({ redraw }, s, onCancel) {
   const points = nIn(v.points, "Punkte"), ppp = nIn(v.percent_per_point, "Prozent je Punkt"), hours = nIn(v.hours, "Wochenstunden"), std = nIn(v.standard_hours, "Tarifstunden");
   const ratio = nIn(v.net_ratio != null ? Math.round(v.net_ratio * 1000) / 10 : "", "Netto-Anteil in Prozent");
   ratio.placeholder = "automatisch";
-  const from = h("input", { type: "month", value: v.from_month ?? "", "aria-label": "ab Monat" });
+  const from = monthIn(v.from_month, "ab Monat");
   const plan = h("input", { type: "checkbox", checked: v.use_in_plan });
   const preview = h("p", { class: "quiet" });
   const calc = () => {
@@ -661,15 +690,15 @@ function loanForm({ data, redraw }, l, onCancel) {
   const person = h("select", {}, h("option", { value: "" }, "gemeinsam"), data.profiles.filter((p) => p.role === "parent").map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
   const principal = euroInput(v.principal_cents, "Ursprüngliche Summe");
   const rate = h("input", { inputmode: "decimal", class: "qty", value: String(v.rate_percent).replace(".", ","), "aria-label": "Zinssatz" });
-  const start = h("input", { type: "date", value: v.start_date, "aria-label": "Auszahlungsdatum" });
-  const first = h("input", { type: "date", value: v.first_payment, "aria-label": "Beginn der Rückzahlung" });
+  const start = dateIn(v.start_date, "Auszahlungsdatum");
+  const first = dateIn(v.first_payment, "Beginn der Rückzahlung");
   const payment = euroInput(v.payment_cents, "Monatsrate");
   const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
   const known = euroInput(v.known_balance_cents, "Stand laut Bank");
-  const knownDate = h("input", { type: "date", value: v.known_date ?? "", "aria-label": "Stand am" });
+  const knownDate = dateIn(v.known_date ?? "", "Stand am");
   const extraBox = h("div", { class: "list" });
   const extraRow = (x = { date: "", cents: null }) => {
-    const d = h("input", { type: "date", value: x.date, "aria-label": "Datum der Sondertilgung" });
+    const d = dateIn(x.date, "Datum der Sondertilgung");
     const c = euroInput(x.cents, "Betrag der Sondertilgung");
     const row = h("div", { class: "add" }, d, c, h("button", { type: "button", class: "btn secondary small", "aria-label": "entfernen", onclick: () => row.remove() }, "✕"));
     row.read = () => ({ date: d.value, cents: parseEuro(c.value) });

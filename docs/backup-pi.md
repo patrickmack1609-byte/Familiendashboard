@@ -35,7 +35,13 @@ Strato (App)  <── holt nachts ab ──  Raspberry Pi 2 + SSD  ── versch
     │       ├── 2027/ …
     │       ├── Steuererklärung/2027/ …
     │       └── Vom-Server-entfernt/    nur wenn auf Strato etwas vorzeitig fehlt
+    │   └── Verdienstnachweise/
+    │       └── Name/2027/2027-02_Verdienstnachweis_Name.pdf …
 ```
+
+Vor dem Backup ruft der Pi jede Nacht auch das **Lohn-Postfach** der App ab (Verdienstnachweise per Mail, siehe
+[verdienstnachweise.md](verdienstnachweise.md)), weil Strato Hosting Basic keine Cronjobs hat. Klappt das nicht,
+steht ein Hinweis im Protokoll, das Backup läuft trotzdem.
 
 ## 1. Pi vorbereiten
 

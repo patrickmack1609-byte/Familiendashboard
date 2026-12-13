@@ -851,3 +851,15 @@ progress { accent-color: var(--accent); }
 .expense-table th small { display: block; font-weight: 400; font-size: .72rem; }
 .plan .expense-tap .amt { flex: none; }
 .salary-row .what { overflow-wrap: anywhere; }
+
+/* Verdienstnachweise, Monatsfeld, Hinweis oben in der Budgetplanung */
+.month-field { display: flex; gap: 6px; width: 100%; }
+.month-field select { min-width: 0; padding-left: 8px; padding-right: 4px; }
+.month-field select:first-child { flex: 1 1 auto; }
+.month-field select:last-child { flex: 0 0 5.2em; }
+.month-field.unsure select { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .month-field.unsure select { background: #4a3d00; border-color: #c9a200; }
+.payslips h3 { margin: 16px 0 6px; font-size: 1rem; }
+.payslips .salary-row a { display: inline-block; margin: 2px 0 0 4px; font-size: .85rem; word-break: break-all; }
+.notice { background: #e3f5e9; color: #1f7a3d; border-radius: 12px; padding: 10px 14px; }
+:root[data-theme="dark"] .notice { background: #1f3d2a; color: #8fdcaa; }

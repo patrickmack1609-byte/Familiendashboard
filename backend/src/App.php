@@ -29,6 +29,8 @@ final class App
     private $alexaFetch = null;
     /** @var \Closure|null Anfragen an Google (Tests ersetzen sie) */
     private ?\Closure $googleHttp = null;
+    /** @var (\Closure(): PayslipInbox)|null Lohn-Postfach (Tests ersetzen es) */
+    public ?\Closure $payslipInboxFactory = null;
 
     public function __construct(
         public readonly Config $config,
@@ -56,8 +58,10 @@ final class App
             if (!in_array($request->method, ['GET', 'HEAD'], true)
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
-                    && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege als Bild oder PDF.
+                    && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))
+                && !($request->path === '/planning/payslips'
+                    && strtolower(trim(explode(';', $request->header('content-type'))[0])) === 'application/pdf')) {
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege und Verdienstnachweise als Bild oder PDF.
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
@@ -163,6 +167,15 @@ final class App
             ['POST', '#^/planning/extra$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveExtra($r->json()), 201)],
             ['PATCH', '#^/planning/extra/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveExtra($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/extra/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'extra_income', (int) $a['id']))],
+            ['GET', '#^/planning/payslips$#', fn () => $this->withPlanning($auth, fn () => $this->listPayslips($r))],
+            ['POST', '#^/planning/payslips$#', fn () => $this->withPlanning($auth, fn () => $this->uploadPayslip($r), 201)],
+            ['POST', '#^/planning/payslips/mail$#', fn () => $this->withPlanning($auth, fn () => $this->fetchPayslipMail(($r->query['auto'] ?? '') === '1'))],
+            ['GET', '#^/planning/payslips/(?<id>\d+)/file$#', fn (array $a) => $this->payslipFile($auth, (int) $a['id'])],
+            ['PATCH', '#^/planning/payslips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->payslips()->assign((int) $a['id'], $r->json()))],
+            ['DELETE', '#^/planning/payslips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, function () use ($a) {
+                $this->payslips()->delete((int) $a['id']);
+                return ['deleted' => (int) $a['id']];
+            })],
             ['POST', '#^/planning/loans$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json()), 201)],
             ['PATCH', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'loans', (int) $a['id']))],
@@ -196,6 +209,9 @@ final class App
             ['GET', '#^/admin/backup$#', fn () => $this->backup($auth)],
             ['GET', '#^/admin/receipts$#', fn () => $this->backupReceipts($auth)],
             ['GET', '#^/admin/receipts/(?<id>\d+)$#', fn (array $a) => $this->backupReceiptFile($auth, (int) $a['id'])],
+            ['GET', '#^/admin/payslips$#', fn () => $this->backupPayslips($auth)],
+            ['GET', '#^/admin/payslips/(?<id>\d+)$#', fn (array $a) => $this->backupPayslipFile($auth, (int) $a['id'])],
+            ['GET', '#^/admin/payslip-mail$#', fn () => $this->nightlyPayslipMail($auth)],
         ];
 
         $pathMatched = false;
@@ -1045,6 +1061,105 @@ final class App
             throw new HttpError(400, 'year als Jahreszahl');
         }
         return (int) $year;
+    }
+
+    // --- Verdienstnachweise -----------------------------------------------------------
+
+    private function payslips(): Payslips
+    {
+        return new Payslips($this->pdo, $this->config->payslipDir(), $this->today());
+    }
+
+    private function listPayslips(Request $r): array
+    {
+        $mail = new PayslipMail($this->payslips(), $this->pdo, [], $this->today());
+        return ['payslips' => $this->payslips()->list($this->year($r)),
+            'mail' => ['configured' => $this->config->payslipMailConfigured(), 'address' => (string) ($this->config->payslipMail['user'] ?? ''),
+                'last' => $mail->last()]];
+    }
+
+    /** PDF als Rohdaten (Angaben in der Adresse) oder Fotos als JSON {pages: [Base64-JPEG], …}. */
+    private function uploadPayslip(Request $r): array
+    {
+        if (strtolower(trim(explode(';', $r->header('content-type'))[0])) === 'application/pdf') {
+            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'gross_cents', 'net_cents']));
+            return $this->payslips()->store($b + ['source' => 'upload'], $r->body);
+        }
+        $b = $r->json();
+        $pages = [];
+        foreach ((array) ($b['pages'] ?? []) as $page) {
+            $bytes = is_string($page) ? base64_decode(preg_replace('#^data:image/jpeg;base64,#', '', $page), true) : false;
+            if ($bytes === false) {
+                throw new HttpError(400, 'Foto nicht lesbar');
+            }
+            $pages[] = $bytes;
+        }
+        unset($b['pages']);
+        return $this->payslips()->store(['source' => 'foto'] + $b, null, $pages);
+    }
+
+    /** Lohn-Postfach abrufen; $auto = beim Öffnen der Budgetplanung (höchstens alle 5 Minuten). */
+    private function fetchPayslipMail(bool $auto): array
+    {
+        if (!$this->config->payslipMailConfigured()) {
+            return ['configured' => false];
+        }
+        $mail = new PayslipMail($this->payslips(), $this->pdo, $this->config->payslipSenders(), $this->today());
+        if ($auto && !$mail->due()) {
+            return ['configured' => true, 'skipped' => true, 'last' => $mail->last()];
+        }
+        try {
+            $inbox = $this->openPayslipInbox();
+        } catch (\RuntimeException $e) {
+            return ['configured' => true, 'error' => $e->getMessage()];
+        }
+        return ['configured' => true] + $mail->fetch($inbox);
+    }
+
+    private function openPayslipInbox(): PayslipInbox
+    {
+        if ($this->payslipInboxFactory !== null) {
+            return ($this->payslipInboxFactory)();
+        }
+        $c = $this->config->payslipMail;
+        return new PayslipImap((string) ($c['host'] ?? 'imap.strato.de'), (int) ($c['port'] ?? 993), (string) $c['user'], (string) $c['password']);
+    }
+
+    private function payslipFile(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        if ($auth->isKitchen()) {
+            throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
+        }
+        [$bytes, $name] = $this->payslips()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = 'application/pdf';
+        $response->headers['Cache-Control'] = 'private, no-cache';
+        $response->headers['Content-Disposition'] = "inline; filename*=UTF-8''" . rawurlencode($name);
+        return $response;
+    }
+
+    private function backupPayslips(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        return Response::json($this->payslips()->manifest());
+    }
+
+    private function backupPayslipFile(Auth $auth, int $id): Response
+    {
+        $auth->requireBackupToken();
+        $response = new Response(200, $this->payslips()->file($id)[0]);
+        $response->headers['Content-Type'] = 'application/pdf';
+        return $response;
+    }
+
+    /** Der Pi ruft nachts das Lohn-Postfach ab (Strato Basic hat keine Cronjobs). */
+    private function nightlyPayslipMail(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        $result = $this->fetchPayslipMail(false);
+        $result['stored'] = isset($result['stored']) ? count($result['stored']) : 0;   // für das Pi-Protokoll reichen Zahlen
+        return Response::json($result);
     }
 
     // --- Belege-Archiv ------------------------------------------------------------------

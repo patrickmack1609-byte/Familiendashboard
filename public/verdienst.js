@@ -1,0 +1,261 @@
+// Verdienstnachweise im Reiter „Einnahmen“ der Budgetplanung:
+// PDF hochladen oder Ausdruck fotografieren → Brutto, Netto, Monat erkennen → prüfen → Gehalt eintragen,
+// Nachweis als PDF auf dem Server. Per Mail eingegangene Nachweise werden beim Öffnen automatisch eingetragen,
+// wenn alles sicher erkannt wurde; sonst stehen sie unter „Bitte prüfen“.
+
+import { h, api, monthField } from "./ui.js";
+import { recognize, takePhoto, compressForArchive, readPdf, MAX_PDF_BYTES, isPdf } from "./receipt.js";
+import { parsePayslip } from "./payslip.js";
+import { fullEuro } from "./charts.js";
+
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const monthLabel = (ym) => (ym ? `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "Monat unbekannt");
+const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
+const SOURCE = { upload: "PDF", foto: "Foto", mail: "Mail" };
+
+function parseEuro(text) {
+  let t = String(text ?? "").replace(/\s|€/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const v = Number(t);
+  return Number.isFinite(v) ? Math.round(v * 100) : NaN;
+}
+
+async function blobToBase64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Text aus einer PDF (Datei oder vom Server geladen). */
+async function textOf(blob, onProgress) {
+  const read = await readPdf(blob, onProgress);
+  return { text: read.text, preview: read.preview };
+}
+
+/**
+ * Per Mail eingegangene, noch nicht erfasste Nachweise auslesen und – wenn alles sicher erkannt ist – eintragen.
+ * Läuft beim Öffnen der Budgetplanung im Hintergrund. Gibt die Zahl der eingetragenen Nachweise zurück.
+ */
+export async function autoPayslips(data, year) {
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  await api("/planning/payslips/mail?auto=1", { method: "POST", body: {} }).catch(() => null);
+  const { payslips } = await api(`/planning/payslips?year=${year}`);
+  let entered = 0;
+  for (const p of payslips.filter((x) => x.status === "neu" && x.source === "mail")) {
+    const key = `fd-payslip-gelesen-${p.id}`;
+    if (sessionStorage.getItem(key)) continue;   // schon versucht: wartet unter „Bitte prüfen“
+    sessionStorage.setItem(key, "1");
+    try {
+      const blob = await (await fetch(p.file, { credentials: "same-origin" })).blob();
+      const { text } = await textOf(blob, () => {});
+      const g = parsePayslip(text, parents);
+      const profile = p.profile_id ?? g.profile_id;
+      if (!g.sure || !profile) continue;
+      await api(`/planning/payslips/${p.id}`, { method: "PATCH", body: {
+        profile_id: profile, month: g.month ?? p.month, gross_cents: g.gross_cents, net_cents: g.net_cents } });
+      entered++;
+    } catch { /* bleibt unter „Bitte prüfen“ */ }
+  }
+  return entered;
+}
+
+/** Kasten „Verdienstnachweise“ im Reiter Einnahmen. */
+export function payslipBox({ data, redraw }, year) {
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const box = h("div", { class: "payslips" });
+  const work = h("div", {});
+  const listBox = h("div", {}, h("p", { class: "quiet" }, "Verdienstnachweise werden geladen …"));
+  const mailBox = h("div", {});
+  const msg = h("p", { class: "quiet", hidden: true });
+  const file = h("input", { type: "file", accept: "application/pdf,.pdf,image/jpeg,image/*", hidden: true, "aria-label": "Verdienstnachweis als PDF oder Foto" });
+  let pages = [];   // Fotos (Blobs) eines Ausdrucks, eine je Seite
+
+  const say = (text) => { msg.textContent = text; msg.hidden = !text; };
+  const reset = () => { pages = []; file.value = ""; work.replaceChildren(); say(""); };
+
+  const progress = (thumb) => {
+    const bar = h("progress", { max: 1, value: 0 });
+    const status = h("span", { class: "quiet" }, "Wird gelesen …");
+    work.replaceChildren(h("div", { class: "receipt-progress" }, thumb, h("div", {}, status, bar)));
+    return (p, label) => { bar.value = p; status.textContent = `${label} ${Math.round(p * 100)} %`; };
+  };
+
+  const fromPdf = async (pdf) => {
+    if (pdf.size > MAX_PDF_BYTES) return say("Die PDF-Datei ist größer als 20 MB.");
+    const onProgress = progress(h("div", { class: "receipt-thumb pdf-thumb" }, "📄", h("small", {}, "PDF")));
+    let text = "", preview = null;
+    try { ({ text, preview } = await textOf(pdf, onProgress)); } catch (err) { say(`PDF nicht lesbar (${err.message}). Bitte von Hand eintragen.`); }
+    work.replaceChildren(review({ guess: parsePayslip(text, parents), preview, pdf }));
+  };
+
+  const fromPhotos = async () => {
+    const onProgress = progress(h("img", { class: "receipt-thumb", alt: "Verdienstnachweis", src: URL.createObjectURL(pages[0]) }));
+    let text = "";
+    try {
+      for (const [i, photo] of pages.entries()) {
+        text += "\n" + await recognize(photo, (p, l) => onProgress((i + p) / pages.length, l), "Verdienstnachweis");
+      }
+    } catch (err) { say(`Texterkennung fehlgeschlagen (${err.message}). Bitte von Hand eintragen.`); }
+    work.replaceChildren(review({ guess: parsePayslip(text, parents), preview: pages[0], photos: pages }));
+  };
+
+  const camera = async () => {
+    say("");
+    try {
+      const photo = await takePhoto("Verdienstnachweis flach hinlegen, ganze Seite ins Bild");
+      if (!photo) return;
+      pages.push(photo);
+      work.replaceChildren(h("div", { class: "receipt-progress" },
+        ...pages.map((p, i) => h("img", { class: "receipt-thumb", alt: `Seite ${i + 1}`, src: URL.createObjectURL(p) })),
+        h("div", { class: "actions left" },
+          h("button", { type: "button", class: "btn", onclick: fromPhotos }, pages.length > 1 ? `Auslesen (${pages.length} Seiten)` : "Auslesen"),
+          pages.length < 6 ? h("button", { type: "button", class: "btn secondary", onclick: camera }, "＋ weitere Seite") : null,
+          h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen"))));
+    } catch (err) {
+      say(err?.name === "NotAllowedError"
+        ? "Die Kamera ist für diese Seite nicht erlaubt (Einstellungen des Browsers). Du kannst ein Foto hochladen."
+        : "Die Kamera ließ sich nicht öffnen. Du kannst ein Foto oder eine PDF hochladen.");
+    }
+  };
+
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    if (isPdf(f)) return fromPdf(f);
+    pages = [f];
+    return fromPhotos();
+  });
+
+  /** Prüfen-Formular: neu (pdf/photos) oder ein schon gespeicherter Nachweis (slip). */
+  const review = ({ guess, preview, pdf = null, photos = null, slip = null }) => {
+    const unsure = (ok) => (ok ? "" : "unsure");
+    const person = h("select", { "aria-label": "Wer", class: unsure(slip?.profile_id ?? guess.profile_id) },
+      h("option", { value: "" }, "Wer? …"), parents.map((p) => h("option", { value: p.id, selected: p.id === (slip?.profile_id ?? guess.profile_id) }, p.name)));
+    const month = monthField(guess.month ?? slip?.month ?? "", "Abrechnungsmonat", { empty: true });
+    if (!guess.month) month.classList.add("unsure");
+    const gross = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.gross_cents != null)}`, "aria-label": "Brutto", placeholder: "0,00", value: euroIn(guess.gross_cents) });
+    const net = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.net_cents != null)}`, "aria-label": "Netto", placeholder: "0,00", value: euroIn(guess.net_cents) });
+    // Beides gefunden: wählen, was zählt (Auszahlung = was aufs Konto kommt)
+    const choice = guess.payout_cents != null && guess.netto_cents != null && guess.payout_cents !== guess.netto_cents
+      ? h("p", { class: "quiet" }, "Gefunden: ",
+        h("button", { type: "button", class: "chip", onclick: () => { net.value = euroIn(guess.payout_cents); } }, `Auszahlung ${fullEuro(guess.payout_cents)}`), " ",
+        h("button", { type: "button", class: "chip", onclick: () => { net.value = euroIn(guess.netto_cents); } }, `Netto-Verdienst ${fullEuro(guess.netto_cents)}`))
+      : null;
+    const err = h("p", { class: "error", hidden: true });
+    const fail = (t) => { err.textContent = t; err.hidden = false; };
+    const busy = h("button", { class: "btn" }, slip ? "Eintragen" : "Speichern und eintragen");
+    const save = async (ev) => {
+      ev.preventDefault();
+      const g = parseEuro(gross.value), n = parseEuro(net.value);
+      if (!person.value) return fail("Bitte auswählen, wessen Verdienstnachweis das ist.");
+      if (!month.value()) return fail("Bitte den Abrechnungsmonat wählen.");
+      if (g == null || n == null || Number.isNaN(g) || Number.isNaN(n)) return fail("Bitte Brutto und Netto eintragen.");
+      if (n > g) return fail("Netto ist größer als Brutto – bitte prüfen.");
+      const body = { profile_id: Number(person.value), month: month.value(), gross_cents: g, net_cents: n };
+      busy.disabled = true;
+      try {
+        if (slip) {
+          await api(`/planning/payslips/${slip.id}`, { method: "PATCH", body });
+        } else if (pdf) {
+          const q = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
+          const res = await fetch(`/api/planning/payslips?${q}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/pdf" }, body: pdf });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Fehler ${res.status}`);
+        } else {
+          const jpegs = await Promise.all(photos.map(async (p) => blobToBase64(await compressForArchive(p))));
+          await api("/planning/payslips", { method: "POST", body: { ...body, pages: jpegs } });
+        }
+        reset();
+        await redraw();
+      } catch (e) { busy.disabled = false; fail(e.message); }
+    };
+    return h("form", { class: "receipt-review plan-form", onsubmit: save },
+      h("div", { class: "receipt-head" },
+        preview ? h("img", { class: "receipt-thumb", alt: "Verdienstnachweis", src: URL.createObjectURL(preview) }) : null,
+        h("p", { class: "quiet" }, guess.sure ? "Erkannt – bitte kurz prüfen." : "Nicht alles sicher erkannt: gelb markierte Felder bitte prüfen.")),
+      h("label", { class: "field" }, h("span", {}, "Wer"), person),
+      h("div", { class: "field" }, h("span", {}, "Monat"), month),
+      h("label", { class: "field" }, h("span", {}, "Brutto"), gross, h("small", { class: "quiet" }, "Gesamtbrutto")),
+      h("label", { class: "field" }, h("span", {}, "Netto"), net, h("small", { class: "quiet" }, "Auszahlungsbetrag")),
+      choice, err,
+      h("div", { class: "actions left" }, busy, h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen")));
+  };
+
+  const openSlip = async (slip) => {
+    const onProgress = progress(h("div", { class: "receipt-thumb pdf-thumb" }, "📄", h("small", {}, "PDF")));
+    let text = "", preview = null;
+    try {
+      const blob = await (await fetch(slip.file, { credentials: "same-origin" })).blob();
+      ({ text, preview } = await textOf(blob, onProgress));
+    } catch (err) { say(`PDF nicht lesbar (${err.message}). Bitte von Hand eintragen.`); }
+    const guess = parsePayslip(text, parents);
+    if (slip.gross_cents != null) Object.assign(guess, { gross_cents: slip.gross_cents, net_cents: slip.net_cents });
+    work.replaceChildren(review({ guess, preview, slip }));
+    work.scrollIntoView?.({ block: "nearest" });
+  };
+
+  const row = (slip) => h("div", { class: "row salary-row" }, h("div", { class: "main" },
+    h("button", { type: "button", class: "expense-tap", onclick: () => openSlip(slip) },
+      h("span", { class: "date" }, slip.month ? MONTHS[Number(slip.month.slice(5, 7)) - 1] : "?"),
+      h("span", { class: "what" },
+        h("span", { class: `tag ${slip.status === "erfasst" ? "receipt" : "tax"}` }, slip.status === "erfasst" ? "erfasst" : "bitte prüfen"),
+        ` ${slip.person ?? "Person unbekannt"}`, h("span", { class: "quiet" }, ` · ${SOURCE[slip.source] ?? slip.source}${slip.month ? "" : ` · ${monthLabel(null)}`}`)),
+      h("span", { class: "amt" }, slip.gross_cents != null ? h("small", { class: "quiet" }, `brutto ${fullEuro(slip.gross_cents)} `) : null,
+        slip.net_cents != null ? h("strong", {}, fullEuro(slip.net_cents)) : null)),
+    h("a", { class: "quiet", href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name}`)));
+
+  const showMail = (mail) => {
+    if (!mail.configured) {
+      mailBox.replaceChildren(h("p", { class: "quiet" }, "Per Mail: noch nicht eingerichtet. Sobald das Lohn-Postfach in config.php steht, "
+        + "kannst du Verdienstnachweise als PDF dorthin schicken (Anleitung: docs/verdienstnachweise.md)."));
+      return;
+    }
+    const last = mail.last;
+    const btn = h("button", { type: "button", class: "btn secondary", onclick: async () => {
+      btn.disabled = true; btn.textContent = "Postfach wird abgerufen …";
+      try {
+        const r = await api("/planning/payslips/mail", { method: "POST", body: {} });
+        if (r.error) throw new Error(r.error);
+        await autoPayslips(data, year);
+        await redraw();
+      } catch (e) { btn.disabled = false; btn.textContent = "✉️ Postfach jetzt abrufen"; say(`Abruf fehlgeschlagen: ${e.message}`); }
+    } }, "✉️ Postfach jetzt abrufen");
+    const when = last?.checked_at ? new Date(last.checked_at) : null;
+    mailBox.replaceChildren(...[
+      h("p", { class: "quiet" }, `Per Mail: PDF an ${mail.address} schicken (nur von den freigegebenen Adressen). `
+        + (when ? `Zuletzt abgerufen ${String(when.getDate()).padStart(2, "0")}.${String(when.getMonth() + 1).padStart(2, "0")}.${when.getFullYear()} `
+          + `${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")} Uhr.` : "")),
+      last?.ignored?.length ? h("p", { class: "error" }, `Nicht übernommen (Absender nicht freigegeben): ${last.ignored.join(", ")}`) : null,
+      last?.errors?.length ? h("p", { class: "error" }, last.errors.join(" · ")) : null,
+      btn].filter(Boolean));
+  };
+
+  const load = async () => {
+    try {
+      const { payslips, mail } = await api(`/planning/payslips?year=${year}`);
+      showMail(mail);
+      const open = payslips.filter((x) => x.status === "neu");
+      const done = payslips.filter((x) => x.status !== "neu");
+      listBox.replaceChildren(...[
+        open.length ? h("h3", {}, `Bitte prüfen (${open.length})`) : null,
+        open.length ? h("div", { class: "list" }, open.map(row)) : null,
+        h("h3", {}, `Gespeichert ${year}`),
+        done.length ? h("div", { class: "list" }, done.map(row)) : h("p", { class: "quiet" }, "Noch keine Verdienstnachweise in diesem Jahr."),
+      ].filter(Boolean));
+    } catch (err) {
+      listBox.replaceChildren(h("p", { class: "error" }, `Verdienstnachweise nicht geladen (${err.message}).`));
+    }
+  };
+  load();
+
+  box.append(
+    h("h2", {}, "Verdienstnachweise"),
+    h("p", { class: "quiet" }, "PDF hochladen oder den Ausdruck fotografieren: Brutto, Netto und Monat werden auf dem Handy ausgelesen. "
+      + "Nach dem Prüfen wird das Gehalt eingetragen und der Nachweis als PDF auf eurem Server abgelegt."),
+    h("div", { class: "receipt-start" },
+      h("button", { type: "button", class: "btn", onclick: () => file.click() }, "📄 PDF hochladen"),
+      h("button", { type: "button", class: "btn secondary", onclick: camera }, "📷 Ausdruck fotografieren")),
+    file, msg, work, mailBox, listBox);
+  return box;
+}

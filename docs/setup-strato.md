@@ -160,6 +160,12 @@ Haken an der Ausgabe, benennt die App den Beleg um bzw. verschiebt ihn.
 Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
 `Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.
 
+## Verdienstnachweise per Mail (optional)
+
+Eigenes Postfach (z. B. `lohn@deine-domain.de`) anlegen und in `config.php` unter `payslip_mail` eintragen,
+siehe [verdienstnachweise.md](verdienstnachweise.md#per-mail-was-du-auf-strato-einrichten-musst).
+Die Nachweise liegen in `data/verdienstnachweise/`, nicht über das Web erreichbar.
+
 ## Updates einspielen
 
 Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.

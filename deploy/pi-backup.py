@@ -2,7 +2,7 @@
 """Nächtliches Backup auf dem Raspberry Pi, mit Versionen.
 
 Jede Nacht entsteht auf der SSD ein vollständiger Stand in versionen/JJJJ-MM-TT/:
-Datenbank und Belege-Familiendashboard. Unveränderte Dateien werden nicht neu gespeichert,
+Datenbank, Belege-Familiendashboard und Verdienstnachweise. Unveränderte Dateien werden nicht neu gespeichert,
 sondern als Hardlink auf den Vortag angelegt; ein Stand kostet so nur den Platz der Änderungen.
 
 Aufbewahrt werden die letzten 30 Tagesstände und je Monat der erste Stand für 12 Monate
@@ -10,6 +10,9 @@ Aufbewahrt werden die letzten 30 Tagesstände und je Monat der erste Stand für 
 verschwindet ein Beleg vorzeitig vom Server (versehentlich gelöscht, Fehler, Angriff) oder ändert
 sich sein Inhalt, bleibt die alte Datei in Belege-Familiendashboard/Vom-Server-entfernt/ bis zum
 Ende ihrer Aufbewahrungsfrist in jedem neuen Stand.
+
+Vorher ruft der Pi das Lohn-Postfach der App ab (Verdienstnachweise per Mail), weil Strato
+Hosting Basic keine Cronjobs hat.
 
 Aufruf über deploy/pi-backup.sh (liest /etc/familiendashboard-backup.conf).
   pi-backup.py            Backup machen
@@ -30,6 +33,7 @@ import time
 import urllib.request
 
 BELEGE = "Belege-Familiendashboard"
+LOHN = "Verdienstnachweise"
 ENTFERNT = "Vom-Server-entfernt"
 DB_NAME = "familiendashboard.db"
 LISTE = ".liste.json"
@@ -129,11 +133,52 @@ def check_db(path):
         con.close()
 
 
+def payslip_mail():
+    """Lohn-Postfach abrufen lassen (Strato Basic hat keine Cronjobs). Fehler hier stoppen das Backup nicht."""
+    try:
+        r = json.loads(fetch("/api/admin/payslip-mail", timeout=120))
+    except SystemExit as err:
+        print(f"Hinweis: Lohn-Postfach nicht abgerufen ({err})")
+        return
+    if r.get("configured"):
+        print(f"Lohn-Postfach: {r.get('stored', 0)} Verdienstnachweis(e) neu"
+              + (f", ignoriert: {', '.join(r['ignored'])}" if r.get("ignored") else "")
+              + (f", Fehler: {'; '.join(r['errors'])}" if r.get("errors") else "")
+              + (f", Fehler: {r['error']}" if r.get("error") else ""))
+
+
+def payslips(stage, prev_root, prev):
+    try:
+        items = json.loads(fetch("/api/admin/payslips", timeout=120))
+    except SystemExit as err:
+        if "404" not in str(err):
+            raise
+        return []   # ältere App ohne Verdienstnachweise
+    base = os.path.join(prev_root, LOHN) if prev_root and not prev.get("alt") else None
+    by_sha = {}
+    for it in prev.get("verdienstnachweise", []):
+        p = os.path.join(base, it["file"]) if base else ""
+        if base and os.path.isfile(p):
+            by_sha.setdefault(it["sha256"], p)
+    for it in items:
+        dst = os.path.join(stage, LOHN, safe_rel(it["file"]))
+        src = by_sha.get(it["sha256"])
+        if src:
+            link_or_copy(src, dst)
+            continue
+        data = fetch(f"/api/admin/payslips/{int(it['id'])}", timeout=120)
+        if hashlib.sha256(data).hexdigest() != it["sha256"]:
+            raise SystemExit(f"Prüfsumme falsch: {it['file']}")
+        write_new(dst, data)
+    return items
+
+
 def backup():
     for name in ("FD_URL", "FD_BACKUP_TOKEN"):
         if not env(name):
             raise SystemExit(f"{name} fehlt in der Einstellungsdatei")
     os.makedirs(VERSIONEN, exist_ok=True)
+    payslip_mail()
     prev_root, prev = load_previous()
     stage = os.path.join(VERSIONEN, ".neu")
     shutil.rmtree(stage, ignore_errors=True)
@@ -203,10 +248,13 @@ def backup():
         for e in newly:
             print(f"  {e['grund']}: {e['file']}")
 
-    with open(os.path.join(stage, LISTE), "w") as f:
-        json.dump({"datum": TODAY, "belege": items, "entfernt": entfernt}, f, ensure_ascii=False, indent=1)
+    # 4. Verdienstnachweise (PDF): unverändert = Hardlink, neu = herunterladen
+    lohn = payslips(stage, prev_root, prev)
 
-    # 4. Stand fertig: umbenennen (ein zweiter Lauf am selben Tag ersetzt den ersten)
+    with open(os.path.join(stage, LISTE), "w") as f:
+        json.dump({"datum": TODAY, "belege": items, "entfernt": entfernt, "verdienstnachweise": lohn}, f, ensure_ascii=False, indent=1)
+
+    # 5. Stand fertig: umbenennen (ein zweiter Lauf am selben Tag ersetzt den ersten)
     final = os.path.join(VERSIONEN, TODAY)
     if os.path.isdir(final):
         old = os.path.join(VERSIONEN, ".ersetzt")
@@ -233,7 +281,7 @@ def backup():
         print("Hinweis: Hardlinks gehen auf diesem Laufwerk nicht, Dateien wurden kopiert (braucht mehr Platz). "
               "Die SSD sollte ext4 sein, siehe docs/backup-pi.md.")
     dropbox(final)
-    print(f"Backup ok: {final} (Belege: {len(items)}, neu geladen: {downloaded}, geschützt: {len(entfernt)}, "
+    print(f"Backup ok: {final} (Belege: {len(items)}, Verdienstnachweise: {len(lohn)}, neu geladen: {downloaded}, geschützt: {len(entfernt)}, "
           f"Versionen: {len(versions())}, gelöscht: {', '.join(removed) or '-'})")
 
 

@@ -33,6 +33,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
   Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
   Einzelheiten und Import: [docs/budgetplanung.md](docs/budgetplanung.md).
+- **Verdienstnachweise**: als PDF hochladen, Ausdruck fotografieren oder per Mail an ein Lohn-Postfach der Domain;
+  Brutto, Netto und Monat werden im Browser gelesen und als Gehalt eingetragen, der Nachweis liegt als PDF auf dem
+  Server: [docs/verdienstnachweise.md](docs/verdienstnachweise.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.

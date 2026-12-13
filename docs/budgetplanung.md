@@ -20,7 +20,9 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
     vor der ersten erfassten Ausgabe: der Plan.
   - Ein Posten kann zu einem Kredit gehören: dann zählt er nur, solange der Kredit läuft.
 - **Einnahmen** (früher „Gehalt“): **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
-  Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen). Monate ohne Eintrag rechnen mit der
+  Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen) oder einen
+  **Verdienstnachweis** einlesen (PDF hochladen, Ausdruck fotografieren oder per Mail, siehe
+  [verdienstnachweise.md](verdienstnachweise.md)). Monate ohne Eintrag rechnen mit der
   **Gehaltssimulation**: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / Tarifstunden, wie in der Excel-Datei
   (z. B. 6.104 × (1 + 65 × 0,28 %) × 40/35 = 8.245,63 €). Gilt die Simulation „in der Planung“ ab einem Monat, nimmt
   jeder spätere Monat ohne Eintrag die jüngste. Das Netto schätzt die App mit eurem Netto-Anteil der letzten 12

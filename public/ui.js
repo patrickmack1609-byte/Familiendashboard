@@ -251,3 +251,23 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
   }, label);
   return b;
 }
+
+/**
+ * Monatsfeld (Monat und Jahr) als zwei Auswahllisten statt <input type="month">, das je nach
+ * Gerätesprache anders aussieht. .value() → "JJJJ-MM" oder "" (kein Monat gewählt).
+ */
+export function monthField(ym = "", label = "Monat", { empty = false } = {}) {
+  const NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const [yy, mm] = ym ? ym.split("-") : ["", ""];
+  const now = new Date().getFullYear();
+  const first = Math.min(now - 15, Number(yy) || now);
+  const last = Math.max(now + 40, Number(yy) || now);
+  const month = h("select", { "aria-label": `${label}, Monat` }, empty ? h("option", { value: "" }, "--") : null,
+    NAMES.map((n, i) => h("option", { value: pad(i + 1), selected: pad(i + 1) === mm }, n)));
+  const year = h("select", { "aria-label": `${label}, Jahr` },
+    Array.from({ length: last - first + 1 }, (_, i) => String(first + i)).map((y) => h("option", { value: y, selected: y === (yy || String(now)) }, y)));
+  const el = h("span", { class: "month-field" }, month, year);
+  el.value = () => (month.value ? `${year.value}-${month.value}` : "");
+  el.set = (v) => { if (!v) { month.value = empty ? "" : month.value; return; } const [y, m] = v.split("-"); if (![...year.options].some((o) => o.value === y)) year.append(h("option", { value: y }, y)); year.value = y; month.value = m; };
+  return el;
+}
