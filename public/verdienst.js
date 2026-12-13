@@ -29,13 +29,8 @@ async function blobToBase64(blob) {
   return btoa(s);
 }
 
-/** Was als Netto zählt, wenn beides auf dem Nachweis steht: Auszahlungsbetrag (Standard) oder gesetzliches Netto. */
-function nettoArt() {
-  try { return localStorage.getItem("fd-netto-art") === "netto" ? "netto" : "auszahlung"; } catch { return "auszahlung"; }
-}
-function chosenNet(g) {
-  return nettoArt() === "netto" ? (g.netto_cents ?? g.payout_cents) : (g.payout_cents ?? g.netto_cents);
-}
+/** Als Netto zählt der Auszahlungsbetrag (was aufs Konto kommt); fehlt er, das gesetzliche Netto. */
+const chosenNet = (g) => g.payout_cents ?? g.netto_cents;
 
 /** Pro Sitzung nur einmal automatisch versuchen (danach unter „Bitte prüfen“). */
 function tried(id) {
@@ -161,19 +156,11 @@ export function payslipBox({ data, redraw }, year) {
     const month = monthField(guess.month ?? slip?.month ?? "", "Abrechnungsmonat", { empty: true });
     if (!guess.month && !guess.saved) month.classList.add("unsure");
     const gross = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.gross_cents != null)}`, "aria-label": "Brutto", placeholder: "0,00", value: euroIn(guess.gross_cents) });
-    const both = guess.payout_cents != null && guess.netto_cents != null && guess.payout_cents !== guess.netto_cents;
-    const startNet = slip?.net_cents ?? (both ? chosenNet(guess) : guess.net_cents);
+    const startNet = slip?.net_cents ?? chosenNet(guess);
     const net = h("input", { inputmode: "decimal", class: `qty ${unsure(startNet != null)}`, "aria-label": "Netto", placeholder: "0,00", value: euroIn(startNet) });
-    // Beides gefunden: wählen, was als Netto zählt (wird für die nächsten Nachweise gemerkt)
-    const radio = (art, label, cents) => {
-      const input = h("input", { type: "radio", name: "netto-art", value: art, checked: euroIn(cents) === net.value, onchange: () => {
-        net.value = euroIn(cents);
-        try { localStorage.setItem("fd-netto-art", art); } catch { /* egal */ }
-      } });
-      return h("label", { class: "check" }, input, `${label} ${fullEuro(cents)}`);
-    };
-    const choice = both ? h("div", { class: "field netto-choice" }, h("span", {}, "Als Netto zählt"),
-      h("div", {}, radio("auszahlung", "Auszahlungsbetrag (aufs Konto)", guess.payout_cents), radio("netto", "Gesetzliches Netto", guess.netto_cents))) : null;
+    // Steht daneben ein anderes gesetzliches Netto, nur zur Info zeigen (eingetragen wird die Auszahlung)
+    const choice = guess.payout_cents != null && guess.netto_cents != null && guess.payout_cents !== guess.netto_cents
+      ? h("p", { class: "quiet" }, `Eingetragen wird der Auszahlungsbetrag. Gesetzliches Netto laut Nachweis: ${fullEuro(guess.netto_cents)}.`) : null;
     const err = h("p", { class: "error", hidden: true });
     const fail = (t) => { err.textContent = t; err.hidden = false; };
     const busy = h("button", { class: "btn" }, slip ? "Änderungen speichern" : "Speichern und eintragen");

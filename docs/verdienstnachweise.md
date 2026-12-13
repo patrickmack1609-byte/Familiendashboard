@@ -13,9 +13,8 @@ der Nachweis liegt als PDF auf dem Server.**
 Erkannt werden die üblichen Zeilen (DATEV, Lexware, SAP, Sage …):
 
 - **Brutto**: *Gesamt-Brutto*, *Gesamtbrutto*, *Brutto gesamt*, *Bruttobezüge* … (erste Zahl der Zeile = Monatswert, nicht der Jahreswert)
-- **Netto**: der **Auszahlungsbetrag** bzw. die *Überweisung* (das, was aufs Konto kommt). Steht auch ein anderes
-  *gesetzliches Netto* / *Netto-Verdienst* da (z. B. wegen VWL, Dienstwagen, Erstattungen), wählst du, was zählt
-  („Als Netto zählt“); die Wahl merkt sich das Gerät, auch für automatisch eingetragene Mails.
+- **Netto**: immer der **Auszahlungsbetrag** bzw. die *Überweisung* (das, was aufs Konto kommt). Ein abweichendes
+  *gesetzliches Netto* / *Netto-Verdienst* (z. B. wegen VWL, Dienstwagen, Erstattungen) zeigt die App nur zur Info.
 - **Rückrechnungen** für frühere Monate (Differenzdarstellung) und Jahreswerte werden nicht genommen.
 - **Monat**: *Abrechnungsmonat November 2026*, *Abrechnungszeitraum 01.11.2026 – 30.11.2026*, *11/2026* …
 - **Person**: bei Mails über die Absender-Adresse, sonst über den Vornamen im Text (nur wenn genau einer passt), sonst auswählen.
