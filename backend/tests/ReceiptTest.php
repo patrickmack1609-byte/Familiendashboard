@@ -3,6 +3,45 @@ declare(strict_types=1);
 
 // Belege-Archiv: Fotos der Kassenzettel, 10 Jahre aufbewahrt, nur für Eltern.
 
+/** Gespeicherte PDF enthält das Foto unverändert als Bild (DCTDecode) und ist eine gültige PDF. */
+function pdf_with_jpeg(string $pdf, string $jpeg): bool
+{
+    return \Familie\Receipts::isPdf($pdf) && str_contains($pdf, '/Filter /DCTDecode') && str_contains($pdf, "stream\n$jpeg\nendstream")
+        && preg_match('/startxref\n(\d+)\n%%EOF/', $pdf, $m) === 1 && substr($pdf, (int) $m[1], 4) === 'xref';
+}
+
+function png_bytes(): string
+{
+    $img = imagecreatetruecolor(40, 30);
+    imagefill($img, 0, 0, imagecolorallocate($img, 200, 30, 30));
+    ob_start();
+    imagepng($img);
+    return (string) ob_get_clean();
+}
+
+function test_photo_receipt_is_stored_as_pdf(): void
+{
+    $app = new_app();
+    $c = client($app)->asParent();
+    [$e, $rec] = expense_with_receipt($c);
+    same('application/pdf', $rec['mime']);
+    check(str_ends_with($rec['name'], '.pdf'), $rec['name']);
+    $pdf = $c->get($rec['image'])->body;
+    // Seite in A4-Breite, Höhe nach Seitenverhältnis 60×90
+    check(str_contains($pdf, '/MediaBox [0 0 595.28 892.92]'), 'A4-Breite');
+    check(str_contains($pdf, '/Width 60 /Height 90'));
+    // xref-Einträge zeigen auf die Objekte
+    preg_match_all('/^(\d{10}) 00000 n $/m', $pdf, $m);
+    foreach ($m[1] as $i => $off) {
+        same(($i + 1) . ' 0 obj', substr($pdf, (int) $off, strlen(($i + 1) . ' 0 obj')));
+    }
+    // PNG wird zu JPEG und dann PDF
+    $png = $c->upload("/api/budget/expenses/{$e['id']}/receipt", png_bytes(), 'image/png')->data();
+    same('application/pdf', $png['mime']);
+    $body = $c->get($png['image'])->body;
+    check(\Familie\Receipts::isPdf($body) && str_contains($body, '/Width 40 /Height 30'), 'PNG als PDF');
+}
+
 function jpeg_bytes(int $w = 60, int $h = 90): string
 {
     $img = imagecreatetruecolor($w, $h);
@@ -32,8 +71,8 @@ function test_receipt_upload_view_and_list(): void
     same('2036-12-31', $rec['delete_after'], '10 Jahre ab Ende des Kaufjahres');
     $img = $c->get($rec['image']);
     same(200, $img->status);
-    same('image/jpeg', $img->headers['Content-Type']);
-    same(jpeg_bytes(), $img->body);
+    same('application/pdf', $img->headers['Content-Type']);
+    check(pdf_with_jpeg($img->body, jpeg_bytes()), 'Foto als PDF');
     $list = $c->get('/api/receipts')->data();
     same([2026], $list['years']);
     same(10, $list['keep_years']);
@@ -41,7 +80,7 @@ function test_receipt_upload_view_and_list(): void
     same($rec['id'], (int) $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_id'], 'Ausgabe kennt ihren Beleg');
     same($rec['image'], $c->get('/api/budget/expenses?month=2026-12')->data()[0]['receipt_image']);
     // Datei liegt außerhalb von public/
-    $file = glob(dirname($app->config->dbPath) . '/belege/2026/*.jpg');
+    $file = glob(dirname($app->config->dbPath) . '/belege/2026/*.pdf');
     same(1, count($file));
 }
 
@@ -100,11 +139,11 @@ function test_receipt_backup_endpoints(): void
     $pi = client($app);
     same(403, $pi->get('/api/admin/receipts')->status);
     $list = $pi->call('GET', '/api/admin/receipts', null, ['X-Backup-Token' => TEST_BACKUP_TOKEN])->data();
-    same(hash('sha256', jpeg_bytes()), $list[0]['sha256']);
     same('2026/', substr($list[0]['file'], 0, 5));
     same('2036-12-31', $list[0]['delete_after'], 'Pi kennt die Aufbewahrungsfrist');
     $file = $pi->call('GET', "/api/admin/receipts/{$rec['id']}", null, ['X-Backup-Token' => TEST_BACKUP_TOKEN]);
-    same(jpeg_bytes(), $file->body);
+    check(pdf_with_jpeg($file->body, jpeg_bytes()));
+    same(hash('sha256', $file->body), $list[0]['sha256'], 'Prüfsumme passt zur gespeicherten PDF');
 }
 
 function test_expense_can_be_edited_and_receipt_follows(): void
@@ -140,19 +179,19 @@ function test_tax_receipts_go_to_tax_folder_by_purchase_year(): void
     $rec = $c->upload("/api/budget/expenses/{$e['id']}/receipt", jpeg_bytes())->data();
     same(true, $rec['tax']);
     same('Steuererklärung/2025', $rec['folder']);
-    same(1, count(glob("$root/Steuererklärung/2025/*.jpg")));
+    same(1, count(glob("$root/Steuererklärung/2025/*.pdf")));
     // Haken weg: zurück in 2025/
     $base = ['category_id' => $cat, 'amount_cents' => 8900, 'description' => 'Brille', 'spent_on' => '2025-11-03'];
     $c->patch("/api/budget/expenses/{$e['id']}", $base + ['tax' => false]);
     same(0, count(glob("$root/Steuererklärung/2025/*")));
-    same(1, count(glob("$root/2025/*.jpg")));
+    same(1, count(glob("$root/2025/*.pdf")));
     // Haken wieder an und Datum in ein anderes Jahr: Steuererklärung/2026
     $c->patch("/api/budget/expenses/{$e['id']}", ['spent_on' => '2026-01-02', 'tax' => true] + $base);
-    same(1, count(glob("$root/Steuererklärung/2026/*.jpg")));
+    same(1, count(glob("$root/Steuererklärung/2026/*.pdf")));
     same(0, count(glob("$root/2025/*")));
     $list = $c->get('/api/receipts?tax=1')->data()['receipts'];
     same(['Steuererklärung/2026'], array_column($list, 'folder'));
-    same(jpeg_bytes(), $c->get($list[0]['image'])->body, 'Bild nach dem Verschieben noch abrufbar');
+    check(pdf_with_jpeg($c->get($list[0]['image'])->body, jpeg_bytes()), 'Beleg nach dem Verschieben noch abrufbar');
     // Ohne Haken erscheint er nicht im Filter
     $e2 = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 500, 'spent_on' => '2026-01-05'])->data();
     $c->upload("/api/budget/expenses/{$e2['id']}/receipt", jpeg_bytes());
@@ -171,28 +210,28 @@ function test_receipt_file_name_is_date_category_number(): void
     $c->post('/api/budget/categories', ['name' => 'Haus & Garten', 'monthly_limit_cents' => 1000]);
     $cats = array_column($c->get('/api/budget')->data()['categories'], 'id', 'name');
     [$e1, $r1] = expense_with_receipt($c, '2026-12-09');
-    same('2026-12-09_Drogerie_01.jpg', $r1['name']);
+    same('2026-12-09_Drogerie_01.pdf', $r1['name']);
     // Gleicher Tag, gleiche Kategorie: nächste Nummer
     [, $r2] = expense_with_receipt($c, '2026-12-09');
-    same('2026-12-09_Drogerie_02.jpg', $r2['name']);
-    same(true, is_file("$root/2026/2026-12-09_Drogerie_02.jpg"));
+    same('2026-12-09_Drogerie_02.pdf', $r2['name']);
+    same(true, is_file("$root/2026/2026-12-09_Drogerie_02.pdf"));
     // Ausgabe zeigt den Namen
     $rows = $c->get('/api/budget/expenses?month=2026-12')->data();
-    same(['2026-12-09_Drogerie_02.jpg', '2026-12-09_Drogerie_01.jpg'], array_column($rows, 'receipt_name'));
+    same(['2026-12-09_Drogerie_02.pdf', '2026-12-09_Drogerie_01.pdf'], array_column($rows, 'receipt_name'));
     // Bild kommt mit Dateinamen
-    same("inline; filename*=UTF-8''2026-12-09_Drogerie_01.jpg", $c->get($r1['image'])->headers['Content-Disposition']);
+    same("inline; filename*=UTF-8''2026-12-09_Drogerie_01.pdf", $c->get($r1['image'])->headers['Content-Disposition']);
     // Kategorie ändern: umbenennen, Sonderzeichen werden „-“
     $base = ['amount_cents' => 1237, 'description' => 'REWE', 'spent_on' => '2026-12-09'];
     $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten']] + $base);
-    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.jpg"));
-    same(false, is_file("$root/2026/2026-12-09_Drogerie_01.jpg"));
+    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.pdf"));
+    same(false, is_file("$root/2026/2026-12-09_Drogerie_01.pdf"));
     // Nur Betrag ändern: Name bleibt
     $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten'], 'amount_cents' => 999] + $base);
-    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.jpg"));
+    same(true, is_file("$root/2026/2026-12-09_Haus-Garten_01.pdf"));
     // Datum ändern
     $c->patch("/api/budget/expenses/{$e1['id']}", ['category_id' => $cats['Haus & Garten'], 'spent_on' => '2026-12-10'] + $base);
-    same(['2026-12-10_Haus-Garten_01.jpg'], array_map('basename', glob("$root/2026/2026-12-10_*")));
-    same(jpeg_bytes(), $c->get($r1['image'])->body);
+    same(['2026-12-10_Haus-Garten_01.pdf'], array_map('basename', glob("$root/2026/2026-12-10_*")));
+    check(pdf_with_jpeg($c->get($r1['image'])->body, jpeg_bytes()));
 }
 
 function pdf_bytes(): string

@@ -209,7 +209,7 @@ function receiptBox(categories, onSaved) {
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
-        : "🧾 Das Foto wird im Belege-Familiendashboard 10 Jahre aufbewahrt."),
+        : "🧾 Das Foto wird als PDF im Belege-Familiendashboard 10 Jahre aufbewahrt."),
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn" }, "Speichern"),
