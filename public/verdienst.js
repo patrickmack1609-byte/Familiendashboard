@@ -28,9 +28,19 @@ async function blobToBase64(blob) {
   return btoa(s);
 }
 
+/** Pro Sitzung nur einmal automatisch versuchen (danach unter „Bitte prüfen“). */
+function tried(id) {
+  const key = `fd-payslip-gelesen-${id}`;
+  try {
+    if (sessionStorage.getItem(key)) return true;
+    sessionStorage.setItem(key, "1");
+  } catch { /* ohne Speicher: jedes Mal versuchen */ }
+  return false;
+}
+
 /** Text aus einer PDF (Datei oder vom Server geladen). */
 async function textOf(blob, onProgress) {
-  const read = await readPdf(blob, onProgress);
+  const read = await readPdf(blob, onProgress, "Verdienstnachweis");
   return { text: read.text, preview: read.preview };
 }
 
@@ -44,9 +54,7 @@ export async function autoPayslips(data, year) {
   const { payslips } = await api(`/planning/payslips?year=${year}`);
   let entered = 0;
   for (const p of payslips.filter((x) => x.status === "neu" && x.source === "mail")) {
-    const key = `fd-payslip-gelesen-${p.id}`;
-    if (sessionStorage.getItem(key)) continue;   // schon versucht: wartet unter „Bitte prüfen“
-    sessionStorage.setItem(key, "1");
+    if (tried(p.id)) continue;   // schon versucht: wartet unter „Bitte prüfen“
     try {
       const blob = await (await fetch(p.file, { credentials: "same-origin" })).blob();
       const { text } = await textOf(blob, () => {});

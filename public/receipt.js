@@ -285,7 +285,7 @@ async function pageText(page) {
  * Rechnung als PDF lesen: Text direkt aus der PDF; ist sie nur ein Scan, erste Seite per Texterkennung.
  * @returns {{text:string, preview:Blob|null, pages:number, scanned:boolean}}
  */
-export async function readPdf(file, onProgress = () => {}) {
+export async function readPdf(file, onProgress = () => {}, what = "Rechnung") {
   onProgress(0, "PDF wird geöffnet …");
   const pdf = await openPdf(file);
   try {
@@ -294,13 +294,13 @@ export async function readPdf(file, onProgress = () => {}) {
     let text = "";
     const pages = Math.min(pdf.numPages, 3);   // Endbetrag steht fast immer auf den ersten Seiten
     for (let n = 1; n <= pages; n++) {
-      onProgress((n - 1) / pages, "Rechnung wird gelesen …");
+      onProgress((n - 1) / pages, `${what} wird gelesen …`);
       text += (text ? "\n" : "") + await pageText(await pdf.getPage(n));
     }
     const scanned = text.replace(/\s/g, "").length < 30;
     if (scanned) {
       const big = await renderPdfPage(pdf, 1, 1800);
-      text = await recognize(big, onProgress);
+      text = await recognize(big, onProgress, what);
     }
     return { text, preview, pages: pdf.numPages, scanned };
   } finally {
