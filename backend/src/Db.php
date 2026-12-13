@@ -195,6 +195,7 @@ final class Db
             known_balance_cents   INTEGER,                    -- Stand laut Bank (optional) ...
             known_date            TEXT,                       -- ... an diesem Tag; ab da wird weitergerechnet
             extra                 TEXT NOT NULL DEFAULT '[]', -- Sondertilgungen JSON [{date, cents}]
+            capitalize            INTEGER NOT NULL DEFAULT 0, -- 1 = Zinsen bis zur ersten Rate werden der Restschuld zugeschlagen
             note                  TEXT NOT NULL DEFAULT ''
         );
 
@@ -423,6 +424,10 @@ final class Db
         if (in_array('loans', $tables, true)
             && !in_array('installments', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE loans ADD COLUMN installments INTEGER');
+        }
+        if (in_array('loans', $tables, true)
+            && !in_array('capitalize', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE loans ADD COLUMN capitalize INTEGER NOT NULL DEFAULT 0');
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

@@ -89,6 +89,7 @@ function test_food_comes_from_expenses(): void
     same(60000, array_values(plan_month($c, '2026-12')['items'])[0]['total_cents'], 'laufender Monat: mindestens Plan');
     same(60000, array_values(plan_month($c, '2027-03')['items'])[0]['total_cents'], 'Zukunft = Plan');
     same(60000, array_values(plan_month($c, '2026-10')['items'])[0]['total_cents'], 'vor der ersten erfassten Ausgabe = Plan');
+    same([(string) $food => 48000], $nov['expenses'], 'Ausgaben je Kategorie im Monat');
 }
 
 function test_loan_balance_today_and_item_ends(): void
@@ -129,4 +130,21 @@ function test_loan_known_balance_and_extra(): void
         'extra' => [['date' => '2026-09-10', 'cents' => 100000]]])->data();
     // 15.06.: 5.000 €, Raten Juli–Dez (6 × 100 €) und 1.000 € Sondertilgung
     same(500000 - 60000 - 100000, $loan['today_balance_cents']);
+}
+
+function test_loan_interest_until_first_payment(): void
+{
+    [$c] = planning_setup();   // heute: 10.12.2026
+    $base = ['principal_cents' => 1200000, 'rate_percent' => 5, 'start_date' => '2026-01-01', 'first_payment' => '2027-07-01', 'payment_cents' => 50000];
+    // Bildungskredit: bis zur Rückzahlung keine Zinsen
+    $free = $c->post('/api/planning/loans', $base + ['name' => 'Bildung'])->data();
+    same(1200000, $free['today_with_interest_cents']);
+    same(0, $free['grace_interest_cents']);
+    // angehakt: Zinsen bis einen Monat vor der ersten Rate werden zugeschlagen
+    $cap = $c->post('/api/planning/loans', $base + ['name' => 'Bank', 'capitalize' => true])->data();
+    same(true, $cap['capitalize']);
+    same((int) round(1200000 * 0.05 * 516 / 365), $cap['grace_interest_cents'], '01.01.2026 bis 01.06.2027');
+    same((int) round(1200000 * 0.05 * 343 / 365), $cap['accrued_interest_cents'], 'bis heute aufgelaufen');
+    same(1200000, $cap['today_balance_cents']);
+    check($cap['interest_total_cents'] > $free['interest_total_cents'], 'mehr Zinsen');
 }

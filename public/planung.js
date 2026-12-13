@@ -100,6 +100,7 @@ function monthView(root, { data, redraw, names }) {
       tile("Kreditraten", pct(cat("Schuldentilgung") / income), "vom Netto"),
       tile("Restschuld heute", fullEuro(debtToday), `${data.loans.length} Kredite`)),
     personTable(m, persons),
+    expenseBox(m.expenses ?? {}, data, 1, `Erfasste Ausgaben im ${monthLabel(m.month)}`),
     bars({ title: "Kostenarten im Monat", rows: Object.entries(m.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (m.expense_cents || 1)) })) }),
     h("h2", {}, "Posten"),
     itemTable(m, data, names));
@@ -108,7 +109,7 @@ function monthView(root, { data, redraw, names }) {
 /** Das ganze Kalenderjahr: alle zwölf Monate zusammengezählt, sonst wie die Monatsansicht. */
 function yearView(root, { data, names }) {
   const ms = data.months;
-  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {} };
+  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {}, expenses: {} };
   for (const m of ms) {
     y.income_cents += m.income_cents; y.expense_cents += m.expense_cents; y.saldo_cents += m.saldo_cents;
     for (const [pid, p] of Object.entries(m.persons)) {
@@ -116,6 +117,7 @@ function yearView(root, { data, names }) {
       y.persons[pid].income_cents += p.income_cents; y.persons[pid].expense_cents += p.expense_cents;
     }
     for (const [k, v] of Object.entries(m.categories)) y.categories[k] = (y.categories[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(m.expenses ?? {})) y.expenses[k] = (y.expenses[k] ?? 0) + v;
     for (const [id, v] of Object.entries(m.items)) {
       const t = (y.items[id] ??= { total_cents: 0, persons: {} });
       t.total_cents += v.total_cents;
@@ -142,9 +144,38 @@ function yearView(root, { data, names }) {
       tile("Kreditraten", pct(cat("Schuldentilgung") / income), `${fullEuro(cat("Schuldentilgung"))} im Jahr`),
       tile("Brutto zusammen", fullEuro(Object.values(y.salaries).reduce((s, x) => s + x.gross_cents, 0)), "Gehälter im Jahr")),
     personTable(y, data.profiles),
+    expenseBox(y.expenses, data, 12, `Erfasste Ausgaben ${ui.year}`),
+    columns({ title: `Erfasste Ausgaben je Monat ${ui.year}`, note: "alle Kategorien aus „Ausgaben“", labels: MON, tipLabels: ms.map((m) => monthLabel(m.month)),
+      series: [{ name: "Ausgaben", values: ms.map((m) => Object.values(m.expenses ?? {}).reduce((a, b) => a + b, 0)), cls: "s2" }] }),
     bars({ title: `Kostenarten ${ui.year}`, rows: Object.entries(y.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (y.expense_cents || 1)) })) }),
     h("h2", {}, `Posten ${ui.year}`),
     itemTable(y, data, names));
+}
+
+/**
+ * Die in „Ausgaben“ erfassten Kategorien: Ist gegen Limit (× Monate) und zu welchem Posten der Planung sie zählen.
+ * months = 1 für einen Monat, 12 fürs Jahr.
+ */
+function expenseBox(map, data, months, title) {
+  const usedBy = {};
+  for (const it of data.items) if (it.split === "ausgaben") for (const id of it.expense_categories) usedBy[id] = it.name;
+  const total = Object.values(map).reduce((a, b) => a + b, 0);
+  const limit = data.expense_categories.reduce((s, c) => s + (c.monthly_limit_cents ?? 0), 0) * months;
+  const rows = data.expense_categories.map((c) => {
+    const v = map[c.id] ?? 0;
+    const lim = (c.monthly_limit_cents ?? 0) * months;
+    return h("tr", {},
+      h("th", {}, c.name, usedBy[c.id] ? h("small", { class: "quiet" }, `zählt zu „${usedBy[c.id]}“`) : h("small", { class: "quiet" }, "in keinem Posten")),
+      h("td", {}, fullEuro(v)),
+      h("td", { class: "quiet" }, lim ? fullEuro(lim) : "—"),
+      h("td", { class: lim && v > lim ? "neg" : null }, lim ? `${lim && v > lim ? "⚠️ " : ""}${pct(v / lim)}` : ""));
+  });
+  return h("div", {},
+    h("h2", {}, title),
+    h("div", { class: "table-wrap" }, h("table", { class: "num-table expense-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kategorie"), h("th", {}, "Ist"), h("th", {}, months === 1 ? "Limit" : "Limit × 12"), h("th", {}, "Anteil"))),
+      h("tbody", {}, rows,
+        h("tr", { class: "total" }, h("th", {}, "Summe"), h("td", {}, fullEuro(total)), h("td", { class: "quiet" }, fullEuro(limit)), h("td", {}, limit ? pct(total / limit) : ""))))));
 }
 
 /** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person. */
@@ -560,7 +591,8 @@ function loanCard(ctx, l) {
       : `Schuldenfrei ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
     h("div", { class: "meta" }, `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
       l.known_balance_cents != null ? ` · Stand laut Bank ${fullEuro(l.known_balance_cents)} am ${de(l.known_date)}` : "",
-      l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : ""),
+      l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : "",
+      l.capitalize ? ` · Zinsen bis zur ersten Rate zugeschlagen${l.grace_interest_cents ? ` (${fullEuro(l.grace_interest_cents)})` : ""}` : ""),
     l.note ? h("div", { class: "meta" }, l.note) : null,
     h("button", { type: "button", class: "btn secondary small", onclick: () => {
       edit.hidden = !edit.hidden;
@@ -591,12 +623,13 @@ function loanForm({ data, redraw }, l, onCancel) {
   };
   for (const x of v.extra) extraBox.append(extraRow(x));
   const note = h("textarea", { rows: 3, "aria-label": "Notiz" }, v.note ?? "");
+  const capitalize = h("input", { type: "checkbox", checked: !!v.capitalize });
   const msg = errorBox();
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
     const body = { name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
       rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: first.value || null, payment_cents: parseEuro(payment.value),
-      months: months.value ? Number(months.value) : null, known_balance_cents: parseEuro(known.value), known_date: knownDate.value || null,
+      months: months.value ? Number(months.value) : null, capitalize: capitalize.checked, known_balance_cents: parseEuro(known.value), known_date: knownDate.value || null,
       extra: [...extraBox.children].map((r) => r.read()).filter((x) => x.date && x.cents), note: note.value };
     try {
       await api(l ? `/planning/loans/${l.id}` : "/planning/loans", { method: l ? "PATCH" : "POST", body });
@@ -608,6 +641,8 @@ function loanForm({ data, redraw }, l, onCancel) {
     field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)"),
     field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),
     field("Monatsrate", payment, "€"),
+    h("label", { class: "check" }, capitalize, "Zinsen bis zur ersten Rate der Restschuld zuschlagen"),
+    h("p", { class: "quiet" }, "Nicht angehakt (z. B. Bildungskredit): bis einen Monat vor der ersten Rate fallen keine Zinsen an. Angehakt: die Zinsen ab der Auszahlung kommen zur Restschuld dazu."),
     h("p", { class: "quiet" }, "Optional: Stand laut Kontoauszug. Ab diesem Tag rechnet die App von dort weiter (z. B. nach Umschuldung oder geänderter Rate)."),
     field("Stand laut Bank", known, "€"), field("am", knownDate),
     h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,

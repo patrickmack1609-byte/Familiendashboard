@@ -53,6 +53,7 @@ try {
             'payment_cents' => $cents($k['rate'] ?? null), 'months' => $k['raten'] ?? $k['laufzeit_monate'] ?? null,
             'known_balance_cents' => $cents($k['stand'] ?? null), 'known_date' => $k['stand_am'] ?? null,
             'extra' => array_map(fn ($x) => ['date' => $x['datum'], 'cents' => $cents($x['betrag'])], $k['sondertilgungen'] ?? []),
+            'capitalize' => $k['zinsen_zuschlagen'] ?? false,
             'note' => $k['notiz'] ?? '',
         ]);
         $loanIds[$k['name']] = $loan['id'];

@@ -73,7 +73,7 @@ final class Planning
             'year' => $year,
             'profiles' => $this->profiles(),
             'categories' => self::CATEGORIES,
-            'expense_categories' => $this->pdo->query('SELECT id, name FROM budget_categories ORDER BY name')->fetchAll(),
+            'expense_categories' => $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll(),
             'items' => $items,
             'scenarios' => $scenarios,
             'salaries' => $salaryMonths,
@@ -173,6 +173,8 @@ final class Planning
             'categories' => $categories,
             'items' => $values,
             'salaries' => $salaries,
+            // erfasste Ausgaben je Kategorie aus „Ausgaben“ (Ist, auch wenn kein Posten sie nutzt)
+            'expenses' => $this->expenseMap($ym),
         ];
     }
 
@@ -261,6 +263,17 @@ final class Planning
     private function firstExpenseMonth(): string
     {
         return $this->firstExpense ??= (string) ($this->pdo->query('SELECT substr(MIN(spent_on), 1, 7) FROM expenses')->fetchColumn() ?: '9999-12');
+    }
+
+    /** Erfasste Ausgaben eines Monats je Kategorie. @return array<string,int> */
+    public function expenseMap(string $ym): array
+    {
+        $this->expenses($ym, []);
+        $out = [];
+        foreach ($this->expenseCache[$ym] as $id => $cents) {
+            $out[(string) $id] = (int) $cents;
+        }
+        return $out;
     }
 
     /** Summe der Ausgaben eines Monats in diesen Kategorien. */
@@ -383,6 +396,7 @@ final class Planning
         $l['principal_cents'] = (int) $l['principal_cents'];
         $l['payment_cents'] = (int) $l['payment_cents'];
         $l['installments'] = $l['installments'] !== null ? (int) $l['installments'] : null;
+        $l['capitalize'] = (bool) ($l['capitalize'] ?? false);
         $l['rate_percent'] = (float) $l['rate_percent'];
         $l['known_balance_cents'] = $l['known_balance_cents'] !== null ? (int) $l['known_balance_cents'] : null;
         $l['extra'] = json_decode((string) $l['extra'], true) ?: [];
@@ -408,6 +422,27 @@ final class Planning
         $interestToday = 0;
         $paidToday = 0;
         $extraIdx = 0;
+        // Zeit zwischen Auszahlung und einem Monat vor der ersten Rate: zinsfrei (z. B. Bildungskredit)
+        // oder, wenn angehakt, Zinsen dieser Zeit werden der Restschuld zugeschlagen.
+        $graceEnd = max($l['start_date'], $this->monthDay($date, $day, -1));
+        $l['grace_interest_cents'] = 0;
+        if ($l['capitalize'] && $rate > 0 && $graceEnd > $l['start_date']) {
+            $grace = (int) round($balance * $rate * self::days($l['start_date'], $graceEnd) / 365);
+            $l['grace_interest_cents'] = $grace;
+            if ($graceEnd <= $todayStr) {
+                $balance += $grace;
+                $interestPaid += $grace;
+                $interestToday += $grace;
+                $points[] = ['date' => $graceEnd, 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => 0];
+                $last = $lastBeforeToday = ['date' => $graceEnd, 'balance' => $balance];
+            } else {
+                // noch nicht zugeschlagen: im Plan schon berücksichtigen, heute zählen die aufgelaufenen Zinsen
+                $balance += $grace;
+                $interestPaid += $grace;
+                $points[] = ['date' => $graceEnd, 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => 0];
+                $last = ['date' => $graceEnd, 'balance' => $balance];
+            }
+        }
         for ($i = 0; $i < 1200 && $balance > 0; $i++) {
             $due = $this->monthDay($date, $day, $i);
             // Sondertilgungen vor dieser Rate
@@ -452,9 +487,15 @@ final class Planning
             $lastBeforeToday = ['date' => $known, 'balance' => $l['known_balance_cents']];
         }
         $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
-        $days = max(0, self::days($lastBeforeToday['date'], $todayStr));
+        if ($l['capitalize'] && $todayStr < $graceEnd) {
+            $lastBeforeToday = ['date' => $l['start_date'], 'balance' => $l['principal_cents']];   // Zinsen laufen seit der Auszahlung auf
+            $todayBalance = $todayStr < $l['start_date'] ? 0 : $l['principal_cents'];
+        }
+        // ohne Zuschlag: bis einen Monat vor der ersten Rate fallen keine Zinsen an
+        $from = !$l['capitalize'] && $lastBeforeToday['date'] < $graceEnd ? $graceEnd : $lastBeforeToday['date'];
+        $days = max(0, self::days($from, $todayStr));
         $accrued = $todayBalance > 0 ? (int) round($todayBalance * $rate * $days / 365) : 0;
-        $start = $l['known_balance_cents'] !== null && $known !== null && $known <= $todayStr ? max($l['principal_cents'], $l['known_balance_cents']) : $l['principal_cents'];
+        $start = max(array_column($points, 'balance_cents'));
         $l['schedule'] = $this->thin($points);
         $l['today_balance_cents'] = $todayBalance;
         $l['today_with_interest_cents'] = $todayBalance + $accrued;
@@ -505,7 +546,7 @@ final class Planning
     /** Tag $day im Monat $i nach $first (am Monatsende gekürzt, z. B. 31. → 30.). */
     private function monthDay(DateTimeImmutable $first, int $day, int $i): string
     {
-        $m = $first->modify('first day of this month')->modify("+$i month");
+        $m = $first->modify('first day of this month')->modify(sprintf('%+d month', $i));
         return $m->format('Y-m-') . sprintf('%02d', min($day, (int) $m->format('t')));
     }
 
@@ -683,18 +724,18 @@ final class Planning
         if ($profile !== null && !in_array($profile, array_map(fn ($p) => (int) $p['id'], $this->profiles()), true)) {
             throw new HttpError(400, 'Unbekannte Person');
         }
-        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $months, $knownBalance, $knownDate,
+        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $months, (int) !empty($b['capitalize']), $knownBalance, $knownDate,
             json_encode($extra), mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
         if ($id === null) {
             $this->pdo->prepare('INSERT INTO loans (name, profile_id, principal_cents, rate_percent, start_date, first_payment, payment_cents,
-                installments, known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+                installments, capitalize, known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
             $id = (int) $this->pdo->lastInsertId();
         } else {
             if (!$this->exists('loans', $id)) {
                 throw new HttpError(404, 'Kredit nicht gefunden');
             }
             $this->pdo->prepare('UPDATE loans SET name = ?, profile_id = ?, principal_cents = ?, rate_percent = ?, start_date = ?, first_payment = ?,
-                payment_cents = ?, installments = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
+                payment_cents = ?, installments = ?, capitalize = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
         }
         unset($this->loanCache[$id]);
         return $this->loan($id);

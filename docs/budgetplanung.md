@@ -26,7 +26,9 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   erfassten Monate (oder einem festen Anteil je Simulation). Weitere Simulationen (z. B. EG12B, 50 Punkte) dienen
   dem Vergleich.
 - **Kredite**: Auszahlungsdatum, Auszahlungsbetrag, Beginn der Rückzahlung (erste Rate), Sollzins, Anzahl Raten und
-  Monatsrate (ohne Monatsrate wird sie aus Zins und Anzahl Raten ausgerechnet). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
+  Monatsrate (ohne Monatsrate wird sie aus Zins und Anzahl Raten ausgerechnet). Kästchen „Zinsen bis zur ersten Rate der
+  Restschuld zuschlagen“: ohne Haken (z. B. Bildungskredit) fallen bis einen Monat vor der ersten Rate keine Zinsen an,
+  mit Haken kommen die Zinsen ab der Auszahlung zur Restschuld dazu (Import: `"zinsen_zuschlagen": true`). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
   nach der letzten fälligen Rate plus die seitdem aufgelaufenen Zinsen (taggenau, Tage / 365). Optional: Stand laut
   Kontoauszug an einem Tag (ab da wird von dort weitergerechnet, z. B. nach Umschuldung) und Sondertilgungen.
   Grafiken: Restschuld aller Kredite über die Zeit mit „heute“, Laufzeiten, Restschuld je Kredit, Mini-Verlauf je Kredit.
