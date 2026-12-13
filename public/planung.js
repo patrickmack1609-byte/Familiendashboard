@@ -11,7 +11,7 @@ const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Ok
 const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "aus den Ausgaben" };
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Posten", gehalt: "Einnahmen", kredite: "Kredite" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
 
 const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "" };
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -324,26 +324,39 @@ function outlookCharts(data) {
       series: [{ name: "Restschuld", values: o.map((m) => m.debt_cents), cls: "s2" }] }));
 }
 
-// ---------- Posten ----------
+// ---------- Fixkosten (feste Ausgaben) ----------
 
 function itemsView(root, ctx) {
   const { data } = ctx;
   const addBox = h("div", { hidden: true });
+  const expenses = data.items.filter((it) => it.kind !== "income");
   root.append(
-    h("p", { class: "quiet" }, "Feste Einnahmen und Ausgaben mit Aufschlüsselung auf die Personen. Jahresbeträge zählen je Monat zu einem Zwölftel. "
-      + "Posten „aus den Ausgaben“ (Lebensmittel, Konsum) nehmen jeden Monat die erfassten Ausgaben, für die Zukunft den Plan."),
-    h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Posten"),
+    h("p", { class: "quiet" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Jahresbeträge zählen je Monat zu einem Zwölftel. "
+      + "Fixkosten „aus den Ausgaben“ (Lebensmittel, Konsum) nehmen jeden Monat die erfassten Ausgaben, für die Zukunft den Plan. "
+      + "Feste Einnahmen wie Kindergeld stehen im Reiter „Einnahmen“."),
+    h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Fixkosten"),
     addBox);
   const byCat = new Map();
-  for (const it of data.items) {
-    const key = it.kind === "income" ? "Einkommen" : it.category;
-    if (!byCat.has(key)) byCat.set(key, []);
-    byCat.get(key).push(it);
+  for (const it of expenses) {
+    if (!byCat.has(it.category)) byCat.set(it.category, []);
+    byCat.get(it.category).push(it);
   }
   for (const [catName, items] of byCat) {
     root.append(h("h2", {}, catName), h("div", { class: "list" }, items.map((it) => itemRow(ctx, it))));
   }
-  if (!data.items.length) root.append(h("p", { class: "quiet" }, "Noch keine Posten. Die Werte aus der Excel-Datei lassen sich mit backend/bin/budgetplanung-import.php einlesen."));
+  if (!expenses.length) root.append(h("p", { class: "quiet" }, "Noch keine Fixkosten. Die Werte aus der Excel-Datei lassen sich mit backend/bin/budgetplanung-import.php einlesen."));
+}
+
+/** Feste Einnahmen (z. B. Kindergeld): im Reiter „Einnahmen“, gleiche Aufteilung wie die Fixkosten. */
+function fixedIncomeBox(ctx) {
+  const list = ctx.data.items.filter((it) => it.kind === "income");
+  const addBox = h("div", { hidden: true });
+  return h("div", {},
+    h("h2", {}, "Feste Einnahmen"),
+    h("p", { class: "quiet" }, "Regelmäßige Einnahmen außer dem Gehalt, z. B. Kindergeld, mit Aufteilung auf die Personen."),
+    list.length ? h("div", { class: "list" }, list.map((it) => itemRow(ctx, it))) : h("p", { class: "quiet" }, "Noch keine festen Einnahmen."),
+    h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; }, "income")); } }, "＋ Feste Einnahme"),
+    addBox);
 }
 
 function itemRow(ctx, it) {
@@ -369,8 +382,8 @@ function itemRow(ctx, it) {
     edit));
 }
 
-function itemForm({ data, redraw }, it, onCancel) {
-  const v = it ?? { name: "", kind: "expense", category: "Wohnen", split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
+function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
+  const v = it ?? { name: "", kind: newKind, category: newKind === "income" ? "Einkommen" : "Wohnen", split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
   const name = h("input", { value: v.name, "aria-label": "Bezeichnung" });
   const kind = h("select", {}, h("option", { value: "expense", selected: v.kind === "expense" }, "Ausgabe"), h("option", { value: "income", selected: v.kind === "income" }, "Einnahme"));
   const cats = [...new Set([...data.categories, ...data.items.map((i) => i.category)])];
@@ -397,6 +410,10 @@ function itemForm({ data, redraw }, it, onCancel) {
     pickRow.hidden = s !== "auswahl";
     catRow.hidden = s !== "ausgaben";
   };
+  const catField = field("Kostenart", category);
+  const syncKind = () => { catField.hidden = kind.value === "income"; };
+  kind.addEventListener("change", syncKind);
+  syncKind();
   split.addEventListener("change", sync);
   sync();
   const msg = errorBox();
@@ -404,7 +421,7 @@ function itemForm({ data, redraw }, it, onCancel) {
     ev.preventDefault();
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
-    const body = { name: name.value.trim(), kind: kind.value, category: category.value, split: split.value, interval: interval.value,
+    const body = { name: name.value.trim(), kind: kind.value, category: kind.value === "income" ? (v.kind === "income" ? v.category : "Einkommen") : category.value, split: split.value, interval: interval.value,
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
       expense_categories: Object.entries(expCats).filter(([, c]) => c.checked).map(([id]) => Number(id)),
@@ -416,12 +433,12 @@ function itemForm({ data, redraw }, it, onCancel) {
     } catch (err) { fail(msg, err.message); }
   };
   return h("form", { class: "receipt-review plan-form", onsubmit: save },
-    field("Bezeichnung", name), field("Art", kind), field("Kostenart", category), field("Aufteilung", split), field("Rhythmus", interval),
+    field("Bezeichnung", name), field("Art", kind), catField, field("Aufteilung", split), field("Rhythmus", interval),
     amountRow, personRows, pickRow, catRow,
     field("Kredit", loan, "Rate endet, wenn der Kredit abbezahlt ist"), field("ab", from), field("bis", to), field("Notiz", note), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
-      it ? confirmButton("Löschen", "Posten löschen?", async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+      it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }
 
 // ---------- Gehalt ----------
@@ -440,6 +457,7 @@ function salaryView(root, ctx) {
       tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `Ø ${fullEuro(Math.round(sums.reduce((s, x) => s + x.gross, 0) / 12))} / Monat`),
       tile(`Sondereinnahmen ${ui.year}`, fullEuro((data.extra_income ?? []).reduce((s, x) => s + x.amount_cents, 0)), `${(data.extra_income ?? []).length} Einträge`)),
     payslipBox(ctx, ui.year),
+    fixedIncomeBox(ctx),
     extraIncomeBox(ctx),
     h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen (oder oben einen Verdienstnachweis einlesen). Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
       + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));

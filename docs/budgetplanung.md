@@ -11,7 +11,8 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   (Anteil am Netto für Wohnen, Kredite, Versicherungen, Vorsorge/Sparen, Fixkosten), je Person im Jahr,
   Lebensmittel und Konsum Plan gegen Ist, größte Posten, Ausblick 5 Jahre (Saldo und Restschuld, wann welcher Kredit endet).
   Jede Grafik zeigt beim Antippen die Werte und hat darunter „Zahlen als Tabelle“.
-- **Posten**: feste Einnahmen und Ausgaben.
+- **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
+  unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
     *je Person* (eigener Betrag je Person) oder *aus den Ausgaben*.
   - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich; ein Jahresbetrag zählt je Monat zu einem Zwölftel.
@@ -19,7 +20,7 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
     Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.
   - Ein Posten kann zu einem Kredit gehören: dann zählt er nur, solange der Kredit läuft.
-- **Einnahmen** (früher „Gehalt“): **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
+- **Einnahmen** (früher „Gehalt“): **Feste Einnahmen** (z. B. Kindergeld) mit Aufteilung auf die Personen, **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
   Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen) oder einen
   **Verdienstnachweis** einlesen (PDF hochladen, Ausdruck fotografieren oder per Mail, siehe
   [verdienstnachweise.md](verdienstnachweise.md)). Monate ohne Eintrag rechnen mit der
