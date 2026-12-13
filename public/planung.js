@@ -516,7 +516,7 @@ function loanCard(ctx, l) {
       ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
     h("div", { class: "meta" }, l.never_ends ? "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig."
       : `Schuldenfrei ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
-    h("div", { class: "meta" }, `Ursprünglich ${fullEuro(l.principal_cents)} am ${de(l.start_date)}, erste Rate ${de(l.first_payment)}`,
+    h("div", { class: "meta" }, `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
       l.known_balance_cents != null ? ` · Stand laut Bank ${fullEuro(l.known_balance_cents)} am ${de(l.known_date)}` : "",
       l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : ""),
     l.note ? h("div", { class: "meta" }, l.note) : null,
@@ -533,8 +533,8 @@ function loanForm({ data, redraw }, l, onCancel) {
   const person = h("select", {}, h("option", { value: "" }, "gemeinsam"), data.profiles.filter((p) => p.role === "parent").map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
   const principal = euroInput(v.principal_cents, "Ursprüngliche Summe");
   const rate = h("input", { inputmode: "decimal", class: "qty", value: String(v.rate_percent).replace(".", ","), "aria-label": "Zinssatz" });
-  const start = h("input", { type: "date", value: v.start_date, "aria-label": "Auszahlung" });
-  const first = h("input", { type: "date", value: v.first_payment, "aria-label": "Erste Rate" });
+  const start = h("input", { type: "date", value: v.start_date, "aria-label": "Auszahlungsdatum" });
+  const first = h("input", { type: "date", value: v.first_payment, "aria-label": "Beginn der Rückzahlung" });
   const payment = euroInput(v.payment_cents, "Monatsrate");
   const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
   const known = euroInput(v.known_balance_cents, "Stand laut Bank");
@@ -561,9 +561,11 @@ function loanForm({ data, redraw }, l, onCancel) {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
-    field("Name", name), field("Wer", person), field("Startdatum", start, "Tag der Auszahlung"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
+    field("Name", name), field("Wer", person),
+    field("Auszahlungs­datum", start, "Tag, an dem das Geld ausgezahlt wurde"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
+    field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)"),
     field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),
-    field("Monatsrate", payment, "€"), field("Erste Rate", first, "danach monatlich am selben Tag (leer = einen Monat nach Start)"),
+    field("Monatsrate", payment, "€"),
     h("p", { class: "quiet" }, "Optional: Stand laut Kontoauszug. Ab diesem Tag rechnet die App von dort weiter (z. B. nach Umschuldung oder geänderter Rate)."),
     field("Stand laut Bank", known, "€"), field("am", knownDate),
     h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,
