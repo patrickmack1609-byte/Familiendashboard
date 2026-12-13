@@ -332,8 +332,7 @@ function salaryView(root, ctx) {
   root.append(
     h("div", { class: "stats" },
       ...sums.map((x) => tile(`${x.p.name} ${ui.year}`, fullEuro(x.net), `netto · brutto ${fullEuro(x.gross)}`)),
-      tile("Zusammen netto", fullEuro(sums.reduce((s, x) => s + x.net, 0)), `beide ${ui.year}`),
-      tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `beide ${ui.year}`)),
+      tile("Zusammen netto", fullEuro(sums.reduce((s, x) => s + x.net, 0)), `brutto ${fullEuro(sums.reduce((s, x) => s + x.gross, 0))}`)),
     h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen. Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
       + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));
   for (const x of sums) {
