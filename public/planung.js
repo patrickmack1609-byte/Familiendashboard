@@ -441,7 +441,8 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const name = h("input", { value: v.name, "aria-label": "Bezeichnung" });
   // Art steht fest: Fixkosten sind Ausgaben, feste Einnahmen werden im Reiter „Einnahmen“ angelegt
   const kind = { value: v.kind === "income" ? "income" : "expense" };
-  const cats = [...new Set([...data.categories, ...data.items.filter((i) => i.kind !== "income").map((i) => i.category)])].filter((c) => c !== "Einkommen");
+  const cats = [...new Set([...data.categories, ...data.items.filter((i) => i.kind !== "income").map((i) => i.category)])].filter((c) => c !== "Einkommen" && (c !== "Schuldentilgung" || c === v.category));
+  // Schuldentilgung kommt aus den Krediten: neue Fixkosten nicht dort einordnen
   const category = h("select", {}, cats.map((c) => h("option", { value: c, selected: c === v.category }, c)));
   const split = h("select", {}, Object.entries(SPLITS).map(([k, l]) => h("option", { value: k, selected: k === v.split }, l)));
   const interval = h("select", {}, Object.entries(INTERVALS).map(([k, l]) => h("option", { value: k, selected: k === v.interval }, l)));
