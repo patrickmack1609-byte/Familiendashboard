@@ -102,7 +102,17 @@ function test_loan_balance_today_and_item_ends(): void
     same(100000 * 1, $loan['today_balance_cents'], '11 Raten bezahlt (Feb–Dez)');
     same('2027-01-01', $loan['payoff_date']);
     same(0.9167, $loan['progress']);
-    $c->post('/api/planning/items', ['name' => 'Rate Auto', 'category' => 'Schuldentilgung', 'split' => 'erwachsene', 'amount_cents' => 100000, 'loan_id' => $loan['id']]);
+    // die Rate steht automatisch in den Fixkosten (Schuldentilgung), ohne Person auf die Eltern
+    same(100000, plan_month($c, '2027-01')['expense_cents']);
+    $items = $c->get('/api/planning?year=2027')->data()['items'];
+    same(1, count($items));
+    same(['Rate Auto', 'Schuldentilgung', 'erwachsene', $loan['id']], [$items[0]['name'], $items[0]['category'], $items[0]['split'], $items[0]['loan_id']]);
+    same(409, $c->patch('/api/planning/items/' . $items[0]['id'], ['name' => 'x', 'split' => 'alle'])->status, 'Rate nur über den Kredit');
+    // Kredit ändern: Rate zieht mit, Person bestimmt die Aufteilung
+    $c->patch('/api/planning/loans/' . $loan['id'], ['name' => 'Auto neu', 'principal_cents' => 1200000, 'rate_percent' => 0, 'start_date' => '2026-01-01',
+        'first_payment' => '2026-02-01', 'payment_cents' => 100000, 'profile_id' => $ids['parents'][0]]);
+    $item = $c->get('/api/planning?year=2027')->data()['items'][0];
+    same(['Rate Auto neu', 'person', [(string) $ids['parents'][0] => 100000]], [$item['name'], $item['split'], $item['amounts']]);
     same(100000, plan_month($c, '2027-01')['expense_cents']);
     same(0, plan_month($c, '2027-02')['expense_cents'], 'nach der letzten Rate');
 
@@ -120,6 +130,9 @@ function test_loan_balance_today_and_item_ends(): void
     $never = $c->post('/api/planning/loans', ['name' => 'Ewig', 'principal_cents' => 1000000, 'rate_percent' => 12, 'start_date' => '2026-01-01', 'payment_cents' => 5000])->data();
     same(true, $never['never_ends'], 'Rate deckt die Zinsen nicht');
     same(null, $never['payoff_date']);
+    // Kredit löschen: seine Rate verschwindet mit
+    same(200, $c->delete('/api/planning/loans/' . $never['id'])->status);
+    check(!in_array('Rate Ewig', array_column($c->get('/api/planning?year=2027')->data()['items'], 'name'), true), 'Rate gelöscht');
 }
 
 function test_loan_known_balance_and_extra(): void

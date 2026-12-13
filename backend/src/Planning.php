@@ -40,6 +40,7 @@ final class Planning
     /** Alles für die Ansicht eines Jahres. */
     public function overview(int $year): array
     {
+        $this->syncLoanItems();
         $items = $this->items();
         $loans = array_map(fn ($l) => $this->loanState($l), $this->loanRows());
         foreach ($loans as $l) {
@@ -432,6 +433,42 @@ final class Planning
         return $this->pdo->query('SELECT * FROM loans ORDER BY id')->fetchAll();
     }
 
+    /**
+     * Schuldentilgung kommt aus den Krediten: je Kredit genau ein Fixkosten-Posten „Rate …“ mit der Monatsrate,
+     * auf die Person des Kredits (ohne Person: auf die Eltern). Fehlende werden ergänzt, bestehende angeglichen.
+     */
+    public function syncLoanItems(): void
+    {
+        $loans = $this->loanRows();
+        if (!$loans) {
+            return;
+        }
+        $items = [];
+        foreach ($this->pdo->query('SELECT id, loan_id, category FROM plan_items WHERE loan_id IS NOT NULL ORDER BY id')->fetchAll() as $row) {
+            $items[(int) $row['loan_id']] ??= $row;
+        }
+        $category = null;
+        foreach ($loans as $l) {
+            $pid = $l['profile_id'] !== null ? (int) $l['profile_id'] : null;
+            $split = $pid !== null ? 'person' : 'erwachsene';
+            $amounts = $pid !== null ? json_encode([(string) $pid => (int) $l['payment_cents']]) : '{}';
+            $amount = $pid !== null ? 0 : (int) $l['payment_cents'];
+            $name = mb_substr('Rate ' . $l['name'], 0, 120);
+            $have = $items[(int) $l['id']] ?? null;
+            if ($have !== null) {
+                $this->pdo->prepare("UPDATE plan_items SET name = ?, kind = 'expense', split = ?, interval = 'monat', amount_cents = ?, amounts = ?,
+                    persons = '[]', expense_categories = '[]', from_month = NULL, to_month = NULL WHERE id = ?")
+                    ->execute([$name, $split, $amount, $amounts, (int) $have['id']]);
+                continue;
+            }
+            $category ??= $this->ensureCategory('Schuldentilgung');
+            $sort = (int) $this->pdo->query('SELECT COALESCE(MAX(sort), 0) + 1 FROM plan_items')->fetchColumn();
+            $this->pdo->prepare("INSERT INTO plan_items (name, kind, category, split, interval, amount_cents, amounts, persons, expense_categories,
+                loan_id, note, sort) VALUES (?, 'expense', ?, ?, 'monat', ?, ?, '[]', '[]', ?, '', ?)")
+                ->execute([$name, $category, $split, $amount, $amounts, (int) $l['id'], $sort]);
+        }
+    }
+
     private function loan(int $id): ?array
     {
         if (!array_key_exists($id, $this->loanCache)) {
@@ -670,10 +707,14 @@ final class Planning
         }
         $persons = array_values(array_intersect(array_map('intval', (array) ($b['persons'] ?? [])), $ids));
         $cats = array_map('intval', (array) ($b['expense_categories'] ?? []));
-        $loan = isset($b['loan_id']) && $b['loan_id'] !== '' && $b['loan_id'] !== null ? (int) $b['loan_id'] : null;
-        if ($loan !== null && !$this->loan($loan)) {
-            throw new HttpError(400, 'Unbekannter Kredit');
+        if ($id !== null) {
+            $stmt = $this->pdo->prepare('SELECT loan_id FROM plan_items WHERE id = ?');
+            $stmt->execute([$id]);
+            if ($stmt->fetchColumn()) {
+                throw new HttpError(409, 'Diese Rate kommt aus dem Reiter „Kredite“ und wird dort geändert');
+            }
         }
+        $loan = null;   // Kredit-Raten legt die App selbst an (syncLoanItems)
         if ($split === 'auswahl' && !$persons) {
             throw new HttpError(400, 'Bitte mindestens eine Person wählen');
         }
@@ -931,6 +972,7 @@ final class Planning
                 payment_cents = ?, installments = ?, capitalize = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
         }
         unset($this->loanCache[$id]);
+        $this->syncLoanItems();
         return $this->loan($id);
     }
 
@@ -938,6 +980,11 @@ final class Planning
     {
         if (!in_array($table, ['plan_items', 'salary_scenarios', 'loans', 'extra_income'], true)) {
             throw new \InvalidArgumentException($table);
+        }
+        if ($table === 'loans') {
+            $this->pdo->prepare('DELETE FROM plan_items WHERE loan_id = ?')->execute([$id]);   // die Rate geht mit
+        } elseif ($table === 'plan_items' && $this->pdo->query('SELECT loan_id FROM plan_items WHERE id = ' . $id)->fetchColumn()) {
+            throw new HttpError(409, 'Diese Rate kommt aus dem Reiter „Kredite“: dort den Kredit löschen');
         }
         $stmt = $this->pdo->prepare("DELETE FROM $table WHERE id = ?");
         $stmt->execute([$id]);

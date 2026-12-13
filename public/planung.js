@@ -419,11 +419,18 @@ function itemRow(ctx, it) {
   return h("div", { class: "row" }, h("div", { class: "main" },
     h("button", { type: "button", class: "expense-tap", onclick: () => {
       edit.hidden = !edit.hidden;
-      if (!edit.hidden) edit.replaceChildren(itemForm(ctx, it, () => { edit.hidden = true; }));
+      if (edit.hidden) return;
+      edit.replaceChildren(it.loan_id
+        ? h("div", { class: "receipt-review" },
+          h("p", {}, `Diese Rate kommt automatisch aus dem Kredit „${loan?.name ?? "?"}“: Monatsrate, Person und Laufzeit änderst du im Reiter „Kredite“. Sie zählt bis zur letzten Rate.`),
+          h("div", { class: "actions left" },
+            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.redraw(); } }, "🏦 Zum Kredit"),
+            h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Schließen")))
+        : itemForm(ctx, it, () => { edit.hidden = true; }));
     } },
       h("span", { class: "what" }, h("strong", {}, it.name), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
-        loan ? h("span", { class: "tag" }, `🏦 ${loan.name}`) : null),
+        loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),
     h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
     edit));
@@ -442,7 +449,6 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(v.amounts[p.id] ?? null, p.name)]));
   const checks = Object.fromEntries(data.profiles.map((p) => [p.id, h("input", { type: "checkbox", checked: v.persons.includes(p.id) })]));
   const expCats = Object.fromEntries(data.expense_categories.map((c) => [c.id, h("input", { type: "checkbox", checked: v.expense_categories.includes(c.id) })]));
-  const loan = h("select", {}, h("option", { value: "" }, "—"), data.loans.map((l) => h("option", { value: l.id, selected: l.id === v.loan_id }, l.name)));
   const from = monthIn(v.from_month, "ab Monat");
   const to = monthIn(v.to_month, "bis Monat");
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
@@ -471,7 +477,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
       expense_categories: Object.entries(expCats).filter(([, c]) => c.checked).map(([id]) => Number(id)),
-      loan_id: loan.value ? Number(loan.value) : null, from_month: from.value || null, to_month: to.value || null, note: note.value };
+      from_month: from.value || null, to_month: to.value || null, note: note.value };
     if (Number.isNaN(body.amount_cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte die Beträge prüfen.");
     try {
       await api(it ? `/planning/items/${it.id}` : "/planning/items", { method: it ? "PATCH" : "POST", body });
@@ -481,7 +487,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   return h("form", { class: "receipt-review plan-form", onsubmit: save },
     field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval),
     amountRow, personRows, pickRow, catRow,
-    field("Kredit", loan, "Rate endet, wenn der Kredit abbezahlt ist"), field("ab", from), field("bis", to), field("Notiz", note), msg,
+    field("ab", from), field("bis", to), field("Notiz", note), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
@@ -783,7 +789,7 @@ function loanForm({ data, redraw }, l, onCancel) {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
-    field("Name", name), field("Wer", person),
+    field("Name", name), field("Wer", person, "Die Rate steht automatisch in den Fixkosten unter „Schuldentilgung“, ohne Person gleich auf euch beide."),
     field("Auszahlungs­datum", start, "Tag, an dem das Geld ausgezahlt wurde"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
     field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)"),
     field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),

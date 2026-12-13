@@ -65,6 +65,11 @@ try {
         }
     }
     foreach ($data['posten'] ?? [] as $p) {
+        if (isset($p['kredit'])) {
+            // Raten legt die App aus den Krediten selbst an (Schuldentilgung); nur prüfen, dass es den Kredit gibt
+            $loanIds[$p['kredit']] ?? throw new RuntimeException("Kredit „{$p['kredit']}“ fehlt");
+            continue;
+        }
         $amounts = [];
         foreach ($p['je_person'] ?? [] as $name => $euro) {
             $amounts[$person($name)] = $cents($euro);
@@ -78,7 +83,6 @@ try {
             'amount_cents' => $cents($p['betrag'] ?? 0), 'amounts' => $amounts,
             'persons' => array_map($person, $p['personen'] ?? []),
             'expense_categories' => array_values(array_filter(array_map(fn ($n) => $categories[$n] ?? null, $catNames))),
-            'loan_id' => isset($p['kredit']) ? ($loanIds[$p['kredit']] ?? throw new RuntimeException("Kredit „{$p['kredit']}“ fehlt")) : null,
             'from_month' => $p['ab'] ?? null, 'to_month' => $p['bis'] ?? null, 'note' => $p['notiz'] ?? '',
         ]);
     }

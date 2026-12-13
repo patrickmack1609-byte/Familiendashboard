@@ -21,7 +21,10 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   - *aus den Ausgaben* (Lebensmittel, Konsum): je Monat die Summe der gewählten Ausgaben-Kategorien, verteilt im
     Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.
-  - Ein Posten kann zu einem Kredit gehören: dann zählt er nur, solange der Kredit läuft.
+  - **Schuldentilgung** kommt automatisch aus dem Reiter **Kredite**: je Kredit ein Eintrag „Rate …“ mit der Monatsrate,
+    auf die Person des Kredits (ohne Person gleich auf die Eltern), von der ersten bis zur letzten Rate. Neue Kredite
+    kommen dazu, Änderungen ziehen mit, ein gelöschter Kredit nimmt seine Rate mit. Ändern nur im Reiter Kredite.
+    Beim Import werden Posten mit „kredit“ übersprungen, weil die Rate aus dem Kredit kommt.
 - **Einnahmen** (früher „Gehalt“): **Feste Einnahmen** (z. B. Kindergeld) mit Aufteilung auf die Personen, **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
   Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen) oder einen
   **Verdienstnachweis** einlesen (PDF hochladen, Ausdruck fotografieren oder per Mail, siehe
