@@ -95,13 +95,14 @@ export function parsePayslip(text, parents = []) {
   const payout = find(lines, PAYOUT);
   const netto = find(lines, NET);
   const g = gross[0]?.cents ?? null;
-  // Netto muss kleiner als Brutto sein (sonst ist es z. B. der Jahreswert)
-  const below = (list) => list.find((x) => g == null || x.cents < g)?.cents ?? null;
+  // Kein Jahreswert: Netto bzw. Auszahlung höchstens 1,5 × Brutto (Auszahlung kann über Brutto liegen,
+  // z. B. mit steuerfreier Reisekostenerstattung; gleich hoch z. B. beim Minijob)
+  const below = (list) => list.find((x) => g == null || x.cents <= g * 1.5)?.cents ?? null;
   const p = below(payout);
   const n = below(netto);
   const net = p ?? n;
   const month = findMonth(lines.join("\n"));
-  const sure = g != null && net != null && month != null && net < g && net >= g * 0.3;
+  const sure = g != null && net != null && month != null && net <= g * 1.5 && net >= g * 0.3;
   const uniq = (list) => [...new Set(list.map((x) => x.cents))].slice(0, 4);
   return {
     gross_cents: g, net_cents: net, payout_cents: p, netto_cents: n, month,

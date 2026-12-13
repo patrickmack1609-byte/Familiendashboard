@@ -160,7 +160,6 @@ export function payslipBox({ data, redraw }, year) {
       if (!person.value) return fail("Bitte auswählen, wessen Verdienstnachweis das ist.");
       if (!month.value()) return fail("Bitte den Abrechnungsmonat wählen.");
       if (g == null || n == null || Number.isNaN(g) || Number.isNaN(n)) return fail("Bitte Brutto und Netto eintragen.");
-      if (n > g) return fail("Netto ist größer als Brutto – bitte prüfen.");
       const body = { profile_id: Number(person.value), month: month.value(), gross_cents: g, net_cents: n };
       busy.disabled = true;
       try {

@@ -86,9 +86,9 @@ function test_payslip_pdf_upload_enters_salary(): void
     $again = $c->upload("/api/planning/payslips?profile_id=$pid&month=2026-11", payslip_pdf(), 'application/pdf')->data();
     same(true, $again['duplicate']);
     same(1, count($c->get('/api/planning/payslips?year=2026')->data()['payslips']));
-    // kein PDF, Netto > Brutto
+    // kein PDF, ungültiger Monat
     same(415, $c->upload("/api/planning/payslips?profile_id=$pid", 'kein pdf', 'application/pdf')->status);
-    same(400, $c->upload("/api/planning/payslips?profile_id=$pid&month=2026-10&gross_cents=100&net_cents=200", payslip_pdf('b'), 'application/pdf')->status);
+    same(400, $c->upload("/api/planning/payslips?profile_id=$pid&month=2026-13&gross_cents=100&net_cents=90", payslip_pdf('b'), 'application/pdf')->status);
     same(1, count(glob(dirname($app->config->dbPath) . '/verdienstnachweise/*/*/*.pdf')), 'abgelehnte Datei nicht liegen gelassen');
 }
 

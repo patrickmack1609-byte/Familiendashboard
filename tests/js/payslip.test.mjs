@@ -65,6 +65,17 @@ test("Unvollständig: nicht sicher", () => {
   assert.equal(parsePayslip("").sure, false);
 });
 
+test("Auszahlung über Brutto (Reisekosten), Jahreswert wird nicht genommen", () => {
+  const r = parsePayslip(`Abrechnungsmonat 05/2026
+Gesamtbrutto 1.800,00
+Auszahlungsbetrag 21.600,00 2.100,00`);
+  assert.equal(r.gross_cents, 180000);
+  assert.equal(r.payout_cents, null, "erste Zahl ist hier der Jahreswert");
+  const s = parsePayslip(`Abrechnungsmonat 05/2026\nGesamtbrutto 1.800,00\nReisekosten 300,00\nAuszahlungsbetrag 2.100,00`);
+  assert.equal(s.net_cents, 210000);
+  assert.equal(s.sure, true);
+});
+
 test("Monat und Beträge", () => {
   assert.equal(findMonth("Abrechnungsmonat: Dezember 2026"), "2026-12");
   assert.equal(findMonth("Periode 2026/07"), "2026-07");

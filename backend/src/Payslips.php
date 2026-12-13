@@ -93,9 +93,6 @@ final class Payslips
         if ($require && !$complete) {
             throw new HttpError(400, 'Person, Monat, Brutto und Netto angeben');
         }
-        if ($complete && $net > $gross) {
-            throw new HttpError(400, 'Netto ist größer als Brutto – bitte prüfen');
-        }
         $this->pdo->beginTransaction();
         try {
             $file = $r['file'];
