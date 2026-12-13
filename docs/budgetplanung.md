@@ -25,8 +25,8 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   jeder spätere Monat ohne Eintrag die jüngste. Das Netto schätzt die App mit eurem Netto-Anteil der letzten 12
   erfassten Monate (oder einem festen Anteil je Simulation). Weitere Simulationen (z. B. EG12B, 50 Punkte) dienen
   dem Vergleich.
-- **Kredite**: ursprüngliche Summe, Sollzins, Auszahlung, erste Rate und Monatsrate (oder Laufzeit, dann wird die Rate
-  ausgerechnet). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
+- **Kredite**: Auszahlungsdatum, Auszahlungsbetrag, Beginn der Rückzahlung (erste Rate), Sollzins, Anzahl Raten und
+  Monatsrate (ohne Monatsrate wird sie aus Zins und Anzahl Raten ausgerechnet). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
   nach der letzten fälligen Rate plus die seitdem aufgelaufenen Zinsen (taggenau, Tage / 365). Optional: Stand laut
   Kontoauszug an einem Tag (ab da wird von dort weitergerechnet, z. B. nach Umschuldung) und Sondertilgungen.
   Grafiken: Restschuld aller Kredite über die Zeit mit „heute“, Laufzeiten, Restschuld je Kredit, Mini-Verlauf je Kredit.
