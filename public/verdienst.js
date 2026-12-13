@@ -3,9 +3,10 @@
 // Nachweis als PDF auf dem Server. Per Mail eingegangene Nachweise werden beim Öffnen automatisch eingetragen,
 // wenn alles sicher erkannt wurde; sonst stehen sie unter „Bitte prüfen“.
 
-import { h, api, monthField } from "./ui.js";
+import { h, api, monthField, confirmButton } from "./ui.js";
 import { recognize, takePhoto, compressForArchive, readPdf, MAX_PDF_BYTES, isPdf } from "./receipt.js";
 import { parsePayslip } from "./payslip.js";
+import { cropDialog, readUpright } from "./scan.js";
 import { fullEuro } from "./charts.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -26,6 +27,14 @@ async function blobToBase64(blob) {
   let s = "";
   for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+/** Was als Netto zählt, wenn beides auf dem Nachweis steht: Auszahlungsbetrag (Standard) oder gesetzliches Netto. */
+function nettoArt() {
+  try { return localStorage.getItem("fd-netto-art") === "netto" ? "netto" : "auszahlung"; } catch { return "auszahlung"; }
+}
+function chosenNet(g) {
+  return nettoArt() === "netto" ? (g.netto_cents ?? g.payout_cents) : (g.payout_cents ?? g.netto_cents);
 }
 
 /** Pro Sitzung nur einmal automatisch versuchen (danach unter „Bitte prüfen“). */
@@ -62,7 +71,7 @@ export async function autoPayslips(data, year) {
       const profile = p.profile_id ?? g.profile_id;
       if (!g.sure || !profile) continue;
       await api(`/planning/payslips/${p.id}`, { method: "PATCH", body: {
-        profile_id: profile, month: g.month ?? p.month, gross_cents: g.gross_cents, net_cents: g.net_cents } });
+        profile_id: profile, month: g.month ?? p.month, gross_cents: g.gross_cents, net_cents: chosenNet(g) } });
       entered++;
     } catch { /* bleibt unter „Bitte prüfen“ */ }
   }
@@ -103,7 +112,10 @@ export function payslipBox({ data, redraw }, year) {
     let text = "";
     try {
       for (const [i, photo] of pages.entries()) {
-        text += "\n" + await recognize(photo, (p, l) => onProgress((i + p) / pages.length, l), "Verdienstnachweis");
+        // Steht die Seite auf dem Kopf, wird sie gedreht erkannt und so auch gespeichert
+        const up = await readUpright(photo, (b) => recognize(b, (p, l) => onProgress((i + p) / pages.length, l), "Verdienstnachweis"));
+        pages[i] = up.blob;
+        text += "\n" + up.text;
       }
     } catch (err) { say(`Texterkennung fehlgeschlagen (${err.message}). Bitte von Hand eintragen.`); }
     work.replaceChildren(review({ guess: parsePayslip(text, parents), preview: pages[0], photos: pages }));
@@ -112,7 +124,9 @@ export function payslipBox({ data, redraw }, year) {
   const camera = async () => {
     say("");
     try {
-      const photo = await takePhoto("Verdienstnachweis flach hinlegen, ganze Seite ins Bild");
+      const shot = await takePhoto("Verdienstnachweis flach hinlegen, ganze Seite ins Bild");
+      if (!shot) return;
+      const photo = await cropDialog(shot, { title: "Verdienstnachweis zuschneiden" });
       if (!photo) return;
       pages.push(photo);
       work.replaceChildren(h("div", { class: "receipt-progress" },
@@ -132,28 +146,37 @@ export function payslipBox({ data, redraw }, year) {
     const f = file.files?.[0];
     if (!f) return;
     if (isPdf(f)) return fromPdf(f);
-    pages = [f];
+    const photo = await cropDialog(f, { title: "Verdienstnachweis zuschneiden" });
+    file.value = "";
+    if (!photo) return;
+    pages = [photo];
     return fromPhotos();
   });
 
   /** Prüfen-Formular: neu (pdf/photos) oder ein schon gespeicherter Nachweis (slip). */
   const review = ({ guess, preview, pdf = null, photos = null, slip = null }) => {
-    const unsure = (ok) => (ok ? "" : "unsure");
+    const unsure = (ok) => (ok || guess.saved ? "" : "unsure");
     const person = h("select", { "aria-label": "Wer", class: unsure(slip?.profile_id ?? guess.profile_id) },
       h("option", { value: "" }, "Wer? …"), parents.map((p) => h("option", { value: p.id, selected: p.id === (slip?.profile_id ?? guess.profile_id) }, p.name)));
     const month = monthField(guess.month ?? slip?.month ?? "", "Abrechnungsmonat", { empty: true });
-    if (!guess.month) month.classList.add("unsure");
+    if (!guess.month && !guess.saved) month.classList.add("unsure");
     const gross = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.gross_cents != null)}`, "aria-label": "Brutto", placeholder: "0,00", value: euroIn(guess.gross_cents) });
-    const net = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.net_cents != null)}`, "aria-label": "Netto", placeholder: "0,00", value: euroIn(guess.net_cents) });
-    // Beides gefunden: wählen, was zählt (Auszahlung = was aufs Konto kommt)
-    const choice = guess.payout_cents != null && guess.netto_cents != null && guess.payout_cents !== guess.netto_cents
-      ? h("p", { class: "quiet" }, "Gefunden: ",
-        h("button", { type: "button", class: "chip", onclick: () => { net.value = euroIn(guess.payout_cents); } }, `Auszahlung ${fullEuro(guess.payout_cents)}`), " ",
-        h("button", { type: "button", class: "chip", onclick: () => { net.value = euroIn(guess.netto_cents); } }, `Netto-Verdienst ${fullEuro(guess.netto_cents)}`))
-      : null;
+    const both = guess.payout_cents != null && guess.netto_cents != null && guess.payout_cents !== guess.netto_cents;
+    const startNet = slip?.net_cents ?? (both ? chosenNet(guess) : guess.net_cents);
+    const net = h("input", { inputmode: "decimal", class: `qty ${unsure(startNet != null)}`, "aria-label": "Netto", placeholder: "0,00", value: euroIn(startNet) });
+    // Beides gefunden: wählen, was als Netto zählt (wird für die nächsten Nachweise gemerkt)
+    const radio = (art, label, cents) => {
+      const input = h("input", { type: "radio", name: "netto-art", value: art, checked: euroIn(cents) === net.value, onchange: () => {
+        net.value = euroIn(cents);
+        try { localStorage.setItem("fd-netto-art", art); } catch { /* egal */ }
+      } });
+      return h("label", { class: "check" }, input, `${label} ${fullEuro(cents)}`);
+    };
+    const choice = both ? h("div", { class: "field netto-choice" }, h("span", {}, "Als Netto zählt"),
+      h("div", {}, radio("auszahlung", "Auszahlungsbetrag (aufs Konto)", guess.payout_cents), radio("netto", "Gesetzliches Netto", guess.netto_cents))) : null;
     const err = h("p", { class: "error", hidden: true });
     const fail = (t) => { err.textContent = t; err.hidden = false; };
-    const busy = h("button", { class: "btn" }, slip ? "Eintragen" : "Speichern und eintragen");
+    const busy = h("button", { class: "btn" }, slip ? "Änderungen speichern" : "Speichern und eintragen");
     const save = async (ev) => {
       ev.preventDefault();
       const g = parseEuro(gross.value), n = parseEuro(net.value);
@@ -180,16 +203,27 @@ export function payslipBox({ data, redraw }, year) {
     return h("form", { class: "receipt-review plan-form", onsubmit: save },
       h("div", { class: "receipt-head" },
         preview ? h("img", { class: "receipt-thumb", alt: "Verdienstnachweis", src: URL.createObjectURL(preview) }) : null,
-        h("p", { class: "quiet" }, guess.sure ? "Erkannt – bitte kurz prüfen." : "Nicht alles sicher erkannt: gelb markierte Felder bitte prüfen.")),
+        h("p", { class: "quiet" }, guess.saved ? "Gespeicherte Werte – alles lässt sich ändern."
+          : guess.sure ? "Erkannt – bitte kurz prüfen." : "Nicht alles sicher erkannt: gelb markierte Felder bitte prüfen.")),
       h("label", { class: "field" }, h("span", {}, "Wer"), person),
       h("div", { class: "field" }, h("span", {}, "Monat"), month),
       h("label", { class: "field" }, h("span", {}, "Brutto"), gross, h("small", { class: "quiet" }, "Gesamtbrutto")),
       h("label", { class: "field" }, h("span", {}, "Netto"), net, h("small", { class: "quiet" }, "Auszahlungsbetrag")),
       choice, err,
-      h("div", { class: "actions left" }, busy, h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen")));
+      slip ? h("p", { class: "quiet" }, h("a", { href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name} ansehen`)) : null,
+      h("div", { class: "actions left" }, busy, h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen"),
+        slip ? confirmButton("Löschen", "Nachweis löschen?", async () => {
+          try { await api(`/planning/payslips/${slip.id}`, { method: "DELETE" }); reset(); await redraw(); } catch (e) { fail(e.message); }
+        }) : null));
   };
 
+  /** Gespeicherten Nachweis öffnen: erfasste Werte direkt bearbeiten; noch nicht erfasste erst auslesen. */
   const openSlip = async (slip) => {
+    if (slip.status === "erfasst") {
+      work.replaceChildren(review({ guess: { gross_cents: slip.gross_cents, net_cents: slip.net_cents, month: slip.month, profile_id: slip.profile_id, saved: true }, slip }));
+      work.scrollIntoView?.({ block: "nearest" });
+      return;
+    }
     const onProgress = progress(h("div", { class: "receipt-thumb pdf-thumb" }, "📄", h("small", {}, "PDF")));
     let text = "", preview = null;
     try {

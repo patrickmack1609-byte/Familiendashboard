@@ -10,11 +10,11 @@ const AMOUNT = /(?<![\d,.])(\d{1,3}(?:[.  ]\d{3})+|\d+)\s?,\s?(\d{2})(?!\d)/g;
 
 const GROSS = [
   /gesamt[\s-]*brutto/i, /brutto[\s-]*gesamt/i, /summe\s+brutto/i, /brutto[\s-]*bez(ü|ue)ge/i, /brutto[\s-]*verdienst/i,
-  /brutto[\s-]*entgelt/i, /^\s*brutto\b/i,
+  /brutto[\s-]*entgelt/i, /brutto\s+monat/i, /^\W*brutto\b/i,
 ];
 // Auszahlung = was aufs Konto kommt (nach VWL, Kantine, Dienstwagen …), das zählt für die Planung
-const PAYOUT = [/auszahlungs?[\s-]*betrag/i, /(ü|ue)berweisung(sbetrag)?/i, /^\s*auszahlung\b/i, /zahlbetrag/i];
-const NET = [/netto[\s-]*verdienst/i, /netto[\s-]*bez(ü|ue)ge/i, /netto[\s-]*entgelt/i, /netto[\s-]*lohn/i, /gesamt[\s-]*netto/i, /^\s*netto\b/i];
+const PAYOUT = [/auszahlungs?[\s-]*betrag/i, /(ü|ue)berweisung(sbetrag)?/i, /^\W*auszahlung\b/i, /zahlbetrag/i];
+const NET = [/gesetzl(\.|iches)?\s*netto/i, /netto[\s-]*verdienst/i, /netto[\s-]*bez(ü|ue)ge/i, /netto[\s-]*entgelt/i, /netto[\s-]*lohn/i, /gesamt[\s-]*netto/i, /^\s*netto\b/i];
 const NOT_MONTHLY = /(jahr|kumul|lfd\.?\s*jahr|seit\s+jan|ytd)/i;
 
 /** "5.200,00" → 520000 Cent */
@@ -46,8 +46,9 @@ function find(lines, patterns) {
 
 /** Abrechnungsmonat als "JJJJ-MM". */
 export function findMonth(text) {
-  const t = text.toLowerCase();
-  const label = /(abrechnungs(monat|zeitraum|periode)|abrechnung\s+(für|fuer|vom|monat)|lohnzahlungszeitraum|monat|zeitraum|periode)\s*:?\s*/g;
+  // Rückrechnungen („Rückrechnung für den Monat 07 / 2026“) nennen frühere Monate: nicht als Abrechnungsmonat nehmen
+  const t = text.toLowerCase().split("\n").filter((l) => !/r(ü|ue)ckrechnung|differenz/.test(l)).join("\n");
+  const label = /(abrechnungs(monat|zeitraum|periode)|abrechnung\s+(für|fuer|vom|monat)|lohnzahlungszeitraum|monat|zeitraum|periode|\bfür|\bfuer)\s*:?\s*/g;
   const pick = (s) => {
     let m = s.match(new RegExp(`\\b(${MONTHS.join("|")}|jänner|maerz)\\s*(20\\d{2})\\b`));
     if (m) {
@@ -56,7 +57,8 @@ export function findMonth(text) {
     }
     m = s.match(/\b(\d{1,2})\.(\d{1,2})\.(20\d{2})\b/);   // Zeitraum 01.11.2026 – 30.11.2026
     if (m && +m[2] >= 1 && +m[2] <= 12) return `${m[3]}-${m[2].padStart(2, "0")}`;
-    m = s.match(/\b(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})\b/);
+    m = s.match(/\b(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2}|\d{2})\b(?![.,]\d)/);
+    if (m && m[2].length === 2) m[2] = `20${m[2]}`;
     if (m) return `${m[2]}-${m[1].padStart(2, "0")}`;
     m = s.match(/\b(20\d{2})\s*[/-]\s*(0[1-9]|1[0-2])\b/);
     if (m) return `${m[1]}-${m[2]}`;
@@ -90,7 +92,10 @@ function findPerson(text, parents) {
  *   net_cents = Auszahlungsbetrag, sonst Nettoverdienst. sure = alles gefunden und stimmig.
  */
 export function parsePayslip(text, parents = []) {
-  const lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+  let lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+  // Rückrechnungen für frühere Monate (Differenzdarstellung) folgen dem Hauptmonat: nicht mitlesen
+  const back = lines.findIndex((l) => /r(ü|ue)ckrechnung\s+f(ü|ue)r|differenzdarstellung/i.test(l));
+  if (back > 5) lines = lines.slice(0, back);
   const gross = find(lines, GROSS);
   const payout = find(lines, PAYOUT);
   const netto = find(lines, NET);

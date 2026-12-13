@@ -179,7 +179,7 @@ function loadScript(src) {
 /** Foto verkleinern, grau und kontrastreicher machen: schneller und genauer. */
 async function prepare(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));   // ganze A4-Seite: kleine Schrift bleibt lesbar
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);

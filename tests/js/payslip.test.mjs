@@ -76,6 +76,48 @@ Auszahlungsbetrag 21.600,00 2.100,00`);
   assert.equal(s.sure, true);
 });
 
+test("Großer Arbeitgeber: Rückrechnungen und Jahreswerte werden nicht genommen", () => {
+  const r = parsePayslip(`Beispiel AG Datenstand: 14.08.2026 Erstellung: 19.08.2026 Seite 1 / 3
+Verdienstnachweis
+für August 2026
+Stunden / Woche* Stunden / Monat* bezahlte Tage
+Bezahltes Monatsentgelt L L J 6.000,00
+Bruttoentgelt
+Gesamtbrutto (EBeschV) 7.500,00 61.000,00
+Lfd. Steuerbrutto 6.200,00 50.000,00
+Nettoentgelt
+Gesetzl. Netto (EBeschV) 4.700,00 38.000,00
+Auszahlungsbetrag
+Auszahlungsbetrag 5.100,00
+Rückrechnung für den Monat 07 / 2026 (Differenzdarstellung)
+Bruttoentgelt
+Gesamtbrutto (EBeschV) 300,00
+Gesetzl. Netto (EBeschV) 180,00`, PARENTS);
+  assert.equal(r.month, "2026-08");
+  assert.equal(r.gross_cents, 750000);
+  assert.equal(r.netto_cents, 470000);
+  assert.equal(r.payout_cents, 510000);
+  assert.equal(r.net_cents, 510000);
+  assert.equal(r.sure, true);
+});
+
+test("Foto vom Ausdruck (Texterkennung, Spalten ZV-/SV-/ST-Brutto)", () => {
+  const r = parsePayslip(`Si MAI 2026 123+4/000000
+GEHALTSABRECHNUNG
+Lfd. Nr./Jahr für Monat/Jahr Rückrechnung bis
+2/2026 05/2026
+zv-Brutt D av-arutto Sr-Brusto Eav-Brutte
+*k Brutto Monat 05/26 2.100,00 2.150,00 2.100,00 2.100,00 2.100,00
+Krankenversicherung 8,945 % 2.150,00 190,00- 190,00-
+7 _## Nettoentgelt gem. EBV 1.540,00
+Betrag MAI 2026 1.540,00
+=— *** Auszahlung 1.540,00`);
+  assert.equal(r.gross_cents, 210000);
+  assert.equal(r.net_cents, 154000);
+  assert.equal(r.month, "2026-05");
+  assert.equal(r.sure, true);
+});
+
 test("Monat und Beträge", () => {
   assert.equal(findMonth("Abrechnungsmonat: Dezember 2026"), "2026-12");
   assert.equal(findMonth("Periode 2026/07"), "2026-07");
