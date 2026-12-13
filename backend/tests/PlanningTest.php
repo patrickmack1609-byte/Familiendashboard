@@ -148,3 +148,23 @@ function test_loan_interest_until_first_payment(): void
     same(1200000, $cap['today_balance_cents']);
     check($cap['interest_total_cents'] > $free['interest_total_cents'], 'mehr Zinsen');
 }
+
+function test_extra_income(): void
+{
+    [$c, $ids] = planning_setup();
+    [$a, $b] = $ids['parents'];
+    $r = $c->post('/api/planning/extra', ['received_on' => '2026-08-14', 'amount_cents' => 123400, 'description' => 'Steuerrückerstattung']);
+    same(201, $r->status, $r->body);
+    $c->post('/api/planning/extra', ['received_on' => '2026-08-20', 'amount_cents' => 5000, 'description' => 'Verkauf', 'profile_id' => $b]);
+    same(400, $c->post('/api/planning/extra', ['received_on' => '2026-08-20', 'amount_cents' => 0, 'description' => 'X'])->status);
+    $m = plan_month($c, '2026-08');
+    same(128400, $m['income_cents']);
+    same(61700, $m['persons'][(string) $a]['income_cents'], 'ohne Person: gleich auf die Eltern');
+    same(61700 + 5000, $m['persons'][(string) $b]['income_cents']);
+    same(2, count($m['extras']));
+    same(2, count($c->get('/api/planning?year=2026')->data()['extra_income']));
+    same(200, $c->patch("/api/planning/extra/{$r->data()['id']}", ['received_on' => '2026-09-01', 'amount_cents' => 100000, 'description' => 'Steuer'])->status);
+    same(100000, plan_month($c, '2026-09')['income_cents']);
+    same(200, $c->delete("/api/planning/extra/{$r->data()['id']}")->status);
+    same(0, plan_month($c, '2026-09')['income_cents']);
+}

@@ -43,7 +43,7 @@ $categories = array_column($pdo->query('SELECT id, name FROM budget_categories')
 try {
     $pdo->beginTransaction();
     if (in_array('--ersetzen', $argv, true)) {
-        $pdo->exec('DELETE FROM plan_items; DELETE FROM salaries; DELETE FROM salary_scenarios; DELETE FROM loans;');
+        $pdo->exec('DELETE FROM plan_items; DELETE FROM salaries; DELETE FROM salary_scenarios; DELETE FROM loans; DELETE FROM extra_income;');
     }
     $loanIds = [];
     foreach ($data['kredite'] ?? [] as $k) {
@@ -89,6 +89,10 @@ try {
             'standard_hours' => $s['tarifstunden'] ?? 35, 'from_month' => $s['ab'] ?? null, 'use_in_plan' => $s['in_planung'] ?? false,
             'net_ratio' => $s['netto_anteil'] ?? null,
         ]);
+    }
+    foreach ($data['sondereinnahmen'] ?? [] as $x) {
+        $planning->saveExtra(['received_on' => $x['datum'], 'amount_cents' => $cents($x['betrag']), 'description' => $x['bezeichnung'],
+            'profile_id' => $person($x['person'] ?? null)]);
     }
     foreach ($data['gehalt'] ?? [] as $g) {
         $planning->saveSalary($person($g['person']), $g['monat'], ['gross_cents' => $cents($g['brutto']), 'net_cents' => $cents($g['netto']), 'note' => $g['notiz'] ?? '']);

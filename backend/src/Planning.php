@@ -80,6 +80,7 @@ final class Planning
             'net_ratio' => array_combine(array_map(fn ($p) => (string) $p['id'], $this->parents()),
                 array_map(fn ($p) => $this->netRatio((int) $p['id']), $this->parents())),
             'months' => $months,
+            'extra_income' => $this->extraIncome($year),
             'loans' => $loans,
             'outlook' => $outlook,
         ];
@@ -139,6 +140,17 @@ final class Planning
             $salaries[(string) $p['id']] = $s;
             $book('income', 'Einkommen', [(string) $p['id'] => $s['net_cents']]);
         }
+        // Sondereinnahmen des Monats
+        $extras = [];
+        $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE substr(received_on, 1, 7) = ? ORDER BY received_on, id');
+        $stmt->execute([$ym]);
+        foreach ($stmt->fetchAll() as $x) {
+            $x = $this->extraOut($x);
+            $x['persons'] = $x['profile_id'] !== null ? [(string) $x['profile_id'] => $x['amount_cents']]
+                : self::equal($x['amount_cents'], array_map(fn ($p) => (int) $p['id'], $this->parents()));
+            $book('income', 'Einkommen', $x['persons']);
+            $extras[] = $x;
+        }
         $current = $this->today->format('Y-m');
         foreach ($items as $item) {
             if (!$this->active($item, $ym)) {
@@ -173,6 +185,7 @@ final class Planning
             'categories' => $categories,
             'items' => $values,
             'salaries' => $salaries,
+            'extras' => $extras,
             // erfasste Ausgaben je Kategorie aus „Ausgaben“ (Ist, auch wenn kein Posten sie nutzt)
             'expenses' => $this->expenseMap($ym),
         ];
@@ -289,6 +302,50 @@ final class Planning
             $sum += $this->expenseCache[$ym][$id] ?? 0;
         }
         return $sum;
+    }
+
+    // --- Sondereinnahmen ------------------------------------------------------------
+
+    /** @return list<array<string,mixed>> */
+    public function extraIncome(int $year): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE substr(received_on, 1, 4) = ? ORDER BY received_on DESC, id DESC');
+        $stmt->execute([sprintf('%04d', $year)]);
+        return array_map(fn ($x) => $this->extraOut($x), $stmt->fetchAll());
+    }
+
+    private function extraOut(array $x): array
+    {
+        return ['id' => (int) $x['id'], 'received_on' => $x['received_on'], 'amount_cents' => (int) $x['amount_cents'],
+            'description' => $x['description'], 'profile_id' => $x['profile_id'] !== null ? (int) $x['profile_id'] : null];
+    }
+
+    public function saveExtra(array $b, ?int $id = null): array
+    {
+        $date = $this->date($b['received_on'] ?? null);
+        $amount = filter_var($b['amount_cents'] ?? null, FILTER_VALIDATE_INT);
+        $description = mb_substr(trim((string) ($b['description'] ?? '')), 0, 120);
+        if ($date === null || $amount === false || $amount === null || $amount <= 0 || $description === '') {
+            throw new HttpError(400, 'Datum, Betrag und Bezeichnung nötig');
+        }
+        $profile = isset($b['profile_id']) && $b['profile_id'] !== '' && $b['profile_id'] !== null ? (int) $b['profile_id'] : null;
+        if ($profile !== null && !in_array($profile, array_map(fn ($p) => (int) $p['id'], $this->profiles()), true)) {
+            throw new HttpError(400, 'Unbekannte Person');
+        }
+        if ($id === null) {
+            $this->pdo->prepare('INSERT INTO extra_income (received_on, amount_cents, description, profile_id) VALUES (?, ?, ?, ?)')
+                ->execute([$date, $amount, $description, $profile]);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            if (!$this->exists('extra_income', $id)) {
+                throw new HttpError(404, 'Sondereinnahme nicht gefunden');
+            }
+            $this->pdo->prepare('UPDATE extra_income SET received_on = ?, amount_cents = ?, description = ?, profile_id = ? WHERE id = ?')
+                ->execute([$date, $amount, $description, $profile, $id]);
+        }
+        $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE id = ?');
+        $stmt->execute([$id]);
+        return $this->extraOut($stmt->fetch());
     }
 
     // --- Gehalt ----------------------------------------------------------------------
@@ -743,7 +800,7 @@ final class Planning
 
     public function delete(string $table, int $id): void
     {
-        if (!in_array($table, ['plan_items', 'salary_scenarios', 'loans'], true)) {
+        if (!in_array($table, ['plan_items', 'salary_scenarios', 'loans', 'extra_income'], true)) {
             throw new \InvalidArgumentException($table);
         }
         $stmt = $this->pdo->prepare("DELETE FROM $table WHERE id = ?");

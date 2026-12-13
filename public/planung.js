@@ -10,7 +10,7 @@ const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Ok
 const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "aus den Ausgaben" };
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Posten", gehalt: "Gehalt", kredite: "Kredite" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Posten", gehalt: "Einnahmen", kredite: "Kredite" };
 
 const ui = { tab: "monat", year: null, month: null };
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -109,7 +109,7 @@ function monthView(root, { data, redraw, names }) {
 /** Das ganze Kalenderjahr: alle zwölf Monate zusammengezählt, sonst wie die Monatsansicht. */
 function yearView(root, { data, names }) {
   const ms = data.months;
-  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {}, expenses: {} };
+  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {}, expenses: {}, extras: [] };
   for (const m of ms) {
     y.income_cents += m.income_cents; y.expense_cents += m.expense_cents; y.saldo_cents += m.saldo_cents;
     for (const [pid, p] of Object.entries(m.persons)) {
@@ -118,6 +118,7 @@ function yearView(root, { data, names }) {
     }
     for (const [k, v] of Object.entries(m.categories)) y.categories[k] = (y.categories[k] ?? 0) + v;
     for (const [k, v] of Object.entries(m.expenses ?? {})) y.expenses[k] = (y.expenses[k] ?? 0) + v;
+    y.extras.push(...(m.extras ?? []));
     for (const [id, v] of Object.entries(m.items)) {
       const t = (y.items[id] ??= { total_cents: 0, persons: {} });
       t.total_cents += v.total_cents;
@@ -198,6 +199,8 @@ function itemTable(m, data, names) {
   const salaryRows = Object.entries(m.salaries).map(([pid, s]) => ({
     name: `Gehalt ${names[pid]}`, tag: s.source === "jahr" ? s.note : s.source === "erfasst" ? "erfasst" : s.source === "simuliert" ? "simuliert" : "fehlt",
     total: s.net_cents, persons: { [pid]: s.net_cents }, note: s.source === "jahr" ? `brutto ${fullEuro(s.gross_cents)}` : s.source === "simuliert" ? `${s.note}: brutto ${fullEuro(s.gross_cents)}` : s.gross_cents ? `brutto ${fullEuro(s.gross_cents)}` : "" }));
+  for (const x of m.extras ?? []) salaryRows.push({ name: x.description, tag: "Sondereinnahme", total: x.amount_cents, persons: x.persons,
+    note: `${de(x.received_on)}${x.profile_id ? "" : " · gleich auf die Eltern"}` });
   groups.set("Einkommen", salaryRows);
   for (const it of data.items) {
     const v = m.items[it.id];
@@ -406,7 +409,9 @@ function salaryView(root, ctx) {
     h("div", { class: "stats" },
       ...sums.map((x) => tile(`${x.p.name} ${ui.year}`, fullEuro(x.net), `netto · brutto ${fullEuro(x.gross)}`)),
       tile("Zusammen netto", fullEuro(sums.reduce((s, x) => s + x.net, 0)), `Netto-Anteil ${pct(sums.reduce((s, x) => s + x.net, 0) / Math.max(1, sums.reduce((s, x) => s + x.gross, 0)))}`),
-      tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `Ø ${fullEuro(Math.round(sums.reduce((s, x) => s + x.gross, 0) / 12))} / Monat`)),
+      tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `Ø ${fullEuro(Math.round(sums.reduce((s, x) => s + x.gross, 0) / 12))} / Monat`),
+      tile(`Sondereinnahmen ${ui.year}`, fullEuro((data.extra_income ?? []).reduce((s, x) => s + x.amount_cents, 0)), `${(data.extra_income ?? []).length} Einträge`)),
+    extraIncomeBox(ctx),
     h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen. Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
       + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));
   for (const x of sums) {
@@ -433,6 +438,55 @@ function salaryView(root, ctx) {
       addBox);
   }
   void names;
+}
+
+/** Sondereinnahmen (z. B. Steuerrückerstattung): zählen im Monat des Eingangs als Einkommen. */
+function extraIncomeBox(ctx) {
+  const { data, names } = ctx;
+  const list = data.extra_income ?? [];
+  const addBox = h("div", { hidden: true });
+  return h("div", {},
+    h("h2", {}, `Sondereinnahmen ${ui.year}`),
+    h("p", { class: "quiet" }, "Einmalige Einnahmen wie Steuerrückerstattung, Bonus oder Verkauf. Sie zählen im Monat des Eingangs; ohne Person gleich auf euch beide."),
+    list.length ? h("div", { class: "list" }, list.map((x) => {
+      const edit = h("div", { hidden: true });
+      return h("div", { class: "row salary-row" }, h("div", { class: "main" },
+        h("button", { type: "button", class: "expense-tap", onclick: () => {
+          edit.hidden = !edit.hidden;
+          if (!edit.hidden) edit.replaceChildren(extraForm(ctx, x, () => { edit.hidden = true; }));
+        } },
+          h("span", { class: "date" }, de(x.received_on)),
+          h("span", { class: "what" }, x.description, h("span", { class: "quiet" }, x.profile_id ? names[x.profile_id] : "gemeinsam")),
+          h("strong", { class: "amt" }, fullEuro(x.amount_cents))),
+        edit));
+    })) : h("p", { class: "quiet" }, "Noch keine Sondereinnahmen in diesem Jahr."),
+    h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(extraForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Sondereinnahme"),
+    addBox);
+}
+
+function extraForm({ data, redraw }, x, onCancel) {
+  const today = new Date();
+  const v = x ?? { received_on: `${ui.year}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`, amount_cents: null, description: "", profile_id: null };
+  const desc = h("input", { value: v.description, placeholder: "z. B. Steuerrückerstattung", "aria-label": "Bezeichnung" });
+  const amount = euroInput(v.amount_cents, "Betrag");
+  const date = h("input", { type: "date", value: v.received_on, "aria-label": "Eingang am" });
+  const person = h("select", { "aria-label": "Wer" }, h("option", { value: "" }, "gemeinsam (gleich auf die Eltern)"),
+    data.profiles.map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(amount.value);
+    if (!cents || Number.isNaN(cents)) return fail(msg, "Bitte den Betrag prüfen.");
+    try {
+      await api(x ? `/planning/extra/${x.id}` : "/planning/extra", { method: x ? "PATCH" : "POST",
+        body: { description: desc.value.trim(), amount_cents: cents, received_on: date.value, profile_id: person.value ? Number(person.value) : null } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Bezeichnung", desc), field("Betrag", amount, "€"), field("Eingang am", date), field("Wer", person), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+      h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      x ? confirmButton("Löschen", "Sondereinnahme löschen?", async () => { await api(`/planning/extra/${x.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }
 
 function salaryRow({ redraw }, p, s) {

@@ -849,3 +849,5 @@ progress { accent-color: var(--accent); }
 .plan-form .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
 .plan-form textarea { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm, 10px); border: 1px solid var(--line); background: var(--field, var(--card)); color: var(--ink); resize: vertical; }
 .expense-table th small { display: block; font-weight: 400; font-size: .72rem; }
+.plan .expense-tap .amt { flex: none; }
+.salary-row .what { overflow-wrap: anywhere; }

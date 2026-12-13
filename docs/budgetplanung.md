@@ -19,7 +19,8 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
     Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.
   - Ein Posten kann zu einem Kredit gehören: dann zählt er nur, solange der Kredit läuft.
-- **Gehalt**: je Elternteil und Monat Brutto und Netto eintragen (Monat antippen). Monate ohne Eintrag rechnen mit der
+- **Einnahmen** (früher „Gehalt“): **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
+  Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen). Monate ohne Eintrag rechnen mit der
   **Gehaltssimulation**: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / Tarifstunden, wie in der Excel-Datei
   (z. B. 6.104 × (1 + 65 × 0,28 %) × 40/35 = 8.245,63 €). Gilt die Simulation „in der Planung“ ab einem Monat, nimmt
   jeder spätere Monat ohne Eintrag die jüngste. Das Netto schätzt die App mit eurem Netto-Anteil der letzten 12

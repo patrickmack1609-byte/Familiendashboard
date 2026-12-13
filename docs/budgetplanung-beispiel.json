@@ -422,5 +422,18 @@
    "brutto": 1800,
    "netto": 2100
   }
+ ],
+ "sondereinnahmen": [
+  {
+   "datum": "2026-08-14",
+   "betrag": 1234.56,
+   "bezeichnung": "Steuerrückerstattung"
+  },
+  {
+   "datum": "2026-05-03",
+   "betrag": 180,
+   "bezeichnung": "Kinderwagen verkauft",
+   "person": "Elternteil 2"
+  }
  ]
 }

@@ -166,6 +166,15 @@ final class Db
             PRIMARY KEY (profile_id, month)
         );
 
+        -- Sondereinnahmen (z. B. Steuerrückerstattung): einmalig an einem Tag; ohne Person = gleich auf die Eltern
+        CREATE TABLE IF NOT EXISTS extra_income (
+            id            INTEGER PRIMARY KEY,
+            received_on   TEXT NOT NULL,                      -- JJJJ-MM-TT
+            amount_cents  INTEGER NOT NULL,
+            description   TEXT NOT NULL DEFAULT '',
+            profile_id    INTEGER REFERENCES profiles(id) ON DELETE SET NULL
+        );
+
         -- Gehaltssimulation: Grundentgelt × (1 + Punkte × Prozent je Punkt) × Wochenstunden / Tarifstunden
         CREATE TABLE IF NOT EXISTS salary_scenarios (
             id                 INTEGER PRIMARY KEY,
