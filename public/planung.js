@@ -10,7 +10,7 @@ const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Ok
 const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "aus den Ausgaben" };
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
-const TABS = { monat: "Monat", analysen: "Analysen", posten: "Posten", gehalt: "Gehalt", kredite: "Kredite" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Posten", gehalt: "Gehalt", kredite: "Kredite" };
 
 const ui = { tab: "monat", year: null, month: null };
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -48,7 +48,7 @@ export async function planningView(root) {
     h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"));
   const body = h("div", { class: "plan" });
   root.append(yearNav, nav, body);
-  const views = { monat: monthView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
+  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
   views[ui.tab](body, ctx);
 }
 
@@ -105,6 +105,48 @@ function monthView(root, { data, redraw, names }) {
     itemTable(m, data, names));
 }
 
+/** Das ganze Kalenderjahr: alle zwölf Monate zusammengezählt, sonst wie die Monatsansicht. */
+function yearView(root, { data, names }) {
+  const ms = data.months;
+  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {} };
+  for (const m of ms) {
+    y.income_cents += m.income_cents; y.expense_cents += m.expense_cents; y.saldo_cents += m.saldo_cents;
+    for (const [pid, p] of Object.entries(m.persons)) {
+      y.persons[pid] ??= { income_cents: 0, expense_cents: 0 };
+      y.persons[pid].income_cents += p.income_cents; y.persons[pid].expense_cents += p.expense_cents;
+    }
+    for (const [k, v] of Object.entries(m.categories)) y.categories[k] = (y.categories[k] ?? 0) + v;
+    for (const [id, v] of Object.entries(m.items)) {
+      const t = (y.items[id] ??= { total_cents: 0, persons: {} });
+      t.total_cents += v.total_cents;
+      for (const [pid, c] of Object.entries(v.persons)) t.persons[pid] = (t.persons[pid] ?? 0) + c;
+      if (v.actual_cents != null) { t.actual_cents = (t.actual_cents ?? 0) + v.actual_cents; t.plan_cents = (t.plan_cents ?? 0) + v.plan_cents; }
+    }
+    for (const [pid, s] of Object.entries(m.salaries)) {
+      const t = (y.salaries[pid] ??= { source: "jahr", gross_cents: 0, net_cents: 0, entered: 0 });
+      t.gross_cents += s.gross_cents; t.net_cents += s.net_cents; if (s.source === "erfasst") t.entered++;
+    }
+  }
+  for (const s of Object.values(y.salaries)) s.note = `${s.entered} von 12 erfasst`;
+  y.categories = Object.fromEntries(Object.entries(y.categories).sort((a, b) => b[1] - a[1]));
+  const income = y.income_cents || 1;
+  const cat = (name) => y.categories[name] ?? 0;
+  const plus = ms.filter((m) => m.saldo_cents >= 0).length;
+  root.append(
+    h("p", { class: "quiet" }, `Ganzes Jahr ${ui.year}: alle zwölf Monate zusammen. Vergangene Monate mit erfassten Werten, die übrigen nach Plan und Gehaltssimulation.`),
+    h("div", { class: "stats" },
+      tile(`Einnahmen ${ui.year}`, fullEuro(y.income_cents), `netto · Ø ${fullEuro(Math.round(y.income_cents / 12))} / Monat`),
+      tile(`Ausgaben ${ui.year}`, fullEuro(y.expense_cents), `Ø ${fullEuro(Math.round(y.expense_cents / 12))} / Monat`),
+      saldoTile(`Saldo ${ui.year}`, y.saldo_cents, `${y.saldo_cents >= 0 ? "Überschuss" : "Fehlbetrag"} · ${plus} von 12 Monaten im Plus`),
+      tile("Sparquote", pct(cat("Sparen") / income), `${fullEuro(cat("Sparen"))} Sparen im Jahr`),
+      tile("Kreditraten", pct(cat("Schuldentilgung") / income), `${fullEuro(cat("Schuldentilgung"))} im Jahr`),
+      tile("Brutto zusammen", fullEuro(Object.values(y.salaries).reduce((s, x) => s + x.gross_cents, 0)), "Gehälter im Jahr")),
+    personTable(y, data.profiles),
+    bars({ title: `Kostenarten ${ui.year}`, rows: Object.entries(y.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (y.expense_cents || 1)) })) }),
+    h("h2", {}, `Posten ${ui.year}`),
+    itemTable(y, data, names));
+}
+
 /** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person. */
 function personTable(m, persons) {
   const cell = (c, signed = false) => h("td", { class: signed ? (c >= 0 ? "pos" : "neg") : null }, signed ? `${c >= 0 ? "+" : "−"}${fullEuro(Math.abs(c))}` : fullEuro(c));
@@ -123,8 +165,8 @@ function itemTable(m, data, names) {
   const groups = new Map();
   // Gehälter zuerst
   const salaryRows = Object.entries(m.salaries).map(([pid, s]) => ({
-    name: `Gehalt ${names[pid]}`, tag: s.source === "erfasst" ? "erfasst" : s.source === "simuliert" ? "simuliert" : "fehlt",
-    total: s.net_cents, persons: { [pid]: s.net_cents }, note: s.source === "simuliert" ? `${s.note}: brutto ${fullEuro(s.gross_cents)}` : s.gross_cents ? `brutto ${fullEuro(s.gross_cents)}` : "" }));
+    name: `Gehalt ${names[pid]}`, tag: s.source === "jahr" ? s.note : s.source === "erfasst" ? "erfasst" : s.source === "simuliert" ? "simuliert" : "fehlt",
+    total: s.net_cents, persons: { [pid]: s.net_cents }, note: s.source === "jahr" ? `brutto ${fullEuro(s.gross_cents)}` : s.source === "simuliert" ? `${s.note}: brutto ${fullEuro(s.gross_cents)}` : s.gross_cents ? `brutto ${fullEuro(s.gross_cents)}` : "" }));
   groups.set("Einkommen", salaryRows);
   for (const it of data.items) {
     const v = m.items[it.id];
