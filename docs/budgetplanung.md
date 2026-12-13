@@ -13,6 +13,8 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   Jede Grafik zeigt beim Antippen die Werte und hat darunter „Zahlen als Tabelle“.
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
+  Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
+  beim Löschen einer benutzten Kostenart wählt man, wohin ihre Fixkosten wechseln.
   - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
     *je Person* (eigener Betrag je Person) oder *aus den Ausgaben*.
   - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich; ein Jahresbetrag zählt je Monat zu einem Zwölftel.

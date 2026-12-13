@@ -168,3 +168,39 @@ function test_extra_income(): void
     same(200, $c->delete("/api/planning/extra/{$r->data()['id']}")->status);
     same(0, plan_month($c, '2026-09')['income_cents']);
 }
+
+function plan_item_category(Client $c, string $name): string
+{
+    return array_column($c->get('/api/planning?year=2026')->data()['items'], 'category', 'name')[$name];
+}
+
+function test_categories_rename_add_delete(): void
+{
+    [$c] = planning_setup();
+    $c->post('/api/planning/items', ['name' => 'Haftpflicht', 'category' => 'Versicherung', 'split' => 'alle', 'amount_cents' => 1000]);
+    $c->post('/api/planning/items', ['name' => 'Kindergeld', 'kind' => 'income', 'category' => 'Wohnen', 'split' => 'alle', 'amount_cents' => 50000]);
+    $list = $c->get('/api/planning/categories')->data()['categories'];
+    $byName = array_column($list, null, 'name');
+    same(1, $byName['Versicherung']['used']);
+    check(!isset($byName['Einkommen']), 'Einkommen ist keine Kostenart der Fixkosten');
+    same('Einkommen', plan_item_category($c, 'Kindergeld'), 'feste Einnahme');
+
+    // umbenennen: Fixkosten ziehen mit
+    same(200, $c->patch('/api/planning/categories/' . $byName['Versicherung']['id'], ['name' => 'Versicherungen'])->status);
+    same('Versicherungen', plan_item_category($c, 'Haftpflicht'));
+    same(409, $c->patch('/api/planning/categories/' . $byName['Auto']['id'], ['name' => 'wohnen'])->status, 'doppelt');
+    same(400, $c->post('/api/planning/categories', ['name' => 'Einkommen'])->status, 'reserviert');
+
+    // ergänzen
+    $new = $c->post('/api/planning/categories', ['name' => 'Haustiere']);
+    same(201, $new->status);
+    check(in_array('Haustiere', $c->get('/api/planning?year=2026')->data()['categories'], true), 'neue Kostenart im Formular');
+
+    // löschen: unbenutzt sofort, benutzt nur mit Ziel
+    same(200, $c->delete('/api/planning/categories/' . $new->data()['id'])->status);
+    same(400, $c->delete('/api/planning/categories/' . $byName['Versicherung']['id'])->status, 'ohne Ziel');
+    $r = $c->delete('/api/planning/categories/' . $byName['Versicherung']['id'] . '?move_to=Divers');
+    same(200, $r->status, $r->body);
+    same('Divers', plan_item_category($c, 'Haftpflicht'));
+    check(!in_array('Versicherungen', $c->get('/api/planning?year=2026')->data()['categories'], true), 'gelöscht');
+}

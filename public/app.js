@@ -8,7 +8,7 @@ import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from ".
 import { listsView } from "./lists.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView } from "./budget.js";
-import { planningView } from "./planung.js";
+import { planningView, categorySettings } from "./planung.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
@@ -254,7 +254,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, await passkeySettings(profile), push);
+      root.append(look, await categorySettings(), await passkeySettings(profile), push);
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

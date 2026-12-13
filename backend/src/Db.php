@@ -156,6 +156,13 @@ final class Db
             sort                INTEGER NOT NULL DEFAULT 0
         );
 
+        -- Kostenarten der Fixkosten (in den Einstellungen änderbar); plan_items.category enthält den Namen
+        CREATE TABLE IF NOT EXISTS plan_categories (
+            id    INTEGER PRIMARY KEY,
+            name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            sort  INTEGER NOT NULL DEFAULT 0
+        );
+
         -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
         CREATE TABLE IF NOT EXISTS salaries (
             profile_id   INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,

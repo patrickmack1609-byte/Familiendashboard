@@ -97,6 +97,53 @@ function monthIn(ym, label) {
 
 const euroInput = (cents, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": label, placeholder: "0,00", value: euroIn(cents) });
 
+/**
+ * Einstellungen: Kostenarten der Fixkosten umbenennen, ergänzen, löschen. Beim Löschen einer benutzten Kostenart
+ * wird gefragt, wohin ihre Fixkosten wechseln.
+ */
+export async function categorySettings() {
+  const box = h("div", { class: "settings-box plan-cats" });
+  const msg = errorBox();
+  const draw = async () => {
+    const { categories } = await api("/planning/categories");
+    msg.hidden = true;
+    const act = async (fn) => { try { await fn(); await draw(); } catch (err) { fail(msg, err.message); } };
+    const rows = categories.map((c) => {
+      const name = h("input", { value: c.name, "aria-label": `Kostenart ${c.name}`, maxlength: 60 });
+      const save = h("button", { type: "button", class: "btn secondary small", hidden: true,
+        onclick: () => act(() => api(`/planning/categories/${c.id}`, { method: "PATCH", body: { name: name.value } })) }, "Speichern");
+      name.addEventListener("input", () => { save.hidden = name.value.trim() === c.name; });
+      name.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !save.hidden) save.click(); });
+      const others = categories.filter((o) => o.id !== c.id);
+      const moveBox = h("div", { class: "cat-move", hidden: true });
+      const del = c.used
+        ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
+          const to = h("select", { "aria-label": "Fixkosten verschieben nach" }, others.map((o) => h("option", { value: o.name }, o.name)));
+          moveBox.replaceChildren(h("span", {}, `${c.used} Fixkosten wechseln zu`), to,
+            h("button", { type: "button", class: "btn small danger",
+              onclick: () => act(() => api(`/planning/categories/${c.id}?move_to=${encodeURIComponent(to.value)}`, { method: "DELETE" })) }, "Löschen"),
+            h("button", { type: "button", class: "btn secondary small", onclick: () => { moveBox.hidden = true; } }, "Abbrechen"));
+          moveBox.hidden = !moveBox.hidden;
+        } }, "Löschen")
+        : confirmButton("Löschen", "Wirklich löschen?", () => act(() => api(`/planning/categories/${c.id}`, { method: "DELETE" })), "btn secondary small");
+      if (!others.length) del.hidden = true;
+      return h("div", { class: "cat-row" },
+        h("div", { class: "cat-line" }, name, h("small", { class: "quiet" }, c.used ? `${c.used} Fixkosten` : "unbenutzt"), save, del),
+        moveBox);
+    });
+    const add = h("input", { placeholder: "Neue Kostenart, z. B. Haustiere", "aria-label": "Neue Kostenart", maxlength: 60 });
+    const addForm = h("form", { class: "cat-line", onsubmit: (ev) => {
+      ev.preventDefault();
+      if (add.value.trim()) act(() => api("/planning/categories", { method: "POST", body: { name: add.value } }));
+    } }, add, h("button", { class: "btn small" }, "＋ Hinzufügen"));
+    box.replaceChildren(h("h2", {}, "🏷️ Kostenarten der Fixkosten"),
+      h("p", { class: "quiet" }, "Umbenennen ändert auch alle Fixkosten dieser Art. Sparquote und Kreditraten rechnen mit den Kostenarten „Sparen“ und „Schuldentilgung“."),
+      ...rows, addForm, msg);
+  };
+  try { await draw(); } catch { return h("div"); }
+  return box;
+}
+
 function errorBox() { return h("p", { class: "error", hidden: true }); }
 function fail(msg, text) { msg.textContent = text; msg.hidden = false; }
 
@@ -383,10 +430,10 @@ function itemRow(ctx, it) {
 }
 
 function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
-  const v = it ?? { name: "", kind: newKind, category: newKind === "income" ? "Einkommen" : "Wohnen", split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
+  const v = it ?? { name: "", kind: newKind, category: newKind === "income" ? "Einkommen" : (data.categories[0] ?? "Divers"), split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
   const name = h("input", { value: v.name, "aria-label": "Bezeichnung" });
   const kind = h("select", {}, h("option", { value: "expense", selected: v.kind === "expense" }, "Ausgabe"), h("option", { value: "income", selected: v.kind === "income" }, "Einnahme"));
-  const cats = [...new Set([...data.categories, ...data.items.map((i) => i.category)])];
+  const cats = [...new Set([...data.categories, ...data.items.filter((i) => i.kind !== "income").map((i) => i.category)])].filter((c) => c !== "Einkommen");
   const category = h("select", {}, cats.map((c) => h("option", { value: c, selected: c === v.category }, c)));
   const split = h("select", {}, Object.entries(SPLITS).map(([k, l]) => h("option", { value: k, selected: k === v.split }, l)));
   const interval = h("select", {}, Object.entries(INTERVALS).map(([k, l]) => h("option", { value: k, selected: k === v.interval }, l)));

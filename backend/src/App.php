@@ -152,6 +152,11 @@ final class App
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
             ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->overview($this->year($r)))],
+            ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
+            ['POST', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json()), 201)],
+            ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->deleteCategory((int) $a['id'], is_string($r->query['move_to'] ?? null) ? $r->query['move_to'] : null))],
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'plan_items', (int) $a['id']))],

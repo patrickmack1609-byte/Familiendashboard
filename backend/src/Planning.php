@@ -17,8 +17,11 @@ final class Planning
 {
     public const SPLITS = ['alle', 'erwachsene', 'auswahl', 'person', 'ausgaben'];
     public const INTERVALS = ['monat' => 1, 'quartal' => 3, 'halbjahr' => 6, 'jahr' => 12];
+    /** Vorgabe für neue Datenbanken; danach in den Einstellungen änderbar (Tabelle plan_categories). */
     public const CATEGORIES = ['Wohnen', 'Versicherung', 'Vorsorge', 'Schuldentilgung', 'Konsum', 'Lebensmittel', 'Auto',
-        'Sparen', 'Pendelkosten', 'Kinder', 'Divers', 'Einkommen'];
+        'Sparen', 'Pendelkosten', 'Kinder', 'Divers'];
+    /** Kostenart der festen Einnahmen (Kindergeld usw.); keine Kostenart der Fixkosten. */
+    public const INCOME_CATEGORY = 'Einkommen';
     private const OUTLOOK_MONTHS = 60;
 
     /** @var list<array<string,mixed>>|null */
@@ -72,7 +75,7 @@ final class Planning
             'today' => $this->today->format('Y-m-d'),
             'year' => $year,
             'profiles' => $this->profiles(),
-            'categories' => self::CATEGORIES,
+            'categories' => array_column($this->categories(), 'name'),
             'expense_categories' => $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll(),
             'items' => $items,
             'scenarios' => $scenarios,
@@ -651,6 +654,13 @@ final class Planning
             throw new HttpError(400, 'Unbekannte Aufschlüsselung oder unbekannter Rhythmus');
         }
         $category = trim((string) ($b['category'] ?? 'Divers')) ?: 'Divers';
+        if ($kind === 'income') {
+            $category = self::INCOME_CATEGORY;
+        } elseif (mb_strlen($category) > 60) {
+            throw new HttpError(400, 'Kostenart zu lang (höchstens 60 Zeichen)');
+        } else {
+            $category = $this->ensureCategory($category);
+        }
         $ids = array_map(fn ($p) => (int) $p['id'], $this->profiles());
         $amounts = [];
         foreach ((array) ($b['amounts'] ?? []) as $pid => $cents) {
@@ -690,6 +700,132 @@ final class Planning
         $stmt = $this->pdo->prepare('SELECT * FROM plan_items WHERE id = ?');
         $stmt->execute([$id]);
         return $this->itemOut($stmt->fetch());
+    }
+
+    // --- Kostenarten ------------------------------------------------------------------
+
+    /**
+     * Kostenarten der Fixkosten mit Anzahl der Fixkosten je Art. Beim ersten Aufruf mit der Vorgabe
+     * und den Kostenarten bestehender Fixkosten gefüllt.
+     * @return list<array{id:int,name:string,used:int}>
+     */
+    public function categories(): array
+    {
+        if (!(int) $this->pdo->query('SELECT COUNT(*) FROM plan_categories')->fetchColumn()) {
+            $names = self::CATEGORIES;
+            $stmt = $this->pdo->prepare("SELECT DISTINCT category FROM plan_items WHERE kind = 'expense' ORDER BY sort, id");
+            $stmt->execute();
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $n) {
+                if (!in_array(mb_strtolower($n), array_map('mb_strtolower', $names), true)) {
+                    $names[] = $n;
+                }
+            }
+            $ins = $this->pdo->prepare('INSERT OR IGNORE INTO plan_categories (name, sort) VALUES (?, ?)');
+            foreach ($names as $i => $n) {
+                $ins->execute([$n, $i + 1]);
+            }
+        }
+        $rows = $this->pdo->query("SELECT c.id, c.name, (SELECT COUNT(*) FROM plan_items i WHERE i.kind = 'expense' AND i.category = c.name COLLATE NOCASE) AS used
+            FROM plan_categories c ORDER BY c.sort, c.id")->fetchAll();
+        return array_map(fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'used' => (int) $r['used']], $rows);
+    }
+
+    /** Neue Kostenart anlegen oder umbenennen; beim Umbenennen ziehen die Fixkosten mit. */
+    public function saveCategory(array $b, ?int $id = null): array
+    {
+        $name = $this->categoryName($b['name'] ?? '');
+        $this->categories();
+        $same = $this->pdo->prepare('SELECT id FROM plan_categories WHERE name = ? COLLATE NOCASE');
+        $same->execute([$name]);
+        $other = $same->fetchColumn();
+        if ($other !== false && (int) $other !== $id) {
+            throw new HttpError(409, "Die Kostenart „{$name}“ gibt es schon");
+        }
+        if ($id === null) {
+            $sort = (int) $this->pdo->query('SELECT COALESCE(MAX(sort), 0) + 1 FROM plan_categories')->fetchColumn();
+            $this->pdo->prepare('INSERT INTO plan_categories (name, sort) VALUES (?, ?)')->execute([$name, $sort]);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            $old = $this->category($id);
+            $this->pdo->beginTransaction();
+            $this->pdo->prepare('UPDATE plan_categories SET name = ? WHERE id = ?')->execute([$name, $id]);
+            $this->pdo->prepare("UPDATE plan_items SET category = ? WHERE kind = 'expense' AND category = ? COLLATE NOCASE")->execute([$name, $old]);
+            $this->pdo->commit();
+        }
+        foreach ($this->categories() as $c) {
+            if ($c['id'] === $id) {
+                return $c;
+            }
+        }
+        throw new HttpError(404, 'Kostenart nicht gefunden');
+    }
+
+    /** Kostenart löschen; ihre Fixkosten wandern zu move_to (nötig, wenn noch Fixkosten dazugehören). */
+    public function deleteCategory(int $id, ?string $moveTo): array
+    {
+        $old = $this->category($id);
+        $list = $this->categories();
+        if (count($list) <= 1) {
+            throw new HttpError(400, 'Mindestens eine Kostenart muss bleiben');
+        }
+        $used = 0;
+        foreach ($list as $c) {
+            if ($c['id'] === $id) {
+                $used = $c['used'];
+            }
+        }
+        $target = null;
+        if ($used) {
+            foreach ($list as $c) {
+                if ($c['id'] !== $id && mb_strtolower($c['name']) === mb_strtolower(trim((string) $moveTo))) {
+                    $target = $c['name'];
+                }
+            }
+            if ($target === null) {
+                throw new HttpError(400, "Zu „{$old}“ gehören noch {$used} Fixkosten: bitte angeben, zu welcher Kostenart sie wechseln");
+            }
+        }
+        $this->pdo->beginTransaction();
+        if ($target !== null) {
+            $this->pdo->prepare("UPDATE plan_items SET category = ? WHERE kind = 'expense' AND category = ? COLLATE NOCASE")->execute([$target, $old]);
+        }
+        $this->pdo->prepare('DELETE FROM plan_categories WHERE id = ?')->execute([$id]);
+        $this->pdo->commit();
+        return ['deleted' => $id, 'moved' => $used, 'to' => $target];
+    }
+
+    private function category(int $id): string
+    {
+        $stmt = $this->pdo->prepare('SELECT name FROM plan_categories WHERE id = ?');
+        $stmt->execute([$id]);
+        $name = $stmt->fetchColumn();
+        if ($name === false) {
+            throw new HttpError(404, 'Kostenart nicht gefunden');
+        }
+        return (string) $name;
+    }
+
+    private function categoryName(mixed $raw): string
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', (string) $raw) ?? '');
+        if ($name === '' || mb_strlen($name) > 60) {
+            throw new HttpError(400, 'Name der Kostenart nötig (höchstens 60 Zeichen)');
+        }
+        if (mb_strtolower($name) === mb_strtolower(self::INCOME_CATEGORY)) {
+            throw new HttpError(400, "„" . self::INCOME_CATEGORY . "“ ist für feste Einnahmen reserviert");
+        }
+        return $name;
+    }
+
+    /** Kostenart eines Fixkosten-Postens: bekannte in ihrer Schreibweise, unbekannte (z. B. beim Import) neu anlegen. */
+    private function ensureCategory(string $name): string
+    {
+        foreach ($this->categories() as $c) {
+            if (mb_strtolower($c['name']) === mb_strtolower($name)) {
+                return $c['name'];
+            }
+        }
+        return $this->saveCategory(['name' => $name])['name'];
     }
 
     public function saveSalary(int $profileId, string $ym, array $b): array

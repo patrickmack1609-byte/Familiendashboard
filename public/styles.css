@@ -870,3 +870,10 @@ progress { accent-color: var(--accent); }
 .scan-stage { min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 8px; }
 .scan-stage canvas, .scan-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
 .scan-bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+
+/* Einstellungen: Kostenarten der Fixkosten */
+.plan-cats .cat-row { border-top: 1px solid var(--line); padding: 8px 0; }
+.plan-cats .cat-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plan-cats .cat-line input { flex: 1 1 160px; min-width: 0; }
+.plan-cats form.cat-line { border-top: 1px solid var(--line); padding-top: 10px; }
+.plan-cats .cat-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
