@@ -432,7 +432,8 @@ function itemRow(ctx, it) {
 function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const v = it ?? { name: "", kind: newKind, category: newKind === "income" ? "Einkommen" : (data.categories[0] ?? "Divers"), split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
   const name = h("input", { value: v.name, "aria-label": "Bezeichnung" });
-  const kind = h("select", {}, h("option", { value: "expense", selected: v.kind === "expense" }, "Ausgabe"), h("option", { value: "income", selected: v.kind === "income" }, "Einnahme"));
+  // Art steht fest: Fixkosten sind Ausgaben, feste Einnahmen werden im Reiter „Einnahmen“ angelegt
+  const kind = { value: v.kind === "income" ? "income" : "expense" };
   const cats = [...new Set([...data.categories, ...data.items.filter((i) => i.kind !== "income").map((i) => i.category)])].filter((c) => c !== "Einkommen");
   const category = h("select", {}, cats.map((c) => h("option", { value: c, selected: c === v.category }, c)));
   const split = h("select", {}, Object.entries(SPLITS).map(([k, l]) => h("option", { value: k, selected: k === v.split }, l)));
@@ -458,9 +459,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     catRow.hidden = s !== "ausgaben";
   };
   const catField = field("Kostenart", category);
-  const syncKind = () => { catField.hidden = kind.value === "income"; };
-  kind.addEventListener("change", syncKind);
-  syncKind();
+  catField.hidden = kind.value === "income";
   split.addEventListener("change", sync);
   sync();
   const msg = errorBox();
@@ -480,7 +479,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     } catch (err) { fail(msg, err.message); }
   };
   return h("form", { class: "receipt-review plan-form", onsubmit: save },
-    field("Bezeichnung", name), field("Art", kind), catField, field("Aufteilung", split), field("Rhythmus", interval),
+    field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval),
     amountRow, personRows, pickRow, catRow,
     field("Kredit", loan, "Rate endet, wenn der Kredit abbezahlt ist"), field("ab", from), field("bis", to), field("Notiz", note), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
