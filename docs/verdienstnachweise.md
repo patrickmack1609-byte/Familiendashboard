@@ -7,14 +7,16 @@ der Nachweis liegt als PDF auf dem Server.**
 | Weg | Für wen | Was passiert |
 |---|---|---|
 | **📄 PDF hochladen** | Abrechnung als Datei (Firmenportal, Mail) | Text wird im Browser gelesen (PDF.js), Vorschlag prüfen, *Speichern und eintragen*. Die PDF bleibt unverändert. |
-| **📷 Ausdruck fotografieren** | Abrechnung auf Papier | Kamera in der App, bei Bedarf *＋ weitere Seite* (bis 6). Texterkennung auf dem Handy (Tesseract), Vorschlag prüfen. Auf dem Server werden die Fotos zu **einer PDF** (je Foto eine Seite in A4-Breite, Foto unverändert eingebettet). |
+| **📷 Ausdruck fotografieren** | Abrechnung auf Papier | Kamera in der App; das Blatt wird gefunden, du prüfst die Ecken (verschiebbar), die App zieht es gerade, gleicht Schatten aus und dreht es aufrecht. Bei Bedarf *＋ weitere Seite* (bis 6). Texterkennung auf dem Handy (Tesseract), Vorschlag prüfen. Auf dem Server werden die Fotos zu **einer PDF** (je Foto eine Seite in A4-Breite, Foto unverändert eingebettet). |
 | **✉️ per Mail** | Abrechnung als PDF im Firmen-Postfach | PDF an das Lohn-Postfach eurer Domain weiterleiten. Die App holt sie ab, liest sie und trägt sie **automatisch** ein, wenn Brutto, Netto und Monat sicher erkannt sind. Sonst steht der Nachweis unter **Bitte prüfen**. |
 
 Erkannt werden die üblichen Zeilen (DATEV, Lexware, SAP, Sage …):
 
 - **Brutto**: *Gesamt-Brutto*, *Gesamtbrutto*, *Brutto gesamt*, *Bruttobezüge* … (erste Zahl der Zeile = Monatswert, nicht der Jahreswert)
-- **Netto**: der **Auszahlungsbetrag** bzw. die *Überweisung* (das, was aufs Konto kommt). Steht auch ein anderer
-  *Netto-Verdienst* da (z. B. wegen VWL oder Dienstwagen), zeigt die App beide zum Antippen.
+- **Netto**: der **Auszahlungsbetrag** bzw. die *Überweisung* (das, was aufs Konto kommt). Steht auch ein anderes
+  *gesetzliches Netto* / *Netto-Verdienst* da (z. B. wegen VWL, Dienstwagen, Erstattungen), wählst du, was zählt
+  („Als Netto zählt“); die Wahl merkt sich das Gerät, auch für automatisch eingetragene Mails.
+- **Rückrechnungen** für frühere Monate (Differenzdarstellung) und Jahreswerte werden nicht genommen.
 - **Monat**: *Abrechnungsmonat November 2026*, *Abrechnungszeitraum 01.11.2026 – 30.11.2026*, *11/2026* …
 - **Person**: bei Mails über die Absender-Adresse, sonst über den Vornamen im Text (nur wenn genau einer passt), sonst auswählen.
 
@@ -30,7 +32,8 @@ data/verdienstnachweise/
 └── Eingang/2026-12-03_Verdienstnachweis.pdf           per Mail, Monat oder Person noch unbekannt
 ```
 
-Wird Person oder Monat beim Prüfen geändert, wird die Datei umbenannt bzw. verschoben. Verdienstnachweise werden nicht
+Gespeicherte Nachweise lassen sich jederzeit antippen und ändern (Person, Monat, Brutto, Netto) oder löschen.
+Wird Person oder Monat geändert, wird die Datei umbenannt bzw. verschoben. Verdienstnachweise werden nicht
 automatisch gelöscht (Rente, Elterngeld, Kredite). Löschen eines Nachweises lässt das eingetragene Gehalt stehen.
 Der Pi sichert sie jede Nacht mit, in `Verdienstnachweise/` (siehe [backup-pi.md](backup-pi.md)).
 
