@@ -148,6 +148,9 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            ['GET', '#^/budget/categories$#', fn () => $this->listCategories($auth)],
+            ['PATCH', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->updateCategory($r, $auth, (int) $a['id'])],
+            ['DELETE', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->deleteCategory($r, $auth, (int) $a['id'])],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Essensplan
@@ -1047,6 +1050,75 @@ final class App
     }
 
     // --- Belege-Archiv ------------------------------------------------------------------
+
+    /** Kategorien der Ausgaben mit Limit (0 = kein Limit) und Anzahl Einträge. */
+    private function listCategories(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json($this->rows(
+            'SELECT c.id, c.name, c.monthly_limit_cents, (SELECT COUNT(*) FROM expenses e WHERE e.category_id = c.id) AS used
+             FROM budget_categories c ORDER BY c.id'));
+    }
+
+    /** Umbenennen und/oder Limit ändern; leeres Limit (null) = kein Limit. Belege werden mit umbenannt. */
+    private function updateCategory(Request $r, Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        if (!$this->rows('SELECT 1 FROM budget_categories WHERE id = ?', [$id])) {
+            throw new HttpError(404, 'Kategorie nicht gefunden');
+        }
+        $body = $r->json();
+        if (array_key_exists('monthly_limit_cents', $body)) {
+            $limit = $body['monthly_limit_cents'] === null ? 0 : filter_var($body['monthly_limit_cents'], FILTER_VALIDATE_INT);
+            if ($limit === false || $limit < 0) {
+                throw new HttpError(400, 'Limit muss eine ganze Zahl >= 0 sein');
+            }
+            $this->pdo->prepare('UPDATE budget_categories SET monthly_limit_cents = ? WHERE id = ?')->execute([$limit, $id]);
+        }
+        if (array_key_exists('name', $body)) {
+            $name = $this->str($body['name']);
+            if ($name === '') {
+                throw new HttpError(400, 'Name fehlt');
+            }
+            try {
+                $this->pdo->prepare('UPDATE budget_categories SET name = ? WHERE id = ?')->execute([$name, $id]);
+            } catch (\PDOException $e) {
+                if (str_contains($e->getMessage(), 'UNIQUE')) {
+                    throw new HttpError(409, 'Kategorie gibt es schon');
+                }
+                throw $e;
+            }
+            $this->syncCategoryReceipts($id);
+        }
+        return Response::json($this->rows('SELECT id, name, monthly_limit_cents FROM budget_categories WHERE id = ?', [$id])[0]);
+    }
+
+    /** Löschen; mit Einträgen nur mit ?move_to=ID (die Einträge wechseln dorthin, nichts geht verloren). */
+    private function deleteCategory(Request $r, Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        if (!$this->rows('SELECT 1 FROM budget_categories WHERE id = ?', [$id])) {
+            throw new HttpError(404, 'Kategorie nicht gefunden');
+        }
+        $used = (int) $this->rows('SELECT COUNT(*) AS n FROM expenses WHERE category_id = ?', [$id])[0]['n'];
+        if ($used) {
+            $to = (int) ($r->query['move_to'] ?? 0);
+            if ($to === $id || !$this->rows('SELECT 1 FROM budget_categories WHERE id = ?', [$to])) {
+                throw new HttpError(409, "Die Kategorie hat $used Einträge: bitte angeben, wohin sie wechseln");
+            }
+            $this->pdo->prepare('UPDATE expenses SET category_id = ? WHERE category_id = ?')->execute([$to, $id]);
+            $this->syncCategoryReceipts($to);
+        }
+        $this->pdo->prepare('DELETE FROM budget_categories WHERE id = ?')->execute([$id]);
+        return Response::json(['ok' => true, 'moved' => $used]);
+    }
+
+    private function syncCategoryReceipts(int $categoryId): void
+    {
+        foreach ($this->rows('SELECT id FROM expenses WHERE category_id = ?', [$categoryId]) as $e) {
+            $this->receipts()->sync((int) $e['id']);
+        }
+    }
 
     private function receipts(): Receipts
     {

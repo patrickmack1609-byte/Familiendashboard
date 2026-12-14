@@ -792,3 +792,15 @@ progress { accent-color: var(--accent); }
 .wk-bar .wk-range { margin-left: auto; }
 .wk-bar .wk-range + .wk-new { margin-left: 0; }
 .wk-phone.month .k-month { height: 100%; }
+
+/* Einstellungen: Kategorien der Ausgaben mit Limit */
+.exp-cats .cat-row { display: grid; grid-template-columns: 1fr 9em; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: end; }
+.exp-cats label { display: grid; gap: 3px; min-width: 0; }
+.exp-cats label span { font-size: .8rem; }
+.exp-cats input { width: 100%; min-width: 0; }
+.exp-cat-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.exp-cat-actions small { margin-right: auto; }
+.exp-cats .cat-move { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.exp-cat-add { display: grid; grid-template-columns: 1fr 9em; gap: 6px 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.exp-cat-add button { grid-column: 1 / -1; justify-self: end; }
+@media (max-width: 380px) { .exp-cats .cat-row, .exp-cat-add { grid-template-columns: 1fr; } }

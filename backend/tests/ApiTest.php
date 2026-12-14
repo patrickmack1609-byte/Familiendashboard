@@ -193,3 +193,30 @@ function test_profile_photo_only_for_logged_in_devices(): void
     same('image/svg+xml', $r->headers['Content-Type']);
     check(str_contains($r->headers['Content-Security-Policy'], "default-src 'none'"), 'CSP für SVG');
 }
+
+function test_budget_categories_edit_limit_rename_delete(): void
+{
+    $c = client()->asParent();
+    $cats = array_column($c->get('/api/budget/categories')->data(), null, 'name');
+    $dro = $cats['Drogerie']['id'];
+    $frei = $cats['Freizeit']['id'];
+    $c->post('/api/budget/expenses', ['category_id' => $dro, 'amount_cents' => 450, 'spent_on' => '2026-12-02']);
+    same(1, (int) array_column($c->get('/api/budget/categories')->data(), 'used', 'name')['Drogerie']);
+    // Limit ändern und entfernen (null = kein Limit): ohne Limit keine Warnung
+    same(9000, $c->patch("/api/budget/categories/$dro", ['monthly_limit_cents' => 9000])->data()['monthly_limit_cents']);
+    same(0, $c->patch("/api/budget/categories/$dro", ['monthly_limit_cents' => null])->data()['monthly_limit_cents']);
+    $sum = array_column($c->get('/api/budget?month=2026-12')->data()['categories'], null, 'name')['Drogerie'];
+    same([0, false], [$sum['monthly_limit_cents'], $sum['warning']]);
+    same(400, $c->patch("/api/budget/categories/$dro", ['monthly_limit_cents' => -5])->status);
+    // Umbenennen, doppelte Namen abgelehnt
+    same('Drogerie & Bad', $c->patch("/api/budget/categories/$dro", ['name' => 'Drogerie & Bad'])->data()['name']);
+    same(409, $c->patch("/api/budget/categories/$dro", ['name' => 'Freizeit'])->status);
+    // Löschen mit Einträgen nur mit Ziel; die Einträge bleiben erhalten
+    same(409, $c->delete("/api/budget/categories/$dro")->status);
+    same(['ok' => true, 'moved' => 1], $c->delete("/api/budget/categories/$dro?move_to=$frei")->data());
+    same(1, count($c->get("/api/budget/expenses?month=2026-12&category_id=$frei")->data()));
+    $leer = $c->post('/api/budget/categories', ['name' => 'Leer', 'monthly_limit_cents' => 0])->data()['id'];
+    same(['ok' => true, 'moved' => 0], $c->delete("/api/budget/categories/$leer")->data());
+    same(404, $c->delete("/api/budget/categories/$leer")->status);
+    same(403, client()->asChild()->get('/api/budget/categories')->status);
+}
