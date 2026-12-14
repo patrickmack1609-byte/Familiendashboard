@@ -985,3 +985,5 @@ progress { accent-color: var(--accent); }
 }
 /* Namen nur an Silben/Wortfugen trennen (weiche Trennstriche), nicht mitten im Wort */
 .item-main > span:first-child, .plan .expense-tap .what { overflow-wrap: break-word; hyphens: manual; }
+.plan-cats .limit-line > span:first-child { flex: 1 1 8em; min-width: 0; }
+.plan-cats .limit-line input { flex: 0 1 7em; text-align: right; }

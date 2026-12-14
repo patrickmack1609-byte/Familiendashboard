@@ -150,6 +150,33 @@ export async function categorySettings() {
   return box;
 }
 
+/** Einstellungen: Monatslimit je Ausgaben-Kategorie; leer = kein Limit (dann zeigt „Ausgaben“ keines an). */
+export async function expenseLimitSettings() {
+  const box = h("div", { class: "settings-box plan-cats" });
+  const msg = errorBox();
+  const draw = async () => {
+    const { categories } = await api("/budget");
+    msg.hidden = true;
+    const rows = categories.map((c) => {
+      const inp = euroInput(c.monthly_limit_cents || null, `Limit ${c.name}`);
+      inp.placeholder = "kein Limit";
+      const save = h("button", { type: "button", class: "btn secondary small", hidden: true, onclick: async () => {
+        const cents = parseEuro(inp.value);
+        if (Number.isNaN(cents) || (cents ?? 0) < 0) return fail(msg, `Bitte das Limit für „${c.name}“ prüfen.`);
+        try { await api(`/budget/categories/${c.id}`, { method: "PATCH", body: { monthly_limit_cents: cents ?? 0 } }); await draw(); } catch (err) { fail(msg, err.message); }
+      } }, "Speichern");
+      inp.addEventListener("input", () => { save.hidden = (parseEuro(inp.value) ?? 0) === (c.monthly_limit_cents ?? 0); });
+      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !save.hidden) save.click(); });
+      return h("div", { class: "cat-row" }, h("div", { class: "cat-line limit-line" }, h("span", {}, c.name), inp, h("small", { class: "quiet" }, "€ / Monat"), save));
+    });
+    box.replaceChildren(h("h2", {}, "💶 Limits der Ausgaben"),
+      h("p", { class: "quiet" }, "Monatslimit je Kategorie in „Ausgaben“. Leer lassen = kein Limit, dann zeigt „Ausgaben“ dort nur den Betrag."),
+      ...rows, msg);
+  };
+  try { await draw(); } catch { return h("div"); }
+  return box;
+}
+
 /** „15.01., 15.04., 15.07., 15.10.“: alle Abbuchungen im Jahr ab Tag d im Monat m, Rhythmus n Monate. */
 function dueDates(n, d, m) {
   const out = [];

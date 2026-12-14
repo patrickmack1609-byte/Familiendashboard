@@ -76,8 +76,9 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       if (open) await entries(c, box);
     } },
       h("strong", {}, h("span", { class: "chev", "aria-hidden": "true" }, c.id === openCat ? "▾" : "▸"), " ", c.name),
-      h("div", { class: "meta" }, `${euro(c.spent_cents)} von ${euro(c.monthly_limit_cents)}`, c.warning ? " · ⚠️ über 80 %" : ""),
-      h("div", { class: `bar ${c.warning ? "warn" : ""}` }, h("span", { style: `width:${Math.min(100, c.ratio * 100)}%` })));
+      // ohne Limit (Einstellungen) nur der Betrag, ohne „von …“ und ohne Balken
+      h("div", { class: "meta" }, c.monthly_limit_cents ? `${euro(c.spent_cents)} von ${euro(c.monthly_limit_cents)}` : euro(c.spent_cents), c.warning ? " · ⚠️ über 80 %" : ""),
+      c.monthly_limit_cents ? h("div", { class: `bar ${c.warning ? "warn" : ""}` }, h("span", { style: `width:${Math.min(100, c.ratio * 100)}%` })) : null);
     if (c.id === openCat) entries(c, box);
     return h("div", { class: "row cat-row" }, h("div", { class: "main" }, head, box));
   };
@@ -87,7 +88,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
     note,
     h("div", { class: "month-nav" },
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat zurück", onclick: () => again({ month: shiftMonth(summary.month, -1), openCat: null }) }, "‹"),
-      h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), ` von ${euro(summary.total_limit_cents)} im ${monthName(summary.month)}`),
+      h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), summary.total_limit_cents ? ` von ${euro(summary.total_limit_cents)} im ${monthName(summary.month)}` : ` im ${monthName(summary.month)}`),
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat vor", onclick: () => again({ month: shiftMonth(summary.month, 1), openCat: null }) }, "›")),
     thisMonth ? form : h("p", { class: "quiet" }, "Neue Ausgaben werden im aktuellen Monat erfasst."),
     kitchen ? null : receiptBox(summary.categories, async (saved) => {

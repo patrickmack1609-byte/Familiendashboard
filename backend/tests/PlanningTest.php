@@ -251,6 +251,22 @@ function test_due_date_full_amount_in_debit_month(): void
     same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
 }
 
+function test_expense_limit_in_settings(): void
+{
+    [$c] = planning_setup();
+    $cat = $c->get('/api/budget')->data()['categories'][0];
+    $r = $c->patch('/api/budget/categories/' . $cat['id'], ['monthly_limit_cents' => 12345]);
+    same(200, $r->status, $r->body);
+    same(12345, (int) $r->data()['monthly_limit_cents']);
+    $c->post('/api/budget/expenses', ['category_id' => $cat['id'], 'amount_cents' => 50000, 'spent_on' => date('Y-m-d')]);
+    $c->patch('/api/budget/categories/' . $cat['id'], ['monthly_limit_cents' => null]);   // leer = kein Limit
+    $row = array_values(array_filter($c->get('/api/budget')->data()['categories'], fn ($x) => $x['id'] === $cat['id']))[0];
+    same(0, (int) $row['monthly_limit_cents']);
+    same(false, $row['warning'], 'ohne Limit keine Warnung');
+    same(400, $c->patch('/api/budget/categories/' . $cat['id'], ['monthly_limit_cents' => -5])->status);
+    same(404, $c->patch('/api/budget/categories/99999', ['monthly_limit_cents' => 5])->status);
+}
+
 function test_loan_repaid_this_year(): void
 {
     [$c] = planning_setup();   // heute: 10.12.2026

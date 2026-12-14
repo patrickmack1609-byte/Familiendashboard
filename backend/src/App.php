@@ -152,6 +152,7 @@ final class App
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
+            ['PATCH', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->setCategoryLimit($r, $auth, (int) $a['id'])],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
             ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
                 $this->ensurePlanExports();   // abgeschlossene Monate/Jahre als Excel ablegen (kein Cron auf Strato Basic)
@@ -986,7 +987,7 @@ final class App
             $limit = (int) $c['monthly_limit_cents'];
             $c['spent_cents'] = (int) $c['spent_cents'];
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
-            $c['warning'] = $c['ratio'] >= 0.8;
+            $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1103,6 +1104,23 @@ final class App
             throw $e;
         }
         return Response::json(['id' => (int) $this->pdo->lastInsertId(), 'name' => $name, 'monthly_limit_cents' => $limit], 201);
+    }
+
+    /** Monatslimit einer Ausgaben-Kategorie (Einstellungen); 0 oder leer = kein Limit. */
+    private function setCategoryLimit(Request $r, Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        $raw = $r->json()['monthly_limit_cents'] ?? null;
+        $limit = $raw === null || $raw === '' ? 0 : filter_var($raw, FILTER_VALIDATE_INT);
+        if ($limit === false || $limit < 0) {
+            throw new HttpError(400, 'Limit muss ein Betrag ab 0 sein (leer = kein Limit)');
+        }
+        $stmt = $this->pdo->prepare('UPDATE budget_categories SET monthly_limit_cents = ? WHERE id = ?');
+        $stmt->execute([$limit, $id]);
+        if (!$stmt->rowCount() && !$this->rows('SELECT id FROM budget_categories WHERE id = ?', [$id])) {
+            throw new HttpError(404, 'Kategorie nicht gefunden');
+        }
+        return Response::json($this->rows('SELECT id, name, monthly_limit_cents FROM budget_categories WHERE id = ?', [$id])[0]);
     }
 
     // --- Budgetplanung --------------------------------------------------------------------
