@@ -144,6 +144,13 @@ export async function categorySettings() {
   return box;
 }
 
+/** „15.01., 15.04., 15.07., 15.10.“: alle Abbuchungen im Jahr ab Tag d im Monat m, Rhythmus n Monate. */
+function dueDates(n, d, m) {
+  const out = [];
+  for (let k = 0; k < 12 / n; k++) out.push(((m - 1 + k * n) % 12) + 1);
+  return out.sort((a, b) => a - b).map((x) => `${String(d).padStart(2, "0")}.${String(x).padStart(2, "0")}.`).join(", ");
+}
+
 function errorBox() { return h("p", { class: "error", hidden: true }); }
 function fail(msg, text) { msg.textContent = text; msg.hidden = false; }
 
@@ -378,7 +385,7 @@ function itemsView(root, ctx) {
   const addBox = h("div", { hidden: true });
   const expenses = data.items.filter((it) => it.kind !== "income");
   root.append(
-    h("p", { class: "quiet" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Jahresbeträge zählen je Monat zu einem Zwölftel. "
+    h("p", { class: "quiet" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Vierteljährliche, halbjährliche und jährliche Beträge zählen mit Abbuchungsdatum voll im Monat der Abbuchung, ohne Datum anteilig je Monat. "
       + "Fixkosten „aus den Ausgaben“ (Lebensmittel, Konsum) nehmen jeden Monat die erfassten Ausgaben, für die Zukunft den Plan. "
       + "Feste Einnahmen wie Kindergeld stehen im Reiter „Einnahmen“."),
     h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Fixkosten"),
@@ -430,6 +437,7 @@ function itemRow(ctx, it) {
     } },
       h("span", { class: "what" }, h("strong", {}, it.name), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
+        it.due_date ? h("span", { class: "tag" }, `📅 ${dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.split("-").map(Number).reverse())}`) : null,
         loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),
     h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
@@ -454,6 +462,24 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const to = monthIn(v.to_month, "bis Monat");
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
   const amountRow = field("Betrag", amount, "gesamt je Rhythmus");
+  // Abbuchung (nur vierteljährlich/halbjährlich/jährlich): Tag + Monat, danach läuft der Rhythmus von selbst weiter
+  const [dueM, dueD] = v.due_date ? v.due_date.split("-").map(Number) : [0, 0];
+  const dueDay = h("select", { "aria-label": "Abbuchung Tag" }, h("option", { value: "" }, "Tag"),
+    Array.from({ length: 31 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === dueD }, `${String(i + 1).padStart(2, "0")}.`)));
+  const dueMonth = h("select", { "aria-label": "Abbuchung Monat" }, h("option", { value: "" }, "Monat"),
+    MONTHS.map((m, i) => h("option", { value: i + 1, selected: i + 1 === dueM }, m)));
+  const dueHint = h("small", { class: "quiet" });
+  const dueRow = h("div", { class: "field" }, h("span", {}, "Abbuchung am"), h("div", { class: "due-field" }, dueDay, dueMonth), dueHint);
+  const syncDue = () => {
+    dueRow.hidden = interval.value === "monat";
+    const n = { quartal: 3, halbjahr: 6, jahr: 12 }[interval.value];
+    const d = Number(dueDay.value), m = Number(dueMonth.value);
+    dueHint.textContent = !d || !m
+      ? "Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt."
+      : `Voller Betrag in den Monaten der Abbuchung: ${dueDates(n, d, m)}.`;
+  };
+  for (const el of [interval, dueDay, dueMonth]) el.addEventListener("change", syncDue);
+  syncDue();
   const personRows = h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id])));
   const pickRow = h("div", { class: "chips" }, data.profiles.map((p) => h("label", { class: "check" }, checks[p.id], p.name)));
   const catRow = h("div", {}, h("p", { class: "quiet" }, "Kategorien aus „Ausgaben“; die Beträge je Person oben sind der Plan."),
@@ -475,6 +501,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
     const body = { name: name.value.trim(), kind: kind.value, category: kind.value === "income" ? (v.kind === "income" ? v.category : "Einkommen") : category.value, split: split.value, interval: interval.value,
+      due_date: interval.value !== "monat" && dueDay.value && dueMonth.value ? `${dueDay.value}.${dueMonth.value}.` : null,
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
       expense_categories: Object.entries(expCats).filter(([, c]) => c.checked).map(([id]) => Number(id)),
@@ -486,7 +513,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     } catch (err) { fail(msg, err.message); }
   };
   return h("form", { class: "receipt-review plan-form", onsubmit: save },
-    field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval),
+    field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval), dueRow,
     amountRow, personRows, pickRow, catRow,
     field("ab", from), field("bis", to), field("Notiz", note), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),

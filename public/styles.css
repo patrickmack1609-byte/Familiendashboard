@@ -877,3 +877,5 @@ progress { accent-color: var(--accent); }
 .plan-cats .cat-line input { flex: 1 1 160px; min-width: 0; }
 .plan-cats form.cat-line { border-top: 1px solid var(--line); padding-top: 10px; }
 .plan-cats .cat-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.due-field { display: flex; gap: 8px; }
+.due-field select { flex: 1 1 0; min-width: 0; }

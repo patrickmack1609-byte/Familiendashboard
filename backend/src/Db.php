@@ -153,7 +153,8 @@ final class Db
             from_month          TEXT,                         -- JJJJ-MM, leer = immer
             to_month            TEXT,
             note                TEXT NOT NULL DEFAULT '',
-            sort                INTEGER NOT NULL DEFAULT 0
+            sort                INTEGER NOT NULL DEFAULT 0,
+            due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich; leer = auf die Monate verteilt
         );
 
         -- Kostenarten der Fixkosten (in den Einstellungen änderbar); plan_items.category enthält den Namen
@@ -461,6 +462,10 @@ final class Db
         if (in_array('loans', $tables, true)
             && !in_array('capitalize', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE loans ADD COLUMN capitalize INTEGER NOT NULL DEFAULT 0');
+        }
+        if (in_array('plan_items', $tables, true)
+            && !in_array('due_date', array_column($pdo->query('PRAGMA table_info(plan_items)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE plan_items ADD COLUMN due_date TEXT');
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

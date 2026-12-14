@@ -17,7 +17,10 @@ Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am 
   beim Löschen einer benutzten Kostenart wählt man, wohin ihre Fixkosten wechseln.
   - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
     *je Person* (eigener Betrag je Person) oder *aus den Ausgaben*.
-  - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich; ein Jahresbetrag zählt je Monat zu einem Zwölftel.
+  - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich. Mit **Abbuchung am** (TT.MM., z. B. 15.01.) zählt
+    der volle Betrag nur im Monat der Abbuchung, der Rhythmus läuft von dort weiter (vierteljährlich: 15.01., 15.04.,
+    15.07., 15.10.). Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt (Jahresbetrag je Monat ein Zwölftel).
+    Import-Feld: `"abbuchung": "01.11."`.
   - *aus den Ausgaben* (Lebensmittel, Konsum): je Monat die Summe der gewählten Ausgaben-Kategorien, verteilt im
     Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.

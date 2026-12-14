@@ -217,3 +217,27 @@ function test_categories_rename_add_delete(): void
     same('Divers', plan_item_category($c, 'Haftpflicht'));
     check(!in_array('Versicherungen', $c->get('/api/planning?year=2026')->data()['categories'], true), 'gelöscht');
 }
+
+function test_due_date_full_amount_in_debit_month(): void
+{
+    [$c] = planning_setup();
+    // jährlich am 01.11.: voller Betrag im November, sonst nichts
+    $r = $c->post('/api/planning/items', ['name' => 'Kfz-Steuer', 'category' => 'Auto', 'split' => 'erwachsene', 'interval' => 'jahr',
+        'amount_cents' => 24000, 'due_date' => '01.11.']);
+    same(201, $r->status, $r->body);
+    same('11-01', $r->data()['due_date']);
+    same(24000, plan_month($c, '2026-11')['expense_cents']);
+    same(0, plan_month($c, '2026-10')['expense_cents']);
+    // vierteljährlich ab 15.02.: Feb, Mai, Aug, Nov (auch über den Jahreswechsel)
+    $q = $c->post('/api/planning/items', ['name' => 'Wasser', 'category' => 'Wohnen', 'split' => 'alle', 'interval' => 'quartal',
+        'amount_cents' => 9000, 'due_date' => '15.02.'])->data();
+    same(9000, plan_month($c, '2026-05')['expense_cents']);
+    same(0, plan_month($c, '2026-06')['expense_cents']);
+    same(9000 + 24000, plan_month($c, '2026-11')['expense_cents']);
+    same(9000, plan_month($c, '2027-02')['expense_cents']);
+    // ohne Datum wie bisher auf die Monate verteilt; monatlich ignoriert das Datum
+    $c->patch('/api/planning/items/' . $q['id'], ['name' => 'Wasser', 'category' => 'Wohnen', 'split' => 'alle', 'interval' => 'quartal', 'amount_cents' => 9000]);
+    same(3000, plan_month($c, '2026-06')['expense_cents']);
+    same(null, $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'amount_cents' => 100, 'due_date' => '01.03.'])->data()['due_date']);
+    same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
+}

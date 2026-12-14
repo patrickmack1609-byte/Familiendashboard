@@ -106,6 +106,7 @@ final class Planning
         $r['expense_categories'] = array_map('intval', json_decode((string) $r['expense_categories'], true) ?: []);
         $r['loan_id'] = $r['loan_id'] !== null ? (int) $r['loan_id'] : null;
         $r['sort'] = (int) $r['sort'];
+        $r['due_date'] = $r['due_date'] ?? null;
         return $r;
     }
 
@@ -195,6 +196,14 @@ final class Planning
         ];
     }
 
+    /** Wird ein Posten mit Rhythmus und Abbuchungsdatum (MM-TT) in diesem Monat abgebucht? Der Rhythmus läuft ab dem Datum weiter. */
+    public static function dueIn(string $interval, string $due, string $ym): bool
+    {
+        $n = self::INTERVALS[$interval] ?? 1;
+        $diff = (int) substr($ym, 5, 2) - (int) substr($due, 0, 2);
+        return (($diff % $n) + $n) % $n === 0;
+    }
+
     /** Gilt der Posten in diesem Monat? Ein Kredit-Posten endet, wenn der Kredit abbezahlt ist. */
     private function active(array $item, string $ym): bool
     {
@@ -202,6 +211,9 @@ final class Planning
             return false;
         }
         if ($item['to_month'] && $ym > $item['to_month']) {
+            return false;
+        }
+        if (!empty($item['due_date']) && !self::dueIn($item['interval'], $item['due_date'], $ym)) {
             return false;
         }
         if ($item['loan_id'] !== null) {
@@ -221,7 +233,8 @@ final class Planning
     /** Plan je Person und Monat. @return array<string,int> */
     public function distribute(array $item): array
     {
-        $div = self::INTERVALS[$item['interval']] ?? 1;
+        // mit Abbuchungsdatum: voller Betrag im Monat der Abbuchung (active() lässt nur diese Monate durch)
+        $div = !empty($item['due_date']) ? 1 : (self::INTERVALS[$item['interval']] ?? 1);
         if (in_array($item['split'], ['person', 'ausgaben'], true)) {
             $out = [];
             foreach ($item['amounts'] as $pid => $cents) {
@@ -723,16 +736,17 @@ final class Planning
         }
         $from = $this->ym($b['from_month'] ?? null);
         $to = $this->ym($b['to_month'] ?? null);
+        $due = $interval === 'monat' ? null : self::dueDate($b['due_date'] ?? null);
         $values = [$name, $kind, $category, $split, $interval, (int) ($b['amount_cents'] ?? 0), json_encode($amounts ?: new \stdClass()),
-            json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
+            json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300), $due];
         if ($id === null) {
             $sort = (int) $this->pdo->query('SELECT COALESCE(MAX(sort), 0) + 1 FROM plan_items')->fetchColumn();
             $this->pdo->prepare('INSERT INTO plan_items (name, kind, category, split, interval, amount_cents, amounts, persons, expense_categories,
-                loan_id, from_month, to_month, note, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$values, $sort]);
+                loan_id, from_month, to_month, note, due_date, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$values, $sort]);
             $id = (int) $this->pdo->lastInsertId();
         } else {
             $stmt = $this->pdo->prepare('UPDATE plan_items SET name = ?, kind = ?, category = ?, split = ?, interval = ?, amount_cents = ?, amounts = ?,
-                persons = ?, expense_categories = ?, loan_id = ?, from_month = ?, to_month = ?, note = ? WHERE id = ?');
+                persons = ?, expense_categories = ?, loan_id = ?, from_month = ?, to_month = ?, note = ?, due_date = ? WHERE id = ?');
             $stmt->execute([...$values, $id]);
             if (!$stmt->rowCount() && !$this->exists('plan_items', $id)) {
                 throw new HttpError(404, 'Posten nicht gefunden');
@@ -741,6 +755,27 @@ final class Planning
         $stmt = $this->pdo->prepare('SELECT * FROM plan_items WHERE id = ?');
         $stmt->execute([$id]);
         return $this->itemOut($stmt->fetch());
+    }
+
+    /** Abbuchungsdatum „TT.MM.“ oder „MM-TT“ → „MM-TT“; leer → null. */
+    public static function dueDate(mixed $raw): ?string
+    {
+        $t = trim((string) ($raw ?? ''));
+        if ($t === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{1,2})\.(\d{1,2})\.?$/', $t, $m)) {
+            [$day, $month] = [(int) $m[1], (int) $m[2]];
+        } elseif (preg_match('/^(\d{2})-(\d{2})$/', $t, $m)) {
+            [$month, $day] = [(int) $m[1], (int) $m[2]];
+        } else {
+            throw new HttpError(400, 'Abbuchungsdatum bitte als TT.MM. angeben');
+        }
+        $max = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][$month - 1] ?? 0;
+        if ($day < 1 || $day > $max) {
+            throw new HttpError(400, 'Abbuchungsdatum gibt es nicht');
+        }
+        return sprintf('%02d-%02d', $month, $day);
     }
 
     // --- Kostenarten ------------------------------------------------------------------

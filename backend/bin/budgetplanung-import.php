@@ -83,7 +83,7 @@ try {
             'amount_cents' => $cents($p['betrag'] ?? 0), 'amounts' => $amounts,
             'persons' => array_map($person, $p['personen'] ?? []),
             'expense_categories' => array_values(array_filter(array_map(fn ($n) => $categories[$n] ?? null, $catNames))),
-            'from_month' => $p['ab'] ?? null, 'to_month' => $p['bis'] ?? null, 'note' => $p['notiz'] ?? '',
+            'from_month' => $p['ab'] ?? null, 'to_month' => $p['bis'] ?? null, 'note' => $p['notiz'] ?? '', 'due_date' => $p['abbuchung'] ?? null,
         ]);
     }
     foreach ($data['simulationen'] ?? [] as $s) {
