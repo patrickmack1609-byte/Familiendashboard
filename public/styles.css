@@ -776,3 +776,14 @@ progress { accent-color: var(--accent); }
 /* Seitenleiste über den Hinweisen „▲ früher / ▼ später“ und der Jetzt-Linie */
 .k-scrim { z-index: 5; }
 .k-panel { z-index: 6; }
+
+/* Eltern-Handy im Querformat: Kalender als Wochen-Zeitleiste wie an der Küche */
+.wk-bar { display: flex; align-items: center; gap: 8px; padding: 6px 0; scroll-margin-top: 0; }
+.wk-label { display: grid; line-height: 1.15; text-align: center; min-width: 120px; }
+.wk-label span { font-size: .8rem; color: var(--muted, inherit); opacity: .8; }
+.wk-bar .wk-new { margin-left: auto; }
+.wk-phone { height: calc(100dvh - 58px); min-height: 300px; display: grid; }
+.wk-phone .k-grid { padding: 0; gap: 4px; min-height: 0; }
+.wk-phone .k-dayhead strong { font-size: 1.1rem; }
+.wk-modal { position: fixed; z-index: 30; overflow: auto; padding: 12px; }
+.wk-modal .k-card { max-height: calc(100dvh - 24px); overflow: auto; font-size: 1rem; }

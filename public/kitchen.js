@@ -25,7 +25,7 @@ const mondayOf = (d) => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.g
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const monthOf = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const daysInMonth = (m) => new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-function isoWeek(d) {
+export function isoWeek(d) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
   return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
@@ -169,18 +169,35 @@ function splitDay(events, day) {
 const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
 
 /** Ganztägiger Termin als Leiste; Geburtstage besonders hervorgehoben */
-function allDayChip(e) {
-  if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => showEvent(e) }, birthdayLabel(e));
-  const who = people(e);
-  return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => showEvent(e) },
+function allDayChip(e, onEvent = showEvent, who = people(e)) {
+  if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => onEvent(e) }, birthdayLabel(e));
+  return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => onEvent(e) },
     e.image ? `${e.image} ` : "", e.title);
 }
 
 const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
 function weekGrid(events, meals = []) {
+  return weekTimeline({
+    week: state.week, events, meals, parents: state.parents, ho: state.ho, profiles: state.profiles,
+    onEvent: showEvent, onNew: newEvent, onMeals: () => switchView("meals"),
+    onPaintNow: (paint) => { state.paintNow = paint; },
+  });
+}
+
+let refitWeek = null;   // die zuletzt gezeichnete Wochen-Zeitleiste passt sich bei Größenänderung an
+
+/**
+ * Woche als Zeitleiste (Küche und Eltern-Handy im Querformat): 07:00–19:00 passt genau,
+ * jeder Tag lässt sich einzeln scrollen.
+ * @param opts { week (Montag), events, meals (null = ohne Essenszeile), parents, ho, profiles (id → Profil),
+ *               onEvent(e), onNew(day, at), onMeals(), onPaintNow(fn) }
+ */
+export function weekTimeline({ week, events, meals = null, parents = [], ho = null, profiles = {}, onEvent, onNew, onMeals = null, onPaintNow = null }) {
+  const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
+  const showEvent = onEvent, newEvent = onNew;
   const today = iso(new Date());
-  const days = Array.from({ length: 7 }, (_, i) => addDays(state.week, i));
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const scrollers = [];
   let now = null;
   const columns = days.map((d, i) => {
@@ -226,14 +243,14 @@ function weekGrid(events, meals = []) {
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
         past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
       h("div", { class: "k-wt-allday" },
-        h("div", { class: "ho-row" }, state.parents.map((p) => homeofficeToggle(state.ho, key, p, { compact: true }))),
-        allDay.map(allDayChip)),
+        ho ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
+        allDay.map((e) => allDayChip(e, showEvent, people(e)))),
       h("div", { class: "k-wt-wrap" }, scroller, up, down),
-      mealLine(meals.filter((m) => m.day === key), () => switchView("meals")));
+      meals ? mealLine(meals.filter((m) => m.day === key), onMeals) : null);
   });
   const paintNow = () => { if (now) now.style.top = `calc(var(--hour) * ${nowMinutes() / 60})`; };
   paintNow();
-  state.paintNow = paintNow;
+  onPaintNow?.(paintNow);
   // Stundenhöhe so, dass 07:00–19:00 genau in die Spalte passt; dann auf 07:00 scrollen
   const fit = () => {
     for (const [sc, marks] of scrollers) {
@@ -245,8 +262,8 @@ function weekGrid(events, meals = []) {
     }
   };
   requestAnimationFrame(fit);
-  if (!state.fitBound) { state.fitBound = true; window.addEventListener("resize", () => state.refit?.()); }
-  state.refit = fit;
+  if (!refitWeek) window.addEventListener("resize", () => refitWeek?.());
+  refitWeek = fit;
   return h("div", { class: "k-grid k-wgrid" }, columns);
 }
 
