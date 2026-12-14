@@ -321,7 +321,7 @@ function expenseBox(map, data, months, title) {
   });
   return h("div", {},
     h("h2", {}, title),
-    h("p", { class: "quiet" }, target ? `Alle erfassten Ausgaben zählen zusammen im Posten „${target}“; hier die Aufteilung nach Kategorien.` : "Kein Posten nimmt die erfassten Ausgaben."),
+    h("p", { class: "quiet intro" }, target ? `Alle erfassten Ausgaben zählen zusammen im Posten „${target}“; hier die Aufteilung nach Kategorien.` : "Kein Posten nimmt die erfassten Ausgaben."),
     h("div", { class: "table-wrap" }, h("table", { class: "num-table expense-table" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kategorie"), h("th", {}, "Ist"), h("th", {}, months === 1 ? "Limit" : "Limit × 12"), h("th", {}, "Anteil"))),
       h("tbody", {}, rows,
