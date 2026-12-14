@@ -960,3 +960,14 @@ progress { accent-color: var(--accent); }
 .plan-form.stacked .field > .date-field { display: flex; width: 100%; }
 .plan-form.stacked .date-field input.date-de { flex: 1 1 auto; }
 .plan-form.stacked .add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* Budgetplanung am Handy: nichts breiter als der Bildschirm (kein seitliches Scrollen) */
+.item-groups { grid-template-columns: minmax(0, 1fr); }
+.item-group, .item-line, .item-main { min-width: 0; }
+.item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.item-main .amt, .item-group summary .amt { flex: none; white-space: nowrap; }
+.item-line small, .item-line .split { white-space: normal; overflow-wrap: anywhere; }
+.plan .row, .plan .row .main, .plan .list { min-width: 0; }
+.plan .expense-tap .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plan .expense-tap .what .tag { white-space: nowrap; }
+.plan .row .meta { overflow-wrap: anywhere; }
