@@ -90,6 +90,11 @@ function test_food_comes_from_expenses(): void
     same(60000, array_values(plan_month($c, '2027-03')['items'])[0]['total_cents'], 'Zukunft = Plan');
     same(60000, array_values(plan_month($c, '2026-10')['items'])[0]['total_cents'], 'vor der ersten erfassten Ausgabe = Plan');
     same([(string) $food => 48000], $nov['expenses'], 'Ausgaben je Kategorie im Monat');
+    // alle erfassten Ausgaben zählen, egal welche Kategorie; nur ein solcher Posten
+    $other = array_values(array_filter($c->get('/api/budget')->data()['categories'], fn ($x) => $x['name'] !== 'Lebensmittel'))[0]['id'];
+    $c->post('/api/budget/expenses', ['category_id' => $other, 'amount_cents' => 5000, 'spent_on' => '2026-11-20']);
+    same(53000, array_values(plan_month($c, '2026-11')['items'])[0]['total_cents'], 'Lebensmittel + andere Kategorie');
+    same(400, $c->post('/api/planning/items', ['name' => 'Konsum', 'category' => 'Konsum', 'split' => 'ausgaben', 'amounts' => $plan])->status);
 }
 
 function test_loan_balance_today_and_item_ends(): void

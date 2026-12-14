@@ -44,6 +44,7 @@ final class Planning
     public function overview(int $year): array
     {
         $this->syncLoanItems();
+        $this->mergeExpenseItems();
         $items = $this->items();
         $loans = array_map(fn ($l) => $this->loanState($l), $this->loanRows());
         foreach ($loans as $l) {
@@ -193,7 +194,7 @@ final class Planning
             $plan = $this->distribute($item);
             // Ist-Werte gibt es ab dem ersten Monat mit erfassten Ausgaben; davor zählt der Plan.
             if ($item['split'] === 'ausgaben' && $ym <= $current && $ym >= $this->firstExpenseMonth()) {
-                $actual = $this->expenses($ym, $item['expense_categories']);
+                $actual = $this->expenses($ym);   // alle in „Ausgaben“ erfassten Beträge, ohne Kategorien zu trennen
                 $planTotal = array_sum($plan);
                 // laufender Monat: mindestens der Plan, bis der Monat vorbei ist
                 $used = $ym === $current ? max($actual, $planTotal) : $actual;
@@ -335,12 +336,16 @@ final class Planning
     }
 
     /** Summe der Ausgaben eines Monats in diesen Kategorien. */
-    public function expenses(string $ym, array $categoryIds): int
+    /** Summe der erfassten Ausgaben im Monat; ohne Kategorien = alle. */
+    public function expenses(string $ym, ?array $categoryIds = null): int
     {
         if (!isset($this->expenseCache[$ym])) {
             $stmt = $this->pdo->prepare('SELECT category_id, SUM(amount_cents) AS s FROM expenses WHERE substr(spent_on, 1, 7) = ? GROUP BY category_id');
             $stmt->execute([$ym]);
             $this->expenseCache[$ym] = array_map('intval', array_column($stmt->fetchAll(), 's', 'category_id'));
+        }
+        if ($categoryIds === null) {
+            return array_sum($this->expenseCache[$ym]);
         }
         $sum = 0;
         foreach ($categoryIds as $id) {
@@ -478,6 +483,35 @@ final class Planning
      * Schuldentilgung kommt aus den Krediten: je Kredit genau ein Fixkosten-Posten „Rate …“ mit der Monatsrate,
      * auf die Person des Kredits (ohne Person: auf die Eltern). Fehlende werden ergänzt, bestehende angeglichen.
      */
+    /**
+     * Früher konnten mehrere Posten „aus den Ausgaben“ je eigene Kategorien nehmen (Lebensmittel, Konsum).
+     * Jetzt zählen alle erfassten Ausgaben in einem Posten „Ausgaben“: ältere Posten werden zusammengelegt (Plan-Beträge addiert).
+     */
+    public function mergeExpenseItems(): void
+    {
+        $rows = $this->pdo->query("SELECT * FROM plan_items WHERE split = 'ausgaben' ORDER BY sort, id")->fetchAll();
+        if (count($rows) < 2) {
+            if ($rows && $rows[0]['expense_categories'] !== '[]') {
+                $this->pdo->prepare("UPDATE plan_items SET expense_categories = '[]' WHERE id = ?")->execute([$rows[0]['id']]);
+            }
+            return;
+        }
+        $amounts = [];
+        foreach ($rows as $r) {
+            foreach (json_decode((string) $r['amounts'], true) ?: [] as $pid => $c) {
+                $amounts[(string) $pid] = ($amounts[(string) $pid] ?? 0) + (int) $c;
+            }
+        }
+        $keep = (int) $rows[0]['id'];
+        $this->pdo->prepare("UPDATE plan_items SET name = 'Ausgaben', category = ?, amounts = ?, expense_categories = '[]',
+            note = 'Alle in „Ausgaben“ erfassten Beträge; Plan je Person' WHERE id = ?")
+            ->execute([$this->ensureCategory('Ausgaben'), json_encode($amounts ?: new \stdClass()), $keep]);
+        foreach (array_slice($rows, 1) as $r) {
+            $this->pdo->prepare('DELETE FROM plan_item_changes WHERE item_id = ?')->execute([$r['id']]);
+            $this->pdo->prepare('DELETE FROM plan_items WHERE id = ?')->execute([$r['id']]);
+        }
+    }
+
     public function syncLoanItems(): void
     {
         $loans = $this->loanRows();
@@ -768,8 +802,14 @@ final class Planning
         if ($split === 'auswahl' && !$persons) {
             throw new HttpError(400, 'Bitte mindestens eine Person wählen');
         }
-        if ($split === 'ausgaben' && !$cats) {
-            throw new HttpError(400, 'Bitte mindestens eine Kategorie aus den Ausgaben wählen');
+        if ($split === 'ausgaben') {
+            // ein einziger Posten nimmt alle erfassten Ausgaben (die Kategorien zeigt die Übersicht „Erfasste Ausgaben“)
+            $cats = [];
+            $stmt = $this->pdo->prepare("SELECT name FROM plan_items WHERE split = 'ausgaben' AND id != ? LIMIT 1");
+            $stmt->execute([$id ?? 0]);
+            if (($other = $stmt->fetchColumn()) !== false) {
+                throw new HttpError(400, "Die erfassten Ausgaben zählen schon im Posten „{$other}“");
+            }
         }
         $from = $this->ym($b['from_month'] ?? null);
         $to = $this->ym($b['to_month'] ?? null);

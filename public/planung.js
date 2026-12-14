@@ -8,7 +8,7 @@ import { payslipBox, autoPayslips } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "aus den Ausgaben" };
+const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "alle erfassten Ausgaben" };
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
 const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
@@ -301,21 +301,22 @@ function exportsBox() {
  * months = 1 für einen Monat, 12 fürs Jahr.
  */
 function expenseBox(map, data, months, title) {
-  const usedBy = {};
-  for (const it of data.items) if (it.split === "ausgaben") for (const id of it.expense_categories) usedBy[id] = it.name;
+  // alle erfassten Ausgaben zählen in einem Posten (z. B. „Ausgaben“); die Kategorien zeigt nur diese Übersicht
+  const target = data.items.find((it) => it.split === "ausgaben")?.name;
   const total = Object.values(map).reduce((a, b) => a + b, 0);
   const limit = data.expense_categories.reduce((s, c) => s + (c.monthly_limit_cents ?? 0), 0) * months;
   const rows = data.expense_categories.map((c) => {
     const v = map[c.id] ?? 0;
     const lim = (c.monthly_limit_cents ?? 0) * months;
     return h("tr", {},
-      h("th", {}, c.name, usedBy[c.id] ? h("small", { class: "quiet" }, `zählt zu „${usedBy[c.id]}“`) : h("small", { class: "quiet" }, "in keinem Posten")),
+      h("th", {}, c.name),
       h("td", {}, fullEuro(v)),
       h("td", { class: "quiet" }, lim ? fullEuro(lim) : "—"),
       h("td", { class: lim && v > lim ? "neg" : null }, lim ? `${lim && v > lim ? "⚠️ " : ""}${pct(v / lim)}` : ""));
   });
   return h("div", {},
     h("h2", {}, title),
+    h("p", { class: "quiet" }, target ? `Alle erfassten Ausgaben zählen zusammen im Posten „${target}“; hier die Aufteilung nach Kategorien.` : "Kein Posten nimmt die erfassten Ausgaben."),
     h("div", { class: "table-wrap" }, h("table", { class: "num-table expense-table" },
       h("thead", {}, h("tr", {}, h("th", {}, "Kategorie"), h("th", {}, "Ist"), h("th", {}, months === 1 ? "Limit" : "Limit × 12"), h("th", {}, "Anteil"))),
       h("tbody", {}, rows,
@@ -534,7 +535,6 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const amount = euroInput(v.amount_cents, "Betrag");
   const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(v.amounts[p.id] ?? null, p.name)]));
   const checks = Object.fromEntries(data.profiles.map((p) => [p.id, h("input", { type: "checkbox", checked: v.persons.includes(p.id) })]));
-  const expCats = Object.fromEntries(data.expense_categories.map((c) => [c.id, h("input", { type: "checkbox", checked: v.expense_categories.includes(c.id) })]));
   const from = monthIn(v.from_month, "ab Monat");
   const to = monthIn(v.to_month, "bis Monat");
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
@@ -562,8 +562,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const personRows = h("div", { class: "person-amounts" }, until ? h("p", { class: "quiet" }, `Beträge gelten bis ${until}, danach siehe „Betrag ändert sich“.`) : null,
     data.profiles.map((p) => field(p.name, perPerson[p.id])));
   const pickRow = h("div", { class: "chips" }, data.profiles.map((p) => h("label", { class: "check" }, checks[p.id], p.name)));
-  const catRow = h("div", {}, h("p", { class: "quiet" }, "Kategorien aus „Ausgaben“; die Beträge je Person oben sind der Plan."),
-    h("div", { class: "chips" }, data.expense_categories.map((c) => h("label", { class: "check" }, expCats[c.id], c.name))));
+  const catRow = h("p", { class: "quiet" }, "Nimmt alle in „Ausgaben“ erfassten Beträge, egal welche Kategorie. Die Beträge je Person oben sind der Plan für Monate ohne erfasste Ausgaben.");
   const sync = () => {
     const s = split.value;
     amountRow.hidden = s === "person" || s === "ausgaben";
@@ -584,7 +583,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       due_date: interval.value !== "monat" && dueDay.value && dueMonth.value ? `${dueDay.value}.${dueMonth.value}.` : null,
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
-      expense_categories: Object.entries(expCats).filter(([, c]) => c.checked).map(([id]) => Number(id)),
+      expense_categories: [],
       from_month: from.value || null, to_month: to.value || null, note: note.value };
     if (Number.isNaN(body.amount_cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte die Beträge prüfen.");
     try {
