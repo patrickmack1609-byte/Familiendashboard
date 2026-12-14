@@ -540,7 +540,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
   const firstChange = it?.changes?.[0];
   const until = firstChange ? (() => { const d = new Date(`${firstChange.valid_from}T12:00`); d.setDate(d.getDate() - 1); return dateDe(d); })() : null;
-  const amountRow = field("Betrag", amount, until ? `gesamt je Rhythmus, gilt bis ${until}` : "gesamt je Rhythmus");
+  const amountRow = field("Betrag", amount, until ? `gesamt je Rhythmus, gilt bis ${until}, danach siehe „Betrag ändert sich“` : "gesamt je Rhythmus");
   // Abbuchung (nur vierteljährlich/halbjährlich/jährlich): Tag + Monat, danach läuft der Rhythmus von selbst weiter
   const [dueM, dueD] = v.due_date ? v.due_date.split("-").map(Number) : [0, 0];
   const dueDay = h("select", { "aria-label": "Abbuchung Tag" }, h("option", { value: "" }, "Tag"),
@@ -559,7 +559,8 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   };
   for (const el of [interval, dueDay, dueMonth]) el.addEventListener("change", syncDue);
   syncDue();
-  const personRows = h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id])));
+  const personRows = h("div", { class: "person-amounts" }, until ? h("p", { class: "quiet" }, `Beträge gelten bis ${until}, danach siehe „Betrag ändert sich“.`) : null,
+    data.profiles.map((p) => field(p.name, perPerson[p.id])));
   const pickRow = h("div", { class: "chips" }, data.profiles.map((p) => h("label", { class: "check" }, checks[p.id], p.name)));
   const catRow = h("div", {}, h("p", { class: "quiet" }, "Kategorien aus „Ausgaben“; die Beträge je Person oben sind der Plan."),
     h("div", { class: "chips" }, data.expense_categories.map((c) => h("label", { class: "check" }, expCats[c.id], c.name))));
@@ -591,14 +592,15 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   };
-  return h("form", { class: "receipt-review plan-form", onsubmit: save },
+  const form = h("form", { class: "receipt-review plan-form", onsubmit: save },
     field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval), dueRow,
     amountRow, personRows, pickRow, catRow,
     field("ab", from), field("bis", to), field("Notiz", note), msg,
-    it ? changesBox({ data, redraw }, it) : null,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+  // Betragsänderungen mit eigenem Speichern-Knopf, außerhalb des Formulars (Enter speichert sie nicht mit dem Posten)
+  return it ? h("div", {}, form, changesBox({ data, redraw }, it)) : form;
 }
 
 /** Betragsänderungen „wirksam ab“: bis zum Monat davor gilt der alte Betrag, ab dem Monat des Datums der neue. */
@@ -621,7 +623,7 @@ function changesBox({ data, redraw }, it) {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   };
-  return h("div", { class: "plan-changes" },
+  return h("div", { class: "receipt-review plan-changes" },
     h("h3", {}, "Betrag ändert sich"),
     h("p", { class: "quiet" }, "Neuen Betrag schon jetzt eintragen: bis zum Monat davor rechnet die Planung mit dem bisherigen Betrag, ab dem Monat des Datums mit dem neuen."),
     list.length ? h("div", { class: "list" }, list.map((c) => h("div", { class: "row change-row" },
@@ -632,7 +634,7 @@ function changesBox({ data, redraw }, it) {
       field("Änderung wirksam ab", date),
       byPerson ? h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id]))) : field("Neuer Betrag", amount, "gesamt je Rhythmus"),
       msg,
-      h("div", { class: "actions left" }, h("button", { type: "button", class: "btn secondary", onclick: add }, "＋ Änderung eintragen"))));
+      h("div", { class: "actions left" }, h("button", { type: "button", class: "btn", onclick: add }, "＋ Änderung speichern"))));
 }
 
 // ---------- Gehalt ----------
