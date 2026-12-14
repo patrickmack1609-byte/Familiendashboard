@@ -842,11 +842,11 @@ progress { accent-color: var(--accent); }
 .plan .list { gap: 6px; }
 .plan .expense-tap { width: 100%; }
 .plan .expense-tap .amt { margin-left: auto; text-align: right; }
-.plan-form .field { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 2px 10px; align-items: center; }
+.plan-form .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-items: center; }   /* Beschriftung oben, Feld darunter in voller Breite */
 .plan-form .field > span:first-child { width: auto; overflow-wrap: anywhere; }
 .plan-form .field > input, .plan-form .field > select { width: 100%; min-width: 0; }
-.plan-form .field > small { grid-column: 2; font-size: .75rem; }
-.plan-form .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
+.plan-form .field > small { grid-column: 1; font-size: .75rem; }
+.plan-form .person-amounts .field { grid-template-columns: minmax(0, 1fr); }
 .plan-form textarea { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm, 10px); border: 1px solid var(--line); background: var(--field, var(--card)); color: var(--ink); resize: vertical; }
 .expense-table th small { display: block; font-weight: 400; font-size: .72rem; }
 .plan .expense-tap .amt { flex: none; }
@@ -944,13 +944,14 @@ progress { accent-color: var(--accent); }
 .plan-changes .change-row { flex-wrap: wrap; min-width: 0; }
 .plan-changes .change-row .amt { white-space: normal; text-align: right; }
 /* Datum mit ‹ › in schmalen Formularen: Feld schrumpft, Knöpfe bleiben sichtbar */
-.plan-form .field > .date-field { display: flex; min-width: 0; max-width: 100%; }
+.plan-form .field > .date-field { display: flex; min-width: 0; width: 100%; }
+.plan-form .date-field input.date-de { flex: 1 1 auto; }
 .plan-form .date-field input.date-de { flex: 1 1 5.5em; width: auto; min-width: 0; }
 .plan-form .date-field .step { flex: none; }
 /* „Betrag ändert sich“: Beschriftung über dem Feld, damit Datum mit ‹ › auch auf schmalen Handys ganz passt */
 .plan-changes .field, .plan-form .plan-changes .person-amounts .field { grid-template-columns: minmax(0, 1fr); }
 .plan-changes .field > small { grid-column: 1; }
-.plan-changes .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
+
 .plan-changes .change-row { flex-wrap: nowrap; }
 .plan-changes .change-row .amt { min-width: 0; overflow-wrap: anywhere; }
 /* Kredit-Formular: Beschriftung oben, Eingabefeld darunter in voller Breite */
