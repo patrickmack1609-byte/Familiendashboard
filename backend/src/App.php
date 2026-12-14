@@ -1108,9 +1108,6 @@ final class App
     private function withPlanning(Auth $auth, callable $action, int $status = 200): Response
     {
         $auth->requireParent();
-        if ($auth->isKitchen()) {
-            throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
-        }
         return Response::json($action(new Planning($this->pdo, $this->today())), $status);
     }
 
@@ -1197,9 +1194,6 @@ final class App
     private function payslipFile(Auth $auth, int $id): Response
     {
         $auth->requireParent();
-        if ($auth->isKitchen()) {
-            throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
-        }
         [$bytes, $name] = $this->payslips()->file($id);
         $response = new Response(200, $bytes);
         $response->headers['Content-Type'] = 'application/pdf';
@@ -1232,9 +1226,6 @@ final class App
             $auth->requireBackupToken();
         } else {
             $auth->requireParent();
-            if ($auth->isKitchen()) {
-                throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
-            }
         }
         [$bytes, $name] = $this->planExport()->file($id);
         $response = new Response(200, $bytes);

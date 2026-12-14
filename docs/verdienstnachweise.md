@@ -1,7 +1,7 @@
 # Verdienstnachweise (Gehaltsabrechnungen)
 
-In der Budgetplanung, Reiter **Einnahmen**, Kasten **Verdienstnachweise**. Nur für Eltern in der Eltern-App,
-nicht am Küchen-Display. Drei Wege, alle enden gleich: **Brutto und Netto werden als Gehalt des Monats eingetragen,
+In der Budgetplanung, Reiter **Einnahmen**, Kasten **Verdienstnachweise**. Nur für Eltern: in der Eltern-App
+oder am Küchen-Display nach der Eltern-PIN. Drei Wege, alle enden gleich: **Brutto und Netto werden als Gehalt des Monats eingetragen,
 der Nachweis liegt als PDF auf dem Server.**
 
 | Weg | Für wen | Was passiert |

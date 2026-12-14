@@ -2,7 +2,7 @@
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
 // Ausgaben, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, euro, dateDe, confirmButton, dateField, monthField } from "./ui.js";
+import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews } from "./ui.js";
 import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
@@ -33,6 +33,9 @@ export function parseEuro(text) {
   return Number.isFinite(v) ? Math.round(v * 100) : NaN;
 }
 const num = (text) => { const v = Number(String(text).replace(",", ".")); return Number.isFinite(v) ? v : null; };
+
+// Auch am Küchen-Display: erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten wieder (kitchen.js)
+kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => planningView(root) };
 
 export async function planningView(root) {
   const today = new Date();

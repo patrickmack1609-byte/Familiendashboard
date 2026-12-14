@@ -1,6 +1,6 @@
 # Budgetplanung
 
-Nur in der Eltern-App (Reiter **Budgetplanung**, nach der Eltern-PIN), nicht am Küchen-Display.
+In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Küchen-Display (Menü 📊, erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten ohne Berührung).
 „Budget“ heißt jetzt **Ausgaben**: dort werden nur Ausgaben erfasst (Kassenzettel, Rechnungen).
 
 ## Was drin ist

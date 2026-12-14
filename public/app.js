@@ -1,7 +1,7 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
+import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
 import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
@@ -221,43 +221,21 @@ const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs
 
 /** Hamburger-Menü: alle Bereiche, Einstellungen, Sperren und Profil wechseln. */
 function parentMenu() {
-  const badge = () => h("span", { class: "badge inline", hidden: true, "data-wish-badge": "" });
-  const item = (icon, label, onclick, { badge: extraBadge = null, ...attrs } = {}) =>
-    h("button", { class: "menu-item", role: "menuitem", onclick: () => { close(); onclick(); }, ...attrs },
-      h("span", { class: "menu-icon", "aria-hidden": "true" }, icon), h("span", { class: "menu-label" }, label), extraBadge);
-  const sections = Object.keys(parentTabs).filter((k) => k !== "einstellungen");
-  const panel = h("div", { class: "menu-panel", role: "menu", "aria-label": "Bereiche", hidden: true },
-    sections.map((key) => item(tabIcons[key] ?? "•", tabName(key), () => { activeTab = key; render(); },
-      { "aria-current": key === activeTab ? "page" : null, badge: key === "wuensche" ? badge() : null })),
-    h("hr"),
-    item("⚙️", "Einstellungen", () => { activeTab = "einstellungen"; render(); }, { "aria-current": activeTab === "einstellungen" ? "page" : null }),
-    item("🔒", "Sperren", lockParent),
-    item("👥", "Profil wechseln", switchProfile));
-  const button = h("button", { class: "menu-btn", "aria-label": "Menü", "aria-haspopup": "menu", "aria-expanded": "false",
-    onclick: (e) => { e.stopPropagation(); panel.hidden ? open() : close(); } },
-    h("span", { class: "menu-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
-    h("span", { class: "badge", hidden: true, "data-wish-badge": "" }));
-  const outside = (e) => { if (!panel.contains(e.target)) close(); };
-  const esc = (e) => { if (e.key === "Escape") { close(); button.focus(); } };
-  function open() {
-    panel.hidden = false; button.setAttribute("aria-expanded", "true");
-    document.addEventListener("click", outside); document.addEventListener("keydown", esc);
-    panel.querySelector("[aria-current=page]")?.focus();
-  }
-  function close() {
-    panel.hidden = true; button.setAttribute("aria-expanded", "false");
-    document.removeEventListener("click", outside); document.removeEventListener("keydown", esc);
-  }
-  return h("div", { class: "menu" }, button, panel);
+  const go = (key) => () => { activeTab = key; render(); };
+  return hamburgerMenu([
+    ...Object.keys(parentTabs).filter((k) => k !== "einstellungen").map((key) =>
+      ({ icon: tabIcons[key] ?? "•", label: tabName(key), onClick: go(key), current: key === activeTab, class: `tab-${key}` })),
+    "-",
+    { icon: "⚙️", label: "Einstellungen", onClick: go("einstellungen"), current: activeTab === "einstellungen" },
+    { icon: "🔒", label: "Sperren", onClick: lockParent },
+    { icon: "👥", label: "Profil wechseln", onClick: switchProfile },
+  ]);
 }
 
 async function renderParent(profile) {
   const content = h("section");
   const menu = parentMenu();
-  openWishCount().then((n) => {
-    if (!n) return;
-    for (const b of menu.querySelectorAll("[data-wish-badge]")) { b.textContent = n; b.hidden = false; }
-  });
+  openWishCount().then((n) => menu.setBadge("tab-wuensche", n));
   const title = h("h2", { class: "section-title" }, h("span", { "aria-hidden": "true" }, tabIcons[activeTab] ?? ""), " ", tabName(activeTab));
   app.replaceChildren(
     h("div", { class: "top" },
