@@ -11,6 +11,11 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   (Anteil am Netto für Wohnen, Kredite, Versicherungen, Vorsorge/Sparen, Fixkosten), je Person im Jahr,
   Lebensmittel und Konsum Plan gegen Ist, größte Posten, Ausblick 5 Jahre (Saldo und Restschuld, wann welcher Kredit endet).
   Jede Grafik zeigt beim Antippen die Werte und hat darunter „Zahlen als Tabelle“.
+  **Entwicklung der Fixkosten**: je Monat seit Start der App (erster Aufruf der Budgetplanung bzw. erste erfasste
+  Ausgabe) die Fixkosten (monatlich umgelegt, ohne den Posten der erfassten Ausgaben) und Fixkosten + erfasste Ausgaben.
+  Ab dem laufenden Monat gestrichelt hochgerechnet: Laufzeiten, Kredit-Enden und Betragsänderungen der Posten, die
+  Ausgaben als Mittelwert der abgeschlossenen Monate. Reicht bis Ende nächsten Jahres bzw. bis zur letzten Kreditrate;
+  abgelaufene Kalenderjahre lassen sich einzeln anzeigen (Daten: `trend` in GET /planning).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
