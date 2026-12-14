@@ -896,3 +896,22 @@ progress { accent-color: var(--accent); }
 .month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }
 .plan-exports .export-line { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .plan-exports .export-line .actions { margin: 0; gap: 6px; }
+
+/* Hamburger-Menü der Eltern-Ansicht */
+.menu { position: relative; flex: none; }
+.menu-btn { position: relative; width: 48px; height: 48px; border-radius: 16px; border: 1px solid var(--line);
+  background: var(--card-hi, var(--card)); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.menu-btn[aria-expanded="true"] { border-color: var(--accent); }
+.menu-bars { display: grid; gap: 4px; width: 20px; }
+.menu-bars i { display: block; height: 2px; border-radius: 2px; background: currentColor; }
+.menu-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; min-width: 230px; max-height: calc(100vh - 90px); overflow: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 6px; box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.menu-panel[hidden] { display: none; }
+.menu-panel hr { border: 0; border-top: 1px solid var(--line); margin: 6px 8px; }
+.menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 8px 12px; border: 0; border-radius: 14px;
+  background: none; color: var(--ink); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--card-hi, var(--bg)); outline: none; }
+.menu-item[aria-current="page"] { background: var(--card-hi, var(--bg)); color: var(--accent); font-weight: 600; }
+.menu-icon { width: 24px; text-align: center; font-size: 1.15rem; }
+.menu-label { flex: 1; }
+.section-title { display: flex; align-items: center; gap: 4px; font-size: 1.25rem; margin: 14px 0 12px; }
