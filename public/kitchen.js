@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch, hamburgerMenu, kitchenViews } from "./ui.js";
+import { h, api, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -139,6 +139,10 @@ function kitchenMenu(shopping, openWishes, ctx) {
     "-",
     { icon: "💶", label: "Ausgaben", after: lock, current: state.panel?.kind === "budget", onClick: () => openPanel({ kind: "budget" }) },
     ...extra,
+    "-",
+    // Küchen-Display wieder zum normalen Gerät machen (nur mit Eltern-PIN)
+    { icon: "🚪", label: "Küchenmodus beenden", after: lock, class: "k-exit",
+      onClick: () => (ctx.me.parent_unlocked ? stopKitchen().catch(() => openPanel({ kind: "exit" })) : openPanel({ kind: "exit" })) },
   ], { className: "k-menu-btn" });
 }
 
@@ -475,6 +479,12 @@ async function fillPanel(panel) {
   const p = state.panel;
   const close = h("button", { class: "k-btn", "aria-label": "Schließen", onclick: closePanel }, "✕");
   const body = h("div", { class: "k-panel-body" });
+  if (p.kind === "exit") {
+    // Erst Eltern-PIN, dann Küchenmodus beenden
+    if (state.ctx.me.parent_unlocked) return stopKitchen();
+    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🚪 Küchenmodus beenden"), close), body);
+    return parentGate(body, "Küchenmodus beenden darf nur ein Elternteil. Wer bist du?", redraw);
+  }
   if (isLocked(p.kind)) {
     const extra = kitchenViews[p.kind];
     const title = extra ? extra.label : "Ausgaben";
@@ -490,11 +500,7 @@ async function fillPanel(panel) {
       h("div", { class: "k-panel-head" },
         h("h2", {}, `🔓 ${title}`), countdown,
         h("button", { class: "btn secondary", onclick: lockBudget }, "Sperren"), close),
-      body,
-      h("div", { class: "k-panel-foot" },
-        h("span", { class: "quiet" }, `Entsperrt von ${state.ctx.me.profile?.name ?? ""}.`),
-        themeSwitch(),
-        h("button", { class: "btn secondary", onclick: stopKitchen }, "Küchenmodus beenden")));
+      body);
     // Jede Berührung im Bereich verlängert die 2 Minuten
     const extend = () => { state.lockDeadline = Date.now() + (state.ctx.me.locks_in ?? 120) * 1000; };
     body.addEventListener("pointerdown", extend);
