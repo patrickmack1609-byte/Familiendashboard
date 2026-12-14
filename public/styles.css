@@ -773,3 +773,6 @@ progress { accent-color: var(--accent); }
   .k-head .menu-panel { max-height: calc(100vh - 64px); }
   .k-head .menu-item { min-height: 44px; font-size: 1rem; padding: 6px 12px; }
 }
+/* Seitenleiste über den Hinweisen „▲ früher / ▼ später“ und der Jetzt-Linie */
+.k-scrim { z-index: 5; }
+.k-panel { z-index: 6; }
