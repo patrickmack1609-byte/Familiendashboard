@@ -928,7 +928,7 @@ function loanForm({ data, redraw }, l, onCancel) {
   const note = h("textarea", { rows: 3, "aria-label": "Notiz" }, v.note ?? "");
   const capitalize = h("input", { type: "checkbox", checked: !!v.capitalize });
   const msg = errorBox();
-  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+  return h("form", { class: "receipt-review plan-form stacked", onsubmit: async (ev) => {
     ev.preventDefault();
     const body = { name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
       rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: first.value || null, payment_cents: parseEuro(payment.value),

@@ -953,3 +953,10 @@ progress { accent-color: var(--accent); }
 .plan-changes .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
 .plan-changes .change-row { flex-wrap: nowrap; }
 .plan-changes .change-row .amt { min-width: 0; overflow-wrap: anywhere; }
+/* Kredit-Formular: Beschriftung oben, Eingabefeld darunter in voller Breite */
+.plan-form.stacked .field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.plan-form.stacked .field > small { grid-column: 1; }
+.plan-form.stacked .field > input, .plan-form.stacked .field > select { width: 100%; }
+.plan-form.stacked .field > .date-field { display: flex; width: 100%; }
+.plan-form.stacked .date-field input.date-de { flex: 1 1 auto; }
+.plan-form.stacked .add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
