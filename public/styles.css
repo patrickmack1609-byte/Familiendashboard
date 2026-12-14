@@ -977,3 +977,5 @@ progress { accent-color: var(--accent); }
   .plan .num-table th:first-child { min-width: 0; overflow-wrap: anywhere; }
   .plan svg { max-width: 100%; }
 }
+.loan-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.loan-head .spark { flex: 0 1 120px; min-width: 60px; }
