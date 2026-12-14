@@ -142,6 +142,9 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET/DELETE | `/receipts/{id}/image`, `/receipts/{id}` | Eltern | Beleg ansehen / löschen |
 | GET | `/admin/receipts`, `/admin/receipts/{id}` | Backup-Schlüssel | Belege fürs Backup (Liste mit SHA-256, Datei) |
 | POST | `/budget/categories` | Eltern | Kategorie anlegen |
+| GET | `/budget/categories` | Eltern | Kategorien mit Limit und Anzahl Einträge |
+| PATCH | `/budget/categories/{id}` | Eltern | Umbenennen, Limit ändern (`null` = kein Limit) |
+| DELETE | `/budget/categories/{id}?move_to=ID` | Eltern | Löschen; vorhandene Einträge wechseln vorher |
 | GET | `/admin/backup` | Backup-Schlüssel | Kopie der Datenbank (für den Pi) |
 
 Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`,
