@@ -251,6 +251,31 @@ function test_due_date_full_amount_in_debit_month(): void
     same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
 }
 
+function test_fixed_cost_trend_with_projection(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'split' => 'erwachsene', 'amount_cents' => 100000]);
+    $c->post('/api/planning/items', ['name' => 'Handy alt', 'category' => 'Divers', 'split' => 'erwachsene', 'amount_cents' => 2000, 'to_month' => '2027-03']);
+    $c->post('/api/planning/items', ['name' => 'Kfz', 'category' => 'Auto', 'split' => 'erwachsene', 'interval' => 'jahr', 'amount_cents' => 24000, 'due_date' => '01.11.']);
+    $c->post('/api/planning/loans', ['name' => 'Auto', 'principal_cents' => 300000, 'rate_percent' => 0, 'start_date' => '2026-09-01',
+        'first_payment' => '2026-10-01', 'payment_cents' => 50000]);   // letzte Rate 03/2027
+    $food = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $plan = array_fill_keys(array_map('strval', $ids['parents']), 10000);
+    $c->post('/api/planning/items', ['name' => 'Ausgaben', 'category' => 'Ausgaben', 'split' => 'ausgaben', 'amounts' => $plan]);
+    $c->post('/api/budget/expenses', ['category_id' => $food, 'amount_cents' => 30000, 'spent_on' => '2026-10-05']);
+    $c->post('/api/budget/expenses', ['category_id' => $food, 'amount_cents' => 50000, 'spent_on' => '2026-11-05']);
+    $c->post('/api/budget/expenses', ['category_id' => $food, 'amount_cents' => 1000, 'spent_on' => '2026-12-02']);
+    $t = $c->get('/api/planning?year=2026')->data()['trend'];
+    same('2026-10', $t['start'], 'ab der ersten erfassten Ausgabe bzw. dem App-Start');
+    same(40000, $t['average_variable_cents'], 'Ø Oktober + November');
+    $by = array_column($t['months'], null, 'month');
+    same('2027-12', array_key_last($by), 'bis Ende nächsten Jahres');
+    same([100000 + 2000 + 2000 + 50000, 30000, false], [$by['2026-10']['fixed_cents'], $by['2026-10']['variable_cents'], $by['2026-10']['projected']]);
+    same(1000, $by['2026-12']['variable_cents'], 'laufender Monat: erfasst');
+    same([100000 + 2000 + 2000 + 50000, 40000, true], [$by['2027-03']['fixed_cents'], $by['2027-03']['variable_cents'], $by['2027-03']['projected']]);
+    same(100000 + 2000, $by['2027-04']['fixed_cents'], 'Kredit abbezahlt, Handy ausgelaufen; Kfz monatlich umgelegt');
+}
+
 function test_expense_limit_in_settings(): void
 {
     [$c] = planning_setup();

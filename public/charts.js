@@ -42,7 +42,7 @@ function frame({ title, note, legend, table, label }, draw) {
   const tip = h("div", { class: "chart-tip", hidden: true, role: "status" });
   const box = h("figure", { class: "chart" },
     title ? h("figcaption", {}, h("strong", {}, title), note ? h("span", { class: "quiet" }, note) : null) : null,
-    legend?.length > 1 ? h("div", { class: "chart-legend" }, legend.map((l) => h("span", {}, h("i", { class: `sw ${l.cls}` }), l.name))) : null,
+    legend?.length > 1 ? h("div", { class: "chart-legend" }, legend.map((l) => h("span", {}, h("i", { class: `sw ${l.cls}${l.dashed ? " dashed" : ""}` }), l.name))) : null,
     h("div", { class: "chart-area", role: "img", "aria-label": label || title || "Grafik" }, plot, tip),
     table ? h("details", { class: "chart-table" }, h("summary", { class: "quiet" }, "Zahlen als Tabelle"), table) : null);
   let last = 0;
@@ -134,16 +134,17 @@ export function columns({ title, note, labels, series, signed = false, height = 
  * area: Fläche unter der ersten Reihe; step: Treppe (Wert gilt bis zum nächsten Punkt).
  */
 export function lines({ title, note, x, series, marker = null, area = false, height = 200, fmtX = (d) => d, xTicks = null, events = [] }) {
-  const legend = series.map((ser) => ({ name: ser.name, cls: ser.cls }));
+  // Serien mit legend: false (z. B. gestrichelte Prognose derselben Linie) stehen nicht in der Legende; null = keine Angabe (Lücke)
+  const legend = series.filter((ser) => ser.legend !== false).map((ser) => ({ name: ser.name, cls: ser.cls, dashed: ser.dashed }));
   const step = Math.max(1, Math.ceil(x.length / 24));
-  const rows = x.map((d, i) => [fmtX(d), ...series.map((ser) => fullEuro(ser.values[i] ?? 0))]).filter((_, i) => i % step === 0 || i === x.length - 1);
+  const rows = x.map((d, i) => [fmtX(d), ...series.map((ser) => (ser.values[i] == null ? "" : fullEuro(ser.values[i])))]).filter((_, i) => i % step === 0 || i === x.length - 1);
   const table = tableOf(["", ...series.map((ser) => ser.name)], rows);
   const num = (d) => (typeof d === "number" ? d : Date.parse(`${d}T12:00:00Z`));
   return frame({ title, note, legend, table }, (w, tip, plot) => {
     const pad = { l: 46, r: 10, t: 12, b: 22 };
     const xs = x.map(num);
     const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 1);
-    const all = series.flatMap((ser) => ser.values);
+    const all = series.flatMap((ser) => ser.values).filter((v) => v != null);
     const t = ticks(Math.min(0, ...all), Math.max(0, ...all));
     const X = (v) => pad.l + (w - pad.l - pad.r) * ((v - x0) / (x1 - x0));
     const Y = (v) => pad.t + (height - pad.t - pad.b) * (1 - (v - t[0]) / (t.at(-1) - t[0]));
@@ -164,11 +165,14 @@ export function lines({ title, note, x, series, marker = null, area = false, hei
     }
     series.forEach((ser, k) => {
       let d = "";
+      let open = false;
       ser.values.forEach((v, i) => {
+        if (v == null) { open = false; return; }
         const px = X(xs[i]), py = Y(v);
-        if (i === 0) d = `M${px},${py}`;
-        else d += ` L${px},${py}`;
+        d += `${d ? " " : ""}${open ? "L" : "M"}${px},${py}`;
+        open = true;
       });
+      if (!d) return;
       if (area && k === 0) svg.append(s("path", { d: `${d} L${X(xs.at(-1))},${Y(0)} L${X(xs[0])},${Y(0)} Z`, class: `area ${ser.cls}` }));
       svg.append(s("path", { d, class: `line ${ser.cls}`, ...(ser.dashed ? { "stroke-dasharray": "5 4" } : {}) }));
     });
@@ -192,8 +196,15 @@ export function lines({ title, note, x, series, marker = null, area = false, hei
       for (let k = 0; k < xs.length; k++) if (Math.abs(xs[k] - v) < Math.abs(xs[i] - v)) i = k;
       const px = X(xs[i]);
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
-      dots.forEach((dot, k) => { dot.setAttribute("cx", px); dot.setAttribute("cy", Y(series[k].values[i] ?? 0)); dot.setAttribute("visibility", "visible"); });
-      showTip(tip, plot, px, pad.t + 10, [fmtX(x[i]), ...series.map((ser) => `${series.length > 1 ? `${ser.name}: ` : ""}${fullEuro(ser.values[i] ?? 0)}`)]);
+      dots.forEach((dot, k) => {
+        const v = series[k].values[i];
+        dot.setAttribute("cx", px); dot.setAttribute("cy", Y(v ?? 0)); dot.setAttribute("visibility", v == null ? "hidden" : "visible");
+      });
+      // gleiche Namen (Linie + Prognose) nur einmal
+      const seen = new Set();
+      const tipLines = series.filter((ser) => ser.values[i] != null).filter((ser) => { const n = ser.tipName ?? ser.name; if (seen.has(n)) return false; seen.add(n); return true; })
+        .map((ser) => `${series.length > 1 ? `${ser.tipName ?? ser.name}: ` : ""}${fullEuro(ser.values[i])}`);
+      showTip(tip, plot, px, pad.t + 10, [fmtX(x[i]), ...tipLines]);
     };
     hit.addEventListener("pointermove", move);
     hit.addEventListener("pointerdown", move);

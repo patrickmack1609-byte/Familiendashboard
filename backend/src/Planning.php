@@ -92,7 +92,83 @@ final class Planning
             'extra_income' => $this->extraIncome($year),
             'loans' => $loans,
             'outlook' => $outlook,
+            'trend' => $this->trend($items, $loans),
         ];
+    }
+
+    /**
+     * Entwicklung der Fixkosten je Monat ab Start der App bis in die Zukunft (Analysen).
+     * Fixkosten = alle festen Ausgaben außer dem Posten „alle erfassten Ausgaben“, monatlich umgelegt (ohne Abbuchungs-Spitzen).
+     * Vergangenheit: Plan der Posten + erfasste Ausgaben. Zukunft (projected): Posten mit Laufzeiten, Kredit-Enden und
+     * Betragsänderungen; die variablen Ausgaben als Mittelwert der bisher abgeschlossenen Monate.
+     * Ende: das spätere aus Ende des nächsten Jahres und der letzten Kreditrate (höchstens 15 Jahre ab Start).
+     */
+    public function trend(array $items, array $loans): array
+    {
+        $current = $this->today->format('Y-m');
+        $start = $this->setting('plan_start');
+        if ($start === null) {
+            $start = $current;
+            $this->pdo->prepare("INSERT INTO settings (key, value) VALUES ('plan_start', ?) ON CONFLICT(key) DO NOTHING")->execute([$start]);
+        }
+        $start = min($start, $this->firstExpenseMonth() === '9999-12' ? $start : $this->firstExpenseMonth(), $current);
+        $end = ((int) $this->today->format('Y') + 1) . '-12';
+        foreach ($loans as $l) {
+            if (!empty($l['payoff_date'])) {
+                $end = max($end, substr($l['payoff_date'], 0, 7));
+            }
+        }
+        $end = min($end, (new DateTimeImmutable($start . '-01'))->modify('+15 years -1 month')->format('Y-m'));
+        $variableItem = null;
+        foreach ($items as $it) {
+            if ($it['split'] === 'ausgaben') {
+                $variableItem = $it;
+            }
+        }
+        // Mittelwert der erfassten Ausgaben aller abgeschlossenen Monate seit dem Start (ohne den laufenden Monat)
+        $done = [];
+        for ($ym = $start; $ym < $current; $ym = self::nextMonth($ym)) {
+            if ($ym >= $this->firstExpenseMonth()) {
+                $done[] = $this->expenses($ym);
+            }
+        }
+        $avg = $done ? (int) round(array_sum($done) / count($done)) : null;
+        $spread = $this->spread;
+        $this->spread = true;
+        $rows = [];
+        for ($ym = $start; $ym <= $end; $ym = self::nextMonth($ym)) {
+            $m = $this->month($ym, $items);
+            $fixed = 0;
+            foreach ($items as $it) {
+                if ($it['kind'] === 'expense' && $it['split'] !== 'ausgaben') {
+                    $fixed += $m['items'][(string) $it['id']]['total_cents'] ?? 0;
+                }
+            }
+            $projected = $ym > $current;
+            if (!$projected && $ym >= $this->firstExpenseMonth()) {
+                $variable = $this->expenses($ym);
+            } elseif ($projected && $avg !== null) {
+                $variable = $avg;
+            } else {   // noch keine erfassten Ausgaben: der Plan des Postens
+                $variable = $variableItem ? ($m['items'][(string) $variableItem['id']]['total_cents'] ?? 0) : 0;
+            }
+            $rows[] = ['month' => $ym, 'fixed_cents' => $fixed, 'variable_cents' => $variable, 'projected' => $projected];
+        }
+        $this->spread = $spread;
+        return ['start' => $start, 'current' => $current, 'average_variable_cents' => $avg, 'average_months' => count($done), 'months' => $rows];
+    }
+
+    private static function nextMonth(string $ym): string
+    {
+        return (new DateTimeImmutable($ym . '-01'))->modify('+1 month')->format('Y-m');
+    }
+
+    private function setting(string $key): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT value FROM settings WHERE key = ?');
+        $stmt->execute([$key]);
+        $v = $stmt->fetchColumn();
+        return $v === false ? null : (string) $v;
     }
 
     /** @return list<array<string,mixed>> */

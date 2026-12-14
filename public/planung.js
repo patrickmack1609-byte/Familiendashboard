@@ -14,7 +14,7 @@ const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
 const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
 
 const SPREAD_KEY = "planung-umgelegt";
-const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread() };
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread(), trendYear: null };
 function readSpread() { try { return localStorage.getItem(SPREAD_KEY) === "1"; } catch { return false; } }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -408,11 +408,12 @@ function analysisView(root, { data }) {
     lines({ title: "Saldo seit Jahresbeginn (aufsummiert)", x: ms.map((m) => `${m.month}-15`), fmtX: (d) => monthLabel(d.slice(0, 7)),
       xTicks: ms.filter((_, i) => i % 3 === 0).map((m) => ({ at: `${m.month}-15`, label: MON[Number(m.month.slice(5, 7)) - 1] })),
       series: [{ name: "Saldo aufsummiert", values: cumulative, cls: "s1" }], area: true }),
+    trendBox(data),
     bars({ title: "Kostenarten im Jahr", note: "Anteil an allen Ausgaben", rows: sorted.map(([k, v]) => ({ label: k, value: v, extra: pct(v / (yExpense || 1)) })) }),
     bars({ title: "Kennzahlen", note: "Anteil am Netto-Einkommen des Jahres", fmt: pct, rows: [
       { label: "Wohnen", value: share("Wohnen") }, { label: "Kreditraten", value: share("Schuldentilgung") },
       { label: "Versicherungen", value: share("Versicherung") }, { label: "Vorsorge + Sparen", value: share("Vorsorge") + share("Sparen") },
-      { label: "Fixkosten", value: (yExpense - variable) / (yIncome || 1) }, { label: "Lebensmittel + Konsum", value: variable / (yIncome || 1) }] }),
+      { label: "Fixkosten", value: (yExpense - variable) / (yIncome || 1) }, { label: "Erfasste Ausgaben", value: variable / (yIncome || 1) }] }),
     columns({ title: "Je Person im Jahr", labels: persons.map((p) => p.name),
       series: [{ name: "Einnahmen", values: persons.map((p) => personYear(p.id, "income_cents")), cls: "s1" },
         { name: "Ausgaben", values: persons.map((p) => personYear(p.id, "expense_cents")), cls: "s2" }] }),
@@ -424,6 +425,58 @@ function analysisView(root, { data }) {
 }
 
 /** Ausblick: wie sich das freie Geld entwickelt, wenn Kredite auslaufen. */
+/**
+ * Entwicklung der Fixkosten seit Start der App: bis heute durchgezogen, danach gestrichelt hochgerechnet
+ * (Kredite laufen aus, befristete Posten enden, Betragsänderungen; Ausgaben = Ø der abgeschlossenen Monate).
+ * Abgelaufene Kalenderjahre lassen sich einzeln anzeigen.
+ */
+function trendBox(data) {
+  const t = data.trend;
+  if (!t?.months?.length) return null;
+  const box = h("div", { class: "trend-box" });
+  const thisYear = Number(t.current.slice(0, 4));
+  const pastYears = [...new Set(t.months.map((m) => Number(m.month.slice(0, 4))))].filter((y) => y < thisYear);
+  const draw = () => {
+    const year = pastYears.includes(ui.trendYear) ? ui.trendYear : null;
+    const ms = year ? t.months.filter((m) => m.month.startsWith(`${year}-`)) : t.months;
+    const x = ms.map((m) => `${m.month}-15`);
+    const past = (m) => !m.projected;
+    const fut = (m, i) => m.projected || (i + 1 < ms.length && ms[i + 1].projected);   // Prognose schließt an den laufenden Monat an
+    const fixed = ms.map((m) => m.fixed_cents), total = ms.map((m) => m.fixed_cents + m.variable_cents);
+    const series = [
+      { name: "Fixkosten", values: ms.map((m, i) => (past(m) ? fixed[i] : null)), cls: "s1" },
+      { name: "Fixkosten + Ausgaben", values: ms.map((m, i) => (past(m) ? total[i] : null)), cls: "s2" },
+    ];
+    if (ms.some((m) => m.projected)) {
+      series.push({ name: "Hochrechnung", tipName: "Fixkosten", values: ms.map((m, i) => (fut(m, i) ? fixed[i] : null)), cls: "s1", dashed: true },
+        { name: "Hochrechnung", tipName: "Fixkosten + Ausgaben", values: ms.map((m, i) => (fut(m, i) ? total[i] : null)), cls: "s2", dashed: true, legend: false });
+    }
+    const span = ms.length;
+    const xTicks = span <= 30
+      ? ms.filter((m) => (Number(m.month.slice(5, 7)) - 1) % (span <= 14 ? 2 : 3) === 0)
+        .map((m) => ({ at: `${m.month}-15`, label: `${MON[Number(m.month.slice(5, 7)) - 1]}${m.month.slice(5, 7) === "01" || span > 14 ? ` ${m.month.slice(2, 4)}` : ""}` }))
+      : null;
+    const avg = t.average_variable_cents;
+    const note = year
+      ? `${year}: je Monat, Fixkosten monatlich umgelegt`
+      : `seit ${monthLabel(t.start)}, ab ${monthLabel(t.current)} gestrichelt hochgerechnet · Ausgaben in der Zukunft: ${avg != null ? `Ø ${fullEuro(avg)} aus ${t.average_months} ${t.average_months === 1 ? "Monat" : "Monaten"}` : "Plan (noch kein Monat abgeschlossen)"}`;
+    const now = t.months.find((m) => m.month === t.current);
+    const last = t.months.at(-1);
+    box.replaceChildren(
+      pastYears.length ? h("div", { class: "chips trend-years" },
+        h("button", { type: "button", class: `chip ${year ? "" : "on"}`, onclick: () => { ui.trendYear = null; draw(); } }, "Gesamt"),
+        pastYears.map((y) => h("button", { type: "button", class: `chip ${year === y ? "on" : ""}`, onclick: () => { ui.trendYear = y; draw(); } }, String(y)))) : null,
+      lines({ title: "Entwicklung der Fixkosten", note, x, fmtX: (d) => monthLabel(d.slice(0, 7)), xTicks, series,
+        marker: year ? null : { at: `${t.current}-15`, label: "heute" } }),
+      !year && now && last && last.month !== now.month
+        ? h("p", { class: "quiet" }, `Fixkosten heute ${fullEuro(now.fixed_cents)} im Monat, ${monthLabel(last.month)} voraussichtlich ${fullEuro(last.fixed_cents)} `
+          + `(${last.fixed_cents <= now.fixed_cents ? "−" : "+"}${fullEuro(Math.abs(last.fixed_cents - now.fixed_cents))}).`)
+        : null);
+  };
+  draw();
+  return box;
+}
+
 function outlookCharts(data) {
   const o = data.outlook;
   const ends = data.loans.filter((l) => l.payoff_date && l.payoff_date > data.today && l.payoff_date.slice(0, 7) <= o.at(-1).month)

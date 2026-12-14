@@ -1012,3 +1012,6 @@ progress { accent-color: var(--accent); }
 .exp-cat-add { display: grid; grid-template-columns: 1fr 9em; gap: 6px 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .exp-cat-add button { grid-column: 1 / -1; justify-self: end; }
 @media (max-width: 380px) { .exp-cats .cat-row, .exp-cat-add { grid-template-columns: 1fr; } }
+.chart-legend .sw.dashed { background: none !important; border-top: 2px dashed currentColor; height: 0; border-radius: 0; width: 14px; vertical-align: 3px; }
+.chart-legend .sw.dashed.s1 { color: var(--s1); } .chart-legend .sw.dashed.s2 { color: var(--s2); }
+.trend-years { margin: 8px 0 -4px; }
