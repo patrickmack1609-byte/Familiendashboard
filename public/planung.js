@@ -476,7 +476,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     const d = Number(dueDay.value), m = Number(dueMonth.value);
     dueHint.textContent = !d || !m
       ? "Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt."
-      : `Voller Betrag in den Monaten der Abbuchung: ${dueDates(n, d, m)}.`;
+      : `Voller Betrag jeweils am ${dueDates(n, d, m)}`;
   };
   for (const el of [interval, dueDay, dueMonth]) el.addEventListener("change", syncDue);
   syncDue();
