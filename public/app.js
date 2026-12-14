@@ -214,26 +214,57 @@ addEventListener("hashchange", () => {
   if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
 });
 
+// Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
+const tabIcons = { kalender: "📅", essen: "🍽️", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
+
+/** Hamburger-Menü: alle Bereiche, Einstellungen, Sperren und Profil wechseln. */
+function parentMenu() {
+  const badge = () => h("span", { class: "badge inline", hidden: true, "data-wish-badge": "" });
+  const item = (icon, label, onclick, { badge: extraBadge = null, ...attrs } = {}) =>
+    h("button", { class: "menu-item", role: "menuitem", onclick: () => { close(); onclick(); }, ...attrs },
+      h("span", { class: "menu-icon", "aria-hidden": "true" }, icon), h("span", { class: "menu-label" }, label), extraBadge);
+  const sections = Object.keys(parentTabs).filter((k) => k !== "einstellungen");
+  const panel = h("div", { class: "menu-panel", role: "menu", "aria-label": "Bereiche", hidden: true },
+    sections.map((key) => item(tabIcons[key] ?? "•", tabName(key), () => { activeTab = key; render(); },
+      { "aria-current": key === activeTab ? "page" : null, badge: key === "wuensche" ? badge() : null })),
+    h("hr"),
+    item("⚙️", "Einstellungen", () => { activeTab = "einstellungen"; render(); }, { "aria-current": activeTab === "einstellungen" ? "page" : null }),
+    item("🔒", "Sperren", lockParent),
+    item("👥", "Profil wechseln", switchProfile));
+  const button = h("button", { class: "menu-btn", "aria-label": "Menü", "aria-haspopup": "menu", "aria-expanded": "false",
+    onclick: (e) => { e.stopPropagation(); panel.hidden ? open() : close(); } },
+    h("span", { class: "menu-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i")),
+    h("span", { class: "badge", hidden: true, "data-wish-badge": "" }));
+  const outside = (e) => { if (!panel.contains(e.target)) close(); };
+  const esc = (e) => { if (e.key === "Escape") { close(); button.focus(); } };
+  function open() {
+    panel.hidden = false; button.setAttribute("aria-expanded", "true");
+    document.addEventListener("click", outside); document.addEventListener("keydown", esc);
+    panel.querySelector("[aria-current=page]")?.focus();
+  }
+  function close() {
+    panel.hidden = true; button.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", outside); document.removeEventListener("keydown", esc);
+  }
+  return h("div", { class: "menu" }, button, panel);
+}
+
 async function renderParent(profile) {
   const content = h("section");
-  const tabs = h("nav", { class: "tabs", role: "tablist" },
-    Object.entries(parentTabs).map(([key, label]) =>
-      h("button", { role: "tab", "aria-selected": String(key === activeTab), "aria-label": key === "einstellungen" ? "Einstellungen" : null,
-        onclick: () => { activeTab = key; render(); } }, label,
-        key === "wuensche" ? h("span", { class: "badge inline", hidden: true, "data-wish-badge": "" }) : null)));
+  const menu = parentMenu();
   openWishCount().then((n) => {
-    const b = tabs.querySelector("[data-wish-badge]");
-    if (b && n) { b.textContent = n; b.hidden = false; }
+    if (!n) return;
+    for (const b of menu.querySelectorAll("[data-wish-badge]")) { b.textContent = n; b.hidden = false; }
   });
+  const title = h("h2", { class: "section-title" }, h("span", { "aria-hidden": "true" }, tabIcons[activeTab] ?? ""), " ", tabName(activeTab));
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
-      h("div", { class: "actions" },
-        h("button", { class: "btn secondary", onclick: lockParent }, "Sperren"),
-        h("button", { class: "btn secondary", onclick: switchProfile }, "Profil wechseln"))),
-    tabs, content);
+      menu),
+    title, content);
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
-  passkeyOffer(profile).then((el) => { if (el) tabs.before(el); }).catch(() => {});
+  passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
     kalender: viewCalendar,
     essen: (root) => mealPlanView(root),
