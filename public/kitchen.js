@@ -353,7 +353,26 @@ function layoutColumns(items) {
 // ---------- Monatsansicht: Kalenderblatt, Tag antippen = Tagesansicht ----------
 
 function monthGrid(events) {
-  const first = state.month;
+  return monthCalendar({
+    month: state.month, events, parents: state.parents, ho: state.ho, profiles: state.profiles,
+    onDay: (d) => { touch(); state.range = "day"; setFocus(d); redraw(); },
+  });
+}
+
+/** Erster und letzter Tag, die die Monatsansicht zeigt (ganze Wochen ab Montag). */
+export function monthSpan(month) {
+  const first = monthOf(month);
+  const weeks = Math.ceil((((first.getDay() + 6) % 7) + daysInMonth(first)) / 7);
+  return { start: mondayOf(first), days: weeks * 7 };
+}
+
+/**
+ * Monatsansicht (Küche und Eltern-Handy im Querformat): je Tag der erste Termin und „+x“.
+ * @param opts { month (erster Tag), events, parents, ho, profiles (id → Profil), onDay(d) }
+ */
+export function monthCalendar({ month, events, parents = [], ho = null, profiles = {}, onDay }) {
+  const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
+  const first = monthOf(month);
   const start = mondayOf(first);
   const last = addDays(first, daysInMonth(first) - 1);
   const weeks = Math.ceil((((first.getDay() + 6) % 7) + daysInMonth(first)) / 7);
@@ -372,10 +391,10 @@ function monthGrid(events) {
     return h("button", {
       class: `k-mcell ${inMonth ? "" : "out"} ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i % 7 >= 5 ? "weekend" : ""}`,
       "aria-label": `${dayOf(d)}: ${items.length ? items.map((e) => e.title).join(", ") : "frei"}`,
-      onclick: () => { touch(); state.range = "day"; setFocus(d); redraw(); },
+      onclick: () => onDay(d),
     },
       h("span", { class: "k-mnum" }, d.getDate(),
-        inMonth ? state.parents.filter((p) => state.ho.has(`${key}|${p.id}`)).map((p) =>
+        inMonth && ho ? parents.filter((p) => ho.has(`${key}|${p.id}`)).map((p) =>
           h("span", { class: "k-mho", title: `${p.name} Homeoffice` }, "🏠", face(p, 14))) : null),
       items.length ? (() => {
         const e = items[0];

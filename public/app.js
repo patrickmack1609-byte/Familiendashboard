@@ -9,7 +9,7 @@ import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from ".
 import { listsView } from "./lists.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView } from "./budget.js";
-import { renderKitchen, leaveKitchen, weekTimeline, isoWeek } from "./kitchen.js";
+import { renderKitchen, leaveKitchen, weekTimeline, isoWeek, monthCalendar, monthSpan } from "./kitchen.js";
 
 const app = document.getElementById("app");
 
@@ -286,6 +286,8 @@ function newEventForm(profiles) {
 const landscape = matchMedia("(orientation: landscape)");
 landscape.addEventListener("change", () => { if (me?.profile?.role === "parent" && activeTab === "kalender") render(); });
 let calWeek = null;   // Montag der Woche, die im Querformat gezeigt wird
+let calMonth = null;  // erster Tag des Monats in der Monatsansicht
+let calRange = localStorage.getItem("calRange") === "month" ? "month" : "week";   // Querformat: Woche oder Monat, merkt sich das Gerät
 
 async function viewCalendar(root) {
   if (landscape.matches) return viewCalendarWeek(root);
@@ -310,31 +312,51 @@ async function viewCalendarWeek(root) {
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const mondayOf = (d) => plusDays(d, -((d.getDay() + 6) % 7));
-  const thisWeek = mondayOf(new Date());
+  const now = new Date();
+  const thisWeek = mondayOf(now), thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   calWeek ??= thisWeek;
-  const from = ymd(calWeek);
-  const [events, profiles, ho] = await Promise.all([api(`/calendar?from=${from}&days=7`), api("/profiles"), loadHomeoffice(from, 7)]);
+  calMonth ??= thisMonth;
+  const month = calRange === "month";
+  const span = month ? monthSpan(calMonth) : { start: calWeek, days: 7 };
+  const from = ymd(span.start);
+  const [events, profiles, ho] = await Promise.all([api(`/calendar?from=${from}&days=${span.days}`), api("/profiles"), loadHomeoffice(from, span.days)]);
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
+  const parents = profiles.filter((p) => p.role === "parent");
   const close = () => document.querySelector(".wk-modal")?.remove();
   const edit = (opts) => {
     close();
     document.body.append(h("div", { class: "k-modal wk-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) close(); } },
       h("div", { class: "k-card" }, eventEditor({ ...opts, profiles, onDone: () => { close(); render(); }, onCancel: close }))));
   };
-  const go = (d) => { calWeek = d; render(); };
-  const current = from === ymd(thisWeek);
+  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); render(); };
   const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
+  const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  const current = month ? ymd(calMonth) === ymd(thisMonth) : ymd(calWeek) === ymd(thisWeek);
+  const move = (n) => {
+    if (month) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
+    else calWeek = plusDays(calWeek, 7 * n);
+    render();
+  };
+  const label = month
+    ? [h("strong", {}, MONTHS[calMonth.getMonth()]), h("span", {}, String(calMonth.getFullYear()))]
+    : [h("strong", {}, `KW ${isoWeek(calWeek)}`), h("span", {}, `${dateShort(calWeek)} – ${dateShort(plusDays(calWeek, 6))}${calWeek.getFullYear()}`)];
   const bar = h("div", { class: "wk-bar" },
-    h("button", { class: "k-btn wk-nav", "aria-label": "Vorige Woche", onclick: () => go(plusDays(calWeek, -7)) }, "‹"),
-    h("div", { class: "wk-label" }, h("strong", {}, `KW ${isoWeek(calWeek)}`), h("span", {}, `${dateShort(calWeek)} – ${dateShort(plusDays(calWeek, 6))}${calWeek.getFullYear()}`)),
-    h("button", { class: "k-btn wk-nav", "aria-label": "Nächste Woche", onclick: () => go(plusDays(calWeek, 7)) }, "›"),
-    current ? null : h("button", { class: "btn secondary", onclick: () => go(thisWeek) }, "Heute"),
-    h("button", { class: "btn wk-new", onclick: () => edit({ day: current ? ymd(new Date()) : from }) }, "＋ Termin"));
-  root.append(bar, h("div", { class: "wk-phone" }, weekTimeline({
-    week: calWeek, events, parents: profiles.filter((p) => p.role === "parent"), ho, profiles: byId,
-    onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }),
-  })));
-  // Die Woche soll den ganzen Bildschirm nutzen
+    h("button", { class: "k-btn wk-nav", "aria-label": month ? "Voriger Monat" : "Vorige Woche", onclick: () => move(-1) }, "‹"),
+    h("div", { class: "wk-label" }, label),
+    h("button", { class: "k-btn wk-nav", "aria-label": month ? "Nächster Monat" : "Nächste Woche", onclick: () => move(1) }, "›"),
+    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; render(); } }, "Heute"),
+    h("div", { class: "k-range wk-range", role: "group", "aria-label": "Ansicht" },
+      [["week", "Woche"], ["month", "Monat"]].map(([r, text]) =>
+        h("button", { class: `k-range-btn ${r === calRange ? "active" : ""}`, "aria-pressed": String(r === calRange), onclick: () => setRange(r) }, text))),
+    h("button", { class: "btn wk-new", onclick: () => edit({ day: current ? ymd(now) : from }) }, "＋ Termin"));
+  const view = month
+    ? monthCalendar({ month: calMonth, events, parents, ho, profiles: byId,
+        // Tag antippen: dessen Woche als Zeitleiste
+        onDay: (d) => { calWeek = mondayOf(d); setRange("week"); } })
+    : weekTimeline({ week: calWeek, events, parents, ho, profiles: byId,
+        onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }) });
+  root.append(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
+  // Die Ansicht soll den ganzen Bildschirm nutzen
   requestAnimationFrame(() => bar.scrollIntoView({ block: "start" }));
 }
 

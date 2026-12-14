@@ -789,3 +789,6 @@ progress { accent-color: var(--accent); }
 .wk-modal .k-card { max-height: calc(100dvh - 24px); overflow: auto; font-size: 1rem; }
 .wk-bar .wk-nav { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; font-size: 1.3rem; }
 .wk-modal .k-card { width: min(640px, 96vw); }
+.wk-bar .wk-range { margin-left: auto; }
+.wk-bar .wk-range + .wk-new { margin-left: 0; }
+.wk-phone.month .k-month { height: 100%; }
