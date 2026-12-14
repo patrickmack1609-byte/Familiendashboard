@@ -246,6 +246,16 @@ function test_due_date_full_amount_in_debit_month(): void
     same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
 }
 
+function test_loan_repaid_this_year(): void
+{
+    [$c] = planning_setup();   // heute: 10.12.2026
+    // seit Juli 2025 je 1.000 € Tilgung (0 %): 2026 bisher 12 Raten (Jan–Dez) + 500 € Sondertilgung im März
+    $loan = $c->post('/api/planning/loans', ['name' => 'Auto', 'principal_cents' => 5000000, 'rate_percent' => 0, 'start_date' => '2025-06-01',
+        'first_payment' => '2025-07-01', 'payment_cents' => 100000, 'extra' => [['date' => '2026-03-15', 'cents' => 50000], ['date' => '2025-09-01', 'cents' => 70000]]])->data();
+    same(12 * 100000 + 50000, $loan['repaid_this_year_cents']);
+    same(18 * 100000 + 50000 + 70000, $loan['repaid_cents']);
+}
+
 function test_amount_change_valid_from_date(): void
 {
     [$c, $ids] = planning_setup();   // heute: 10.12.2026

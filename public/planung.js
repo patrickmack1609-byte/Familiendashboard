@@ -835,6 +835,14 @@ function balanceAt(loan, date) {
   return b;
 }
 
+/** Tilgung seit 1. Januar bis heute (Server rechnet sie aus; ältere Stände: aus dem Tilgungsplan geschätzt). */
+function repaidThisYear(l, today) {
+  if (l.repaid_this_year_cents != null) return l.repaid_this_year_cents;
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const upTo = (pred) => (l.schedule ?? []).filter((p) => pred(p.date)).at(-1)?.principal_cents ?? 0;
+  return Math.max(0, upTo((d) => d <= today) - upTo((d) => d < yearStart));
+}
+
 function loansView(root, ctx) {
   const { data } = ctx;
   const loans = data.loans;
@@ -848,6 +856,8 @@ function loansView(root, ctx) {
       tile("Restschuld heute", fullEuro(total), `davon ${fullEuro(loans.reduce((s, l) => s + l.accrued_interest_cents, 0))} Zinsen seit der letzten Rate`, "bad-ink"),
       tile("Schon getilgt", fullEuro(loans.reduce((s, l) => s + l.repaid_cents, 0)),
         pct(loans.reduce((s, l) => s + l.repaid_cents, 0) / Math.max(1, loans.reduce((s, l) => s + l.repaid_cents + l.today_balance_cents, 0)))),
+      tile(`Getilgt ${data.today.slice(0, 4)} bisher`, fullEuro(loans.reduce((s, l) => s + repaidThisYear(l, data.today), 0)),
+        `seit 01.01.${data.today.slice(0, 4)}, Raten ohne Zinsen + Sondertilgungen`),
       tile("Raten im Monat", fullEuro(active.reduce((s, l) => s + l.payment_cents, 0)), `${active.length} laufende Kredite`),
       tile("Zinsen pro Tag", fullEuro(loans.reduce((s, l) => s + l.daily_interest_cents, 0)), `noch ${fullEuro(loans.reduce((s, l) => s + l.interest_left_cents, 0))} Zinsen offen`),
       tile("Schuldenfrei", free ? mmYYYY(free) : "—", loans.some((l) => l.never_ends) ? "⚠️ ein Kredit endet nie" : "wenn alles nach Plan läuft")));

@@ -581,6 +581,8 @@ final class Planning
                 $last = ['date' => $graceEnd, 'balance' => $balance];
             }
         }
+        $yearStart = $this->today->format('Y') . '-01-01';
+        $paidYear = 0;   // Tilgung (Raten-Anteil + Sondertilgungen) seit 1. Januar bis heute
         for ($i = 0; $i < 1200 && $balance > 0; $i++) {
             $due = $this->monthDay($date, $day, $i);
             // Sondertilgungen vor dieser Rate
@@ -589,6 +591,9 @@ final class Planning
                 $paid += $extras[$extraIdx]['cents'];
                 if ($extras[$extraIdx]['date'] <= $todayStr) {
                     $paidToday += $extras[$extraIdx]['cents'];
+                    if ($extras[$extraIdx]['date'] >= $yearStart) {
+                        $paidYear += $extras[$extraIdx]['cents'];
+                    }
                 }
                 $extraIdx++;
             }
@@ -610,6 +615,9 @@ final class Planning
             if ($due <= $todayStr) {
                 $interestToday += $interest;
                 $paidToday += $pay - $interest;
+                if ($due >= $yearStart) {
+                    $paidYear += $pay - $interest;
+                }
             }
             $points[] = ['date' => $due, 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
             $last = ['date' => $due, 'balance' => $balance];
@@ -639,6 +647,7 @@ final class Planning
         $l['today_with_interest_cents'] = $todayBalance + $accrued;
         $l['accrued_interest_cents'] = $accrued;
         $l['repaid_cents'] = max(0, $start - $todayBalance);
+        $l['repaid_this_year_cents'] = $paidYear;
         $l['progress'] = $start > 0 ? round(1 - $todayBalance / $start, 4) : 1.0;
         $l['interest_paid_cents'] = $interestToday;
         $l['interest_total_cents'] = $interestPaid;
