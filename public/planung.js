@@ -569,7 +569,7 @@ function salaryView(root, ctx) {
   }
   root.append(h("h2", {}, "Gehaltssimulation"),
     h("p", { class: "quiet" }, "Wie in der Excel-Datei: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / 35. "
-      + "„In der Planung“ heißt: Monate ohne Eintrag ab dem Startmonat rechnen damit."));
+      + "„In der Planung“ heißt: Monate ohne Eintrag ab dem Startmonat rechnen damit. Eine Simulation antippen, um sie zu ändern oder zu löschen."));
   for (const p of parents) {
     const list = data.scenarios.filter((s) => s.profile_id === p.id);
     const addBox = h("div", { hidden: true });
