@@ -1031,3 +1031,6 @@ progress { accent-color: var(--accent); }
 .plan-k .stat strong { font-size: 1.1rem; }
 .plan-k .stat small { font-size: .7rem; }
 .plan-k .plan .month-nav { margin: 4px 0; }
+.plan-k > .plan-tabs { order: -1; }
+.plan-k .list .row { padding: 8px 12px; min-height: 0; }
+.plan-k .plan > .btn:not(.small) { padding: 8px 14px; }
