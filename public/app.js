@@ -325,9 +325,9 @@ async function viewCalendarWeek(root) {
   const current = from === ymd(thisWeek);
   const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
   const bar = h("div", { class: "wk-bar" },
-    h("button", { class: "icon-btn", "aria-label": "Vorige Woche", onclick: () => go(plusDays(calWeek, -7)) }, "‹"),
+    h("button", { class: "k-btn wk-nav", "aria-label": "Vorige Woche", onclick: () => go(plusDays(calWeek, -7)) }, "‹"),
     h("div", { class: "wk-label" }, h("strong", {}, `KW ${isoWeek(calWeek)}`), h("span", {}, `${dateShort(calWeek)} – ${dateShort(plusDays(calWeek, 6))}${calWeek.getFullYear()}`)),
-    h("button", { class: "icon-btn", "aria-label": "Nächste Woche", onclick: () => go(plusDays(calWeek, 7)) }, "›"),
+    h("button", { class: "k-btn wk-nav", "aria-label": "Nächste Woche", onclick: () => go(plusDays(calWeek, 7)) }, "›"),
     current ? null : h("button", { class: "btn secondary", onclick: () => go(thisWeek) }, "Heute"),
     h("button", { class: "btn wk-new", onclick: () => edit({ day: current ? ymd(new Date()) : from }) }, "＋ Termin"));
   root.append(bar, h("div", { class: "wk-phone" }, weekTimeline({
