@@ -109,6 +109,8 @@ final class App
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PATCH', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->updateGoogleEvent($r, $auth, $a['id'])],
             ['DELETE', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->deleteGoogleEvent($r, $auth, $a['id'])],
+            ['GET', '#^/homeoffice$#', fn () => $this->listHomeoffice($r, $auth)],
+            ['PUT', '#^/homeoffice$#', fn () => $this->setHomeoffice($r, $auth)],
             ['GET', '#^/birthdays$#', fn () => $this->listBirthdays($auth)],
             ['POST', '#^/birthdays$#', fn () => $this->addBirthday($r, $auth)],
             ['PATCH', '#^/birthdays/(?<id>\d+)$#', fn (array $a) => $this->updateBirthday($r, $auth, (int) $a['id'])],
@@ -678,6 +680,58 @@ final class App
             throw new HttpError(404, 'Termin nicht gefunden');
         }
         return Response::json(['deleted' => "app-$id"]);
+    }
+
+    // --- Homeoffice je Tag und Elternteil -----------------------------------------------
+
+    /** Lesen: Eltern, Kinder und Küche. ?from=JJJJ-MM-TT&days=N (höchstens 42) */
+    private function listHomeoffice(Request $r, Auth $auth): Response
+    {
+        if (!$auth->isKitchen()) {
+            $auth->currentProfile();
+        }
+        $from = $r->query['from'] ?? '';
+        $days = $r->query['days'] ?? '7';
+        if (!is_string($from) || !$this->isDate($from)) {
+            throw new HttpError(400, 'from im Format JJJJ-MM-TT');
+        }
+        if (!is_string($days) || !preg_match('/^\d{1,2}$/', $days) || (int) $days < 1 || (int) $days > 42) {
+            throw new HttpError(400, 'days zwischen 1 und 42');
+        }
+        $to = (new DateTimeImmutable($from, $this->tz))->modify('+' . ((int) $days - 1) . ' days')->format('Y-m-d');
+        $stmt = $this->pdo->prepare('SELECT day, profile_id FROM homeoffice WHERE day BETWEEN ? AND ? ORDER BY day, profile_id');
+        $stmt->execute([$from, $to]);
+        return Response::json(array_map(fn (array $x) => ['day' => $x['day'], 'profile_id' => (int) $x['profile_id']],
+            $stmt->fetchAll(\PDO::FETCH_ASSOC)));
+    }
+
+    /** Setzen/Entfernen: Eltern (für beide Elternteile) und das Küchen-Display, wie bei den Listen. */
+    private function setHomeoffice(Request $r, Auth $auth): Response
+    {
+        $by = $auth->requireListAccess();
+        $b = $r->json();
+        $day = $b['day'] ?? null;
+        $pid = filter_var($b['profile_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!is_string($day) || !$this->isDate($day)) {
+            throw new HttpError(400, 'day im Format JJJJ-MM-TT');
+        }
+        $stmt = $this->pdo->prepare("SELECT id FROM profiles WHERE id = ? AND role = 'parent'");
+        $stmt->execute([$pid === false ? 0 : $pid]);
+        if (!$stmt->fetch()) {
+            throw new HttpError(400, 'Homeoffice nur für Eltern');
+        }
+        if (!empty($b['on'])) {
+            $this->pdo->prepare('INSERT OR IGNORE INTO homeoffice (day, profile_id, set_by) VALUES (?, ?, ?)')->execute([$day, $pid, $by]);
+        } else {
+            $this->pdo->prepare('DELETE FROM homeoffice WHERE day = ? AND profile_id = ?')->execute([$day, $pid]);
+        }
+        return Response::json(['day' => $day, 'profile_id' => $pid, 'on' => !empty($b['on'])]);
+    }
+
+    private function isDate(string $s): bool
+    {
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $s, $this->tz);
+        return $d !== false && $d->format('Y-m-d') === $s;
     }
 
     // --- Geburtstage (jedes Jahr, ganze Familie) ----------------------------------------

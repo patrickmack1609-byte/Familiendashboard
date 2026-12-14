@@ -176,7 +176,16 @@ function test_alexa_creates_and_reads_events(): void
     same(true, (bool) preg_match('/Oma Geburtstag\..*um 10 Uhr 30 Zahnarzt/', $text), $text);
     // ohne Tag: nächste sieben Tage, mit Tagesangabe
     $text = speech(alexa_call($app, intent('EventQueryIntent')));
-    same(true, str_starts_with($text, "In den nächsten sieben Tagen stehen") && str_contains($text, "um 10 Uhr 30 Zahnarzt"), $text);
+    // Wie viele Demo-Termine davor liegen, hängt vom Wochentag ab: ab 9 Terminen nennt Alexa nur die ersten 8.
+    same(true, (bool) preg_match('/^In den nächsten sieben Tagen stehen (\d+) Termine an: /', $text, $m), $text);
+    $count = (int) $m[1];
+    same(true, $count >= 2, $text);
+    if ($count > 8) {
+        same(true, str_ends_with($text, ' Und noch ' . ($count - 8) . ' weitere.'), $text);
+        same(8, substr_count(explode(': ', $text, 2)[1], '. '), $text);   // genau 8 genannt
+    }
+    $listed = str_contains($text, 'um 10 Uhr 30 Zahnarzt');
+    same(true, $listed || $count > 8, $text);
     // leerer Tag weit weg
     for ($i = 30; $i < 60; $i++) {   // ein Tag ohne Demo-Termine
         $far = (new DateTimeImmutable("+$i days", $tz))->format('Y-m-d');

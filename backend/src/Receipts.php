@@ -18,7 +18,9 @@ use PDO;
  * - Aufbewahrung wie bei Steuerunterlagen: bis zum Ende des Kaufjahres plus 10 Jahre,
  *   danach löscht purge() Datei und Eintrag. Ohne Cronjob (Strato Basic) läuft purge()
  *   höchstens einmal am Tag beim Aufrufen der Belege bzw. beim Hochladen.
- * - Dateiname: Datum_Kategorie_Nummer, z. B. 2026-12-09_Lebensmittel_01.jpg (Datum als JJJJ-MM-TT,
+ * - Fotos (Kassenzettel, Belege, Rechnungen) werden als PDF gespeichert: das JPEG kommt unverändert
+ *   (ohne neue Komprimierung) auf eine Seite in A4-Breite. PNG/WebP werden vorher in JPEG umgewandelt.
+ * - Dateiname: Datum_Kategorie_Nummer, z. B. 2026-12-09_Lebensmittel_01.pdf (Datum als JJJJ-MM-TT,
  *   damit der Ordner nach Datum sortiert ist). Ändern sich Datum oder Kategorie, wird umbenannt.
  * - Wird die Ausgabe gelöscht, bleibt der Beleg im Archiv (ohne Verknüpfung).
  */
@@ -54,7 +56,12 @@ final class Receipts
             if ($info === false || !isset(self::TYPES[$info[2]])) {
                 throw new HttpError(415, 'Bitte ein Foto (JPEG, PNG, WebP) oder eine PDF-Datei');
             }
-            [$mime, $ext] = self::TYPES[$info[2]];
+            if ($info[2] !== IMAGETYPE_JPEG) {
+                $bytes = self::toJpeg($bytes);
+                $info = getimagesizefromstring($bytes);
+            }
+            $bytes = self::jpegToPdf($bytes, (int) $info[0], (int) $info[1], (int) ($info['channels'] ?? 3), $expense);
+            [$mime, $ext] = ['application/pdf', 'pdf'];
         }
         $folder = self::folder($expense);
         $this->ensureDir($this->dir . '/' . $folder);
@@ -99,6 +106,67 @@ final class Receipts
         }
         $this->purge();
         return $this->public($this->row('SELECT * FROM receipts WHERE id = ?', [$id]));
+    }
+
+    /**
+     * Ein JPEG als einseitiges PDF (A4-Breite, Höhe nach Seitenverhältnis). Das JPEG wird mit /DCTDecode
+     * eingebettet, also Byte für Byte wie fotografiert, ohne Qualitätsverlust und ohne Zusatzbibliothek.
+     */
+    public static function jpegToPdf(string $jpeg, int $w, int $h, int $channels = 3, array $expense = []): string
+    {
+        if ($w < 1 || $h < 1) {
+            throw new HttpError(415, 'Das Foto ist leer');
+        }
+        $pw = 595.28;                         // A4-Breite in Punkt
+        $ph = round($pw * $h / $w, 2);
+        $pwS = number_format($pw, 2, '.', '');
+        $phS = number_format($ph, 2, '.', '');
+        $cs = $channels === 1 ? '/DeviceGray' : ($channels === 4 ? '/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]' : '/DeviceRGB');
+        // Titel als UTF-16 (Umlaute in Kategorie/Geschäft)
+        $text = 'Beleg' . ($expense ? ' ' . trim(($expense['spent_on'] ?? '') . ' ' . ($expense['category'] ?? '') . ' ' . ($expense['description'] ?? '')) : '');
+        $title = '<' . bin2hex("\xFE\xFF" . mb_convert_encoding(mb_substr($text, 0, 120), 'UTF-16BE', 'UTF-8')) . '>';
+        $content = "q $pwS 0 0 $phS 0 0 cm /Im0 Do Q";
+        $objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $pwS $phS] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
+            '<< /Length ' . strlen($content) . " >>\nstream\n$content\nendstream",
+            "<< /Type /XObject /Subtype /Image /Width $w /Height $h /ColorSpace $cs /BitsPerComponent 8 /Filter /DCTDecode /Length "
+                . strlen($jpeg) . " >>\nstream\n" . $jpeg . "\nendstream",
+            "<< /Title $title /Producer (Familiendashboard) >>",
+        ];
+        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+        $offsets = [];
+        foreach ($objects as $i => $body) {
+            $offsets[] = strlen($pdf);
+            $pdf .= ($i + 1) . " 0 obj\n$body\nendobj\n";
+        }
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 " . (count($objects) + 1) . "\n0000000000 65535 f \n";
+        foreach ($offsets as $o) {
+            $pdf .= sprintf("%010d 00000 n \n", $o);
+        }
+        $pdf .= "trailer\n<< /Size " . (count($objects) + 1) . " /Root 1 0 R /Info 6 0 R >>\nstartxref\n$xref\n%%EOF\n";
+        return $pdf;
+    }
+
+    /** PNG/WebP in JPEG umwandeln (GD); ohne GD wird abgelehnt. */
+    private static function toJpeg(string $bytes): string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            throw new HttpError(415, 'Bitte das Foto als JPEG hochladen');
+        }
+        $img = @imagecreatefromstring($bytes);
+        if ($img === false) {
+            throw new HttpError(415, 'Das Foto lässt sich nicht lesen');
+        }
+        // Transparenz auf Weiß legen
+        $bg = imagecreatetruecolor(imagesx($img), imagesy($img));
+        imagefill($bg, 0, 0, imagecolorallocate($bg, 255, 255, 255));
+        imagecopy($bg, $img, 0, 0, 0, 0, imagesx($img), imagesy($img));
+        ob_start();
+        imagejpeg($bg, null, 90);
+        return (string) ob_get_clean();
     }
 
     /** PDF erkennt man am Anfang „%PDF-“ (höchstens nach ein paar Bytes Vorspann) und am Ende „%%EOF“. */

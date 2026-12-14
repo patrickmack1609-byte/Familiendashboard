@@ -3,6 +3,7 @@
 
 import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton } from "./ui.js";
 import { eventEditor } from "./events.js";
+import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
@@ -275,13 +276,20 @@ function newEventForm(profiles) {
 }
 
 async function viewCalendar(root) {
-  const [events, profiles] = await Promise.all([api("/calendar?days=7"), api("/profiles")]);
+  const today = new Date();
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const [events, profiles, ho] = await Promise.all([api("/calendar?days=7"), api("/profiles"), loadHomeoffice(ymd(today), 7)]);
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
+  const parents = profiles.filter((p) => p.role === "parent");
   root.append(newEventForm(profiles));
-  const byDay = Map.groupBy ? Map.groupBy(events, (e) => dayOf(e.start)) : groupBy(events, (e) => dayOf(e.start));
-  if (!events.length) root.append(h("p", { class: "quiet" }, "Keine Termine in den nächsten 7 Tagen."));
-  for (const [day, items] of byDay) {
-    root.append(h("h2", {}, day), h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))));
+  // Alle sieben Tage zeigen (auch freie), damit sich Homeoffice überall setzen lässt
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+    const key = ymd(d);
+    const items = events.filter((e) => ymd(new Date(e.start)) === key);
+    root.append(h("h2", {}, dayOf(d)),
+      h("div", { class: "ho-day" }, parents.map((p) => homeofficeToggle(ho, key, p))),
+      items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
   }
 }
 
