@@ -164,6 +164,16 @@ final class Db
             sort  INTEGER NOT NULL DEFAULT 0
         );
 
+        -- Monats- (JJJJ-MM) und Jahresabschlüsse (JJJJ) der Budgetplanung als Excel-Datei unter data/budgetplanung/
+        CREATE TABLE IF NOT EXISTS plan_exports (
+            id          INTEGER PRIMARY KEY,
+            period      TEXT NOT NULL UNIQUE,
+            file        TEXT NOT NULL,
+            bytes       INTEGER NOT NULL,
+            sha256      TEXT NOT NULL,
+            created_at  TEXT NOT NULL
+        );
+
         -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
         CREATE TABLE IF NOT EXISTS salaries (
             profile_id   INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,

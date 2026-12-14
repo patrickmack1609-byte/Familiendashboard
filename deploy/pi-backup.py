@@ -2,7 +2,7 @@
 """Nächtliches Backup auf dem Raspberry Pi, mit Versionen.
 
 Jede Nacht entsteht auf der SSD ein vollständiger Stand in versionen/JJJJ-MM-TT/:
-Datenbank, Belege-Familiendashboard und Verdienstnachweise. Unveränderte Dateien werden nicht neu gespeichert,
+Datenbank, Belege-Familiendashboard, Verdienstnachweise und Budgetplanung (Excel-Abschlüsse). Unveränderte Dateien werden nicht neu gespeichert,
 sondern als Hardlink auf den Vortag angelegt; ein Stand kostet so nur den Platz der Änderungen.
 
 Aufbewahrt werden die letzten 30 Tagesstände und je Monat der erste Stand für 12 Monate
@@ -11,8 +11,8 @@ verschwindet ein Beleg vorzeitig vom Server (versehentlich gelöscht, Fehler, An
 sich sein Inhalt, bleibt die alte Datei in Belege-Familiendashboard/Vom-Server-entfernt/ bis zum
 Ende ihrer Aufbewahrungsfrist in jedem neuen Stand.
 
-Vorher ruft der Pi das Lohn-Postfach der App ab (Verdienstnachweise per Mail), weil Strato
-Hosting Basic keine Cronjobs hat.
+Vorher ruft der Pi das Lohn-Postfach der App ab (Verdienstnachweise per Mail) und lässt fehlende
+Monats-/Jahresabschlüsse der Budgetplanung anlegen, weil Strato Hosting Basic keine Cronjobs hat.
 
 Aufruf über deploy/pi-backup.sh (liest /etc/familiendashboard-backup.conf).
   pi-backup.py            Backup machen
@@ -34,6 +34,7 @@ import urllib.request
 
 BELEGE = "Belege-Familiendashboard"
 LOHN = "Verdienstnachweise"
+PLAN = "Budgetplanung"
 ENTFERNT = "Vom-Server-entfernt"
 DB_NAME = "familiendashboard.db"
 LISTE = ".liste.json"
@@ -154,19 +155,37 @@ def payslips(stage, prev_root, prev):
         if "404" not in str(err):
             raise
         return []   # ältere App ohne Verdienstnachweise
-    base = os.path.join(prev_root, LOHN) if prev_root and not prev.get("alt") else None
+    return mirror(stage, prev_root, prev, items, LOHN, "verdienstnachweise", "/api/admin/payslips")
+
+
+def plan_exports(stage, prev_root, prev):
+    """Excel-Abschlüsse der Budgetplanung: der Server legt fehlende vorher an. Fehler hier stoppen das Backup nicht."""
+    try:
+        r = json.loads(fetch("/api/admin/plan-exports", timeout=300))
+    except SystemExit as err:
+        if "404" not in str(err):
+            print(f"Hinweis: Budgetplanung-Abschlüsse nicht geholt ({err})")
+        return []   # ältere App ohne Abschlüsse
+    if r.get("neu"):
+        print(f"Budgetplanung: neu abgelegt {', '.join(r['neu'])}")
+    return mirror(stage, prev_root, prev, r.get("files", []), PLAN, "budgetplanung", "/api/admin/plan-exports")
+
+
+def mirror(stage, prev_root, prev, items, folder, key, url):
+    """Dateien aus der Liste (id, file, sha256): unverändert = Hardlink auf den Vortag, neu = herunterladen."""
+    base = os.path.join(prev_root, folder) if prev_root and not prev.get("alt") else None
     by_sha = {}
-    for it in prev.get("verdienstnachweise", []):
+    for it in prev.get(key, []):
         p = os.path.join(base, it["file"]) if base else ""
         if base and os.path.isfile(p):
             by_sha.setdefault(it["sha256"], p)
     for it in items:
-        dst = os.path.join(stage, LOHN, safe_rel(it["file"]))
+        dst = os.path.join(stage, folder, safe_rel(it["file"]))
         src = by_sha.get(it["sha256"])
         if src:
             link_or_copy(src, dst)
             continue
-        data = fetch(f"/api/admin/payslips/{int(it['id'])}", timeout=120)
+        data = fetch(f"{url}/{int(it['id'])}", timeout=120)
         if hashlib.sha256(data).hexdigest() != it["sha256"]:
             raise SystemExit(f"Prüfsumme falsch: {it['file']}")
         write_new(dst, data)
@@ -250,11 +269,13 @@ def backup():
 
     # 4. Verdienstnachweise (PDF): unverändert = Hardlink, neu = herunterladen
     lohn = payslips(stage, prev_root, prev)
+    # 5. Budgetplanung: Monats- und Jahresabschlüsse (Excel), ebenso
+    plan = plan_exports(stage, prev_root, prev)
 
     with open(os.path.join(stage, LISTE), "w") as f:
-        json.dump({"datum": TODAY, "belege": items, "entfernt": entfernt, "verdienstnachweise": lohn}, f, ensure_ascii=False, indent=1)
+        json.dump({"datum": TODAY, "belege": items, "entfernt": entfernt, "verdienstnachweise": lohn, "budgetplanung": plan}, f, ensure_ascii=False, indent=1)
 
-    # 5. Stand fertig: umbenennen (ein zweiter Lauf am selben Tag ersetzt den ersten)
+    # 6. Stand fertig: umbenennen (ein zweiter Lauf am selben Tag ersetzt den ersten)
     final = os.path.join(VERSIONEN, TODAY)
     if os.path.isdir(final):
         old = os.path.join(VERSIONEN, ".ersetzt")
@@ -281,7 +302,7 @@ def backup():
         print("Hinweis: Hardlinks gehen auf diesem Laufwerk nicht, Dateien wurden kopiert (braucht mehr Platz). "
               "Die SSD sollte ext4 sein, siehe docs/backup-pi.md.")
     dropbox(final)
-    print(f"Backup ok: {final} (Belege: {len(items)}, Verdienstnachweise: {len(lohn)}, neu geladen: {downloaded}, geschützt: {len(entfernt)}, "
+    print(f"Backup ok: {final} (Belege: {len(items)}, Verdienstnachweise: {len(lohn)}, Abschlüsse: {len(plan)}, neu geladen: {downloaded}, geschützt: {len(entfernt)}, "
           f"Versionen: {len(versions())}, gelöscht: {', '.join(removed) or '-'})")
 
 

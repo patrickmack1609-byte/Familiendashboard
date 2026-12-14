@@ -250,7 +250,47 @@ function yearView(root, { data, names }) {
       series: [{ name: "Ausgaben", values: ms.map((m) => Object.values(m.expenses ?? {}).reduce((a, b) => a + b, 0)), cls: "s2" }] }),
     bars({ title: `Kostenarten ${ui.year}`, rows: Object.entries(y.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (y.expense_cents || 1)) })) }),
     h("h2", {}, `Posten ${ui.year}`),
-    itemTable(y, data, names));
+    itemTable(y, data, names),
+    exportsBox());
+}
+
+/**
+ * Monats- und Jahresabschlüsse als Excel auf dem Server: legt die App nach jedem abgeschlossenen Monat/Jahr
+ * selbst an (beim Öffnen der Budgetplanung und nachts vom Pi). Hier zum Herunterladen und neu Erstellen.
+ */
+function exportsBox() {
+  const box = h("div", { class: "plan-exports" }, h("h2", {}, `Abschlüsse ${ui.year} (Excel)`));
+  const msg = errorBox();
+  const draw = async () => {
+    const { exports } = await api(`/planning/exports?year=${ui.year}`);
+    const label = (e) => e.kind === "jahr" ? `Jahresabschluss ${e.period}` : monthLabel(e.period);
+    const download = async (e) => {
+      try {
+        const res = await fetch(`/api/planning/exports/${e.id}/file`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Datei nicht verfügbar");
+        const url = URL.createObjectURL(await res.blob());
+        const a = h("a", { href: url, download: e.file.split("/").pop() });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (err) { fail(msg, err.message); }
+    };
+    box.replaceChildren(box.firstChild,
+      h("p", { class: "quiet" }, "Nach jedem Monat und nach jedem Jahr legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab "
+        + "(Ordner budgetplanung, im Pi-Backup unter Budgetplanung). Ändert sich danach noch etwas, „Neu erstellen“ schreibt sie mit dem heutigen Stand."),
+      exports.length ? h("div", { class: "list" }, exports.map((e) => h("div", { class: "row" }, h("div", { class: "main" },
+        h("div", { class: "export-line" },
+          h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`)),
+          h("span", { class: "actions left" },
+            h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
+            h("button", { type: "button", class: "btn secondary small", onclick: async (ev) => {
+              ev.target.disabled = true;
+              try { await api(`/planning/exports/${e.id}`, { method: "POST", body: {} }); await draw(); } catch (err) { fail(msg, err.message); ev.target.disabled = false; }
+            } }, "↻ Neu erstellen"))))))) 
+        : h("p", { class: "quiet" }, "Noch keine Abschlüsse in diesem Jahr: der erste entsteht, sobald ein Monat vorbei ist."),
+      msg);
+  };
+  draw().catch(() => box.replaceChildren(box.firstChild, h("p", { class: "quiet" }, "Abschlüsse gerade nicht abrufbar.")));
+  return box;
 }
 
 /**

@@ -154,9 +154,14 @@ final class App
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
             ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
+                $this->ensurePlanExports();   // abgeschlossene Monate/Jahre als Excel ablegen (kein Cron auf Strato Basic)
                 $p->spread = ($r->query['spread'] ?? '') === '1';
                 return $p->overview($this->year($r));
             })],
+            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth,
+                fn () => ['exports' => $this->planExport()->list(is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null)])],
+            ['POST', '#^/planning/exports/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->planExport()->refresh((int) $a['id']))],
+            ['GET', '#^/planning/exports/(?<id>\d+)/file$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], false)],
             ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
             ['POST', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json()), 201)],
             ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],
@@ -222,6 +227,8 @@ final class App
             ['GET', '#^/admin/payslips$#', fn () => $this->backupPayslips($auth)],
             ['GET', '#^/admin/payslips/(?<id>\d+)$#', fn (array $a) => $this->backupPayslipFile($auth, (int) $a['id'])],
             ['GET', '#^/admin/payslip-mail$#', fn () => $this->nightlyPayslipMail($auth)],
+            ['GET', '#^/admin/plan-exports$#', fn () => $this->backupPlanExports($auth)],
+            ['GET', '#^/admin/plan-exports/(?<id>\d+)$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], true)],
         ];
 
         $pathMatched = false;
@@ -1199,6 +1206,50 @@ final class App
         $response->headers['Cache-Control'] = 'private, no-cache';
         $response->headers['Content-Disposition'] = "inline; filename*=UTF-8''" . rawurlencode($name);
         return $response;
+    }
+
+    // --- Abschlüsse der Budgetplanung (Excel) ---------------------------------------------
+
+    private function planExport(): PlanExport
+    {
+        return new PlanExport($this->pdo, $this->config->planExportDir(), $this->today());
+    }
+
+    /** Fehlende Monats-/Jahresabschlüsse anlegen; ein Fehler hier darf die Budgetplanung nicht blockieren. */
+    private function ensurePlanExports(): array
+    {
+        try {
+            return $this->planExport()->ensure();
+        } catch (\Throwable $e) {
+            error_log('Budgetplanung-Abschluss: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    private function planExportFile(Auth $auth, int $id, bool $backup): Response
+    {
+        if ($backup) {
+            $auth->requireBackupToken();
+        } else {
+            $auth->requireParent();
+            if ($auth->isKitchen()) {
+                throw new HttpError(403, 'Die Budgetplanung gibt es nur in der Eltern-App');
+            }
+        }
+        [$bytes, $name] = $this->planExport()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $response->headers['Cache-Control'] = 'private, no-cache';
+        $response->headers['Content-Disposition'] = "attachment; filename*=UTF-8''" . rawurlencode($name);
+        return $response;
+    }
+
+    /** Der Pi legt nachts fehlende Abschlüsse an und holt die Liste fürs Backup. */
+    private function backupPlanExports(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        $made = $this->ensurePlanExports();
+        return Response::json(['neu' => $made, 'files' => $this->planExport()->list()]);
     }
 
     private function backupPayslips(Auth $auth): Response

@@ -46,6 +46,12 @@ final class Config
         return dirname($this->dbPath) . '/belege';
     }
 
+    /** Monats- und Jahresabschlüsse der Budgetplanung (Excel), nicht im Web erreichbar */
+    public function planExportDir(): string
+    {
+        return dirname($this->dbPath) . '/budgetplanung';
+    }
+
     /** Verdienstnachweise (PDF), nicht im Web erreichbar */
     public function payslipDir(): string
     {

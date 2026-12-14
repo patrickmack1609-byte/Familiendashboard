@@ -245,3 +245,38 @@ function test_due_date_full_amount_in_debit_month(): void
     same(null, $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'amount_cents' => 100, 'due_date' => '01.03.'])->data()['due_date']);
     same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
 }
+
+function test_month_and_year_exports_as_excel(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'split' => 'erwachsene', 'amount_cents' => 100000]);
+    $c->put('/api/planning/salaries/' . $ids['parents'][0] . '/2026-11', ['gross_cents' => 500000, 'net_cents' => 320000]);
+    // Öffnen der Budgetplanung legt den abgeschlossenen Monat (November) als Excel ab
+    $c->get('/api/planning?year=2026');
+    $list = $c->get('/api/planning/exports?year=2026')->data()['exports'];
+    same(['2026-11'], array_column($list, 'period'));
+    same('2026/2026-11_Budgetplanung.xlsx', $list[0]['file']);
+    $file = $c->get('/api/planning/exports/' . $list[0]['id'] . '/file');
+    same(200, $file->status);
+    same('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $file->headers['Content-Type']);
+    same("PK\x03\x04", substr($file->body, 0, 4), 'ZIP/XLSX');
+    $tmp = tempnam(sys_get_temp_dir(), 'xl');
+    file_put_contents($tmp, $file->body);
+    $zip = new ZipArchive();
+    check($zip->open($tmp) === true, 'öffnet als ZIP');
+    $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+    check(str_contains($sheet, 'Budgetplanung November 2026') && str_contains($sheet, 'Summe Ausgaben') && str_contains($sheet, '<f>SUM(B4:'), 'Aufbau wie die Vorlage');
+    check(str_contains($sheet, '<v>3200</v>') && str_contains($sheet, 'Miete'), 'Gehalt und Posten');
+    same(5, substr_count((string) $zip->getFromName('xl/workbook.xml'), '<sheet '), 'fünf Blätter');
+    $zip->close();
+    unlink($tmp);
+    // zweites Öffnen legt nichts doppelt an; neu schreiben geht
+    $c->get('/api/planning?year=2026');
+    same(1, count($c->get('/api/planning/exports')->data()['exports']));
+    same(200, $c->post('/api/planning/exports/' . $list[0]['id'])->status);
+    // Jahresabschluss nach Dezember (Pi-Abruf im Januar)
+    $app = $c->app;
+    $e = new Familie\PlanExport($app->pdo, sys_get_temp_dir() . '/fd-export-' . getmypid(), new DateTimeImmutable('2027-01-03'));
+    same(['2026-12', '2026'], $e->ensure());
+    check(is_file(sys_get_temp_dir() . '/fd-export-' . getmypid() . '/2026/2026_Jahresabschluss_Budgetplanung.xlsx'), 'Jahresabschluss');
+}

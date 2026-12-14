@@ -60,3 +60,23 @@ rm budgetplanung.json
 
 `--ersetzen` löscht vorher alle Posten, Gehälter, Simulationen und Kredite; ohne kommt alles dazu.
 Danach lässt sich alles in der App ändern. Die Daten liegen in der SQLite-Datenbank und sind damit im nächtlichen Backup.
+
+## Monats- und Jahresabschluss als Excel
+
+Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab, nach jedem Jahr zusätzlich einen
+Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
+Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
+darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
+gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
+zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe).
+
+- Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
+  (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
+  heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
+- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
+  nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
+  dem Monat vor dem ersten Öffnen nach dem Update.
+- Abbuchungsdaten zählen wie im Monat ohne den Schalter „Monatlich umgelegt“.
+- Braucht die PHP-Erweiterung `zip` (bei Strato vorhanden). Fehlt sie, läuft die Budgetplanung normal weiter und
+  der Fehler steht im PHP-Fehlerprotokoll.
+- Backup: der Pi spiegelt die Dateien nach `Budgetplanung/` in jedem Stand (unveränderte als Hardlink).
