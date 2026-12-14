@@ -985,5 +985,30 @@ progress { accent-color: var(--accent); }
 }
 /* Namen nur an Silben/Wortfugen trennen (weiche Trennstriche), nicht mitten im Wort */
 .item-main > span:first-child, .plan .expense-tap .what { overflow-wrap: break-word; hyphens: manual; }
-.plan-cats .limit-line > span:first-child { flex: 1 1 8em; min-width: 0; }
-.plan-cats .limit-line input { flex: 0 1 7em; text-align: right; }
+/* Eltern-Handy im Querformat: Kalender als Wochen-Zeitleiste wie an der Küche */
+.wk-bar { display: flex; align-items: center; gap: 8px; padding: 6px 0; scroll-margin-top: 0; }
+.wk-label { display: grid; line-height: 1.15; text-align: center; min-width: 120px; }
+.wk-label span { font-size: .8rem; color: var(--muted, inherit); opacity: .8; }
+.wk-bar .wk-new { margin-left: auto; }
+.wk-phone { height: calc(100dvh - 58px); min-height: 300px; display: grid; }
+.wk-phone .k-grid { padding: 0; gap: 4px; min-height: 0; }
+.wk-phone .k-dayhead strong { font-size: 1.1rem; }
+.wk-modal { position: fixed; z-index: 30; overflow: auto; padding: 12px; }
+.wk-modal .k-card { max-height: calc(100dvh - 24px); overflow: auto; font-size: 1rem; }
+.wk-bar .wk-nav { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; font-size: 1.3rem; }
+.wk-modal .k-card { width: min(640px, 96vw); }
+.wk-bar .wk-range { margin-left: auto; }
+.wk-bar .wk-range + .wk-new { margin-left: 0; }
+.wk-phone.month .k-month { height: 100%; }
+
+/* Einstellungen: Kategorien der Ausgaben mit Limit */
+.exp-cats .cat-row { display: grid; grid-template-columns: 1fr 9em; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); align-items: end; }
+.exp-cats label { display: grid; gap: 3px; min-width: 0; }
+.exp-cats label span { font-size: .8rem; }
+.exp-cats input { width: 100%; min-width: 0; }
+.exp-cat-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.exp-cat-actions small { margin-right: auto; }
+.exp-cats .cat-move { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.exp-cat-add { display: grid; grid-template-columns: 1fr 9em; gap: 6px 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.exp-cat-add button { grid-column: 1 / -1; justify-self: end; }
+@media (max-width: 380px) { .exp-cats .cat-row, .exp-cat-add { grid-template-columns: 1fr; } }

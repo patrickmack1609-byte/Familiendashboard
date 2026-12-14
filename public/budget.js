@@ -76,9 +76,11 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       if (open) await entries(c, box);
     } },
       h("strong", {}, h("span", { class: "chev", "aria-hidden": "true" }, c.id === openCat ? "▾" : "▸"), " ", c.name),
-      // ohne Limit (Einstellungen) nur der Betrag, ohne „von …“ und ohne Balken
-      h("div", { class: "meta" }, c.monthly_limit_cents ? `${euro(c.spent_cents)} von ${euro(c.monthly_limit_cents)}` : euro(c.spent_cents), c.warning ? " · ⚠️ über 80 %" : ""),
-      c.monthly_limit_cents ? h("div", { class: `bar ${c.warning ? "warn" : ""}` }, h("span", { style: `width:${Math.min(100, c.ratio * 100)}%` })) : null);
+      // Ohne Limit nur der ausgegebene Betrag, kein Balken
+      c.monthly_limit_cents
+        ? [h("div", { class: "meta" }, `${euro(c.spent_cents)} von ${euro(c.monthly_limit_cents)}`, c.warning ? " · ⚠️ über 80 %" : ""),
+           h("div", { class: `bar ${c.warning ? "warn" : ""}` }, h("span", { style: `width:${Math.min(100, c.ratio * 100)}%` }))]
+        : h("div", { class: "meta" }, euro(c.spent_cents)));
     if (c.id === openCat) entries(c, box);
     return h("div", { class: "row cat-row" }, h("div", { class: "main" }, head, box));
   };
@@ -88,7 +90,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
     note,
     h("div", { class: "month-nav" },
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat zurück", onclick: () => again({ month: shiftMonth(summary.month, -1), openCat: null }) }, "‹"),
-      h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), summary.total_limit_cents ? ` von ${euro(summary.total_limit_cents)} im ${monthName(summary.month)}` : ` im ${monthName(summary.month)}`),
+      h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), summary.total_limit_cents ? ` von ${euro(summary.total_limit_cents)}` : "", ` im ${monthName(summary.month)}`),
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat vor", onclick: () => again({ month: shiftMonth(summary.month, 1), openCat: null }) }, "›")),
     thisMonth ? form : h("p", { class: "quiet" }, "Neue Ausgaben werden im aktuellen Monat erfasst."),
     kitchen ? null : receiptBox(summary.categories, async (saved) => {
@@ -349,5 +351,72 @@ function archiveBox() {
   };
   const box = h("details", { class: "archive", ontoggle: () => { if (box.open && !body.childElementCount) load(); } },
     h("summary", {}, "🧾 Belege-Familiendashboard"), body);
+  return box;
+}
+
+const centsOf = (text) => {
+  let t = text.replace(/\s|€/g, "");
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");   // 1.234,56 → 1234.56; ohne Komma zählt der Punkt als Komma
+  if (t === "") return 0;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+};
+
+/** Einstellungen: Kategorien der Ausgaben umbenennen, Monatslimit setzen (leer = kein Limit), ergänzen, löschen. */
+export async function expenseCategorySettings() {
+  const box = h("div", { class: "settings-box exp-cats" });
+  const msg = h("p", { class: "error", hidden: true });
+  const fail = (text) => { msg.textContent = text; msg.hidden = false; };
+  const draw = async () => {
+    const cats = await api("/budget/categories");
+    msg.hidden = true;
+    const act = async (fn) => { try { await fn(); await draw(); } catch (err) { fail(err.message); } };
+    const rows = cats.map((c) => {
+      const name = h("input", { value: c.name, "aria-label": `Name der Kategorie ${c.name}`, maxlength: 60 });
+      const limit = h("input", { value: c.monthly_limit_cents ? (c.monthly_limit_cents / 100).toFixed(2).replace(".", ",") : "",
+        inputmode: "decimal", placeholder: "kein Limit", "aria-label": `Monatslimit ${c.name} in Euro`, class: "qty" });
+      const save = h("button", { type: "button", class: "btn secondary small", hidden: true, onclick: () => {
+        const cents = centsOf(limit.value);
+        if (cents === null) return fail("Bitte das Limit als Betrag eingeben, z. B. 80 oder 80,00.");
+        if (!name.value.trim()) return fail("Bitte einen Namen eingeben.");
+        act(() => api(`/budget/categories/${c.id}`, { method: "PATCH", body: { name: name.value.trim(), monthly_limit_cents: cents || null } }));
+      } }, "Speichern");
+      const dirty = () => { save.hidden = name.value.trim() === c.name && centsOf(limit.value) === c.monthly_limit_cents; };
+      for (const el of [name, limit]) {
+        el.addEventListener("input", dirty);
+        el.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !save.hidden) save.click(); });
+      }
+      const others = cats.filter((o) => o.id !== c.id);
+      const moveBox = h("div", { class: "cat-move", hidden: true });
+      const del = c.used
+        ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
+          const to = h("select", { "aria-label": "Einträge verschieben nach" }, others.map((o) => h("option", { value: o.id }, o.name)));
+          moveBox.replaceChildren(h("span", {}, `${c.used} Einträge wechseln zu`), to,
+            h("button", { type: "button", class: "btn small danger", onclick: () => act(() => api(`/budget/categories/${c.id}?move_to=${to.value}`, { method: "DELETE" })) }, "Löschen"),
+            h("button", { type: "button", class: "btn secondary small", onclick: () => { moveBox.hidden = true; } }, "Abbrechen"));
+          moveBox.hidden = !moveBox.hidden;
+        } }, "Löschen")
+        : confirmButton("Löschen", "Wirklich löschen?", () => act(() => api(`/budget/categories/${c.id}`, { method: "DELETE" })), "btn secondary small");
+      if (!others.length) del.hidden = true;
+      return h("div", { class: "cat-row" },
+        h("label", { class: "exp-cat-name" }, h("span", { class: "quiet" }, "Kategorie"), name),
+        h("label", { class: "exp-cat-limit" }, h("span", { class: "quiet" }, "Limit pro Monat (€)"), limit),
+        h("div", { class: "exp-cat-actions" }, h("small", { class: "quiet" }, c.used ? `${c.used} Einträge` : "unbenutzt"), save, del),
+        moveBox);
+    });
+    const add = h("input", { placeholder: "Neue Kategorie, z. B. Haustiere", "aria-label": "Neue Kategorie", maxlength: 60 });
+    const addLimit = h("input", { placeholder: "Limit (leer = keins)", inputmode: "decimal", "aria-label": "Limit der neuen Kategorie in Euro", class: "qty" });
+    const addForm = h("form", { class: "exp-cat-add", onsubmit: (ev) => {
+      ev.preventDefault();
+      const cents = centsOf(addLimit.value);
+      if (!add.value.trim()) return;
+      if (cents === null) return fail("Bitte das Limit als Betrag eingeben, z. B. 80 oder 80,00.");
+      act(() => api("/budget/categories", { method: "POST", body: { name: add.value.trim(), monthly_limit_cents: cents } }));
+    } }, add, addLimit, h("button", { class: "btn small" }, "＋ Hinzufügen"));
+    box.replaceChildren(h("h2", {}, "💶 Kategorien der Ausgaben"),
+      h("p", { class: "quiet" }, "Limit leer lassen, wenn es für eine Kategorie keins gibt; dann zeigen die Ausgaben nur den Betrag. Umbenennen ändert auch die Namen der Belege."),
+      ...rows, addForm, msg);
+  };
+  try { await draw(); } catch { return h("div"); }
   return box;
 }
