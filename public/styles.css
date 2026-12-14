@@ -974,7 +974,7 @@ progress { accent-color: var(--accent); }
 @media (max-width: 480px) {
   .plan .num-table { font-size: .78rem; }
   .plan .num-table th, .plan .num-table td { padding: 6px 4px; }
-  .plan .num-table th:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .plan .num-table th:first-child { min-width: 0; overflow-wrap: break-word; }
   .plan svg { max-width: 100%; }
 }
 .loan-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
