@@ -16,7 +16,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
   beim Löschen einer benutzten Kostenart wählt man, wohin ihre Fixkosten wechseln.
   - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
-    *je Person* (eigener Betrag je Person) oder *aus den Ausgaben*.
+    *je Person* (eigener Betrag je Person) oder *alle erfassten Ausgaben*.
   - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich. Mit **Abbuchung am** (TT.MM., z. B. 15.01.) zählt
     der volle Betrag nur im Monat der Abbuchung, der Rhythmus läuft von dort weiter (vierteljährlich: 15.01., 15.04.,
     15.07., 15.10.). Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt (Jahresbetrag je Monat ein Zwölftel).
@@ -29,8 +29,10 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     hintereinander gehen; dasselbe Datum noch einmal ersetzt den Eintrag. Der Betrag im Formular oben ist der Betrag
     vor der ersten Änderung; die Liste zeigt den heute gültigen Betrag und die nächste Änderung.
     Import-Feld: `"aenderungen": [{"ab": "01.03.2027", "betrag": 25.5}]` (oder `"je_person"`).
-  - *aus den Ausgaben* (Lebensmittel, Konsum): je Monat die Summe der gewählten Ausgaben-Kategorien, verteilt im
-    Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
+  - *alle erfassten Ausgaben*: ein einziger Posten (z. B. „Ausgaben“) nimmt je Monat alles, was im Reiter „Ausgaben“
+    erfasst ist, egal welche Kategorie; verteilt im Verhältnis der Plan-Beträge je Person. Die Aufteilung nach
+    Kategorien zeigt die Übersicht „Erfasste Ausgaben“. Ältere getrennte Posten (Lebensmittel, Konsum) legt die App
+    beim Öffnen zu einem Posten „Ausgaben“ zusammen (Plan-Beträge addiert). Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.
   - **Schuldentilgung** kommt automatisch aus dem Reiter **Kredite**: je Kredit ein Eintrag „Rate …“ mit der Monatsrate,
     auf die Person des Kredits (ohne Person gleich auf die Eltern), von der ersten bis zur letzten Rate. Neue Kredite
