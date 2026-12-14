@@ -3,7 +3,7 @@
 
 import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
-import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
+import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
@@ -333,7 +333,7 @@ async function viewCalendar(root) {
     const key = ymd(d);
     const items = events.filter((e) => ymd(new Date(e.start)) === key);
     root.append(h("h2", {}, dayOf(d)),
-      h("div", { class: "ho-day" }, parents.map((p) => homeofficeToggle(ho, key, p))),
+      isWorkday(key) ? h("div", { class: "ho-day" }, parents.map((p) => homeofficeToggle(ho, key, p))) : null,
       items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
   }
 }

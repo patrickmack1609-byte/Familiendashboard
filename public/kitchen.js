@@ -9,7 +9,7 @@ import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor, birthdayLabel } from "./events.js";
-import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
+import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -243,7 +243,7 @@ export function weekTimeline({ week, events, meals = null, parents = [], ho = nu
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
         past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
       h("div", { class: "k-wt-allday" },
-        ho ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
+        ho && isWorkday(key) ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
         allDay.map((e) => allDayChip(e, showEvent, people(e)))),
       h("div", { class: "k-wt-wrap" }, scroller, up, down),
       meals ? mealLine(meals.filter((m) => m.day === key), onMeals) : null);
@@ -319,8 +319,7 @@ function dayView(events, meals = []) {
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
-      h("h3", {}, "🏠 Homeoffice"),
-      state.parents.map((p) => homeofficeToggle(state.ho, key, p)),
+      isWorkday(key) ? [h("h3", {}, "🏠 Homeoffice"), state.parents.map((p) => homeofficeToggle(state.ho, key, p))] : null,
       h("h3", {}, "🍽️ Essen"),
       SLOTS.map(([slot, icon, name]) => {
         const m = meals.find((x) => x.day === key && x.slot === slot);
