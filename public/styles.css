@@ -935,8 +935,11 @@ progress { accent-color: var(--accent); }
 .k-panel { z-index: 6; }
 
 /* Budgetplanung: Betragsänderungen „wirksam ab“ */
-.plan-changes { margin-top: 10px; }
+.plan-changes { min-width: 0; }
 .plan-changes h3 { margin: 0 0 4px; font-size: 1rem; }
 .plan-changes .change-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
 .plan-changes .change-row .amt { margin-left: auto; }
 .change-tag { background: rgba(124, 92, 255, .22); }
+.plan-item-edit { display: grid; gap: 10px; min-width: 0; }
+.plan-changes .change-row { flex-wrap: wrap; min-width: 0; }
+.plan-changes .change-row .amt { white-space: normal; text-align: right; }

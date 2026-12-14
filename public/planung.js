@@ -600,7 +600,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
   // Betragsänderungen mit eigenem Speichern-Knopf, außerhalb des Formulars (Enter speichert sie nicht mit dem Posten)
-  return it ? h("div", {}, form, changesBox({ data, redraw }, it)) : form;
+  return it ? h("div", { class: "plan-item-edit" }, form, changesBox({ data, redraw }, it)) : form;
 }
 
 /** Betragsänderungen „wirksam ab“: bis zum Monat davor gilt der alte Betrag, ab dem Monat des Datums der neue. */
