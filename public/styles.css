@@ -369,9 +369,11 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .receipt-thumb { width: 64px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
 .receipt-review { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .receipt-review p { margin: 2px 0; }
-.receipt-review .field { display: flex; gap: 10px; align-items: center; }
-.receipt-review .field > span:first-child { width: 5.5em; color: var(--quiet); flex: none; }
-.receipt-review .field input:not(.date-de), .receipt-review .field select { flex: 1 1 0; min-width: 0; width: auto; }
+/* Feldname oben, darunter das Eingabefeld in voller Breite (Patrick: überall große Felder unter dem Namen) */
+.receipt-review .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
+.receipt-review .field > span:first-child { grid-column: 1 / -1; color: var(--quiet); font-size: .9rem; }
+.receipt-review .field input:not(.date-de), .receipt-review .field select { width: 100%; min-width: 0; min-height: 48px; font-size: 1.05rem; }
+.receipt-review .field .date-field { grid-column: 1 / -1; }
 .receipt-review .field { min-width: 0; }
 .receipt-review { min-width: 0; overflow: hidden; }
 .receipt-review .unsure, .receipt-review .date-field.unsure input { background: #fff4c2; border-color: #e0b400; }
