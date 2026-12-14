@@ -129,7 +129,7 @@ function kitchenMenu(shopping, openWishes, ctx) {
   const extra = Object.entries(kitchenViews).map(([kind, v]) =>
     ({ icon: v.icon, label: v.label, after: lock, current: state.panel?.kind === kind, onClick: () => openPanel({ kind }) }));
   return hamburgerMenu([
-    { icon: "🛒", label: "Einkauf", class: "k-shop", badge: shopping?.open_count, current: state.panel?.kind === "shopping",
+    { icon: "🛒", label: "Einkauf", class: "k-shop", badge: shopping?.open_count, quietBadge: true, current: state.panel?.kind === "shopping",
       onClick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
     { icon: "📋", label: "Listen", current: state.panel?.kind === "lists", onClick: () => openPanel({ kind: "lists" }) },
     state.view === "meals"

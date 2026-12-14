@@ -824,3 +824,5 @@ progress { accent-color: var(--accent); }
 .reminder-title { margin: 8px 0 0; font-size: 1.35rem; }
 .reminder-when, .reminder-where { margin: 0; font-size: 1.1rem; }
 .reminder-done { justify-self: center; font-size: 1.2rem; padding: 14px 28px; margin-top: 8px; }
+/* Offene Einkäufe im Menü: nur unauffällig, keine Hervorhebung (die gibt es nur für offene Wünsche) */
+.badge.quiet-badge { background: var(--line); color: var(--ink); }

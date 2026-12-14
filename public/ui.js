@@ -259,8 +259,9 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
 export const kitchenViews = {};
 
 /**
- * Hamburger-Menü (☰). entries: { icon, label, onClick, current, badge, after, class } oder "-" für eine Trennlinie.
+ * Hamburger-Menü (☰). entries: { icon, label, onClick, current, badge, quietBadge, after, class } oder "-" für eine Trennlinie.
  * Die Zahl am Knopf ist die Summe der badge-Werte; setBadge(cls, n) ändert sie später.
+ * quietBadge: Zahl nur unauffällig am Eintrag, zählt nicht am Knopf (z. B. offene Einkäufe).
  */
 export function hamburgerMenu(entries, { label = "Menü", className = "" } = {}) {
   const panel = h("div", { class: "menu-panel", role: "menu", "aria-label": label, hidden: true });
@@ -272,12 +273,12 @@ export function hamburgerMenu(entries, { label = "Menü", className = "" } = {})
   };
   for (const e of entries) {
     if (e === "-") { panel.append(h("hr")); continue; }
-    const badge = h("span", { class: "badge inline", hidden: true });
+    const badge = h("span", { class: e.quietBadge ? "badge inline quiet-badge" : "badge inline", hidden: true });
     const item = h("button", { class: `menu-item ${e.class ?? ""}`, role: "menuitem", "aria-current": e.current ? "page" : null,
       onclick: () => { close(); e.onClick(); } },
       h("span", { class: "menu-icon", "aria-hidden": "true" }, e.icon), h("span", { class: "menu-label" }, e.label), badge,
       e.after ? h("span", { class: "menu-after", "aria-hidden": "true" }, e.after) : null);
-    item.setBadge = (n) => { badge.textContent = n; badge.hidden = !n; counts.set(item, n || 0); paintTotal(); };
+    item.setBadge = (n) => { badge.textContent = n; badge.hidden = !n; if (!e.quietBadge) { counts.set(item, n || 0); paintTotal(); } };
     if (e.badge) item.setBadge(e.badge);
     panel.append(item);
   }
