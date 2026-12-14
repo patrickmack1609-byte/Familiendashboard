@@ -449,7 +449,7 @@ function itemsView(root, ctx) {
   const expenses = data.items.filter((it) => it.kind !== "income");
   root.append(
     h("p", { class: "quiet" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Vierteljährliche, halbjährliche und jährliche Beträge zählen mit Abbuchungsdatum voll im Monat der Abbuchung, ohne Datum anteilig je Monat. "
-      + "Fixkosten „aus den Ausgaben“ (Lebensmittel, Konsum) nehmen jeden Monat die erfassten Ausgaben, für die Zukunft den Plan. "
+      + "Der Posten mit „alle erfassten Ausgaben“ nimmt jeden Monat alles, was in „Ausgaben“ erfasst ist (egal welche Kategorie), für die Zukunft den Plan. "
       + "Feste Einnahmen wie Kindergeld stehen im Reiter „Einnahmen“."),
     h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Fixkosten"),
     addBox);
