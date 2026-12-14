@@ -35,7 +35,12 @@ export function parseEuro(text) {
 const num = (text) => { const v = Number(String(text).replace(",", ".")); return Number.isFinite(v) ? v : null; };
 
 // Auch am Küchen-Display: erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten wieder (kitchen.js)
-kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => planningView(root) };
+kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => {
+  // 7-Zoll-Display: eigene, kompakte Gestaltung (styles.css .plan-k)
+  const box = h("div", { class: "plan-k" });
+  root.append(box);
+  return planningView(box);
+} };
 
 export async function planningView(root) {
   const today = new Date();
@@ -239,7 +244,7 @@ function yearView(root, { data, names }) {
   const cat = (name) => y.categories[name] ?? 0;
   const plus = ms.filter((m) => m.saldo_cents >= 0).length;
   root.append(
-    h("p", { class: "quiet" }, `Ganzes Jahr ${ui.year}: alle zwölf Monate zusammen. Vergangene Monate mit erfassten Werten, die übrigen nach Plan und Gehaltssimulation.`),
+    h("p", { class: "quiet intro" }, `Ganzes Jahr ${ui.year}: alle zwölf Monate zusammen. Vergangene Monate mit erfassten Werten, die übrigen nach Plan und Gehaltssimulation.`),
     h("div", { class: "stats" },
       tile(`Einnahmen ${ui.year}`, fullEuro(y.income_cents), `netto · Ø ${fullEuro(Math.round(y.income_cents / 12))} / Monat`),
       tile(`Ausgaben ${ui.year}`, fullEuro(y.expense_cents), `Ø ${fullEuro(Math.round(y.expense_cents / 12))} / Monat`),
@@ -278,7 +283,7 @@ function exportsBox() {
       } catch (err) { fail(msg, err.message); }
     };
     box.replaceChildren(box.firstChild,
-      h("p", { class: "quiet" }, "Nach jedem Monat und nach jedem Jahr legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab "
+      h("p", { class: "quiet intro" }, "Nach jedem Monat und nach jedem Jahr legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab "
         + "(Ordner budgetplanung, im Pi-Backup unter Budgetplanung). Ändert sich danach noch etwas, „Neu erstellen“ schreibt sie mit dem heutigen Stand."),
       exports.length ? h("div", { class: "list" }, exports.map((e) => h("div", { class: "row" }, h("div", { class: "main" },
         h("div", { class: "export-line" },
@@ -501,7 +506,7 @@ function itemsView(root, ctx) {
   const addBox = h("div", { hidden: true });
   const expenses = data.items.filter((it) => it.kind !== "income");
   root.append(
-    h("p", { class: "quiet" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Vierteljährliche, halbjährliche und jährliche Beträge zählen mit Abbuchungsdatum voll im Monat der Abbuchung, ohne Datum anteilig je Monat. "
+    h("p", { class: "quiet intro" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Vierteljährliche, halbjährliche und jährliche Beträge zählen mit Abbuchungsdatum voll im Monat der Abbuchung, ohne Datum anteilig je Monat. "
       + "Der Posten mit „alle erfassten Ausgaben“ nimmt jeden Monat alles, was in „Ausgaben“ erfasst ist (egal welche Kategorie), für die Zukunft den Plan. "
       + "Feste Einnahmen wie Kindergeld stehen im Reiter „Einnahmen“."),
     h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Fixkosten"),
@@ -523,7 +528,7 @@ function fixedIncomeBox(ctx) {
   const addBox = h("div", { hidden: true });
   return h("div", {},
     h("h2", {}, "Feste Einnahmen"),
-    h("p", { class: "quiet" }, "Regelmäßige Einnahmen außer dem Gehalt, z. B. Kindergeld, mit Aufteilung auf die Personen."),
+    h("p", { class: "quiet intro" }, "Regelmäßige Einnahmen außer dem Gehalt, z. B. Kindergeld, mit Aufteilung auf die Personen."),
     list.length ? h("div", { class: "list" }, list.map((it) => itemRow(ctx, it))) : h("p", { class: "quiet" }, "Noch keine festen Einnahmen."),
     h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; }, "income")); } }, "＋ Feste Einnahme"),
     addBox);
@@ -718,7 +723,7 @@ function salaryView(root, ctx) {
     payslipBox(ctx, ui.year),
     fixedIncomeBox(ctx),
     extraIncomeBox(ctx),
-    h("p", { class: "quiet" }, "Monat antippen und Brutto/Netto eintragen (oder oben einen Verdienstnachweis einlesen). Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
+    h("p", { class: "quiet intro" }, "Monat antippen und Brutto/Netto eintragen (oder oben einen Verdienstnachweis einlesen). Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
       + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));
   for (const x of sums) {
     const labels = MON;
@@ -729,7 +734,7 @@ function salaryView(root, ctx) {
       h("div", { class: "list" }, x.list.map((s) => salaryRow(ctx, x.p, s))));
   }
   root.append(h("h2", {}, "Gehaltssimulation"),
-    h("p", { class: "quiet" }, "Wie in der Excel-Datei: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / 35. "
+    h("p", { class: "quiet intro" }, "Wie in der Excel-Datei: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / 35. "
       + "„In der Planung“ heißt: Monate ohne Eintrag ab dem Startmonat rechnen damit. Eine Simulation antippen, um sie zu ändern oder zu löschen."));
   for (const p of parents) {
     const list = data.scenarios.filter((s) => s.profile_id === p.id);
@@ -753,7 +758,7 @@ function extraIncomeBox(ctx) {
   const addBox = h("div", { hidden: true });
   return h("div", {},
     h("h2", {}, `Sondereinnahmen ${ui.year}`),
-    h("p", { class: "quiet" }, "Einmalige Einnahmen wie Steuerrückerstattung, Bonus oder Verkauf. Sie zählen im Monat des Eingangs; ohne Person gleich auf euch beide."),
+    h("p", { class: "quiet intro" }, "Einmalige Einnahmen wie Steuerrückerstattung, Bonus oder Verkauf. Sie zählen im Monat des Eingangs; ohne Person gleich auf euch beide."),
     list.length ? h("div", { class: "list" }, list.map((x) => {
       const edit = h("div", { hidden: true });
       return h("div", { class: "row salary-row" }, h("div", { class: "main" },
@@ -908,7 +913,7 @@ function loansView(root, ctx) {
   const active = loans.filter((l) => l.today_balance_cents > 0 && l.first_payment <= data.today);
   const free = loans.filter((l) => l.payoff_date).map((l) => l.payoff_date).sort().at(-1);
   root.append(
-    h("p", { class: "quiet" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen.`),
+    h("p", { class: "quiet intro" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen.`),
     h("div", { class: "stats" },
       tile("Restschuld heute", fullEuro(total), `davon ${fullEuro(loans.reduce((s, l) => s + l.accrued_interest_cents, 0))} Zinsen seit der letzten Rate`, "bad-ink"),
       tile("Schon getilgt", fullEuro(loans.reduce((s, l) => s + l.repaid_cents, 0)),

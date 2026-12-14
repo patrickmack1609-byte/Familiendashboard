@@ -1016,3 +1016,18 @@ progress { accent-color: var(--accent); }
 .chart-legend .sw.dashed { background: none !important; border-top: 2px dashed currentColor; height: 0; border-radius: 0; width: 14px; vertical-align: 3px; }
 .chart-legend .sw.dashed.s1 { color: var(--s1); } .chart-legend .sw.dashed.s2 { color: var(--s2); }
 .trend-years { margin: 8px 0 -4px; }
+
+/* Budgetplanung am Küchen-Display (7 Zoll, 1024×600 / 800×480): Reiter und Jahr in einer Leiste, kompakte Kacheln, ohne Erklärtexte */
+.plan-k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.plan-k > * { flex: 1 1 100%; min-width: 0; }
+.plan-k > .plan-tabs { flex: 0 1 auto; margin: 0; gap: 6px; }
+.plan-k > .plan-tabs .chip { padding: 7px 12px; font-size: .9rem; min-height: 40px; }
+.plan-k > .month-nav { flex: 1 0 auto; gap: 6px; }
+.plan-k > .month-nav .plan-spread { font-size: .8rem; }
+.plan-k .intro { display: none; }
+.plan-k .plan h2 { font-size: 1.05rem; margin: 10px 0 6px; }
+.plan-k .stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0 4px; }
+.plan-k .stat { padding: 6px 10px; gap: 0; }
+.plan-k .stat strong { font-size: 1.1rem; }
+.plan-k .stat small { font-size: .7rem; }
+.plan-k .plan .month-nav { margin: 4px 0; }
