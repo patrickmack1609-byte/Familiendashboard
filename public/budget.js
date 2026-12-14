@@ -373,7 +373,7 @@ export async function expenseCategorySettings() {
       const del = c.used
         ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
           const to = h("select", { "aria-label": "Einträge verschieben nach" }, others.map((o) => h("option", { value: o.id }, o.name)));
-          moveBox.replaceChildren(h("span", {}, `${c.used} Einträge wechseln zu`), to,
+          moveBox.replaceChildren(h("span", {}, `${c.used} ${c.used === 1 ? "Eintrag wechselt" : "Einträge wechseln"} zu`), to,
             h("button", { type: "button", class: "btn small danger", onclick: () => act(() => api(`/budget/categories/${c.id}?move_to=${to.value}`, { method: "DELETE" })) }, "Löschen"),
             h("button", { type: "button", class: "btn secondary small", onclick: () => { moveBox.hidden = true; } }, "Abbrechen"));
           moveBox.hidden = !moveBox.hidden;
@@ -383,11 +383,11 @@ export async function expenseCategorySettings() {
       return h("div", { class: "cat-row" },
         h("label", { class: "exp-cat-name" }, h("span", { class: "quiet" }, "Kategorie"), name),
         h("label", { class: "exp-cat-limit" }, h("span", { class: "quiet" }, "Limit pro Monat (€)"), limit),
-        h("div", { class: "exp-cat-actions" }, h("small", { class: "quiet" }, c.used ? `${c.used} Einträge` : "unbenutzt"), save, del),
+        h("div", { class: "exp-cat-actions" }, h("small", { class: "quiet" }, c.used ? `${c.used} ${c.used === 1 ? "Eintrag" : "Einträge"}` : "unbenutzt"), save, del),
         moveBox);
     });
-    const add = h("input", { placeholder: "Neue Kategorie, z. B. Haustiere", "aria-label": "Neue Kategorie", maxlength: 60 });
-    const addLimit = h("input", { placeholder: "Limit (leer = keins)", inputmode: "decimal", "aria-label": "Limit der neuen Kategorie in Euro", class: "qty" });
+    const add = h("input", { placeholder: "Neue Kategorie", "aria-label": "Neue Kategorie", maxlength: 60 });
+    const addLimit = h("input", { placeholder: "Limit", inputmode: "decimal", "aria-label": "Limit der neuen Kategorie in Euro", class: "qty" });
     const addForm = h("form", { class: "exp-cat-add", onsubmit: (ev) => {
       ev.preventDefault();
       const cents = centsOf(addLimit.value);
