@@ -170,6 +170,9 @@ final class App
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'plan_items', (int) $a['id']))],
+            ['POST', '#^/planning/items/(?<id>\d+)/changes$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveChange((int) $a['id'], $r->json()), 201)],
+            ['DELETE', '#^/planning/items/(?<id>\d+)/changes/(?<cid>\d+)$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->deleteChange((int) $a['id'], (int) $a['cid']))],
             ['PUT', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
                 fn (Planning $p) => $p->saveSalary((int) $a['profile'], $a['month'], $r->json()))],
             ['DELETE', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth, function (Planning $p) use ($a) {

@@ -43,7 +43,7 @@ $categories = array_column($pdo->query('SELECT id, name FROM budget_categories')
 try {
     $pdo->beginTransaction();
     if (in_array('--ersetzen', $argv, true)) {
-        $pdo->exec('DELETE FROM plan_items; DELETE FROM salaries; DELETE FROM salary_scenarios; DELETE FROM loans; DELETE FROM extra_income;');
+        $pdo->exec('DELETE FROM plan_item_changes; DELETE FROM plan_items; DELETE FROM salaries; DELETE FROM salary_scenarios; DELETE FROM loans; DELETE FROM extra_income;');
     }
     $loanIds = [];
     foreach ($data['kredite'] ?? [] as $k) {
@@ -77,7 +77,7 @@ try {
         $cats = $p['ausgaben_kategorien'] ?? [];
         // "rest" = alle Kategorien der Ausgaben, die kein anderer Posten nimmt (z. B. Konsum)
         $catNames = $cats === 'rest' ? array_diff(array_keys($categories), $used) : $cats;
-        $planning->saveItem([
+        $item = $planning->saveItem([
             'name' => $p['name'], 'kind' => ($p['art'] ?? 'ausgabe') === 'einnahme' ? 'income' : 'expense',
             'category' => $p['kostenart'] ?? 'Divers', 'split' => $p['aufschluesselung'] ?? 'alle', 'interval' => $p['rhythmus'] ?? 'monat',
             'amount_cents' => $cents($p['betrag'] ?? 0), 'amounts' => $amounts,
@@ -85,6 +85,15 @@ try {
             'expense_categories' => array_values(array_filter(array_map(fn ($n) => $categories[$n] ?? null, $catNames))),
             'from_month' => $p['ab'] ?? null, 'to_month' => $p['bis'] ?? null, 'note' => $p['notiz'] ?? '', 'due_date' => $p['abbuchung'] ?? null,
         ]);
+        // Betragsänderungen: [{"ab": "01.03.2027", "betrag": 25.5}] oder mit "je_person"
+        foreach ($p['aenderungen'] ?? [] as $ch) {
+            $d = DateTimeImmutable::createFromFormat('!d.m.Y', (string) $ch['ab']);
+            $changeAmounts = [];
+            foreach ($ch['je_person'] ?? [] as $name => $euro) {
+                $changeAmounts[$person($name)] = $cents($euro);
+            }
+            $planning->saveChange($item['id'], ['valid_from' => $d ? $d->format('Y-m-d') : $ch['ab'], 'amount_cents' => $cents($ch['betrag'] ?? 0), 'amounts' => $changeAmounts]);
+        }
     }
     foreach ($data['simulationen'] ?? [] as $s) {
         $planning->saveScenario([

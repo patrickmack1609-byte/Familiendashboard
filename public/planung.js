@@ -474,15 +474,30 @@ function fixedIncomeBox(ctx) {
     addBox);
 }
 
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const perPersonSplit = (split) => split === "person" || split === "ausgaben";
+/** Betrag eines Postens, der im Monat ym gilt: letzte Änderung „wirksam ab“ bis zu diesem Monat, sonst der Grundbetrag. */
+function amountAt(it, ym) {
+  let v = { amount_cents: it.amount_cents, amounts: it.amounts };
+  for (const c of it.changes ?? []) {
+    if (c.valid_from.slice(0, 7) > ym) break;
+    v = { amount_cents: c.amount_cents, amounts: c.amounts };
+  }
+  return v;
+}
+const changeSum = (split, v) => (perPersonSplit(split) ? Object.values(v.amounts).reduce((a, b) => a + b, 0) : v.amount_cents);
+
 function itemRow(ctx, it) {
   const { names, data } = ctx;
   const edit = h("div", { hidden: true });
-  const perMonth = it.split === "person" || it.split === "ausgaben"
-    ? Object.values(it.amounts).reduce((a, b) => a + b, 0) : it.amount_cents;
-  const who = it.split === "person" || it.split === "ausgaben"
-    ? Object.entries(it.amounts).map(([pid, c]) => `${names[pid]} ${fullEuro(c)}`).join(" · ")
-    : it.split === "auswahl" ? `${it.persons.map((p) => names[p]).join(", ")} je ${fullEuro(Math.round(it.amount_cents / it.persons.length))}`
-      : `je Person ${fullEuro(Math.round(it.amount_cents / data.profiles.filter((p) => it.split === "alle" || p.role === "parent").length))}`;
+  const now = todayIso().slice(0, 7);
+  const cur = amountAt(it, now);
+  const next = (it.changes ?? []).find((c) => c.valid_from.slice(0, 7) > now);
+  const perMonth = changeSum(it.split, cur);
+  const who = perPersonSplit(it.split)
+    ? Object.entries(cur.amounts).map(([pid, c]) => `${names[pid]} ${fullEuro(c)}`).join(" · ")
+    : it.split === "auswahl" ? `${it.persons.map((p) => names[p]).join(", ")} je ${fullEuro(Math.round(cur.amount_cents / it.persons.length))}`
+      : `je Person ${fullEuro(Math.round(cur.amount_cents / data.profiles.filter((p) => it.split === "alle" || p.role === "parent").length))}`;
   const loan = it.loan_id ? data.loans.find((l) => l.id === it.loan_id) : null;
   return h("div", { class: "row" }, h("div", { class: "main" },
     h("button", { type: "button", class: "expense-tap", onclick: () => {
@@ -499,7 +514,8 @@ function itemRow(ctx, it) {
       h("span", { class: "what" }, h("strong", {}, it.name), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
         it.due_date ? h("span", { class: "tag" }, `📅 ${dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.split("-").map(Number).reverse())}`) : null,
-        loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null),
+        loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null,
+        next ? h("span", { class: "tag change-tag" }, `ab ${de(next.valid_from)}: ${fullEuro(changeSum(it.split, next))}`) : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),
     h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
     edit));
@@ -522,7 +538,9 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const from = monthIn(v.from_month, "ab Monat");
   const to = monthIn(v.to_month, "bis Monat");
   const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
-  const amountRow = field("Betrag", amount, "gesamt je Rhythmus");
+  const firstChange = it?.changes?.[0];
+  const until = firstChange ? (() => { const d = new Date(`${firstChange.valid_from}T12:00`); d.setDate(d.getDate() - 1); return dateDe(d); })() : null;
+  const amountRow = field("Betrag", amount, until ? `gesamt je Rhythmus, gilt bis ${until}` : "gesamt je Rhythmus");
   // Abbuchung (nur vierteljährlich/halbjährlich/jährlich): Tag + Monat, danach läuft der Rhythmus von selbst weiter
   const [dueM, dueD] = v.due_date ? v.due_date.split("-").map(Number) : [0, 0];
   const dueDay = h("select", { "aria-label": "Abbuchung Tag" }, h("option", { value: "" }, "Tag"),
@@ -577,9 +595,44 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval), dueRow,
     amountRow, personRows, pickRow, catRow,
     field("ab", from), field("bis", to), field("Notiz", note), msg,
+    it ? changesBox({ data, redraw }, it) : null,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}
+
+/** Betragsänderungen „wirksam ab“: bis zum Monat davor gilt der alte Betrag, ab dem Monat des Datums der neue. */
+function changesBox({ data, redraw }, it) {
+  const byPerson = perPersonSplit(it.split);
+  const list = it.changes ?? [];
+  const date = dateIn("", "Änderung wirksam ab");
+  const amount = euroInput(null, "Neuer Betrag");
+  const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(amountAt(it, "9999-12").amounts[p.id] ?? null, p.name)]));
+  const msg = errorBox();
+  const add = async () => {
+    msg.hidden = true;
+    if (!date.value || date.value === "ungültig") return fail(msg, "Bitte das Datum „Änderung wirksam ab“ als TT.MM.JJJJ eintragen.");
+    const amounts = {};
+    for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
+    const cents = byPerson ? 0 : parseEuro(amount.value);
+    if (cents === null || Number.isNaN(cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte den neuen Betrag prüfen.");
+    try {
+      await api(`/planning/items/${it.id}/changes`, { method: "POST", body: { valid_from: date.value, amount_cents: cents, amounts: byPerson ? amounts : {} } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  };
+  return h("div", { class: "plan-changes" },
+    h("h3", {}, "Betrag ändert sich"),
+    h("p", { class: "quiet" }, "Neuen Betrag schon jetzt eintragen: bis zum Monat davor rechnet die Planung mit dem bisherigen Betrag, ab dem Monat des Datums mit dem neuen."),
+    list.length ? h("div", { class: "list" }, list.map((c) => h("div", { class: "row change-row" },
+      h("span", {}, `ab ${de(c.valid_from)}`),
+      h("strong", { class: "amt" }, byPerson ? Object.entries(c.amounts).map(([pid, x]) => `${data.profiles.find((p) => p.id === Number(pid))?.name ?? "?"} ${fullEuro(x)}`).join(" · ") || fullEuro(0) : fullEuro(c.amount_cents)),
+      confirmButton("✕", `Änderung ab ${de(c.valid_from)} löschen?`, async () => { await api(`/planning/items/${it.id}/changes/${c.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary small")))) : null,
+    h("div", { class: "change-add" },
+      field("Änderung wirksam ab", date),
+      byPerson ? h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id]))) : field("Neuer Betrag", amount, "gesamt je Rhythmus"),
+      msg,
+      h("div", { class: "actions left" }, h("button", { type: "button", class: "btn secondary", onclick: add }, "＋ Änderung eintragen"))));
 }
 
 // ---------- Gehalt ----------

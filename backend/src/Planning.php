@@ -98,7 +98,30 @@ final class Planning
     public function items(): array
     {
         $rows = $this->pdo->query('SELECT * FROM plan_items ORDER BY kind DESC, sort, id')->fetchAll();
-        return array_map(fn ($r) => $this->itemOut($r), $rows);
+        $changes = [];
+        foreach ($this->pdo->query('SELECT * FROM plan_item_changes ORDER BY valid_from, id')->fetchAll() as $c) {
+            $changes[(int) $c['item_id']][] = $this->changeOut($c);
+        }
+        return array_map(fn ($r) => ['changes' => $changes[(int) $r['id']] ?? []] + $this->itemOut($r), $rows);
+    }
+
+    private function changeOut(array $c): array
+    {
+        return ['id' => (int) $c['id'], 'item_id' => (int) $c['item_id'], 'valid_from' => $c['valid_from'], 'amount_cents' => (int) $c['amount_cents'],
+            'amounts' => array_map('intval', json_decode((string) $c['amounts'], true) ?: [])];
+    }
+
+    /** Betrag, der in diesem Monat gilt: die letzte Änderung, deren Monat erreicht ist; davor der ursprüngliche Betrag. */
+    public static function effective(array $item, string $ym): array
+    {
+        foreach ($item['changes'] ?? [] as $c) {
+            if (substr($c['valid_from'], 0, 7) > $ym) {
+                break;
+            }
+            $item['amount_cents'] = $c['amount_cents'];
+            $item['amounts'] = $c['amounts'];
+        }
+        return $item;
     }
 
     private function itemOut(array $r): array
@@ -162,6 +185,7 @@ final class Planning
         }
         $current = $this->today->format('Y-m');
         foreach ($items as $item) {
+            $item = self::effective($item, $ym);
             if (!$this->active($item, $ym)) {
                 continue;
             }
@@ -761,6 +785,48 @@ final class Planning
         return $this->itemOut($stmt->fetch());
     }
 
+    /** Betragsänderung „wirksam ab“ anlegen; ein zweiter Eintrag mit demselben Datum ersetzt den ersten. */
+    public function saveChange(int $itemId, array $b): array
+    {
+        $stmt = $this->pdo->prepare('SELECT loan_id FROM plan_items WHERE id = ?');
+        $stmt->execute([$itemId]);
+        $loanId = $stmt->fetchColumn();
+        if ($loanId === false) {
+            throw new HttpError(404, 'Posten nicht gefunden');
+        }
+        if ($loanId) {
+            throw new HttpError(409, 'Diese Rate kommt aus dem Reiter „Kredite“ und wird dort geändert');
+        }
+        $from = $this->date($b['valid_from'] ?? null) ?? throw new HttpError(400, 'Bitte das Datum „Änderung wirksam ab“ angeben (TT.MM.JJJJ)');
+        $ids = array_map(fn ($p) => (int) $p['id'], $this->profiles());
+        $amounts = [];
+        foreach ((array) ($b['amounts'] ?? []) as $pid => $cents) {
+            if (in_array((int) $pid, $ids, true) && (int) $cents !== 0) {
+                $amounts[(string) (int) $pid] = (int) $cents;
+            }
+        }
+        $cents = (int) ($b['amount_cents'] ?? 0);
+        if ($cents < 0 || min([0, ...array_values($amounts)]) < 0) {
+            throw new HttpError(400, 'Beträge dürfen nicht negativ sein');
+        }
+        $this->pdo->prepare('INSERT INTO plan_item_changes (item_id, valid_from, amount_cents, amounts) VALUES (?, ?, ?, ?)
+            ON CONFLICT (item_id, valid_from) DO UPDATE SET amount_cents = excluded.amount_cents, amounts = excluded.amounts')
+            ->execute([$itemId, $from, $cents, json_encode($amounts ?: new \stdClass())]);
+        $stmt = $this->pdo->prepare('SELECT * FROM plan_item_changes WHERE item_id = ? AND valid_from = ?');
+        $stmt->execute([$itemId, $from]);
+        return $this->changeOut($stmt->fetch());
+    }
+
+    public function deleteChange(int $itemId, int $id): array
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM plan_item_changes WHERE id = ? AND item_id = ?');
+        $stmt->execute([$id, $itemId]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Änderung nicht gefunden');
+        }
+        return ['deleted' => $id];
+    }
+
     /** Abbuchungsdatum „TT.MM.“ oder „MM-TT“ → „MM-TT“; leer → null. */
     public static function dueDate(mixed $raw): ?string
     {
@@ -1024,6 +1090,11 @@ final class Planning
             $this->pdo->prepare('DELETE FROM plan_items WHERE loan_id = ?')->execute([$id]);   // die Rate geht mit
         } elseif ($table === 'plan_items' && $this->pdo->query('SELECT loan_id FROM plan_items WHERE id = ' . $id)->fetchColumn()) {
             throw new HttpError(409, 'Diese Rate kommt aus dem Reiter „Kredite“: dort den Kredit löschen');
+        }
+        if ($table === 'plan_items') {
+            $this->pdo->prepare('DELETE FROM plan_item_changes WHERE item_id = ?')->execute([$id]);
+        } elseif ($table === 'loans') {
+            $this->pdo->prepare('DELETE FROM plan_item_changes WHERE item_id NOT IN (SELECT id FROM plan_items)')->execute();
         }
         $stmt = $this->pdo->prepare("DELETE FROM $table WHERE id = ?");
         $stmt->execute([$id]);

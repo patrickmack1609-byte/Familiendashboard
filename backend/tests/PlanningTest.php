@@ -246,6 +246,47 @@ function test_due_date_full_amount_in_debit_month(): void
     same(400, $c->post('/api/planning/items', ['name' => 'x', 'category' => 'Wohnen', 'interval' => 'jahr', 'amount_cents' => 100, 'due_date' => '30.02.'])->status);
 }
 
+function test_amount_change_valid_from_date(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    // Zahnzusatzversicherung: bis Ende Februar 20 €, ab 01.03.2027 25 €
+    $it = $c->post('/api/planning/items', ['name' => 'Zahnzusatz', 'category' => 'Versicherungen', 'split' => 'erwachsene', 'amount_cents' => 2000])->data();
+    $r = $c->post('/api/planning/items/' . $it['id'] . '/changes', ['valid_from' => '2027-03-01', 'amount_cents' => 2500]);
+    same(201, $r->status, $r->body);
+    same('2027-03-01', $r->data()['valid_from']);
+    same(2000, plan_month($c, '2027-02')['expense_cents']);
+    same(2500, plan_month($c, '2027-03')['expense_cents']);
+    same(2500, plan_month($c, '2027-12')['expense_cents']);
+    same(2000, plan_month($c, '2026-12')['expense_cents'], 'laufendes Jahr unverändert');
+    $items = $c->get('/api/planning?year=2027')->data()['items'];
+    same([['2027-03-01', 2500]], array_map(fn ($x) => [$x['valid_from'], $x['amount_cents']], $items[0]['changes']));
+    // zweite Änderung, gleiches Datum ersetzt
+    $c->post('/api/planning/items/' . $it['id'] . '/changes', ['valid_from' => '2027-07-01', 'amount_cents' => 3000]);
+    $again = $c->post('/api/planning/items/' . $it['id'] . '/changes', ['valid_from' => '2027-03-01', 'amount_cents' => 2600])->data();
+    same($r->data()['id'], $again['id']);
+    same(2600, plan_month($c, '2027-06')['expense_cents']);
+    same(3000, plan_month($c, '2027-07')['expense_cents']);
+    // Ändern des Postens lässt die Änderungen stehen; der Grundbetrag gilt bis zur ersten Änderung
+    $c->patch('/api/planning/items/' . $it['id'], ['name' => 'Zahnzusatz', 'category' => 'Versicherungen', 'split' => 'erwachsene', 'amount_cents' => 1900]);
+    same(1900, plan_month($c, '2027-02')['expense_cents']);
+    same(3000, plan_month($c, '2027-08')['expense_cents']);
+    // je Person
+    $p = $ids['parents'][0];
+    $pp = $c->post('/api/planning/items', ['name' => 'Handy', 'category' => 'Divers', 'split' => 'person', 'amounts' => [$p => 1000]])->data();
+    $c->post('/api/planning/items/' . $pp['id'] . '/changes', ['valid_from' => '2027-05-15', 'amounts' => [$p => 1500]]);
+    same(1000, plan_month($c, '2027-04')['items'][(string) $pp['id']]['persons'][(string) $p]);
+    same(1500, plan_month($c, '2027-05')['items'][(string) $pp['id']]['persons'][(string) $p]);
+    // Fehler und Löschen
+    same(400, $c->post('/api/planning/items/' . $it['id'] . '/changes', ['valid_from' => '31.02.2027', 'amount_cents' => 1])->status);
+    same(400, $c->post('/api/planning/items/' . $it['id'] . '/changes', ['amount_cents' => 1])->status);
+    same(404, $c->post('/api/planning/items/99999/changes', ['valid_from' => '2027-01-01'])->status);
+    same(200, $c->delete('/api/planning/items/' . $it['id'] . '/changes/' . $again['id'])->status);
+    same(1900 + 1500, plan_month($c, '2027-06')['expense_cents'], 'wieder Grundbetrag, plus Handy');
+    same(200, $c->delete('/api/planning/items/' . $it['id'])->status);
+    $items = $c->get('/api/planning?year=2027')->data()['items'];
+    same([[$pp['id'], 1]], array_map(fn ($x) => [$x['id'], count($x['changes'])], $items));
+}
+
 function test_month_and_year_exports_as_excel(): void
 {
     [$c, $ids] = planning_setup();   // heute: 10.12.2026

@@ -933,3 +933,10 @@ progress { accent-color: var(--accent); }
 /* Seitenleiste über den Hinweisen „▲ früher / ▼ später“ und der Jetzt-Linie */
 .k-scrim { z-index: 5; }
 .k-panel { z-index: 6; }
+
+/* Budgetplanung: Betragsänderungen „wirksam ab“ */
+.plan-changes { grid-column: 1 / -1; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, rgba(255,255,255,.12)); }
+.plan-changes h3 { margin: 0 0 4px; font-size: 1rem; }
+.plan-changes .change-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.plan-changes .change-row .amt { margin-left: auto; }
+.change-tag { background: rgba(124, 92, 255, .22); }

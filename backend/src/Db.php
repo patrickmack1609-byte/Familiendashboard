@@ -164,6 +164,16 @@ final class Db
             sort  INTEGER NOT NULL DEFAULT 0
         );
 
+        -- Betragsänderungen eines Postens: ab valid_from (JJJJ-MM-TT, zählt ab diesem Monat) gilt der neue Betrag, davor der alte
+        CREATE TABLE IF NOT EXISTS plan_item_changes (
+            id            INTEGER PRIMARY KEY,
+            item_id       INTEGER NOT NULL REFERENCES plan_items(id) ON DELETE CASCADE,
+            valid_from    TEXT NOT NULL,
+            amount_cents  INTEGER NOT NULL DEFAULT 0,
+            amounts       TEXT NOT NULL DEFAULT '{}',   -- JSON {profile_id: cents} bei Aufteilung „je Person“/„aus den Ausgaben“
+            UNIQUE (item_id, valid_from)
+        );
+
         -- Monats- (JJJJ-MM) und Jahresabschlüsse (JJJJ) der Budgetplanung als Excel-Datei unter data/budgetplanung/
         CREATE TABLE IF NOT EXISTS plan_exports (
             id          INTEGER PRIMARY KEY,

@@ -23,6 +23,12 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     Import-Feld: `"abbuchung": "01.11."`.
     Der Schalter **Monatlich umgelegt** neben der Jahresauswahl verteilt alle Beträge trotzdem gleichmäßig auf die
     Monate (gilt je Gerät).
+  - **Betrag ändert sich** (Fixkosten und feste Einnahmen): im Posten unter „Änderung wirksam ab“ ein Datum
+    (TT.MM.JJJJ) und den neuen Betrag eintragen, auch schon vorab. Bis zum Monat davor rechnet die Planung mit dem
+    bisherigen Betrag, ab dem Monat des Datums mit dem neuen (01.03.2027: Februar alt, März neu). Mehrere Änderungen
+    hintereinander gehen; dasselbe Datum noch einmal ersetzt den Eintrag. Der Betrag im Formular oben ist der Betrag
+    vor der ersten Änderung; die Liste zeigt den heute gültigen Betrag und die nächste Änderung.
+    Import-Feld: `"aenderungen": [{"ab": "01.03.2027", "betrag": 25.5}]` (oder `"je_person"`).
   - *aus den Ausgaben* (Lebensmittel, Konsum): je Monat die Summe der gewählten Ausgaben-Kategorien, verteilt im
     Verhältnis der Plan-Beträge je Person. Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.
