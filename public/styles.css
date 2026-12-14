@@ -892,3 +892,5 @@ progress { accent-color: var(--accent); }
 .k-dv-meals .ho-toggle { width: 100%; justify-content: flex-start; padding: 6px 12px 6px 6px; }
 .k-mho { display: inline-flex; align-items: center; margin-left: 4px; font-size: .7rem; vertical-align: middle; }
 .free-day { margin: 0 0 8px; }
+.month-nav .plan-spread { margin-left: auto; font-size: .9rem; color: var(--quiet); }
+.month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }

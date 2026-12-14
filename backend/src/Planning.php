@@ -31,6 +31,9 @@ final class Planning
     /** @var array<string,array<int,int>> Ausgaben je Monat und Kategorie */
     private array $expenseCache = [];
 
+    /** true = Abbuchungsdaten übergehen und alle Beträge gleichmäßig auf die Monate umlegen (Schalter „monatlich umgelegt“) */
+    public bool $spread = false;
+
     public function __construct(private readonly PDO $pdo, private readonly DateTimeImmutable $today)
     {
     }
@@ -75,6 +78,7 @@ final class Planning
         return [
             'today' => $this->today->format('Y-m-d'),
             'year' => $year,
+            'spread' => $this->spread,
             'profiles' => $this->profiles(),
             'categories' => array_column($this->categories(), 'name'),
             'expense_categories' => $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll(),
@@ -213,7 +217,7 @@ final class Planning
         if ($item['to_month'] && $ym > $item['to_month']) {
             return false;
         }
-        if (!empty($item['due_date']) && !self::dueIn($item['interval'], $item['due_date'], $ym)) {
+        if (!empty($item['due_date']) && !$this->spread && !self::dueIn($item['interval'], $item['due_date'], $ym)) {
             return false;
         }
         if ($item['loan_id'] !== null) {
@@ -234,7 +238,7 @@ final class Planning
     public function distribute(array $item): array
     {
         // mit Abbuchungsdatum: voller Betrag im Monat der Abbuchung (active() lässt nur diese Monate durch)
-        $div = !empty($item['due_date']) ? 1 : (self::INTERVALS[$item['interval']] ?? 1);
+        $div = !empty($item['due_date']) && !$this->spread ? 1 : (self::INTERVALS[$item['interval']] ?? 1);
         if (in_array($item['split'], ['person', 'ausgaben'], true)) {
             $out = [];
             foreach ($item['amounts'] as $pid => $cents) {

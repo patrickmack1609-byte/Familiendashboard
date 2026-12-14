@@ -153,7 +153,10 @@ final class App
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
-            ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->overview($this->year($r)))],
+            ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
+                $p->spread = ($r->query['spread'] ?? '') === '1';
+                return $p->overview($this->year($r));
+            })],
             ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
             ['POST', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json()), 201)],
             ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],

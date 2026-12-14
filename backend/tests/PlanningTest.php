@@ -235,6 +235,10 @@ function test_due_date_full_amount_in_debit_month(): void
     same(0, plan_month($c, '2026-06')['expense_cents']);
     same(9000 + 24000, plan_month($c, '2026-11')['expense_cents']);
     same(9000, plan_month($c, '2027-02')['expense_cents']);
+    // Schalter „monatlich umgelegt“: Abbuchungsdaten übergehen
+    $spread = $c->get('/api/planning?year=2026&spread=1')->data();
+    same(true, $spread['spread']);
+    same(2000 + 3000, $spread['months'][9]['expense_cents'], 'Oktober: 240/12 + 90/3');
     // ohne Datum wie bisher auf die Monate verteilt; monatlich ignoriert das Datum
     $c->patch('/api/planning/items/' . $q['id'], ['name' => 'Wasser', 'category' => 'Wohnen', 'split' => 'alle', 'interval' => 'quartal', 'amount_cents' => 9000]);
     same(3000, plan_month($c, '2026-06')['expense_cents']);

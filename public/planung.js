@@ -13,7 +13,9 @@ const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
 const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
 
-const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "" };
+const SPREAD_KEY = "planung-umgelegt";
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread() };
+function readSpread() { try { return localStorage.getItem(SPREAD_KEY) === "1"; } catch { return false; } }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -37,7 +39,7 @@ export async function planningView(root) {
   ui.year ??= today.getFullYear();
   ui.month ??= ymOf(today);
   if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
-  const data = await api(`/planning?year=${ui.year}`);
+  const data = await api(`/planning?year=${ui.year}${ui.spread ? "&spread=1" : ""}`);
   const redraw = async () => { root.replaceChildren(); await planningView(root); };
   const ctx = { data, redraw, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
   const nav = h("div", { class: "chips plan-tabs", role: "tablist" }, Object.entries(TABS).map(([k, label]) =>
@@ -46,7 +48,8 @@ export async function planningView(root) {
   const yearNav = h("div", { class: "month-nav" },
     h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; redraw(); } }, "‹"),
     h("strong", {}, String(ui.year)),
-    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"));
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"),
+    spreadSwitch(redraw));
   const body = h("div", { class: "plan" });
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
@@ -149,6 +152,21 @@ function dueDates(n, d, m) {
   const out = [];
   for (let k = 0; k < 12 / n; k++) out.push(((m - 1 + k * n) % 12) + 1);
   return out.sort((a, b) => a - b).map((x) => `${String(d).padStart(2, "0")}.${String(x).padStart(2, "0")}.`).join(", ");
+}
+
+/**
+ * Schalter „monatlich umgelegt“: aus = vierteljährliche/halbjährliche/jährliche Fixkosten mit Abbuchungsdatum zählen voll
+ * im Monat der Abbuchung; an = alles gleichmäßig auf die Monate verteilt. Gilt je Gerät.
+ */
+function spreadSwitch(redraw) {
+  const knob = h("span", { class: "knob", "aria-hidden": "true" });
+  return h("button", { type: "button", class: "theme-switch plan-spread", role: "switch", "aria-checked": String(ui.spread),
+    title: "Vierteljährliche, halbjährliche und jährliche Fixkosten gleichmäßig auf die Monate verteilen",
+    onclick: () => {
+      ui.spread = !ui.spread;
+      try { localStorage.setItem(SPREAD_KEY, ui.spread ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
+      redraw();
+    } }, h("span", {}, "Monatlich umgelegt"), h("span", { class: "track" }, knob));
 }
 
 function errorBox() { return h("p", { class: "error", hidden: true }); }
