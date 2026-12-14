@@ -167,10 +167,10 @@ export async function expenseLimitSettings() {
       } }, "Speichern");
       inp.addEventListener("input", () => { save.hidden = (parseEuro(inp.value) ?? 0) === (c.monthly_limit_cents ?? 0); });
       inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !save.hidden) save.click(); });
-      return h("div", { class: "cat-row" }, h("div", { class: "cat-line limit-line" }, h("span", {}, c.name), inp, h("small", { class: "quiet" }, "€ / Monat"), save));
+      return h("div", { class: "cat-row" }, h("div", { class: "cat-line limit-line" }, h("span", {}, c.name), inp, save));
     });
     box.replaceChildren(h("h2", {}, "💶 Limits der Ausgaben"),
-      h("p", { class: "quiet" }, "Monatslimit je Kategorie in „Ausgaben“. Leer lassen = kein Limit, dann zeigt „Ausgaben“ dort nur den Betrag."),
+      h("p", { class: "quiet" }, "Monatslimit in € je Kategorie in „Ausgaben“. Leer lassen = kein Limit, dann zeigt „Ausgaben“ dort nur den Betrag."),
       ...rows, msg);
   };
   try { await draw(); } catch { return h("div"); }
