@@ -323,17 +323,18 @@ function expenseBox(map, data, months, title) {
         h("tr", { class: "total" }, h("th", {}, "Summe"), h("td", {}, fullEuro(total)), h("td", { class: "quiet" }, fullEuro(limit)), h("td", {}, limit ? pct(total / limit) : ""))))));
 }
 
-/** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person. */
+/** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person (je Person eine Zeile, damit es aufs Handy passt). */
 function personTable(m, persons) {
   const cell = (c, signed = false) => h("td", { class: signed ? (c >= 0 ? "pos" : "neg") : null }, signed ? `${c >= 0 ? "+" : "−"}${fullEuro(Math.abs(c))}` : fullEuro(c));
   const sum = (k) => Object.values(m.persons).reduce((s, p) => s + p[k], 0);
   return h("div", { class: "table-wrap" }, h("table", { class: "num-table person-table" },
-    h("thead", {}, h("tr", {}, h("th", {}, ""), persons.map((p) => h("th", {}, p.name)), h("th", {}, "Gesamt"))),
+    h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Einkünfte"), h("th", {}, "Ausgaben"), h("th", {}, "Delta"))),
     h("tbody", {},
-      h("tr", {}, h("th", {}, "Einkünfte"), persons.map((p) => cell(m.persons[p.id]?.income_cents ?? 0)), cell(sum("income_cents"))),
-      h("tr", {}, h("th", {}, "Ausgaben"), persons.map((p) => cell(m.persons[p.id]?.expense_cents ?? 0)), cell(sum("expense_cents"))),
-      h("tr", { class: "total" }, h("th", {}, "Delta"),
-        persons.map((p) => cell((m.persons[p.id]?.income_cents ?? 0) - (m.persons[p.id]?.expense_cents ?? 0), true)), cell(m.saldo_cents, true)))));
+      persons.map((p) => {
+        const inc = m.persons[p.id]?.income_cents ?? 0, exp = m.persons[p.id]?.expense_cents ?? 0;
+        return h("tr", {}, h("th", {}, p.name), cell(inc), cell(exp), cell(inc - exp, true));
+      }),
+      h("tr", { class: "total" }, h("th", {}, "Gesamt"), cell(sum("income_cents")), cell(sum("expense_cents")), cell(m.saldo_cents, true)))));
 }
 
 function itemTable(m, data, names) {

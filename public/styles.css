@@ -971,3 +971,9 @@ progress { accent-color: var(--accent); }
 .plan .expense-tap .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .plan .expense-tap .what .tag { white-space: nowrap; }
 .plan .row .meta { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .plan .num-table { font-size: .78rem; }
+  .plan .num-table th, .plan .num-table td { padding: 6px 4px; }
+  .plan .num-table th:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .plan svg { max-width: 100%; }
+}
