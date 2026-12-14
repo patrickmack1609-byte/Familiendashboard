@@ -826,3 +826,21 @@ progress { accent-color: var(--accent); }
 .reminder-done { justify-self: center; font-size: 1.2rem; padding: 14px 28px; margin-top: 8px; }
 /* Offene Einkäufe im Menü: nur unauffällig, keine Hervorhebung (die gibt es nur für offene Wünsche) */
 .badge.quiet-badge { background: var(--line); color: var(--ink); }
+
+/* PIN-Eingabe auf niedrigen Querformat-Bildschirmen (7-Zoll-Küchendisplay 1024×600 / 800×480, Handy quer):
+   Bild, Name und Punkte links, Tastenfeld rechts, damit „OK“ ohne Scrollen sichtbar ist */
+@media (orientation: landscape) and (max-height: 640px) {
+  .pin { grid-template-columns: auto auto; column-gap: 32px; row-gap: 8px; max-width: none; margin: 8px auto;
+    justify-content: center; align-content: center; }
+  .pin > :not(.pin-pad) { grid-column: 1; }
+  .pin > .pin-pad { grid-column: 2; grid-row: 1 / span 8; align-self: center; }
+  .pin h1 { font-size: 1.2rem; margin: 0; }
+  .pin .face { --size: 72px !important; }
+  .pin-pad { grid-template-columns: repeat(3, 60px); gap: 8px; }
+  .pin-pad button { width: 60px; height: 60px; font-size: 1.25rem; }
+  .pin .quiet { max-width: 220px; margin: 0; font-size: .85rem; }
+  .pin-extra { max-width: 260px; }
+  .gate-question { margin: 4px 0 10px; }
+  .gate-profiles .profile { padding: 10px; }
+  .gate-profiles .face { --size: 72px !important; }
+}
