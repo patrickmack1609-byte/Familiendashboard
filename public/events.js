@@ -199,7 +199,7 @@ function reminderField(current) {
     if (!custom.hidden && !amount.value) amount.focus();
   } }, REMINDER_CHOICES.map(([m, l]) => h("option", { value: m, selected: m === preset }, l)));
   const el = h("div", { class: "remind-pick" },
-    h("label", { class: "remind-row" }, h("span", null, "⏰ Erinnerung aufs Handy"), pick), custom,
+    h("label", { class: "remind-row" }, h("span", {}, "⏰ Erinnerung aufs Handy"), pick), custom,
     h("p", { class: "quiet hint" }, "Nur für dich. Die Mitteilung zeigt groß, was mitzunehmen ist. Ganztägig: ab 07:00 Uhr. Mitteilungen müssen in den Einstellungen eingeschaltet sein."));
   el.minutes = () => {
     const v = Number(pick.value);

@@ -818,7 +818,7 @@ progress { accent-color: var(--accent); }
   background: var(--card); color: var(--ink); border-radius: 28px; padding: 28px 22px; display: grid; gap: 10px; }
 .reminder-bag { font-size: 4.5rem; line-height: 1; }
 .reminder-label { margin: 0; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; opacity: .75; }
-.reminder-bring { margin: 0; font-size: clamp(2rem, 9vw, 3.2rem); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.reminder-bring { margin: 0; font-size: clamp(1.8rem, 8vw, 3rem); font-weight: 800; line-height: 1.15; hyphens: auto; overflow-wrap: break-word; }
 .reminder-title { margin: 8px 0 0; font-size: 1.35rem; }
 .reminder-when, .reminder-where { margin: 0; font-size: 1.1rem; }
 .reminder-done { justify-self: center; font-size: 1.2rem; padding: 14px 28px; margin-top: 8px; }
