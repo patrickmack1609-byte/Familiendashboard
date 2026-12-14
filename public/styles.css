@@ -947,3 +947,9 @@ progress { accent-color: var(--accent); }
 .plan-form .field > .date-field { display: flex; min-width: 0; max-width: 100%; }
 .plan-form .date-field input.date-de { flex: 1 1 5.5em; width: auto; min-width: 0; }
 .plan-form .date-field .step { flex: none; }
+/* „Betrag ändert sich“: Beschriftung über dem Feld, damit Datum mit ‹ › auch auf schmalen Handys ganz passt */
+.plan-changes .field, .plan-form .plan-changes .person-amounts .field { grid-template-columns: minmax(0, 1fr); }
+.plan-changes .field > small { grid-column: 1; }
+.plan-changes .person-amounts .field { grid-template-columns: 7.5em minmax(0, 1fr); }
+.plan-changes .change-row { flex-wrap: nowrap; }
+.plan-changes .change-row .amt { min-width: 0; overflow-wrap: anywhere; }
