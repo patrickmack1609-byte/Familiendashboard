@@ -462,16 +462,16 @@ function trendBox(data) {
       : `seit ${monthLabel(t.start)}, ab ${monthLabel(t.current)} gestrichelt hochgerechnet · Ausgaben in der Zukunft: ${avg != null ? `Ø ${fullEuro(avg)} aus ${t.average_months} ${t.average_months === 1 ? "Monat" : "Monaten"}` : "Plan (noch kein Monat abgeschlossen)"}`;
     const now = t.months.find((m) => m.month === t.current);
     const last = t.months.at(-1);
-    box.replaceChildren(
+    box.replaceChildren(...[
       pastYears.length ? h("div", { class: "chips trend-years" },
         h("button", { type: "button", class: `chip ${year ? "" : "on"}`, onclick: () => { ui.trendYear = null; draw(); } }, "Gesamt"),
         pastYears.map((y) => h("button", { type: "button", class: `chip ${year === y ? "on" : ""}`, onclick: () => { ui.trendYear = y; draw(); } }, String(y)))) : null,
       lines({ title: "Entwicklung der Fixkosten", note, x, fmtX: (d) => monthLabel(d.slice(0, 7)), xTicks, series,
         marker: year ? null : { at: `${t.current}-15`, label: "heute" } }),
       !year && now && last && last.month !== now.month
-        ? h("p", { class: "quiet" }, `Fixkosten heute ${fullEuro(now.fixed_cents)} im Monat, ${monthLabel(last.month)} voraussichtlich ${fullEuro(last.fixed_cents)} `
-          + `(${last.fixed_cents <= now.fixed_cents ? "−" : "+"}${fullEuro(Math.abs(last.fixed_cents - now.fixed_cents))}).`)
-        : null);
+        ? h("p", { class: "quiet" }, `Fixkosten heute ${fullEuro(now.fixed_cents)} im Monat, ${monthLabel(last.month)} voraussichtlich ${fullEuro(last.fixed_cents)}`
+          + (last.fixed_cents === now.fixed_cents ? " (gleich)." : ` (${last.fixed_cents < now.fixed_cents ? "−" : "+"}${fullEuro(Math.abs(last.fixed_cents - now.fixed_cents))}).`))
+        : null].filter(Boolean));
   };
   draw();
   return box;
