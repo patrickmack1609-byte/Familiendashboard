@@ -600,39 +600,45 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
   // Betragsänderungen mit eigenem Speichern-Knopf, außerhalb des Formulars (Enter speichert sie nicht mit dem Posten)
-  return it ? h("div", { class: "plan-item-edit" }, form, changesBox({ data, redraw }, it)) : form;
+  return it ? h("div", { class: "plan-item-edit" }, form, changesBox({ data, redraw }, it, split)) : form;
 }
 
 /** Betragsänderungen „wirksam ab“: bis zum Monat davor gilt der alte Betrag, ab dem Monat des Datums der neue. */
-function changesBox({ data, redraw }, it) {
-  const byPerson = perPersonSplit(it.split);
+function changesBox({ data, redraw }, it, splitSel) {
+  // folgt der Aufteilung oben im Formular (auch vor dem Speichern): „je Person“ zeigt Beträge je Person, sonst einen Gesamtbetrag
+  const byPerson = () => perPersonSplit(splitSel?.value ?? it.split);
   const list = it.changes ?? [];
   const date = dateIn("", "Änderung wirksam ab");
   const amount = euroInput(null, "Neuer Betrag");
   const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(amountAt(it, "9999-12").amounts[p.id] ?? null, p.name)]));
+  const personRows = h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id])));
+  const amountRow = field("Neuer Betrag", amount, "gesamt je Rhythmus");
+  const sync = () => { personRows.hidden = !byPerson(); amountRow.hidden = byPerson(); };
+  splitSel?.addEventListener("change", sync);
+  sync();
   const msg = errorBox();
   const add = async () => {
     msg.hidden = true;
     if (!date.value || date.value === "ungültig") return fail(msg, "Bitte das Datum „Änderung wirksam ab“ als TT.MM.JJJJ eintragen.");
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
-    const cents = byPerson ? 0 : parseEuro(amount.value);
+    const cents = byPerson() ? 0 : parseEuro(amount.value);
     if (cents === null || Number.isNaN(cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte den neuen Betrag prüfen.");
     try {
-      await api(`/planning/items/${it.id}/changes`, { method: "POST", body: { valid_from: date.value, amount_cents: cents, amounts: byPerson ? amounts : {} } });
+      await api(`/planning/items/${it.id}/changes`, { method: "POST", body: { valid_from: date.value, amount_cents: cents, amounts: byPerson() ? amounts : {} } });
       await redraw();
     } catch (err) { fail(msg, err.message); }
   };
-  return h("div", { class: "receipt-review plan-changes" },
+  return h("div", { class: "receipt-review plan-form plan-changes" },
     h("h3", {}, "Betrag ändert sich"),
     h("p", { class: "quiet" }, "Neuen Betrag schon jetzt eintragen: bis zum Monat davor rechnet die Planung mit dem bisherigen Betrag, ab dem Monat des Datums mit dem neuen."),
     list.length ? h("div", { class: "list" }, list.map((c) => h("div", { class: "row change-row" },
       h("span", {}, `ab ${de(c.valid_from)}`),
-      h("strong", { class: "amt" }, byPerson ? Object.entries(c.amounts).map(([pid, x]) => `${data.profiles.find((p) => p.id === Number(pid))?.name ?? "?"} ${fullEuro(x)}`).join(" · ") || fullEuro(0) : fullEuro(c.amount_cents)),
+       h("strong", { class: "amt" }, perPersonSplit(it.split) ? Object.entries(c.amounts).map(([pid, x]) => `${data.profiles.find((p) => p.id === Number(pid))?.name ?? "?"} ${fullEuro(x)}`).join(" · ") || fullEuro(0) : fullEuro(c.amount_cents)),
       confirmButton("✕", `Änderung ab ${de(c.valid_from)} löschen?`, async () => { await api(`/planning/items/${it.id}/changes/${c.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary small")))) : null,
     h("div", { class: "change-add" },
       field("Änderung wirksam ab", date),
-      byPerson ? h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id]))) : field("Neuer Betrag", amount, "gesamt je Rhythmus"),
+      personRows, amountRow,
       msg,
       h("div", { class: "actions left" }, h("button", { type: "button", class: "btn", onclick: add }, "＋ Änderung speichern"))));
 }
