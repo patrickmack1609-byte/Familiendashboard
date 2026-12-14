@@ -138,6 +138,14 @@ crontab -e
 30 3 * * * /opt/familiendashboard/deploy/pi-backup.sh >> /mnt/ssd/familiendashboard-backups/backup.log 2>&1
 ```
 
+**Optional: Termin-Erinnerungen pünktlich, auch wenn das Küchen-Display aus ist.** Strato Basic hat keinen
+Zeitplaner; die App verschickt fällige Erinnerungen, sobald jemand sie benutzt, und das Küchen-Display fragt
+jede Minute nach. Der Pi kann das zusätzlich übernehmen (`DOMAIN` durch die eigene Domain ersetzen):
+
+```sh
+* * * * * curl -fsS -m 20 https://DOMAIN/api/reminders/tick > /dev/null 2>&1
+```
+
 ## Version zurückholen
 
 Der Pi kommt nicht an Strato heran (Absicht: auf ihm liegt kein Strato-Passwort). Zurückholen heißt deshalb:

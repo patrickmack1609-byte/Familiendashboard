@@ -203,6 +203,19 @@ final class Db
             PRIMARY KEY (day, profile_id)
         );
 
+        -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
+        CREATE TABLE IF NOT EXISTS event_reminders (
+            event_id    TEXT NOT NULL,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            minutes     INTEGER NOT NULL CHECK (minutes > 0),
+            start_at    TEXT NOT NULL,                                   -- ISO 8601 mit Zeitzone
+            all_day     INTEGER NOT NULL DEFAULT 0,
+            title       TEXT NOT NULL DEFAULT '',
+            location    TEXT NOT NULL DEFAULT '',
+            sent_at     TEXT,                                            -- gesendet für diesen Beginn
+            PRIMARY KEY (event_id, profile_id)
+        );
+
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
         CREATE TABLE IF NOT EXISTS auth_failures (
             id    INTEGER PRIMARY KEY,

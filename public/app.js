@@ -212,7 +212,36 @@ const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wue
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
   if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
+  if (location.hash.startsWith("#erinnerung=") && me?.profile?.role === "parent" && me.parent_unlocked) showReminder();
 });
+
+/**
+ * Nach Antippen einer Termin-Erinnerung (#erinnerung=ID): groß, was mitzunehmen ist, darunter Termin, Zeit und Ort.
+ */
+async function showReminder() {
+  const id = decodeURIComponent(location.hash.slice("#erinnerung=".length));
+  history.replaceState(null, "", location.pathname + "#kalender");
+  if (!id) return;
+  document.querySelector(".reminder-big")?.remove();
+  let r;
+  try { r = await api(`/reminders/${encodeURIComponent(id)}`); } catch { return; }
+  const when = r.all_day ? `${dayOf(r.start_at)} · ganztägig` : `${dayOf(r.start_at)} · ${timeOf(r.start_at)} Uhr`;
+  const close = () => box.remove();
+  const box = h("div", { class: "reminder-big", role: "dialog", "aria-label": "Erinnerung" },
+    h("div", { class: "reminder-card" },
+      r.bring
+        ? [h("div", { class: "reminder-bag", "aria-hidden": "true" }, "🎒"),
+           h("p", { class: "reminder-label" }, "Mitnehmen"),
+           h("p", { class: "reminder-bring" }, r.bring)]
+        : h("div", { class: "reminder-bag", "aria-hidden": "true" }, "⏰"),
+      h("h2", { class: "reminder-title" }, r.title || "Termin"),
+      h("p", { class: "reminder-when" }, when),
+      r.location ? h("p", { class: "reminder-where" }, "📍 ", r.location) : null,
+      r.pickup ? h("p", { class: "quiet" }, "Bringen/Holen: ", r.pickup) : null,
+      r.note ? h("p", { class: "quiet" }, r.note) : null,
+      h("button", { class: "btn reminder-done", onclick: close }, r.bring ? "✓ Eingepackt" : "✓ Alles klar")));
+  document.body.append(box);
+}
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
 const tabIcons = { kalender: "📅", essen: "🍽️", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
@@ -241,6 +270,7 @@ async function renderParent(profile) {
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
       menu),
     title, content);
+  if (location.hash.startsWith("#erinnerung=")) showReminder();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {

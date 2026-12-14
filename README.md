@@ -98,6 +98,9 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/profiles` | Gerät | Profile für die Auswahl |
 | GET | `/calendar?days=7` | alle | Termine; Kinder bekommen nur Bild, Titel, Zeit, „Mal schlafen“ |
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
+| PUT | `/calendar/{id}/reminder` | Eltern | eigene Push-Erinnerung `{minutes|null, start, all_day, title, location}` |
+| GET | `/reminders/{id}` | Eltern | Erinnerung mit Mitnehmen/Bringen/Notiz (große Anzeige) |
+| GET | `/reminders/tick` | – | fällige Erinnerungen senden (Küchen-Display jede Minute, optional Pi-Cron) |
 | POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
 | DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
 | POST | `/auth/passkey/register-options`, `/auth/passkey/register` | Eltern (nicht Küche) | Fingerabdruck/Face ID auf diesem Handy einrichten |

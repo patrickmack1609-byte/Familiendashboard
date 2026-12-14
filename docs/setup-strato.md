@@ -92,6 +92,10 @@ Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim P
   das Gerät dauerhaft die Wochenansicht. Beenden: Budget mit PIN öffnen, „Küchenmodus beenden“.
   Wie lange das Budget dort offen bleibt: `kitchen_unlock_minutes` in `config.php` (Standard 2).
 
+- Termin-Erinnerung: Termin antippen, „⏰ Erinnerung aufs Handy“ wählen (z. B. 30 Min vorher oder eigene Zeit).
+  Was unter „Mitnehmen“ steht, zeigt die Mitteilung groß; Antippen öffnet eine große Anzeige. Verschickt wird,
+  sobald die App oder das Küchen-Display läuft (siehe docs/backup-pi.md für pünktliche Erinnerungen über den Pi).
+
 ## So funktioniert die Anmeldung
 
 1. **Gerät:** Jedes Gerät (Handys, Kinder-Tablet, Küchen-Display) wird einmal mit dem

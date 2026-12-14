@@ -61,6 +61,9 @@ final class App
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
+            if ($request->path !== '/reminders/tick') {
+                $this->checkReminders();
+            }
             $response = $this->route($request, $auth);
         } catch (HttpError $e) {
             $data = ['error' => $e->getMessage()];
@@ -112,6 +115,10 @@ final class App
             ['PATCH', '#^/birthdays/(?<id>\d+)$#', fn (array $a) => $this->updateBirthday($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/birthdays/(?<id>\d+)$#', fn (array $a) => $this->deleteBirthday($auth, (int) $a['id'])],
             ['PUT', '#^/calendar/(?<id>[^/]+)/note$#', fn (array $a) => $this->saveEventNote($r, $auth, $a['id'])],
+            // Push-Erinnerung vor einem Termin (für den angemeldeten Elternteil)
+            ['PUT', '#^/calendar/(?<id>[^/]+)/reminder$#', fn (array $a) => $this->saveReminder($r, $auth, $a['id'])],
+            ['GET', '#^/reminders/tick$#', fn () => Response::json(['sent' => $this->checkReminders(true)])],
+            ['GET', '#^/reminders/(?<id>[^/]+)$#', fn (array $a) => $this->showReminder($auth, rawurldecode($a['id']))],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
             ['POST', '#^/shopping$#', fn () => $this->addShopping($r, $auth)],
@@ -404,6 +411,7 @@ final class App
         $to = $from->modify("+$days day");
         $events = array_merge($this->birthdays()->events($from, $to), $this->calendarSource($today)->events($from, $to));
         usort($events, fn (Event $a, Event $b) => $a->start <=> $b->start ?: $b->allDay <=> $a->allDay);
+        $this->reminders()->refresh($events);
         $rules = Images::loadRules($this->pdo);
 
         if ($profile !== null && $profile['role'] === 'child') {
@@ -429,6 +437,7 @@ final class App
         foreach ($this->rows('SELECT * FROM event_notes') as $n) {
             $notes[$n['event_id']] = $n;
         }
+        $mine = $profile !== null ? $this->reminders()->forProfile((int) $profile['id']) : [];
         $out = [];
         foreach ($events as $e) {
             if ($kitchen && $e->calendar !== 'familie') {
@@ -443,6 +452,7 @@ final class App
                 'birthday' => ($e->meta['kind'] ?? '') === 'birthday'
                     ? ['id' => $e->meta['birthday_id'], 'name' => $e->meta['name'], 'age' => $e->meta['age'], 'year' => $e->meta['year']] : null,
                 'note' => $n['note'] ?? '', 'bring' => $n['bring'] ?? '', 'pickup' => $n['pickup'] ?? '',
+                'reminder' => $mine[$e->id] ?? null,
             ];
         }
         return Response::json($out);
@@ -625,6 +635,7 @@ final class App
         $google = $this->google() ?? throw new HttpError(404, 'Der Google-Kalender ist nicht eingerichtet');
         $google->delete($googleId, ($r->query['serie'] ?? '') === '1');
         $this->pdo->prepare('DELETE FROM event_notes WHERE event_id = ?')->execute(["g-$googleId"]);
+        $this->reminders()->forget("g-$googleId");
         return Response::json(['deleted' => "g-$googleId"]);
     }
 
@@ -636,6 +647,7 @@ final class App
         if (!$stmt->rowCount()) {
             throw new HttpError(404, 'Termin nicht gefunden');
         }
+        $this->reminders()->forget("app-$id");
         return Response::json(['deleted' => "app-$id"]);
     }
 
@@ -853,6 +865,61 @@ final class App
     }
 
     // --- Push ---------------------------------------------------------------------------
+
+    private function reminders(): Reminders
+    {
+        return new Reminders($this->pdo, $this->tz);
+    }
+
+    /** Erinnerung für den angemeldeten Elternteil: {minutes: Zahl|null, start, all_day, title, location}. */
+    private function saveReminder(Request $r, Auth $auth, string $eventId): Response
+    {
+        $profile = $auth->requireParent();
+        $body = $r->json();
+        $minutes = $body['minutes'] ?? null;
+        if ($minutes !== null && (!is_int($minutes) || $minutes < 0)) {
+            throw new HttpError(400, 'minutes muss eine ganze Zahl sein');
+        }
+        $saved = $this->reminders()->set(rawurldecode($eventId), (int) $profile['id'], $minutes ?: null, $body);
+        return Response::json($saved ?? ['event_id' => rawurldecode($eventId), 'minutes' => null]);
+    }
+
+    /** Für die große Anzeige nach Antippen der Erinnerung: Termin mit Mitnehmen, Bringen/Holen, Notiz. */
+    private function showReminder(Auth $auth, string $eventId): Response
+    {
+        $profile = $auth->requireParent();
+        $row = $this->rows('SELECT r.event_id, r.minutes, r.start_at, r.all_day, r.title, r.location,
+                COALESCE(n.bring, \'\') AS bring, COALESCE(n.pickup, \'\') AS pickup, COALESCE(n.note, \'\') AS note
+            FROM event_reminders r LEFT JOIN event_notes n ON n.event_id = r.event_id WHERE r.event_id = ? AND r.profile_id = ?',
+            [$eventId, (int) $profile['id']]);
+        if (!$row) {
+            throw new HttpError(404, 'Keine Erinnerung zu diesem Termin');
+        }
+        $row[0]['all_day'] = (bool) $row[0]['all_day'];
+        $row[0]['minutes'] = (int) $row[0]['minutes'];
+        return Response::json($row[0]);
+    }
+
+    /**
+     * Fällige Erinnerungen per Push senden; höchstens einmal pro Minute (Strato Basic hat keinen Cronjob,
+     * deshalb bei Anfragen: das Küchen-Display fragt jede Minute, optional der Pi).
+     */
+    private function checkReminders(bool $force = false): int
+    {
+        try {
+            $now = new DateTimeImmutable('@' . ($this->clock)());
+            $last = (int) ($this->rows("SELECT value FROM settings WHERE key = 'reminders_checked'")[0]['value'] ?? 0);
+            if (!$force && $now->getTimestamp() - $last < 55) {
+                return 0;
+            }
+            $this->pdo->prepare("INSERT INTO settings (key, value) VALUES ('reminders_checked', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value")->execute([(string) $now->getTimestamp()]);
+            return $this->reminders()->sendDue($now, fn (array $payload, int $pid) => $this->push()->notifyParents($payload, null, $pid));
+        } catch (\Throwable $e) {
+            error_log('Erinnerungen: ' . $e->getMessage());
+            return 0;
+        }
+    }
 
     private function push(): Push
     {

@@ -1,5 +1,5 @@
 // Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v38";
+const CACHE = "familiendashboard-v39";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
@@ -37,7 +37,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Familiendashboard", body: e.data?.text() }; }
   e.waitUntil(self.registration.showNotification(data.title || "Familiendashboard", {
-    body: data.body || "", tag: data.tag, icon: "/icons/icon.svg", badge: "/icons/icon.svg", data: { url: data.url || "/" },
+    body: data.body || "", tag: data.tag, requireInteraction: !!data.require_interaction, renotify: !!data.tag, icon: "/icons/icon.svg", badge: "/icons/icon.svg", data: { url: data.url || "/" },
   }));
 });
 

@@ -690,6 +690,8 @@ function startTimers() {
   state.lastTouch = Date.now();
   state.lastRefresh = Date.now();
   document.addEventListener("pointerdown", touch, { capture: true });
+  // Termin-Erinnerungen der Eltern: Strato hat keinen Zeitplaner, das Küchen-Display stößt jede Minute an
+  state.timers.push(setInterval(() => api("/reminders/tick").catch(() => {}), 60_000));
   state.timers.push(setInterval(() => {
     state.paintClock?.();
     state.paintNow?.();
