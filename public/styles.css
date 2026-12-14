@@ -983,3 +983,5 @@ progress { accent-color: var(--accent); }
   .plan .person-table { font-size: .7rem; }
   .plan .person-table th, .plan .person-table td { padding: 6px 2px; }
 }
+/* Namen nur an Silben/Wortfugen trennen (weiche Trennstriche), nicht mitten im Wort */
+.item-main > span:first-child, .plan .expense-tap .what { overflow-wrap: break-word; hyphens: manual; }

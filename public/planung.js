@@ -364,7 +364,7 @@ function itemTable(m, data, names) {
     h("summary", {}, h("strong", {}, group), h("span", { class: "amt" }, fullEuro(rows.reduce((s, r) => s + r.total, 0)))),
     rows.map((r) => h("div", { class: "item-line" },
       h("div", { class: "item-main" },
-        h("span", {}, r.name, r.tag ? h("span", { class: `tag ${r.tag === "Ist" || r.tag === "erfasst" ? "receipt" : ""}` }, r.tag) : null),
+        h("span", {}, soft(r.name), r.tag ? h("span", { class: `tag ${r.tag === "Ist" || r.tag === "erfasst" ? "receipt" : ""}` }, r.tag) : null),
         h("strong", { class: "amt" }, fullEuro(r.total))),
       r.note ? h("small", { class: "quiet" }, r.note) : null,
       h("small", { class: "quiet split" }, Object.entries(r.persons).filter(([, c]) => c).map(([pid, c]) => `${short[pid]} ${fullEuro(c)}`).join(" · ")))))));
@@ -476,6 +476,10 @@ function fixedIncomeBox(ctx) {
     addBox);
 }
 
+/** Weiche Trennstellen an Wortfugen langer Namen (z. B. Berufsunfähigkeits-versicherung), damit sie am Handy sauber umbrechen. */
+const soft = (name) => String(name)
+  .replace(/(keits|heits|ungs|schafts|tions|tags|jahres|monats)(?=[a-zäöüß]{5,})/gi, "$1\u00AD")
+  .replace(/([a-zäöüß]{4})(versicherung|vorsorge|beitrag|vertrag)/g, "$1\u00AD$2");
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const perPersonSplit = (split) => split === "person" || split === "ausgaben";
 /** Betrag eines Postens, der im Monat ym gilt: letzte Änderung „wirksam ab“ bis zu diesem Monat, sonst der Grundbetrag. */
@@ -513,7 +517,7 @@ function itemRow(ctx, it) {
             h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Schließen")))
         : itemForm(ctx, it, () => { edit.hidden = true; }));
     } },
-      h("span", { class: "what" }, h("strong", {}, it.name), h("span", { class: "tag" }, SPLITS[it.split]),
+      h("span", { class: "what" }, h("strong", {}, soft(it.name)), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
         it.due_date ? h("span", { class: "tag" }, `📅 ${dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.split("-").map(Number).reverse())}`) : null,
         loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null,
