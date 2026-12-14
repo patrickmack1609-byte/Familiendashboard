@@ -251,3 +251,52 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
   }, label);
   return b;
 }
+
+/**
+ * Weitere Bereiche für das Küchen-Display, die erst nach der Eltern-PIN aufgehen.
+ * Ein Modul trägt sich selbst ein, z. B. kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => … }.
+ */
+export const kitchenViews = {};
+
+/**
+ * Hamburger-Menü (☰). entries: { icon, label, onClick, current, badge, after, class } oder "-" für eine Trennlinie.
+ * Die Zahl am Knopf ist die Summe der badge-Werte; setBadge(cls, n) ändert sie später.
+ */
+export function hamburgerMenu(entries, { label = "Menü", className = "" } = {}) {
+  const panel = h("div", { class: "menu-panel", role: "menu", "aria-label": label, hidden: true });
+  const total = h("span", { class: "badge", hidden: true });
+  const counts = new Map();
+  const paintTotal = () => {
+    const n = [...counts.values()].reduce((a, b) => a + b, 0);
+    total.textContent = n; total.hidden = !n;
+  };
+  for (const e of entries) {
+    if (e === "-") { panel.append(h("hr")); continue; }
+    const badge = h("span", { class: "badge inline", hidden: true });
+    const item = h("button", { class: `menu-item ${e.class ?? ""}`, role: "menuitem", "aria-current": e.current ? "page" : null,
+      onclick: () => { close(); e.onClick(); } },
+      h("span", { class: "menu-icon", "aria-hidden": "true" }, e.icon), h("span", { class: "menu-label" }, e.label), badge,
+      e.after ? h("span", { class: "menu-after", "aria-hidden": "true" }, e.after) : null);
+    item.setBadge = (n) => { badge.textContent = n; badge.hidden = !n; counts.set(item, n || 0); paintTotal(); };
+    if (e.badge) item.setBadge(e.badge);
+    panel.append(item);
+  }
+  const button = h("button", { class: `menu-btn ${className}`, "aria-label": label, "aria-haspopup": "menu", "aria-expanded": "false",
+    onclick: (ev) => { ev.stopPropagation(); panel.hidden ? open() : close(); } },
+    h("span", { class: "menu-bars", "aria-hidden": "true" }, h("i"), h("i"), h("i")), total);
+  const outside = (ev) => { if (!panel.contains(ev.target)) close(); };
+  const esc = (ev) => { if (ev.key === "Escape") { close(); button.focus(); } };
+  function open() {
+    panel.hidden = false; button.setAttribute("aria-expanded", "true");
+    document.addEventListener("click", outside); document.addEventListener("keydown", esc);
+    (panel.querySelector("[aria-current=page]") ?? panel.querySelector(".menu-item"))?.focus();
+  }
+  function close() {
+    panel.hidden = true; button.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", outside); document.removeEventListener("keydown", esc);
+  }
+  const root = h("div", { class: "menu" }, button, panel);
+  /** Zahl an einem Eintrag (über seine class) ändern. */
+  root.setBadge = (cls, n) => panel.querySelector(`.menu-item.${cls}`)?.setBadge(n);
+  return root;
+}
