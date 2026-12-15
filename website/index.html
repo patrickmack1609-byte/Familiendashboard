@@ -6,8 +6,7 @@
 <title>Familiendashboard</title>
 <meta name="claude:search" content="Verkaufsseite für die Familiendashboard-App: ein Familienplaner mit Rollen für Eltern und Kinder, Kalender, Einkaufslisten, Essensplan, Ausgaben und Küchendisplay. Besucher stellen im Konfigurator App, Heimserver, Küchendisplay und Wartung zusammen, sehen den Gesamtpreis und senden eine unverbindliche Anfrage. Dunkles Design mit blau-violettem Verlauf und App-Bildschirmfotos mit Demodaten.">
 <meta name="description" content="Familiendashboard: der Familienplaner für Eltern und Kinder, individuell eingerichtet. Kalender, Listen, Essensplan, Ausgaben und Küchendisplay, eure Daten bleiben bei euch.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="fonts/poppins.css" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0a0e1a;--bg2:#0f1426;--card:#151b2e;--line:#262f4a;--ink:#eef1f7;--quiet:#a7b0c4;--a:#3aa0ff;--b:#8b5cf6;--grad:linear-gradient(100deg,var(--a),var(--b));--ok:#34d399}
 *{box-sizing:border-box;min-width:0}
@@ -172,7 +171,7 @@ footer a{color:var(--quiet)}
         <a class="btn sec" href="#funktionen">Funktionen ansehen</a>
       </div>
       <ul class="facts">
-        <li>App ab 149,99 €</li>
+        <li>App ab 149,99 € (Endpreis)</li>
         <li>Individuell für eure Familie eingerichtet</li>
         <li>Daten bleiben bei euch</li>
       </ul>
@@ -222,7 +221,7 @@ footer a{color:var(--quiet)}
           <li>Tag, Woche und Monat zum Antippen, Termine direkt anlegen</li>
           <li>Einkaufsliste, eigene Listen und Essensplan per Touch</li>
           <li>Ausgaben und Budget nur nach Eltern-PIN, sperrt sich von selbst</li>
-          <li>Passend für 7-Zoll-Touchdisplays</li>
+          <li>Als fertiges 7-Zoll-Touchdisplay für die Wand erhältlich</li>
         </ul>
       </article>
     </div>
@@ -279,7 +278,7 @@ footer a{color:var(--quiet)}
         <h3>Euer Paket</h3>
         <ul class="lines" id="lines"></ul>
         <div class="total"><span>Gesamt einmalig</span><strong id="total">149,99 €</strong></div>
-        <p class="note">Alle Preise in Euro. Kosten beim Domainanbieter zahlt ihr direkt dort.</p>
+        <p class="note">Alle Preise sind Endpreise in Euro. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet. Kosten beim Domainanbieter zahlt ihr direkt dort.</p>
         <form id="anfrage" action="anfrage.php" method="post" novalidate>
           <div class="two">
             <label>Name<input type="text" id="f-name" name="name" autocomplete="name" required></label>
@@ -320,6 +319,7 @@ footer a{color:var(--quiet)}
       <details><summary>Was brauche ich, wenn ich den Server nicht dazu nehme?</summary><p>Die App braucht einen Ort, an dem sie läuft. Ohne den Server zu Hause nutzt ihr euren eigenen Webspace mit PHP, zum Beispiel ein günstiges Hosting-Paket. Wir beraten euch kostenlos bei der Auswahl und beim Einrichten der Domain.</p></details>
       <details><summary>Läuft die App auf iPhone und Android?</summary><p>Ja. Die App läuft im Browser und wird auf den Startbildschirm gelegt. Für Mitteilungen auf dem iPhone muss sie dort als App abgelegt sein.</p></details>
       <details><summary>Was umfasst der Wartungsvertrag?</summary><p>24 Monate lang halten wir eure App aktuell, spielen Updates ein und helfen bei Problemen. Der Preis gilt einmalig für die gesamten 24 Monate.</p></details>
+      <details><summary>Ist beim Küchendisplay die Hardware dabei?</summary><p>Ja. Display, Kleinrechner und Einrichtung sind im Preis enthalten. Das Küchendisplay gibt es nur zusammen mit dem App-Basispaket, weil es die App anzeigt.</p></details>
       <details><summary>Was kostet die Domain?</summary><p>Unsere Beratung und Hilfe beim Einrichten ist kostenlos. Die Gebühren des Domainanbieters zahlt ihr direkt an den Anbieter.</p></details>
       <details><summary>Ist die Anfrage verbindlich?</summary><p>Nein. Nach eurer Anfrage melden wir uns, klären alle Einzelheiten und schicken euch ein Angebot.</p></details>
     </div>
@@ -329,7 +329,7 @@ footer a{color:var(--quiet)}
 
 <footer class="band" style="padding-block:28px">
   <div class="wrap">
-    <span>© 2026 Familiendashboard</span>
+    <span>© 2026 Familiendashboard · Patrick Mack, Landshut</span>
     <nav aria-label="Rechtliches"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="#konfigurator">Anfrage</a></nav>
   </div>
 </footer>
@@ -339,7 +339,7 @@ footer a{color:var(--quiet)}
 const items=[
   {id:'app',name:'Familiendashboard App',price:149.99,base:true,unit:'',text:'Rollen für Erwachsene und Kinder, individuell auf eure Familie zugeschnitten, mit allen Funktionen. Ohne Server und Domain.'},
   {id:'server',name:'Server zu Hause',price:179.99,unit:'zzgl.',text:'Eigener kleiner Server bei euch zu Hause, inklusive Einrichten der App.'},
-  {id:'kueche',name:'Küchendisplay',price:149.99,unit:'zzgl.',text:'Touchdisplay für die Küchenwand mit Familienwoche, Listen und Essensplan, inklusive Einrichtung.'},
+  {id:'kueche',name:'Küchendisplay',price:149.99,unit:'zzgl.',text:'7-Zoll-Touchdisplay mit Kleinrechner für die Küchenwand, zeigt Familienwoche, Listen und Essensplan. Hardware und Einrichtung inklusive, nur zusammen mit dem App-Basispaket.'},
   {id:'wartung',name:'Wartungsvertrag',price:69.99,unit:'für 24 Monate',text:'Updates und Hilfe bei Problemen für die ersten 24 Monate.'},
   {id:'domain',name:'Beratung und Hilfe bei der Domain',price:0,unit:'',text:'Wir helfen beim Einrichten eurer eigenen Domain. Die Kosten beim Domainanbieter zahlt ihr selbst.'}
 ];
