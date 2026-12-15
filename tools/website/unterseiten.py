@@ -1,0 +1,201 @@
+import re
+TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
+LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
+def header(cur):
+    tabs=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in TABS)
+    return f'''<header>
+  <nav aria-label="Hauptnavigation">
+    <a class="logo" href="index.html">{LOGO}Familiendashboard</a>
+    <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
+  </nav>
+  <div class="tabs" aria-label="Bereiche">{tabs}</div>
+</header>'''
+FOOTER='''<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>© 2026 Familiendashboard · Patrick Mack, Landshut</span>
+    <nav aria-label="Rechtliches"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="index.html#konfigurator">Anfrage</a></nav>
+  </div>
+</footer>'''
+VIDJS='''<script>
+{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
+</script>'''
+def vid(name,cls,alt):
+    return f'<div class="dev {cls}"><video data-auto autoplay muted loop playsinline preload="metadata" poster="img/poster-{name}.webp" aria-label="{alt}"><source src="video/{name}.mp4" type="video/mp4"></video></div>'
+def ph(img,alt): return f'<div class="dev ph"><img class="shot-ph" src="img/{img}.webp" alt="{alt}" loading="lazy" width="600" height="1266"></div>'
+def dp(img,alt): return f'<div class="dev dp"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="1200" height="703"></div>'
+def tb(img,alt): return f'<div class="dev tb"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="800" height="1000"></div>'
+def chart(img,alt,w=1100,h=450): return f'<div class="chart"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="{w}" height="{h}"></div>'
+def checks(items): return '<ul class="checks">'+''.join(f'<li>{i}</li>' for i in items)+'</ul>'
+def row(h,p,items,pic,flip=False):
+    return f'''<div class="row{' flip' if flip else ''}">
+      <div class="txt"><h2>{h}</h2><p class="lead">{p}</p>{checks(items) if items else ''}</div>
+      <div class="pic">{pic}</div>
+    </div>'''
+def cta(other):
+    links=''.join(f'<a class="btn sec" href="{h}">{t}</a>' for h,t in TABS[1:] if h!=other)
+    return f'''<section class="band cta-band">
+  <div class="wrap">
+    <h2>Passt das zu eurer Familie?</h2>
+    <p class="lead">Stellt euer Paket zusammen und schickt uns eine unverbindliche Anfrage. Die App gibt es ab 149,99 €.</p>
+    <a class="btn" href="index.html#konfigurator">Zum Konfigurator</a>
+    <div class="next">{links}</div>
+  </div>
+</section>'''
+def page(fn,title,desc,search,hero_h,hero_p,hero_items,hero_media,body):
+    html=f'''<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Familiendashboard</title>
+<meta name="claude:search" content="{search}">
+<meta name="description" content="{desc}">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+{header(fn)}
+<main>
+<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>{hero_h}</h1>
+      <p class="lead">{hero_p}</p>
+      {checks(hero_items)}
+      <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="index.html#konfigurator">Paket zusammenstellen</a></div>
+    </div>
+    <div class="media">{hero_media}</div>
+  </div>
+</section>
+{body}
+{cta(fn)}
+</main>
+{FOOTER}
+{VIDJS}
+</body>
+</html>
+'''
+    open(fn,'w').write(html)
+DEMO='<p class="demo">Alle Bilder und Videos zeigen Demodaten.</p>'
+
+page('kalender.html','Kalender','Der Familienkalender des Familiendashboards: Wochenansicht an der Küchenwand, Zusatzinfos für Eltern, Bilder für Kinder, Google-Kalender und Erinnerungen.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zum Familienkalender. Zeigt Küchendisplay mit Tag, Woche und Monat, Eltern-Kalender am Handy, Kinder-Ansicht in Bildern sowie Erinnerungen und Google-Kalender-Anbindung, mit Video und Bildschirmfotos aus Demodaten.',
+ 'Ein Kalender für die ganze Familie',
+ 'Alle Termine an einem Ort: an der Küchenwand für alle sichtbar, am Handy mit allen Details für die Eltern und in großen Bildern für die Kinder.',
+ ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Handy mit „Mitnehmen“-Hinweis'],
+ vid('kueche','dp','Video: Küchendisplay mit Wochen-, Tages- und Monatsansicht, Einkaufsliste und Essensplan'),
+ f'''<section class="band">
+  <div class="wrap">
+    {row('Die Woche hängt an der Wand','Das Küchendisplay zeigt die Familienwoche als Zeitleiste. Mit einem Tipp wechselt ihr zu Tag oder Monat, und neue Termine legt ihr direkt am Display an.',
+      ['Woche als Grundansicht, Tage einzeln scrollbar','Tagesansicht mit Homeoffice und Essen des Tages','Monatsansicht mit erstem Termin und „+ weitere“','Geburtstage golden mit Alter, jedes Jahr automatisch'],
+      '<div style="display:grid;gap:16px">'+dp('kueche-tag','Tagesansicht am Küchendisplay mit Zeitleiste, Homeoffice und Essen')+dp('kueche-monat','Monatsansicht am Küchendisplay')+'</div>')}
+    {row('Am Handy mit allen Details','Eltern sehen zu jedem Termin, was mit muss, wer dabei ist und wo es stattfindet. Wer an welchem Tag im Homeoffice ist, steht gleich darüber.',
+      ['Zusatzinfos wie „Brotdose und Wechselsachen“','Homeoffice je Elternteil und Wochentag','Termine antippen zum Bearbeiten, Serien einzeln oder ganz','Neue Termine landen in eurem Google-Kalender'],
+      ph('p-kalender','Eltern-Kalender am Handy mit Homeoffice und Terminen'),True)}
+    {row('Kinder sehen ihren Tag in Bildern','Ohne lesen zu können, wissen die Kinder, was heute und morgen ansteht. Jeder Termin hat ein großes Bild und eine Uhr, und auf Wunsch liest die App ihn vor.',
+      ['Heute und morgen auf einen Blick','Uhr statt Uhrzeit-Text','Auch das Essen von heute und morgen als Bild'],
+      tb('kind-heute','Kinder-Ansicht mit Kita und Schwimmkurs als große Bilder'))}
+    {row('Erinnert, bevor es zu spät ist','Jeder Elternteil stellt für jeden Termin selbst ein, wie lange vorher das Handy erinnern soll. Die Mitteilung zeigt groß, was mitgenommen werden muss.',
+      ['Vorlaufzeit frei wählbar, je Termin und Person','„MITNEHMEN: Badesachen, Handtuch“ groß in der Mitteilung','Arbeitstermine aus Outlook per Weiterleitung','Termine per Alexa abfragen und anlegen'],
+      dp('kueche-woche','Wochenansicht am Küchendisplay mit Terminen und Essen'),True)}
+    {DEMO}
+  </div>
+</section>''')
+
+page('wuensche.html','Wünsche','Kinder-Wünsche im Familiendashboard: Kinder wünschen sich Einkäufe, Unternehmungen und Essen per Bild, Eltern sagen Ja oder Nein.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zu Kinder-Wünschen. Kinder tippen auf Bilder, um sich etwas zum Einkaufen, eine Unternehmung oder ein Essen zu wünschen, Eltern werden benachrichtigt und entscheiden. Mit Video der Kinder-Ansicht und Bildschirmfotos aus Demodaten.',
+ 'Kinder dürfen sich etwas wünschen',
+ 'Kinder tippen auf ein Bild und wünschen sich etwas zum Einkaufen, eine Unternehmung oder ein Lieblingsessen. Die Eltern bekommen sofort eine Mitteilung und entscheiden mit einem Tipp.',
+ ['Ganz ohne Lesen und Schreiben','Am Kinder-Tablet und am Küchendisplay','Ja trägt den Wunsch gleich an die richtige Stelle ein'],
+ vid('kinder','tb','Video: Kinder-Ansicht am Tablet, Profilwahl, Tagesübersicht und Wunsch-Auswahl'),
+ f'''<section class="band">
+  <div class="wrap">
+    {row('Wünschen mit Bildern','Drei große Knöpfe: Einkaufen, Unternehmen, Essen. Danach wählt das Kind aus Bildern, zum Beispiel Erdbeeren, Schwimmbad oder Pfannkuchen, und sagt, wann.',
+      ['Lieblingssachen als Favoriten ganz vorn, gelernt aus euren Einkäufen','Zeitpunkt als Bild: heute, morgen, Wochenende, bald','Das Kind sieht, ob der Wunsch noch wartet oder erfüllt wird'],
+      tb('kind-wunsch','Auswahl zum Einkaufen mit Bildern von Obst, Milch und Süßem'))}
+    {row('Eltern entscheiden mit einem Tipp','Neue Wünsche erscheinen bei beiden Eltern als Mitteilung und im Menü. Ein Ja trägt den Wunsch gleich richtig ein, ein Nein beendet ihn freundlich.',
+      ['Einkauf: Ja setzt ihn auf die Einkaufsliste','Unternehmung: Ja trägt einen Termin in den Kalender ein','Essen: Ja plant es in den Essensplan ein, mittags oder abends','Mitteilungen aufs Handy, auf Android und iPhone'],
+      ph('p-wuensche','Wünsche der Kinder in der Eltern-Ansicht mit Ja und Nein'),True)}
+    {DEMO}
+  </div>
+</section>''')
+
+page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essensplan im Familiendashboard, befüllbar am Handy, am Küchendisplay und per Alexa.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zu Listen und Essensplan. Zeigt Einkaufsliste, Packlisten-Vorlagen und den Wochen-Essensplan am Handy und am Küchendisplay, mit Bildschirmfotos aus Demodaten.',
+ 'Listen, die alle füllen können',
+ 'Die Einkaufsliste, Packlisten und euer Essensplan liegen an einem Ort. Eltern ergänzen sie am Handy, alle anderen an der Küchenwand oder per Sprache.',
+ ['Einkaufsliste mit Vorschlägen aus euren Einkäufen','Eigene Listen und Vorlagen, z. B. für den Urlaub','Essensplan für Mittag und Abend'],
+ ph('p-einkauf','Einkaufsliste am Handy mit offenen Einträgen'),
+ f'''<section class="band">
+  <div class="wrap">
+    {row('Einkaufen ohne Zettel','Wer etwas braucht, schreibt es auf, egal wo: am Handy, am Küchendisplay oder per Alexa. Im Laden hakt ihr ab, und alle sehen sofort, was noch fehlt.',
+      ['„Alexa, sag Familienplaner: Milch auf die Einkaufsliste“','Vorschläge aus euren Kassenbons, was ihr oft kauft','Wünsche der Kinder landen nach eurem Ja direkt hier','Am Küchendisplay per Touch mit Bildschirmtastatur'],
+      dp('kueche-einkauf','Küchendisplay mit geöffneter Einkaufsliste und Schnellauswahl'))}
+    {row('Eigene Listen und Vorlagen','Für alles, was immer wieder kommt: Packliste Urlaub, Schwimmtasche, Geburtstagsfeier. Aus einer Vorlage wird mit einem Tipp eine neue Liste.',
+      ['Beliebig viele Listen mit eigenem Symbol','Vorlagen mit einem Tipp wiederverwenden','Haken zurücksetzen für die nächste Runde'],
+      ph('p-listen','Listen und Vorlagen am Handy'),True)}
+    {row('Was gibt es diese Woche?','Der Essensplan zeigt Mittag und Abend für die ganze Woche, am Handy und als eigene Ansicht an der Küchenwand. Die Kinder sehen heute und morgen als Bilder.',
+      ['Vorschläge aus eurer Rezeptsammlung, die ihr oft kocht','Essenswünsche der Kinder mit einem Ja eingeplant','Per Alexa eintragen und vorlesen lassen'],
+      '<div class="duo pic" style="display:grid;gap:16px">'+dp('kueche-essen','Essensplan der Woche am Küchendisplay')+'</div>')}
+    {DEMO}
+  </div>
+</section>''')
+
+page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Kassenzettel fotografieren, Texterkennung im Browser, Belegarchiv und Steuererklärungs-Ordner.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zur Ausgabenerfassung. Zeigt Kategorien mit Monatslimit, Kassenzettel-Foto und PDF-Rechnungen mit Texterkennung, das Belegarchiv und den Ordner für die Steuererklärung, mit Bildschirmfotos aus Demodaten.',
+ 'Ausgaben im Blick, Belege im Ordner',
+ 'Kassenzettel fotografieren, Betrag wird erkannt, fertig. Jeder Beleg landet als PDF in eurem Archiv, und alles für die Steuererklärung liegt schon im richtigen Ordner.',
+ ['Kategorien mit Monatslimit und Fortschrittsbalken','Texterkennung direkt im Browser, ohne fremden Dienst','Haken „Steuererklärung“ sortiert den Beleg ein'],
+ ph('p-budget','Ausgaben am Handy mit Kategorien und Monatslimits'),
+ f'''<section class="band">
+  <div class="wrap">
+    {row('Foto machen, Betrag steht da','Die Kamera öffnet sich direkt in der App. Das Foto wird aufs Blatt zugeschnitten und entschattet, Geschäft, Datum und Betrag werden erkannt und vorgeschlagen. Ihr bestätigt nur noch.',
+      ['Auch PDF-Rechnungen bis 20 MB','Ecken des Zuschnitts verschiebbar','Erkennung läuft im Browser, nichts geht an fremde Server','Einträge bleiben nachträglich änderbar'],
+      ph('p-ausgaben-steuer','Ausgaben der Kategorie Freizeit mit Steuer-Markierung und PDF-Beleg'))}
+    {row('Die Steuererklärung sortiert sich selbst','Setzt beim Erfassen den Haken „Steuererklärung“. Der Beleg kommt dann zusätzlich in den Ordner Steuererklärung des Kaufjahres. Im Frühjahr liegt alles beisammen.',
+      ['Ordner „Steuererklärung / 2026“ mit Summe aller Belege','Dateinamen wie 2026-12-05_Drogerie_01.pdf','Fotos werden als PDF gespeichert','10 Jahre aufbewahrt, danach automatisch gelöscht'],
+      ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'),True)}
+    {row('Auch an der Küchenwand, aber geschützt','Ausgaben und Budget gibt es am Küchendisplay nur nach der Eltern-PIN. Nach zwei Minuten ohne Berührung sperrt sich der Bereich von selbst.',
+      ['Eltern-PIN an der Küche, am Handy Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Belege sichern sich nachts auf euren Server zu Hause'],
+      dp('kueche-woche','Küchendisplay'))}
+    {DEMO}
+  </div>
+</section>''')
+
+page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: Grafiken zu Einnahmen, Ausgaben, Fixkosten und Krediten, Gehaltsnachweise per Mail auslesen, Monats- und Jahresabschluss als Excel.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zur Budgetplanung. Zeigt Grafiken zu Einnahmen und Ausgaben je Monat, aufsummiertem Saldo, Fixkosten-Hochrechnung, Kostenarten und Restschuld aller Kredite sowie Verdienstnachweise, die per Mail, PDF oder Foto ausgelesen werden. Alle Zahlen sind Demodaten.',
+ 'Das ganze Familienbudget in Grafiken',
+ 'Die Budgetplanung rechnet aus euren Einnahmen, Fixkosten, Krediten und erfassten Ausgaben, wo ihr steht und wohin es geht. Jeden Monat, jedes Jahr und fünf Jahre voraus.',
+ ['Monat, Jahr, Analysen, Fixkosten, Einnahmen, Kredite','Gehaltsnachweise per Mail, PDF oder Foto auslesen','Monats- und Jahresabschluss automatisch als Excel'],
+ vid('eltern','ph','Video: Eltern-App am Handy mit Kalender, Wünschen, Listen, Ausgaben und Budgetplanung'),
+ f'''<section class="band">
+  <div class="wrap">
+    <h2>Grafiken, die sofort zeigen, wo ihr steht</h2>
+    <p class="lead">Jede Grafik lässt sich antippen und auf Wunsch als Tabelle aufklappen. Alles passt aufs Handy, ohne seitliches Scrollen.</p>
+    <div class="charts">
+      <figure>{chart('bp-ein-aus','Säulengrafik Einnahmen und Ausgaben je Monat',1100,449)}<figcaption><b>Einnahmen und Ausgaben je Monat</b>Zwölf Monate nebeneinander, Ausreißer wie Urlaubsgeld oder Weihnachten erkennt ihr sofort.</figcaption></figure>
+      <figure>{chart('bp-fixtrend','Liniengrafik Entwicklung der Fixkosten mit gestrichelter Hochrechnung',1100,509)}<figcaption><b>Entwicklung der Fixkosten</b>Seit Start der App bis heute, danach gestrichelt hochgerechnet: Kredite laufen aus, Verträge ändern sich, ihr seht, wann es leichter wird.</figcaption></figure>
+      <figure>{chart('bp-saldo','Liniengrafik Saldo seit Jahresbeginn',1100,416)}<figcaption><b>Saldo seit Jahresbeginn</b>Wie viel bisher übrig geblieben ist, aufsummiert Monat für Monat.</figcaption></figure>
+      <figure>{chart('bp-restschuld','Flächengrafik Restschuld aller Kredite',1100,416)}<figcaption><b>Restschuld aller Kredite</b>Von der Auszahlung bis zur letzten Rate, mit Markierung für heute.</figcaption></figure>
+      <figure class="wide">{chart('bp-kostenarten','Balkengrafik Kostenarten im Jahr',1100,425)}<figcaption><b>Kostenarten im Jahr</b>Wohnen, Versicherung, Auto, Konsum: welcher Bereich wie viel vom Jahr ausmacht.</figcaption></figure>
+    </div>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    {row('Der Monat auf einen Blick','Einnahmen, Ausgaben, Saldo, Sparquote, Kreditquote und Restschuld stehen ganz oben. Darunter seht ihr für jede Person, was sie einbringt und was auf sie entfällt.',
+      ['Erfasste Ausgaben fließen automatisch ein','Fixkosten monatlich, vierteljährlich oder jährlich mit Abbuchungsmonat','Betragsänderungen mit „wirksam ab“','Ausblick fünf Jahre mit Gehaltssimulation','Monats- und Jahresabschluss automatisch als Excel auf eurem Server'],
+      ph('p-bp-monat','Monatsübersicht der Budgetplanung mit Kennzahlen und Tabelle je Person'))}
+    {row('Kredite unter Kontrolle','Für jeden Kredit seht ihr Restschuld, schon Getilgtes, Zinsen pro Tag und das Datum, an dem ihr schuldenfrei seid. Sondertilgungen rechnet die App gleich mit ein.',
+      ['Raten erscheinen automatisch in den Fixkosten','Laufzeiten aller Kredite als Balken','Hinweis, ab wann im Monat mehr frei ist'],
+      ph('p-bp-kredite','Kredit-Übersicht mit Restschuld, Zinsen pro Tag und Schuldenfrei-Datum'),True)}
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    {row('Gehaltsnachweise lesen sich selbst','Leitet eure Verdienstnachweise einfach per Mail an euer eigenes Lohn-Postfach weiter. Die App holt sie ab, liest Brutto, Netto und Monat aus und trägt das Gehalt in die Planung ein.',
+      ['Per Mail, als PDF hochladen oder Ausdruck fotografieren','Nur Mails von freigegebenen Absendern werden übernommen','Ablage als PDF je Person und Jahr auf eurem Server','Auslesen im Browser, kein fremder Dienst'],
+      chart('bp-verdienst','Kasten Verdienstnachweise mit Knöpfen PDF hochladen und Ausdruck fotografieren',1100,496))}
+    {DEMO}
+  </div>
+</section>''')
