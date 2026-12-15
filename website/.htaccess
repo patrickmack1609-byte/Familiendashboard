@@ -1,0 +1,9 @@
+# config.php nie ausliefern
+<Files "config.php">
+  Require all denied
+</Files>
+<Files "config.beispiel.php">
+  Require all denied
+</Files>
+Options -Indexes
+AddType image/webp .webp
