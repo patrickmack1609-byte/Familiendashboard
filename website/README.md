@@ -3,7 +3,8 @@
 Statische Seite mit Konfigurator. Läuft auf Strato Hosting Basic (nur HTML + PHP).
 
 - `index.html`: Startseite mit Funktionen, Konfigurator, Ablauf und Fragen
-- `anfrage.php`: verschickt die Anfrage per E-Mail und rechnet Paket und Preis selbst nach
+- `anfrage.php`: verschickt die Anfrage per E-Mail und rechnet Paket und Preis selbst nach (inkl. Displaygröße)
+- `kontakt.php`: Kontaktformular der Seite „Weitere Produkte“ (`produkte.html`), gleiche config.php
 - `config.beispiel.php` nach `config.php` kopieren und Empfänger/Absender eintragen (nicht ins Git)
 - `impressum.html`, `datenschutz.html`: Pflichtangaben
 - `img/`: Bildschirmfotos mit Demodaten (keine echten Namen oder Fotos)

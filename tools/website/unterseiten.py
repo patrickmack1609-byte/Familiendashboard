@@ -1,14 +1,22 @@
 import re
 TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
-def header(cur):
+MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Produkte')]
+def menu(cur):
+    links=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[:6])
+    links+='<hr>'+''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[6:])
+    return f'''<details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
+      <div class="menu-panel" role="navigation" aria-label="Menü">{links}</div>
+    </details>'''
+def header(cur, tabs_on=True):
     tabs=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in TABS)
+    tabs_html=f'\n  <div class="tabs" aria-label="Bereiche">{tabs}</div>' if tabs_on else ''
     return f'''<header>
   <nav aria-label="Hauptnavigation">
     <a class="logo" href="index.html">{LOGO}Familiendashboard</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
-  </nav>
-  <div class="tabs" aria-label="Bereiche">{tabs}</div>
+    {menu(cur)}
+  </nav>{tabs_html}
 </header>'''
 FOOTER='''<footer class="band" style="padding-block:28px">
   <div class="wrap">
@@ -17,6 +25,7 @@ FOOTER='''<footer class="band" style="padding-block:28px">
   </div>
 </footer>'''
 VIDJS='''<script>
+{const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
 {const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>'''
 def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
@@ -212,3 +221,94 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
     {DEMO}
   </div>
 </section>''')
+
+# ---------- Weitere Produkte ----------
+PRODUKTE_JS='''<script>
+{
+const $=id=>document.getElementById(id);
+const show=(cls,html)=>{$('k-msg').className='msg '+cls;$('k-msg').innerHTML=html};
+$('kontakt').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const f=ev.target;
+  if(!$('k-name').value.trim()){show('err','Bitte geben Sie Ihren Namen an.');$('k-name').focus();return}
+  if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test($('k-mail').value.trim())){show('err','Bitte geben Sie eine gültige E-Mail-Adresse an.');$('k-mail').focus();return}
+  if(!$('k-text').value.trim()){show('err','Bitte beschreiben Sie kurz, welche App Sie sich wünschen.');$('k-text').focus();return}
+  if(!$('k-ds').checked){show('err','Bitte stimmen Sie der Verarbeitung Ihrer Angaben zu.');$('k-ds').focus();return}
+  $('k-send').disabled=true;show('','Wird gesendet …');
+  try{
+    const r=await fetch(f.action,{method:'POST',body:new FormData(f),headers:{'Accept':'application/json'}});
+    const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.fehler||'Fehler');
+    show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns in den nächsten Tagen per E-Mail.');
+    f.reset();
+  }catch(e){
+    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:anfragen@familie-mack.net">anfragen@familie-mack.net</a>.');
+  }finally{$('k-send').disabled=false}
+});
+}
+</script>'''
+def produkt(icon,h,p,items):
+    return f'<article class="prod"><span class="prod-ic" aria-hidden="true">{icon}</span><h3>{h}</h3><p>{p}</p>{checks(items)}</article>'
+html=f'''<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weitere Produkte · Familiendashboard</title>
+<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite: individuelle Apps auf Anfrage, zum Beispiel für die Unternehmensführung oder zum Verwalten von Einzelhandel-Showrooms, mit Kontaktformular für die eigene Anfrage.">
+<meta name="description" content="Individuelle Apps auf Anfrage: maßgeschneidert für Unternehmen, Showrooms und Teams, entwickelt vom Team hinter dem Familiendashboard. Jetzt unverbindlich anfragen.">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+{header('produkte.html', tabs_on=False)}
+<main>
+<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>Eure eigene App, auf Anfrage entwickelt</h1>
+      <p class="lead">Das Familiendashboard ist nur ein Beispiel. Nach dem gleichen Prinzip entwickeln wir auf Anfrage auch andere Apps, individuell für Ihr Unternehmen, Ihr Team oder Ihre Idee. Sie beschreiben, was Sie brauchen, wir machen daraus eine App, die genau dazu passt.</p>
+      {checks(['Individuell entwickelt, nicht von der Stange','Läuft im Browser auf Smartphone, Tablet, PC und Wanddisplay','Ihre Daten bleiben auf Ihrem eigenen Server oder Webspace'])}
+      <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="#anfrage-produkt">Unverbindlich anfragen</a></div>
+    </div>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    <h2>Zum Beispiel</h2>
+    <div class="prods">
+      {produkt('📈','Unternehmensführung','Ein Cockpit für Ihr Unternehmen: wichtige Kennzahlen, Aufgaben und Termine auf einen Blick, für die Geschäftsführung und das Team.',['Kennzahlen und Auswertungen als Grafiken','Aufgaben, Zuständigkeiten und Fristen','Urlaubs- und Einsatzplanung','Rollen und Rechte für Chef, Team und Buchhaltung'])}
+      {produkt('🛋️','Einzelhandel-Showrooms','Verwalten Sie Ihre Showrooms an einem Ort: was ausgestellt ist, wo es steht und wann Kunden kommen.',['Ausstellungsstücke mit Fotos, Preisen und Standort','Beratungstermine und Kundenwünsche','Umbauten und Aufgaben je Showroom','Anzeige auf einem Display direkt im Showroom'])}
+      {produkt('💡','Ihre eigene Idee','Ein Verein, eine Praxis, ein Handwerksbetrieb oder ein ganz anderes Vorhaben? Erzählen Sie uns davon, wir prüfen gemeinsam, was möglich ist.',['Kostenlose Erstberatung','Festpreis-Angebot nach dem Gespräch','Auf Wunsch mit Server, Display und Wartung'])}
+    </div>
+  </div>
+</section>
+<section class="band" id="anfrage-produkt">
+  <div class="wrap narrow">
+    <h2>Ihre individuelle Anfrage</h2>
+    <p class="lead">Beschreiben Sie kurz, welche App Sie sich wünschen. Wir melden uns per E-Mail und besprechen die Einzelheiten. Die Anfrage ist unverbindlich.</p>
+    <form id="kontakt" class="card-form" action="kontakt.php" method="post" novalidate>
+      <div class="two">
+        <label>Name<input type="text" id="k-name" name="name" autocomplete="name" required></label>
+        <label>E-Mail<input type="email" id="k-mail" name="email" autocomplete="email" required></label>
+      </div>
+      <div class="two">
+        <label>Firma oder Organisation (optional)<input type="text" id="k-firma" name="firma" autocomplete="organization"></label>
+        <label>Telefon (optional)<input type="tel" id="k-tel" name="telefon" autocomplete="tel"></label>
+      </div>
+      <label>Ihre Anfrage<textarea id="k-text" name="nachricht" required placeholder="Zum Beispiel: Wir haben drei Showrooms und möchten Ausstellungsstücke und Beratungstermine an einem Ort verwalten."></textarea></label>
+      <label class="hp" aria-hidden="true">Bitte leer lassen<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="k-ds" name="datenschutz" required><span>Ich bin einverstanden, dass meine Angaben zur Bearbeitung der Anfrage verwendet werden. Mehr in der <a href="datenschutz.html">Datenschutzerklärung</a>.</span></label>
+      <button class="btn" type="submit" id="k-send">Anfrage senden</button>
+      <div id="k-msg" role="status"></div>
+    </form>
+  </div>
+</section>
+</main>
+{FOOTER}
+{VIDJS}
+{PRODUKTE_JS}
+</body>
+</html>
+'''
+open('produkte.html','w').write(html)

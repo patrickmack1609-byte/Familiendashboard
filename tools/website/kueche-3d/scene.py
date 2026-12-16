@@ -140,14 +140,14 @@ bpy.ops.mesh.primitive_plane_add(size=1, location=(1.775, -0.2, 1.545)); led = b
 led.data.materials.append(emis('led', srgb('#ffe2b8'), 18))
 
 # Wandboard + Pflanze links neben dem Display
-box('wandboard', -1.25, -0.95, -0.2, 0, 1.38, 1.405, M_BOARD, 0.003)
-bpy.ops.mesh.primitive_cylinder_add(radius=0.065, depth=0.13, location=(-1.1, -0.1, 1.47)); bpy.context.object.data.materials.append(M_CERAMIC)
+box('wandboard', -1.02, -0.76, -0.2, 0, 1.38, 1.405, M_BOARD, 0.003)
+bpy.ops.mesh.primitive_cylinder_add(radius=0.042, depth=0.085, location=(-0.89, -0.1, 1.4475)); bpy.context.object.data.materials.append(M_CERAMIC)
 bv = bpy.context.object.modifiers.new('b', 'BEVEL'); bv.width = 0.01; bv.segments = 3
 import random; random.seed(4)
 for i in range(16):
-    a = random.uniform(0, 2*math.pi); tilt = random.uniform(0.25, 0.9); L = random.uniform(0.11, 0.2)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(-1.1 + math.cos(a)*0.03, -0.1 + math.sin(a)*0.03, 1.55))
-    lf = bpy.context.object; lf.scale = (0.035, 0.006, L/2)
+    a = random.uniform(0, 2*math.pi); tilt = random.uniform(0.25, 0.9); L = random.uniform(0.07, 0.12)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(-0.89 + math.cos(a)*0.02, -0.1 + math.sin(a)*0.02, 1.5))
+    lf = bpy.context.object; lf.scale = (0.022, 0.005, L/2)
     lf.rotation_euler = (math.sin(a)*tilt, -math.cos(a)*tilt*0+math.cos(a)*tilt, a)
     lf.location.z += L*0.35; lf.location.x += math.cos(a)*L*0.3; lf.location.y += math.sin(a)*L*0.3
     lf.data.materials.append(M_LEAF); bpy.ops.object.shade_smooth()
@@ -284,7 +284,7 @@ world.node_tree.nodes['Background'].inputs['Color'].default_value = (*srgb('#cdd
 
 # Kamera
 # Display von Beginn an im Bildmittelpunkt-Bereich und scharf (Schärfe auf dem Display)
-CAMS = {'A': ((-0.44, -1.75, 1.5), (-0.4, 0, 1.43), 1.75), 'B': ((-0.53, -0.95, 1.6), (-0.54, 0, 1.53), 0.92), 'C': ((-0.55, -0.62, 1.575), (-0.55, 0, 1.556), 0.58)}
+CAMS = {'A': ((-0.47, -1.35, 1.5), (-0.44, 0, 1.44), 1.35), 'B': ((-0.53, -0.95, 1.6), (-0.54, 0, 1.53), 0.92), 'C': ((-0.55, -0.62, 1.575), (-0.55, 0, 1.556), 0.58)}
 loc, tgt, fd = CAMS[SHOT]
 bpy.ops.object.camera_add(location=loc)
 cam = bpy.context.object; sc.camera = cam

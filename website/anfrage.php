@@ -31,13 +31,21 @@ if (($_POST['datenschutz'] ?? '') === '') antwort(422, ['ok' => false, 'fehler' 
 $positionen = [
   'app'     => ['Familiendashboard App', 149.99],
   'server'  => ['Server zu Hause inkl. Einrichten der App', 179.99],
-  'kueche'  => ['Küchendisplay inkl. Einrichtung', 149.99],
+  'kueche'  => ['Smartes Küchendisplay 7 Zoll inkl. Wandgehäuse und Einrichtung', 149.99],
   'wartung' => ['Wartungsvertrag für 24 Monate', 69.99],
   'domain'  => ['Beratung und Hilfe Domain (Anbieterkosten extra)', 0.0],
+  'extra'   => ['Zusätzliche Funktionen der App (siehe Nachricht)', null],
 ];
+// Displaygröße des Küchendisplays
+$groessen = ['7' => ['7 Zoll', 149.99], '10' => ['10,1 Zoll', 199.99], '14' => ['14 Zoll', 299.99]];
+$g = (string)($_POST['kueche-groesse'] ?? '7');
+if (!isset($groessen[$g])) $g = '7';
+$positionen['kueche'] = ['Smartes Küchendisplay ' . $groessen[$g][0] . ' inkl. Wandgehäuse und Einrichtung', $groessen[$g][1]];
+$aufAnfrage = false;
 $zeilen = []; $summe = 0.0;
 foreach ($positionen as $id => [$titel, $preis]) {
   if ($id === 'app' || ($_POST['pos-' . $id] ?? '') === '1') {
+    if ($preis === null) { $zeilen[] = '- ' . $titel . ': Preis auf Anfrage'; $aufAnfrage = true; continue; }
     $zeilen[] = '- ' . $titel . ': ' . ($preis > 0 ? number_format($preis, 2, ',', '.') . ' EUR' : 'kostenlos');
     $summe += $preis;
   }
@@ -46,7 +54,8 @@ foreach ($positionen as $id => [$titel, $preis]) {
 $text = "Neue Anfrage über die Webseite\n\n"
   . "Name: $name\nE-Mail: $mail\nTelefon: " . $feld('telefon', 40) . "\n"
   . "Erwachsene: " . (int)$feld('erwachsene', 3) . ", Kinder: " . (int)$feld('kinder', 3) . "\n\n"
-  . "Paket:\n" . implode("\n", $zeilen) . "\nGesamt einmalig: " . number_format($summe, 2, ',', '.') . " EUR\n\n"
+  . "Paket:\n" . implode("\n", $zeilen) . "\nGesamt einmalig: " . number_format($summe, 2, ',', '.') . " EUR" . ($aufAnfrage ? ' zzgl. Positionen auf Anfrage' : '') . "\n"
+  . "(Richtpreise aus dem Konfigurator, das Angebot kann abweichen)\n\n"
   . "Nachricht:\n" . $feld('nachricht', 3000) . "\n";
 
 $kopf = [

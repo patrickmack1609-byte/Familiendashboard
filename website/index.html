@@ -14,6 +14,9 @@
   <nav aria-label="Hauptnavigation">
     <a class="logo" href="index.html"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>Familiendashboard</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
+    <details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
+      <div class="menu-panel" role="navigation" aria-label="Menü"><a href="index.html" aria-current="page">Start</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html">Budgetplanung</a><hr><a href="index.html#konfigurator">Paket zusammenstellen</a><a href="produkte.html">Weitere Produkte</a></div>
+    </details>
   </nav>
   <div class="tabs" aria-label="Bereiche"><a href="index.html" aria-current="page">Start</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html">Budgetplanung</a></div>
 </header>
@@ -93,7 +96,7 @@
     <div>
       <h2>So hängt es bei euch in der Küche</h2>
       <p class="lead">Ein eigenes 7-Zoll-Touchdisplay im schlanken Wandgehäuse, das für sich allein in der Küche hängt. Sein Kern ist der Familienkalender: Wer vorbeigeht, hat die Woche immer im Blick. Bei Bedarf tippt ihr einen Termin ein oder setzt Milch auf die Einkaufsliste.</p>
-      <ul class="checks"><li>Display, Kleinrechner und Wandgehäuse inklusive</li><li>Wir richten es fertig ein, ihr hängt es nur auf</li><li>Ausgaben und Budget nur nach Eltern-PIN</li></ul>
+      <ul class="checks"><li>Smartes Küchendisplay mit gedrucktem Wandgehäuse inklusive</li><li>Wir richten es fertig ein, ihr hängt es nur auf</li><li>Ausgaben und Budget nur nach Eltern-PIN</li></ul>
       <p class="demo">Beispielbild, am Computer erstellt (3D-Visualisierung). Display und Küche im richtigen Größenverhältnis.</p>
     </div>
   </div>
@@ -161,6 +164,8 @@
         <h3>Euer Paket</h3>
         <ul class="lines" id="lines"></ul>
         <div class="total"><span>Gesamt einmalig</span><strong id="total">149,99 €</strong></div>
+        <p class="note" id="total-hint" hidden>* zuzüglich der Positionen mit Preis auf Anfrage</p>
+        <p class="indik"><b>Nur zur Orientierung:</b> Die Preise sind Richtwerte. Euer tatsächliches Angebot richtet sich nach euren Anforderungen und kann davon abweichen.</p>
         <p class="note">Alle Preise sind Endpreise in Euro. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet. Kosten beim Domainanbieter zahlt ihr direkt dort.</p>
         <form id="anfrage" action="anfrage.php" method="post" novalidate>
           <div class="two">
@@ -202,9 +207,9 @@
       <details><summary>Was brauche ich, wenn ich den Server nicht dazu nehme?</summary><p>Die App braucht einen Ort, an dem sie läuft. Ohne den Server zu Hause nutzt ihr euren eigenen Webspace mit PHP, zum Beispiel ein günstiges Hosting-Paket. Wir beraten euch kostenlos bei der Auswahl und beim Einrichten der Domain.</p></details>
       <details><summary>Läuft die App auf iPhone und Android?</summary><p>Ja. Die App läuft im Browser und wird auf den Startbildschirm gelegt. Für Mitteilungen auf dem iPhone muss sie dort als App abgelegt sein.</p></details>
       <details><summary>Was umfasst der Wartungsvertrag?</summary><p>24 Monate lang halten wir eure App aktuell, spielen Updates ein und helfen bei Problemen. Der Preis gilt einmalig für die gesamten 24 Monate.</p></details>
-      <details><summary>Ist beim Küchendisplay die Hardware dabei?</summary><p>Ja. Display, Kleinrechner und Einrichtung sind im Preis enthalten. Das Küchendisplay gibt es nur zusammen mit dem App-Basispaket, weil es die App anzeigt.</p></details>
-      <details><summary>Was kostet die Domain?</summary><p>Unsere Beratung und Hilfe beim Einrichten ist kostenlos. Die Gebühren des Domainanbieters zahlt ihr direkt an den Anbieter.</p></details>
-      <details><summary>Ist die Anfrage verbindlich?</summary><p>Nein. Nach eurer Anfrage melden wir uns, klären alle Einzelheiten und schicken euch ein Angebot.</p></details>
+      <details><summary>Ist beim Küchendisplay die Hardware dabei?</summary><p>Ja. Das smarte Küchendisplay mit Wandgehäuse und die Einrichtung sind im Preis enthalten. Standard sind 7 Zoll, auf Wunsch gibt es 10,1 oder 14 Zoll. Das Küchendisplay gibt es nur zusammen mit dem App-Basispaket, weil es die App anzeigt.</p></details>
+      <details><summary>Was kostet die Domain?</summary><p>Unsere Beratung und Hilfe beim Einrichten ist kostenlos. Die Gebühren des Domainanbieters zahlt ihr direkt an den Anbieter. Das ist günstig: Eine .de-Domain kostet je nach Anbieter etwa 5 bis 15 € im Jahr, bei INWX zum Beispiel rund 5 € im Jahr (Stand Dezember 2026). Wer zusätzlich Webspace für die App braucht, bekommt kleine Hosting-Pakete mit Domain schon für wenige Euro im Monat.</p></details>
+      <details><summary>Ist die Anfrage verbindlich?</summary><p>Nein. Nach eurer Anfrage melden wir uns, klären alle Einzelheiten und schicken euch ein Angebot. Die Preise im Konfigurator dienen zur Orientierung. Das tatsächliche Angebot richtet sich nach euren Anforderungen und kann davon abweichen.</p></details>
     </div>
   </div>
 </section>
@@ -217,6 +222,7 @@
   </div>
 </footer>
 <script>
+{const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
 {const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>
 <script>
@@ -224,30 +230,41 @@
 const items=[
   {id:'app',name:'Familiendashboard App',price:149.99,base:true,unit:'',text:'Rollen für Erwachsene und Kinder, individuell auf eure Familie zugeschnitten, mit allen Funktionen. Ohne Server und Domain.'},
   {id:'server',name:'Server zu Hause',price:179.99,unit:'zzgl.',text:'Eigener kleiner Server bei euch zu Hause, inklusive Einrichten der App.'},
-  {id:'kueche',name:'Küchendisplay',price:149.99,unit:'zzgl.',text:'Eigenes 7-Zoll-Touchdisplay mit Kleinrechner für die Küchenwand. Der Familienkalender ist immer im Blick, Listen und Essensplan bei Bedarf. Hardware und Einrichtung inklusive, nur zusammen mit dem App-Basispaket.'},
+  {id:'kueche',name:'Smartes Küchendisplay',price:149.99,unit:'zzgl.',text:'Eigenes Touchdisplay für die Küchenwand im gedruckten Wandgehäuse. Der Familienkalender ist immer im Blick, Listen und Essensplan bei Bedarf. Hardware und Einrichtung inklusive, nur zusammen mit dem App-Basispaket.',
+   sizes:[{id:'7',name:'7 Zoll',price:149.99},{id:'10',name:'10,1 Zoll',price:199.99},{id:'14',name:'14 Zoll',price:299.99}]},
   {id:'wartung',name:'Wartungsvertrag',price:69.99,unit:'für 24 Monate',text:'Updates und Hilfe bei Problemen für die ersten 24 Monate.'},
-  {id:'domain',name:'Beratung und Hilfe bei der Domain',price:0,unit:'',text:'Wir helfen beim Einrichten eurer eigenen Domain. Die Kosten beim Domainanbieter zahlt ihr selbst.'}
+  {id:'domain',name:'Beratung und Hilfe bei der Domain',price:0,unit:'',text:'Wir helfen beim Einrichten eurer eigenen Domain. Die Kosten beim Domainanbieter zahlt ihr selbst.',
+   eg:'Beispiel: Eine .de-Domain kostet je nach Anbieter etwa 5 bis 15 € im Jahr, bei INWX zum Beispiel rund 5 € im Jahr (Stand 12/2026).'},
+  {id:'extra',name:'Zusätzliche Funktionen der App, die hier nicht aufgeführt sind',price:null,unit:'',text:'Ihr wünscht euch etwas, das die App noch nicht kann? Beschreibt es unten im Feld „Wünsche oder Fragen“, wir entwickeln es für euch und nennen euch den Preis im Angebot.'}
 ];
-const eur=v=>v===0?'kostenlos':v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const eur=v=>v===null?'auf Anfrage':v===0?'kostenlos':v.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 const $=id=>document.getElementById(id);
 let saved={};try{saved=JSON.parse(localStorage.getItem('fd-konfig')||'{}')}catch(e){}
-$('opts').innerHTML=items.map(i=>`<label class="opt${i.base?' base':''}">
-  <input type="checkbox" id="o-${i.id}" name="pos-${i.id}" ${i.base||saved[i.id]?'checked':''} ${i.base?'disabled':''}>
-  <h3>${i.name}</h3>
-  <span class="price">${i.price&&i.unit==='zzgl.'?'+ ':''}${eur(i.price)}<small>${i.base?'Grundlage':i.unit==='zzgl.'?'zusätzlich':i.unit||'Kosten beim Anbieter extra'}</small></span>
-  <p>${i.text}</p></label>`).join('');
+const sizeOf=i=>{const r=document.querySelector(`input[name="groesse-${i.id}"]:checked`);return i.sizes.find(z=>z.id===(r?r.value:i.sizes[0].id))||i.sizes[0]};
+const priceOf=i=>i.sizes?sizeOf(i).price:i.price;
+const lineName=i=>i.sizes?`${i.name} (${sizeOf(i).name})`:i.name;
+const savedSize=saved['kueche-groesse']||'7';
+$('opts').innerHTML=items.map(i=>`<div class="opt${i.base?' base':''}" data-id="${i.id}">
+  <input type="checkbox" id="o-${i.id}" name="pos-${i.id}" aria-labelledby="h-${i.id}" aria-describedby="t-${i.id}" ${i.base||saved[i.id]?'checked':''} ${i.base?'disabled':''}>
+  <h3 id="h-${i.id}">${i.name}</h3>
+  <span class="price" id="p-${i.id}"></span>
+  <p id="t-${i.id}">${i.text}</p>${i.sizes?`<div class="sizes" role="radiogroup" aria-label="Displaygröße">${i.sizes.map(z=>`<label><input type="radio" name="groesse-${i.id}" value="${z.id}" ${z.id===savedSize?'checked':''}>${z.name} · ${eur(z.price)}</label>`).join('')}</div>`:''}${i.eg?`<p class="eg">${i.eg}</p>`:''}</div>`).join('');
+$('opts').addEventListener('click',ev=>{const o=ev.target.closest('.opt');if(!o||o.classList.contains('base')||ev.target.closest('input,.sizes'))return;const cb=$('o-'+o.dataset.id);cb.checked=!cb.checked;render()});
 const chosen=()=>items.filter(i=>$('o-'+i.id).checked);
 function render(){
-  const c=chosen(),sum=c.reduce((s,i)=>s+i.price,0);
-  $('lines').innerHTML=c.map(i=>`<li><span>${i.name}</span><span>${eur(i.price)}</span></li>`).join('');
-  $('total').textContent=eur(sum);
+  items.forEach(i=>{const p=priceOf(i);$('p-'+i.id).innerHTML=`${p&&i.unit==='zzgl.'?'+ ':''}${eur(p)}<small>${i.base?'Grundlage':i.unit==='zzgl.'?'zusätzlich':p===null?'Preis im Angebot':i.unit||'Kosten beim Anbieter extra'}</small>`});
+  const c=chosen(),sum=c.reduce((s,i)=>s+(priceOf(i)||0),0),open=c.some(i=>priceOf(i)===null);
+  $('lines').innerHTML=c.map(i=>`<li><span>${lineName(i)}</span><span>${eur(priceOf(i))}</span></li>`).join('');
+  $('total').textContent=eur(sum)+(open?' *':'');
+  $('total-hint').hidden=!open;
   const st={};items.forEach(i=>{if(!i.base)st[i.id]=$('o-'+i.id).checked});
+  st['kueche-groesse']=sizeOf(items.find(i=>i.id==='kueche')).id;
   try{localStorage.setItem('fd-konfig',JSON.stringify(st))}catch(e){}
-  return {c,sum};
+  return {c,sum,open};
 }
-$('opts').addEventListener('change',render);
+$('opts').addEventListener('change',ev=>{if(ev.target.type==='radio'){const o=$('o-'+ev.target.name.replace('groesse-',''));if(o)o.checked=true}render()});
 render();
-const summary=()=>{const {c,sum}=render();return c.map(i=>`- ${i.name}: ${eur(i.price)}`).join('\n')+`\nGesamt einmalig: ${eur(sum)}`};
+const summary=()=>{const {c,sum,open}=render();return c.map(i=>`- ${lineName(i)}: ${eur(priceOf(i))}`).join('\n')+`\nGesamt einmalig: ${eur(sum)}`+(open?' zzgl. Positionen auf Anfrage':'')};
 const show=(cls,html)=>{$('msg').className='msg '+cls;$('msg').innerHTML=html};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('anfrage').addEventListener('submit',async ev=>{
@@ -259,6 +276,7 @@ $('anfrage').addEventListener('submit',async ev=>{
   const fd=new FormData(f);
   fd.set('paket',summary());
   chosen().forEach(i=>fd.set('pos-'+i.id,'1'));
+  fd.set('kueche-groesse',sizeOf(items.find(i=>i.id==='kueche')).id);
   $('send').disabled=true;show('','Wird gesendet …');
   try{
     const r=await fetch(f.action,{method:'POST',body:fd,headers:{'Accept':'application/json'}});
