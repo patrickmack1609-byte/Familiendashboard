@@ -96,6 +96,7 @@ nav .btn{min-height:42px;padding:8px 18px}
 .lines{list-style:none;padding:0;margin:0 0 14px}
 .lines li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
 .lines li span:last-child{white-space:nowrap;font-weight:600}
+.lines li span:first-child{min-width:0}
 .total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:6px 0 4px}
 .total strong{font-size:clamp(30px,3.4vw,38px);font-weight:800;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
 .note{font-size:13px;color:var(--quiet);margin:0 0 6px}
@@ -307,3 +308,22 @@ select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
 @media(max-width:600px){.tl-item{grid-template-columns:1fr;gap:4px;padding-left:24px}.tl-item::before{left:6px;top:10px}.tl-zeit{text-align:left}.tl-body{padding-left:0}.tl-body::before{left:-24px;top:-22px}.facts div{grid-template-columns:1fr;gap:4px}}
 .portrait{margin:0 auto;max-width:380px}
 .portrait img{width:100%;height:auto;border-radius:28px;box-shadow:0 24px 60px rgb(0 0 0 / .5);border:1px solid var(--line)}
+.stl-farbplan{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}
+.stl-fp-titel{margin:0;font-weight:600}
+.stl-slots{display:grid;gap:8px}
+.stl-slot{display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:10px;font-weight:500;font-size:15px;background:#0b0f1d;border:1px solid var(--line);border-radius:14px;padding:6px 8px 6px 12px}
+.stl-slot.aktiv{border-color:#7b7cf7;box-shadow:0 0 0 1px #7b7cf7}
+.stl-slot input{margin:0;width:18px;height:18px;accent-color:#7b7cf7}
+.stl-slot i{width:22px;height:22px;border-radius:50%;border:1px solid rgb(255 255 255 / .35)}
+.stl-slot:not(:has(input)){grid-template-columns:auto minmax(0,1fr) minmax(0,1.1fr)}
+.stl-slot select{margin:0;min-height:40px}
+.stl-mal{display:grid;gap:10px}
+.stl-mal .note{margin:0}
+.stl-btns{display:flex;flex-wrap:wrap;gap:8px}
+.stl-btns .btn{min-height:40px;padding:8px 14px;font-size:14px}
+.stl-warn{border:1px solid #f5b342;background:rgb(245 179 66 / .1);border-radius:16px;padding:12px 14px;font-size:14px}
+.stl-warn p{margin:0 0 6px}
+.stl-warn details{border:0;padding:0}
+.stl-warn summary{font-size:14px;padding:6px 0;color:#ffd58a}
+.stl-warn summary::after{font-size:18px}
+.stl-warn details p{font-size:14px}

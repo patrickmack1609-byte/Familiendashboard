@@ -388,7 +388,7 @@ $('druck').addEventListener('submit',async ev=>{
     const r=await fetch(f.action,{method:'POST',body:new FormData(f),headers:{'Accept':'application/json'}});
     const j=await r.json();
     if(!r.ok||!j.ok)throw new Error(j.fehler||'Fehler');
-    show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns per E-Mail. Die STL-Datei können Sie uns dann als Antwort schicken.');
+    show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns per E-Mail. Die STL-Datei und gegebenenfalls den Farbplan können Sie uns dann als Antwort schicken.');
     f.reset();delete $('d-text').dataset.selbst;
   }catch(e){
     show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:anfragen@familie-mack.net">anfragen@familie-mack.net</a>.');
@@ -404,7 +404,7 @@ appw_page('3d-druck.html','3D-Druck',
     <div>
       <h1>3D-Druck nach Ihrer Vorlage</h1>
       <p class="lead">Wir drucken Ihre Modelle in PLA oder PETG, auf Wunsch bis zu vierfarbig. Laden Sie Ihre STL-Datei unten in den Betrachter, dann sehen Sie sofort das Modell, das ungefähre Materialgewicht und einen Richtpreis.</p>
-      {checks(['PLA für Deko, Spielzeug und Prototypen','PETG für stabile, wärme- und wetterfestere Teile','Ein- bis vierfarbig gedruckt'])}
+      {checks(['PLA für Deko, Spielzeug und Prototypen','PETG für stabile, wärme- und wetterfestere Teile','Ein- bis vierfarbig, die Farbe jeder Fläche legen Sie selbst fest'])}
       <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="#betrachter">STL-Datei ansehen</a><a class="btn sec" href="https://3dsearch.net/" target="_blank" rel="noopener">Modelle auf 3dsearch.net suchen ↗</a></div>
     </div>
   </div>
@@ -416,7 +416,7 @@ appw_page('3d-druck.html','3D-Druck',
     <div class="stl">
       <div class="stl-view" id="stl-view">
         <label class="stl-drop"><input type="file" id="stl-datei" accept=".stl,model/stl"><span><b>STL-Datei wählen</b> oder hierher ziehen</span></label>
-        <p class="stl-tip">Ziehen zum Drehen, Scrollen oder zwei Finger zum Zoomen</p>
+        <p class="stl-tip" id="stl-tip">Ziehen zum Drehen, Scrollen oder zwei Finger zum Zoomen</p>
       </div>
       <aside class="sum stl-sum" aria-live="polite">
         <h3 id="stl-name">Noch keine Datei</h3>
@@ -425,14 +425,32 @@ appw_page('3d-druck.html','3D-Druck',
           <label>Farben<select id="stl-farben"><option value="1">einfarbig</option><option value="2">zweifarbig</option><option value="3">dreifarbig</option><option value="4">vierfarbig</option></select></label>
         </div>
         <label>Füllung<select id="stl-fuell"><option value="15">15 % (Standard)</option><option value="30">30 % (stabiler)</option><option value="100">100 % (massiv)</option></select></label>
+        <div class="stl-farbplan" id="stl-farbplan" hidden>
+          <p class="stl-fp-titel">Farbaufteilung</p>
+          <div class="stl-slots" id="stl-slots"></div>
+          <div class="stl-mal" id="stl-mal" hidden>
+            <p class="note">Farbe wählen, dann im Modell auf die Flächen tippen, die diese Farbe bekommen sollen. Mit „Grundkörper“ setzen Sie eine Fläche zurück.</p>
+            <label>Antippen färbt<select id="stl-modus"><option value="flaeche">die zusammenhängende Fläche</option><option value="eben">nur die ebene Fläche</option><option value="pinsel">einen kleinen Bereich (Pinsel)</option></select></label>
+            <div class="stl-btns"><button type="button" class="btn sec" id="stl-undo">Rückgängig</button><button type="button" class="btn sec" id="stl-reset">Alles zurücksetzen</button><button type="button" class="btn sec" id="stl-3mf">Farbplan (3MF) speichern</button></div>
+          </div>
+        </div>
         <ul class="lines">
           <li><span>Maße</span><span id="stl-mass">–</span></li>
           <li><span>Volumen des Modells</span><span id="stl-vol">–</span></li>
           <li><span>Materialgewicht</span><span id="stl-gew">–</span></li>
           <li><span>Druck</span><span id="stl-druck">–</span></li>
+          <li id="stl-mehr-li" hidden><span>Aufschlag Farbwechsel (+50 %)</span><span id="stl-mehr">–</span></li>
           <li><span>Verpackung und Versand</span><span>6,19 €</span></li>
         </ul>
         <div class="total"><span>Richtpreis gesamt</span><strong id="stl-preis">–</strong></div>
+        <div class="stl-warn" id="stl-warn" hidden>
+          <p><b>⚠ Farbwechsel innerhalb einer Schicht</b></p>
+          <p id="stl-warn-text"></p>
+          <details><summary>Warum ist das so viel aufwendiger?</summary>
+            <p>Der Drucker baut das Teil Schicht für Schicht auf, jede Schicht ist 0,2 mm hoch, und er hat nur eine Düse. Für jede andere Farbe schneidet er das Filament ab, zieht es zurück, führt die neue Farbe ein und spült die Düse durch, bis keine Reste der alten Farbe mehr herauskommen. Das dauert jedes Mal ein bis zwei Minuten und verbraucht Material.</p>
+            <p>Wechselt die Farbe nur von einer Schicht zur nächsten (zum Beispiel unten rot, oben weiß), passiert das nur wenige Male. Liegen dagegen in einer Schicht mehrere Farben nebeneinander, muss er in jeder dieser Schichten hin und her wechseln. Bei 0,2 mm sind das schnell Hunderte Wechsel: Der Druck dauert ein Vielfaches länger, es fällt deutlich mehr Spülmaterial an, ein zusätzlicher Spülturm wird mitgedruckt, und die Farbgrenzen müssen sorgfältig eingestellt werden. Deshalb berechnen wir dafür 50 % Mehraufwand auf den Druck.</p>
+          </details>
+        </div>
         <p class="note" id="stl-satz">Preis je kg nach Material und Farben</p>
         <p class="note" id="stl-hinweis"></p>
         <p class="msg err" id="stl-fehler" role="status" style="padding:0;background:none;border:0"></p>
@@ -453,7 +471,7 @@ appw_page('3d-druck.html','3D-Druck',
         <tr><td>vierfarbig</td><td>250 €</td><td>350 €</td></tr>
       </tbody>
     </table></div>
-    <p class="note" style="margin-top:12px">Endpreise je Kilogramm verdrucktem Material, zuzüglich 6,19 € für Verpackung und Versand je Sendung. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+    <p class="note" style="margin-top:12px">Endpreise je Kilogramm verdrucktem Material, zuzüglich 6,19 € für Verpackung und Versand je Sendung. Müssen innerhalb einer Schicht mehrere Farben gedruckt werden, kommen 50 % Mehraufwand auf den Druck hinzu. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
   </div>
 </section>
 <section class="band alt">
@@ -466,7 +484,7 @@ appw_page('3d-druck.html','3D-Druck',
 <section class="band" id="druck-anfrage">
   <div class="wrap narrow">
     <h2>Druck anfragen</h2>
-    <p class="lead">Ihre Auswahl aus dem Betrachter steht schon im Feld. Wir melden uns per E-Mail, die STL-Datei schicken Sie uns dann als Antwort.</p>
+    <p class="lead">Ihre Auswahl aus dem Betrachter steht schon im Feld. Wir melden uns per E-Mail, die STL-Datei und bei mehreren Farben den gespeicherten Farbplan (3MF) schicken Sie uns dann als Antwort.</p>
     <form id="druck" class="card-form" action="kontakt.php" method="post" novalidate>
       <input type="hidden" name="art" value="druck">
       <div class="two">
