@@ -245,7 +245,7 @@ $('kontakt').addEventListener('submit',async ev=>{
     show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns in den nächsten Tagen per E-Mail.');
     f.reset();
   }catch(e){
-    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:anfragen@familie-mack.net">anfragen@familie-mack.net</a>.');
+    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:kontakt@appwerkstatt.info">kontakt@appwerkstatt.info</a>.');
   }finally{$('k-send').disabled=false}
 });
 }
@@ -391,7 +391,7 @@ $('druck').addEventListener('submit',async ev=>{
     show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns per E-Mail. Die STL-Datei und gegebenenfalls den Farbplan können Sie uns dann als Antwort schicken.');
     f.reset();delete $('d-text').dataset.selbst;
   }catch(e){
-    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:anfragen@familie-mack.net">anfragen@familie-mack.net</a>.');
+    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:kontakt@appwerkstatt.info">kontakt@appwerkstatt.info</a>.');
   }finally{$('d-send').disabled=false}
 });
 }
