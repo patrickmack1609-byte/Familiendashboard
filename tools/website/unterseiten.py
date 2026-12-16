@@ -8,12 +8,12 @@ def menu(cur):
     return f'''<details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
       <div class="menu-panel" role="navigation" aria-label="Menü">{links}</div>
     </details>'''
-def header(cur, tabs_on=True):
+def header(cur, tabs_on=True, brand=('index.html','Familiendashboard')):
     tabs=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in TABS)
     tabs_html=f'\n  <div class="tabs" aria-label="Bereiche">{tabs}</div>' if tabs_on else ''
     return f'''<header>
   <nav aria-label="Hauptnavigation">
-    <a class="logo" href="index.html">{LOGO}Familiendashboard</a>
+    <a class="logo" href="{brand[0]}">{LOGO}{brand[1]}</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
     {menu(cur)}
   </nav>{tabs_html}
@@ -261,7 +261,7 @@ html=f'''<!DOCTYPE html>
 <link href="css/site.css" rel="stylesheet">
 </head>
 <body>
-{header('produkte.html', tabs_on=False)}
+{header('produkte.html', tabs_on=False, brand=('produkte.html','Appwerkstatt'))}
 <main>
 <section class="band sub-hero">
   <div class="wrap">
@@ -337,7 +337,7 @@ def appw_page(fn,title,desc,search,main,extra=''):
 <link href="css/site.css" rel="stylesheet">
 </head>
 <body>
-{header(fn, tabs_on=False)}
+{header(fn, tabs_on=False, brand=('produkte.html','Appwerkstatt'))}
 <main>
 {main}
 </main>
