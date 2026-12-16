@@ -494,7 +494,7 @@ appw_page('ueber-mich.html','Über mich',
   <div class="wrap">
     <div>
       <h1>Über mich</h1>
-      <p class="lead">Ich bin Patrick Mack, Ingenieur (Master of Engineering) aus Landshut. Meine Haupttätigkeit: Ich bin Spezialist Entwicklung bei einem deutschen Automobilhersteller, entwickle dort das Bordnetz von Fahrzeugen und plane das Budget meiner Abteilung. Nebenberuflich baue ich in der Appwerkstatt Software, die den Alltag leichter macht. Angefangen hat es mit dem Familiendashboard für meine eigene Familie.</p>
+      <p class="lead">Ich bin Patrick Mack, Ingenieur (Master of Engineering) aus Landshut. Meine Haupttätigkeit: Ich bin Entwicklungsingenieur bei einem deutschen Automobilhersteller, entwickle dort das Bordnetz von Fahrzeugen und plane das Budget meiner Abteilung. Nebenberuflich baue ich in der Appwerkstatt Software, die den Alltag leichter macht. Angefangen hat es mit dem Familiendashboard für meine eigene Familie.</p>
       {checks(['Haupttätigkeit in der Fahrzeugentwicklung, die Appwerkstatt läuft nebenberuflich','Strukturiert wie in der Fahrzeugentwicklung: klare Anforderungen, saubere Umsetzung, gründlich getestet','Erfahrung in Budget- und Investitionsplanung, die in die Budgetplanung der App eingeflossen ist','Programmierung in Python, C und Visual Basic, dazu Web-Apps und 3D-Druck'])}
     </div>
     <div class="media"><figure class="portrait"><img src="img/patrick-mack.webp" alt="Porträt von Patrick Mack" width="600" height="737"></figure></div>
@@ -504,7 +504,7 @@ appw_page('ueber-mich.html','Über mich',
   <div class="wrap narrow">
     <h2>Beruflicher Werdegang</h2>
     <ol class="tl">
-      {station('seit 06/2019','Spezialist Entwicklung (Haupttätigkeit)','Deutscher Automobilhersteller, München',['SE-Teamleiter für die geometrische Gestaltung und Integration des Bordnetzes','Bis 12/2021 für die Frontantriebsarchitektur, seit 01/2022 für eine neue Fahrzeuggeneration','Seit 01/2025 Budgetplanung und Periodensteuerung der Abteilung'])}
+      {station('seit 06/2019','Entwicklungsingenieur (Haupttätigkeit)','Deutscher Automobilhersteller, München',['SE-Teamleiter für die geometrische Gestaltung und Integration des Bordnetzes','Bis 12/2021 für die Frontantriebsarchitektur, seit 01/2022 für eine neue Fahrzeuggeneration','Seit 01/2025 Budgetplanung und Periodensteuerung der Abteilung'])}
       {station('01/2019 – 05/2019','Masterarbeit','Deutscher Automobilhersteller, München',['Virtuelle Absicherung des Bordnetzes','Test und Validierung neuer Simulationsmethoden'])}
       {station('01/2018 – 12/2018','Werkstudent','Deutscher Automobilhersteller, Garching',['Planung und Steuerung des Fahrzeugmusterbaus','Budget- und Investitionsplanung'])}
       {station('08/2017 – 12/2017','Bachelorarbeit','Deutscher Automobilhersteller, Garching',['Analyse präventiver Qualitätsmethoden','Weiterentwicklung des Lastenheftprozesses'])}
