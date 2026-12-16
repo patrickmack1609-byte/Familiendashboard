@@ -29,7 +29,7 @@ FOOTER='''<footer class="band" style="padding-block:28px">
 </footer>'''
 VIDJS='''<script>
 {const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
-{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
+{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){v.defaultPlaybackRate=v.playbackRate=0.6;if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>'''
 def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
 LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Smartphone · Rundgang',
@@ -404,7 +404,7 @@ appw_page('3d-druck.html','3D-Druck',
     <div>
       <h1>3D-Druck nach Ihrer Vorlage</h1>
       <p class="lead">Wir drucken Ihre Modelle in PLA oder PETG, auf Wunsch bis zu vierfarbig. Laden Sie Ihre STL-Datei unten in den Betrachter, dann sehen Sie sofort das Modell, das ungefähre Materialgewicht und einen Richtpreis.</p>
-      {checks(['PLA für Deko, Spielzeug und Prototypen','PETG für stabile, wärme- und wetterfestere Teile','Ein- bis vierfarbig, die Farbe jeder Fläche legen Sie selbst fest'])}
+      {checks(['PLA für Deko, Spielzeug und Prototypen','PETG für stabile, wärme- und wetterfestere Teile','Ein- bis vierfarbig, die Farbe jeder Fläche legen Sie selbst fest','Weitere Materialien auf Anfrage'])}
       <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="#betrachter">STL-Datei ansehen</a><a class="btn sec" href="https://3dsearch.net/" target="_blank" rel="noopener">Modelle auf 3dsearch.net suchen ↗</a></div>
     </div>
   </div>

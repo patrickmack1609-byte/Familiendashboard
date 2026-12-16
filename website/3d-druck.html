@@ -25,7 +25,7 @@
     <div>
       <h1>3D-Druck nach Ihrer Vorlage</h1>
       <p class="lead">Wir drucken Ihre Modelle in PLA oder PETG, auf Wunsch bis zu vierfarbig. Laden Sie Ihre STL-Datei unten in den Betrachter, dann sehen Sie sofort das Modell, das ungefähre Materialgewicht und einen Richtpreis.</p>
-      <ul class="checks"><li>PLA für Deko, Spielzeug und Prototypen</li><li>PETG für stabile, wärme- und wetterfestere Teile</li><li>Ein- bis vierfarbig, die Farbe jeder Fläche legen Sie selbst fest</li></ul>
+      <ul class="checks"><li>PLA für Deko, Spielzeug und Prototypen</li><li>PETG für stabile, wärme- und wetterfestere Teile</li><li>Ein- bis vierfarbig, die Farbe jeder Fläche legen Sie selbst fest</li><li>Weitere Materialien auf Anfrage</li></ul>
       <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="#betrachter">STL-Datei ansehen</a><a class="btn sec" href="https://3dsearch.net/" target="_blank" rel="noopener">Modelle auf 3dsearch.net suchen ↗</a></div>
     </div>
   </div>
@@ -130,7 +130,7 @@
 </footer>
 <script>
 {const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
-{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
+{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){v.defaultPlaybackRate=v.playbackRate=0.6;if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>
 <script type="module" src="js/stl-viewer.min.js"></script>
 <script>
