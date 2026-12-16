@@ -196,3 +196,13 @@ footer a{color:var(--quiet)}
 .feat h3 a::after{content:" →";color:#9cc8ff}
 .feat h3 a:hover{color:#9cc8ff}
 .role li a{color:#9cc8ff}
+/* Beschriftung der Darstellungen */
+.role .shot{position:relative}
+.lbl{position:absolute;left:10px;top:10px;z-index:1;font-size:13px;font-weight:600;color:#fff;background:rgb(10 14 26 / .85);border:1px solid #4a5578;padding:4px 12px;border-radius:99px}
+.tag{font-size:14px;padding:4px 14px}
+.shot-fig{margin:0}
+.lbl-cap{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);padding:6px 14px;border-radius:99px;margin-bottom:12px}
+.lbl-cap::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--grad)}
+.sub-hero .shot-fig,.row .pic .shot-fig{text-align:center}
+.shot-fig .dev,.shot-fig .chart{text-align:left}
+.gallery figcaption b{color:var(--ink)}

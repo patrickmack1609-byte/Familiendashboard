@@ -19,12 +19,24 @@ FOOTER='''<footer class="band" style="padding-block:28px">
 VIDJS='''<script>
 {const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>'''
+def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
+LBL={'kueche':'Küchendisplay · Rundgang','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Handy · Rundgang',
+ 'kueche-tag':'Küchendisplay · Tagesansicht','kueche-monat':'Küchendisplay · Monatsansicht','kueche-woche':'Küchendisplay · Wochenansicht','kueche-essen':'Küchendisplay · Essensplan','kueche-einkauf':'Küchendisplay · Einkaufsliste',
+ 'p-kalender':'Eltern-Handy · Kalender','p-wuensche':'Eltern-Handy · Wünsche der Kinder','p-listen':'Eltern-Handy · Listen und Vorlagen','p-einkauf':'Eltern-Handy · Einkaufsliste','p-budget':'Eltern-Handy · Ausgaben',
+ 'p-ausgaben-steuer':'Eltern-Handy · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Handy · Belegordner Steuererklärung','p-bp-monat':'Eltern-Handy · Budgetplanung Monat','p-bp-kredite':'Eltern-Handy · Budgetplanung Kredite',
+ 'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise'}
 def vid(name,cls,alt):
+    return L(LBL.get(name),_vid(name,cls,alt))
+def _vid(name,cls,alt):
     return f'<div class="dev {cls}"><video data-auto autoplay muted loop playsinline preload="metadata" poster="img/poster-{name}.webp" aria-label="{alt}"><source src="video/{name}.mp4" type="video/mp4"></video></div>'
-def ph(img,alt): return f'<div class="dev ph"><img class="shot-ph" src="img/{img}.webp" alt="{alt}" loading="lazy" width="600" height="1266"></div>'
-def dp(img,alt): return f'<div class="dev dp"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="1200" height="703"></div>'
-def tb(img,alt): return f'<div class="dev tb"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="800" height="1000"></div>'
-def chart(img,alt,w=1100,h=450): return f'<div class="chart"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="{w}" height="{h}"></div>'
+def ph(img,alt): return L(LBL.get(img),_ph(img,alt))
+def _ph(img,alt): return f'<div class="dev ph"><img class="shot-ph" src="img/{img}.webp" alt="{alt}" loading="lazy" width="600" height="1266"></div>'
+def dp(img,alt): return L(LBL.get(img),_dp(img,alt))
+def _dp(img,alt): return f'<div class="dev dp"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="1200" height="703"></div>'
+def tb(img,alt): return L(LBL.get(img),_tb(img,alt))
+def _tb(img,alt): return f'<div class="dev tb"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="800" height="1000"></div>'
+def chart(img,alt,w=1100,h=450): return L(LBL.get(img),_chart(img,alt,w,h))
+def _chart(img,alt,w=1100,h=450): return f'<div class="chart"><img src="img/{img}.webp" alt="{alt}" loading="lazy" width="{w}" height="{h}"></div>'
 def checks(items): return '<ul class="checks">'+''.join(f'<li>{i}</li>' for i in items)+'</ul>'
 def row(h,p,items,pic,flip=False):
     return f'''<div class="row{' flip' if flip else ''}">
