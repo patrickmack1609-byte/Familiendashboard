@@ -8,3 +8,7 @@ Erzeugen Bilder, Videos und Unterseiten von `website/`. Nur Demodaten (`backend/
 2. `node demo-1.cjs && node demo-2.cjs && node demo-3.cjs` (Ausgaben, Wünsche, Essen, Belege; demo-3 braucht /tmp/beleg-*.pdf)
 3. `node bilder.cjs` (W=760 für Grafiken, W=430 für Handy-Bilder), `node bilder-extra.cjs`, `node videos.cjs` (braucht ffmpeg)
 4. Im Ordner `website/`: `python3 ../tools/website/unterseiten.py` schreibt kalender/wuensche/listen/ausgaben/budgetplanung.html neu
+
+Küche als 3D-Visualisierung (`kueche-3d/`): Blender als Python-Paket (`pip install bpy` in einer venv),
+`python scene.py A|B|C 2400 1406 <samples>` rendert drei Kamerapositionen, `python3 compose.py` baut
+daraus den Anfang des Küchen-Videos (Zugehen auf das Display) und hängt die Aufnahme der Küchenansicht an.
