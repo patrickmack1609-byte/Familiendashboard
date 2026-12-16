@@ -1,5 +1,5 @@
 <?php
-// Nimmt Anfragen von „Weitere Produkte“ und „3D-Druck“ (art=druck) entgegen und schickt sie per E-Mail.
+// Nimmt Anfragen von „Weitere Softwarelösungen“ und „3D-Druck“ (art=druck) entgegen und schickt sie per E-Mail.
 // Gleiche Einstellungen wie anfrage.php (config.php, siehe config.beispiel.php).
 declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
@@ -30,7 +30,7 @@ if ($nachricht === '') antwort(422, ['ok' => false, 'fehler' => 'Anfrage fehlt']
 if (($_POST['datenschutz'] ?? '') === '') antwort(422, ['ok' => false, 'fehler' => 'Zustimmung fehlt']);
 
 $druck = ($_POST['art'] ?? '') === 'druck';
-$text = ($druck ? "Neue Anfrage 3D-Druck\n\n" : "Neue individuelle Anfrage (Weitere Produkte)\n\n")
+$text = ($druck ? "Neue Anfrage 3D-Druck\n\n" : "Neue individuelle Anfrage (Weitere Softwarelösungen)\n\n")
   . "Name: $name\nE-Mail: $mail\nFirma: " . $feld('firma', 160) . "\nTelefon: " . $feld('telefon', 40) . "\n\n"
   . "Anfrage:\n$nachricht\n";
 

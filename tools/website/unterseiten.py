@@ -1,7 +1,7 @@
 import re
 TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
-MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Produkte'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
+MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
 def menu(cur):
     links=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[:6])
     links+='<hr>'+''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[6:])
@@ -222,7 +222,7 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
   </div>
 </section>''')
 
-# ---------- Weitere Produkte ----------
+# ---------- Weitere Softwarelösungen ----------
 PRODUKTE_JS='''<script>
 {
 const $=id=>document.getElementById(id);
@@ -254,7 +254,7 @@ html=f'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Weitere Produkte · Familiendashboard</title>
+<title>Weitere Softwarelösungen · Appwerkstatt</title>
 <meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite: individuelle Apps auf Anfrage, zum Beispiel für die Unternehmensführung oder die Showroom-Organisation im Einzelhandel, mit Kontaktformular für die eigene Anfrage.">
 <meta name="description" content="Individuelle Apps auf Anfrage: maßgeschneidert für Unternehmen, Showrooms und Teams, entwickelt vom Team hinter dem Familiendashboard. Jetzt unverbindlich anfragen.">
 <link href="fonts/poppins.css" rel="stylesheet">

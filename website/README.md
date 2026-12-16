@@ -4,7 +4,7 @@ Statische Seite mit Konfigurator. Läuft auf Strato Hosting Basic (nur HTML + PH
 
 - `index.html`: Startseite mit Funktionen, Konfigurator, Ablauf und Fragen
 - `anfrage.php`: verschickt die Anfrage per E-Mail und rechnet Paket und Preis selbst nach (inkl. Displaygröße)
-- `kontakt.php`: Kontaktformulare von „Weitere Produkte“ (`produkte.html`) und „3D-Druck“ (`3d-druck.html`, Feld art=druck), gleiche config.php
+- `kontakt.php`: Kontaktformulare von „Weitere Softwarelösungen“ (`produkte.html`) und „3D-Druck“ (`3d-druck.html`, Feld art=druck), gleiche config.php
 - `js/stl-viewer.min.js`: STL-Betrachter (Quelle und Bauanleitung in `tools/website/stl-viewer/`)
 - `config.beispiel.php` nach `config.php` kopieren und Empfänger/Absender eintragen (nicht ins Git)
 - `impressum.html`, `datenschutz.html`: Pflichtangaben
