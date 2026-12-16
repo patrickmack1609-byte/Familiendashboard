@@ -98,7 +98,12 @@ def emis(name, col, strength):
 
 # ---------- Raum ----------
 box('boden', -4, 4, -5, 0, -0.02, 0, M_OAK)
-box('wand', -4, 4, 0, 0.05, 0, 2.7, M_WALL)
+# Rückwand mit Fensteröffnung (tiefe Laibung)
+WX0, WX1, WZ0, WZ1 = -0.2, 0.55, 1.5, 2.3
+box('wand_l', -4, WX0, 0, 0.25, 0, 2.7, M_WALL)
+box('wand_r', WX1, 4, 0, 0.25, 0, 2.7, M_WALL)
+box('wand_u', WX0, WX1, 0, 0.25, 0, WZ0, M_WALL)
+box('wand_o', WX0, WX1, 0, 0.25, WZ1, 2.7, M_WALL)
 box('decke', -4, 4, -5, 0.05, 2.7, 2.75, M_CEIL)
 box('wand_links', -2.35, -2.3, -5, 0.05, 0, 2.7, M_WALL)
 
@@ -217,6 +222,58 @@ for lx in (1.35, 2.15):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=0.04, location=(lx, -0.45, 1.96)); bpy.context.object.data.materials.append(emis('birne', srgb('#fff1d6'), 6))
     bpy.ops.object.light_add(type='POINT', location=(lx, -0.45, 1.93)); L = bpy.context.object.data; L.energy = 18; L.color = srgb('#ffe6c4'); L.shadow_soft_size = 0.04
 
+# Fenster: weißer Rahmen, Sprosse, Glas, Fensterbank, Garten dahinter
+M_FRAME = mat('rahmen', srgb('#f4f3f0'), 0.35)
+fw = 0.055; fy0, fy1 = 0.16, 0.22
+box('rahmen_l', WX0, WX0+fw, fy0, fy1, WZ0+fw+0.0005, WZ1-fw-0.0005, M_FRAME, 0.004)
+box('rahmen_r', WX1-fw, WX1, fy0, fy1, WZ0+fw+0.0005, WZ1-fw-0.0005, M_FRAME, 0.004)
+box('rahmen_u', WX0, WX1, fy0, fy1, WZ0, WZ0+fw, M_FRAME, 0.004)
+box('rahmen_o', WX0, WX1, fy0, fy1, WZ1-fw, WZ1, M_FRAME, 0.004)
+box('fluegel_mitte', (WX0+WX1)/2-0.03, (WX0+WX1)/2+0.03, fy0-0.01, fy1-0.003, WZ0+fw+0.0005, WZ1-fw-0.0005, M_FRAME, 0.004)
+for gx0, gx1 in ((WX0+fw, (WX0+WX1)/2-0.03), ((WX0+WX1)/2+0.03, WX1-fw)):
+    bpy.ops.mesh.primitive_plane_add(size=1, location=((gx0+gx1)/2, 0.19, (WZ0+WZ1)/2), rotation=(math.pi/2, 0, 0))
+    g = bpy.context.object; g.scale = (gx1-gx0, WZ1-WZ0-2*fw, 1)
+    mg = bpy.data.materials.new('glas'); mg.use_nodes = True; nt = mg.node_tree
+    for nd in list(nt.nodes):
+        if nd.type != 'OUTPUT_MATERIAL': nt.nodes.remove(nd)
+    tr = nt.nodes.new('ShaderNodeBsdfTransparent'); gl = nt.nodes.new('ShaderNodeBsdfGlossy'); gl.inputs['Roughness'].default_value = 0.02
+    mx = nt.nodes.new('ShaderNodeMixShader'); mx.inputs['Fac'].default_value = 0.07
+    nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(gl.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+    g.data.materials.append(mg)
+box('fensterbank', WX0-0.03, WX1+0.03, -0.03, 0.17, WZ0-0.03, WZ0+0.002, M_FRAME, 0.003)
+# kleine Pflanze auf der Fensterbank
+bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.09, location=(0.38, 0.06, WZ0+0.045)); bpy.context.object.data.materials.append(M_CERAMIC)
+random.seed(21)
+for i in range(40):
+    a = random.uniform(0, 2*math.pi); r = random.uniform(0, 0.05)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(0.38+math.cos(a)*r, 0.06+math.sin(a)*r, WZ0+0.1+random.uniform(0, 0.09)), rotation=(random.uniform(0,3), random.uniform(0,3), random.uniform(0,3)))
+    bpy.context.object.scale = (0.02, 0.012, 0.004); bpy.context.object.data.materials.append(M_LEAF); bpy.ops.object.shade_smooth()
+# Garten: leuchtende Kulisse mit Himmel, Hecke und Bäumen (durch die Schärfentiefe weich)
+bpy.ops.mesh.primitive_plane_add(size=1, location=(0.2, 3.5, 1.6), rotation=(math.pi/2, 0, 0))
+bg = bpy.context.object; bg.scale = (9, 6, 1)
+mb = bpy.data.materials.new('garten'); mb.use_nodes = True; nt = mb.node_tree
+for nd in list(nt.nodes):
+    if nd.type != 'OUTPUT_MATERIAL': nt.nodes.remove(nd)
+n = nt.nodes; l = nt.links
+tc = n.new('ShaderNodeTexCoord'); sep = n.new('ShaderNodeSeparateXYZ'); l.new(tc.outputs['Generated'], sep.inputs[0])
+sky = n.new('ShaderNodeValToRGB'); sky.color_ramp.elements[0].position = 0.45; sky.color_ramp.elements[0].color = (*srgb('#dfe9f2'), 1)
+sky.color_ramp.elements[1].position = 0.9; sky.color_ramp.elements[1].color = (*srgb('#9fbfdc'), 1); l.new(sep.outputs['Y'], sky.inputs[0])
+noi = n.new('ShaderNodeTexNoise'); noi.inputs['Scale'].default_value = 9; noi.inputs['Detail'].default_value = 10; noi.inputs['Roughness'].default_value = 0.65
+l.new(tc.outputs['Generated'], noi.inputs['Vector'])
+hgt = n.new('ShaderNodeMath'); hgt.operation = 'MULTIPLY_ADD'; hgt.inputs[1].default_value = 0.3; hgt.inputs[2].default_value = 0.42
+l.new(noi.outputs['Fac'], hgt.inputs[0])
+msk = n.new('ShaderNodeMath'); msk.operation = 'LESS_THAN'; l.new(sep.outputs['Y'], msk.inputs[0]); l.new(hgt.outputs[0], msk.inputs[1])
+leaf = n.new('ShaderNodeValToRGB'); leaf.color_ramp.elements[0].color = (*srgb('#3d5b2e'), 1); leaf.color_ramp.elements[1].color = (*srgb('#8fae5a'), 1)
+l.new(noi.outputs['Fac'], leaf.inputs[0])
+mix = n.new('ShaderNodeMix'); mix.data_type = 'RGBA'; l.new(msk.outputs[0], mix.inputs['Factor']); l.new(sky.outputs['Color'], mix.inputs['A']); l.new(leaf.outputs['Color'], mix.inputs['B'])
+em = n.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 1.15
+l.new(mix.outputs['Result'], em.inputs['Color']); l.new(em.outputs[0], n['Material Output'].inputs['Surface'])
+bg.data.materials.append(mb)
+# Tageslicht durchs Fenster
+bpy.ops.object.light_add(type='AREA', location=((WX0+WX1)/2, 0.45, (WZ0+WZ1)/2+0.1), rotation=(math.radians(-100), 0, 0))
+FL = bpy.context.object; FL.visible_camera = False; FL.visible_glossy = False
+FL.data.shape = 'RECTANGLE'; FL.data.size = WX1-WX0; FL.data.size_y = WZ1-WZ0; FL.data.energy = 220; FL.data.color = srgb('#eef3ff')
+
 # Licht: Fenster rechts (Flächenlicht) + Raumlicht
 bpy.ops.object.light_add(type='AREA', location=(3.4, -1.6, 1.7), rotation=(0, math.radians(-90), 0)); A = bpy.context.object.data
 A.shape = 'RECTANGLE'; A.size = 1.6; A.size_y = 1.3; A.energy = 900; A.color = srgb('#e8f0ff')
@@ -226,13 +283,14 @@ world = bpy.data.worlds.new('w'); sc.world = world; world.use_nodes = True
 world.node_tree.nodes['Background'].inputs['Color'].default_value = (*srgb('#cdd6e0'), 1); world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.35
 
 # Kamera
-CAMS = {'A': ((-0.25, -3.3, 1.62), (-0.2, 0, 1.08), 3.3), 'B': ((-0.5, -1.25, 1.6), (-0.53, 0, 1.5), 1.25), 'C': ((-0.55, -0.5, 1.575), (-0.55, 0, 1.555), 0.46)}
+# Display von Beginn an im Bildmittelpunkt-Bereich und scharf (Schärfe auf dem Display)
+CAMS = {'A': ((-0.44, -1.75, 1.5), (-0.4, 0, 1.43), 1.75), 'B': ((-0.53, -0.95, 1.6), (-0.54, 0, 1.53), 0.92), 'C': ((-0.55, -0.62, 1.575), (-0.55, 0, 1.556), 0.58)}
 loc, tgt, fd = CAMS[SHOT]
 bpy.ops.object.camera_add(location=loc)
 cam = bpy.context.object; sc.camera = cam
 target = Vector(tgt); cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
-cam.data.lens = 26
-cam.data.dof.use_dof = True; cam.data.dof.focus_distance = fd; cam.data.dof.aperture_fstop = 5.6
+cam.data.lens = 40
+cam.data.dof.use_dof = True; cam.data.dof.focus_distance = fd; cam.data.dof.aperture_fstop = 3.2
 
 sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = RES; sc.render.resolution_percentage = 100
