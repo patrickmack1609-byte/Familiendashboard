@@ -510,7 +510,6 @@ appw_page('ueber-mich.html','Über mich',
       {station('08/2017 – 12/2017','Bachelorarbeit','Deutscher Automobilhersteller, Garching',['Analyse präventiver Qualitätsmethoden','Weiterentwicklung des Lastenheftprozesses'])}
       {station('09/2016 – 02/2017','Praxissemester','Deutscher Automobilhersteller, Dingolfing',['Produkt- und Prozessplanung im Karosseriebau'])}
       {station('10/2015 – 03/2018','Tutor „Elektronik und Messtechnik“','HAW Landshut',['Vorlesungsinhalte vertiefen, erklären und präsentieren'])}
-      {station('07/2010 – 05/2012','Transportsoldat','Bundeswehr',[])}
     </ol>
   </div>
 </section>
