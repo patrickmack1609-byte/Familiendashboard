@@ -255,7 +255,7 @@ html=f'''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weitere Produkte · Familiendashboard</title>
-<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite: individuelle Apps auf Anfrage, zum Beispiel für die Unternehmensführung oder zum Verwalten von Einzelhandel-Showrooms, mit Kontaktformular für die eigene Anfrage.">
+<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite: individuelle Apps auf Anfrage, zum Beispiel für die Unternehmensführung oder die Showroom-Organisation im Einzelhandel, mit Kontaktformular für die eigene Anfrage.">
 <meta name="description" content="Individuelle Apps auf Anfrage: maßgeschneidert für Unternehmen, Showrooms und Teams, entwickelt vom Team hinter dem Familiendashboard. Jetzt unverbindlich anfragen.">
 <link href="fonts/poppins.css" rel="stylesheet">
 <link href="css/site.css" rel="stylesheet">
@@ -278,7 +278,7 @@ html=f'''<!DOCTYPE html>
     <h2>Zum Beispiel</h2>
     <div class="prods">
       {produkt('📈','Unternehmensführung','Ein Cockpit für Ihr Unternehmen: wichtige Kennzahlen, Aufgaben und Termine auf einen Blick, für die Geschäftsführung und das Team.',['Kennzahlen und Auswertungen als Grafiken','Aufgaben, Zuständigkeiten und Fristen','Urlaubs- und Einsatzplanung','Rollen und Rechte für Chef, Team und Buchhaltung'])}
-      {produkt('🛋️','Einzelhandel-Showrooms','Verwalten Sie Ihre Showrooms an einem Ort: was ausgestellt ist, wo es steht und wann Kunden kommen.',['Ausstellungsstücke mit Fotos, Preisen und Standort','Beratungstermine und Kundenwünsche','Umbauten und Aufgaben je Showroom','Anzeige auf einem Display direkt im Showroom'])}
+      {produkt('🛋️','Showroom-Organisation','Zum Beispiel im Einzelhandel: Ihr Showroom wird digital und vernetzt. Alles läuft in einer App zusammen, von der Organisation im Hintergrund bis zu den Bildschirmen, die Ihre Kunden sehen.',['Digitalisierung und Vernetzung: Ausstellungsstücke, Termine und Aufgaben an einem Ort, auf allen Geräten aktuell','Unterhaltung für Kunden: Produktinfos, Angebote und Inspiration zum Antippen','Unterhaltung für Kinder: eine eigene Spiel- und Malecke auf dem Tablet, damit die Eltern in Ruhe beraten werden','Anzeigen gestalten: Inhalte für die Displays im Showroom selbst zusammenstellen und zentral steuern'])}
       {produkt('💡','Ihre eigene Idee','Ein Verein, eine Praxis, ein Handwerksbetrieb oder ein ganz anderes Vorhaben? Erzählen Sie uns davon, wir prüfen gemeinsam, was möglich ist.',['Kostenlose Erstberatung','Festpreis-Angebot nach dem Gespräch','Auf Wunsch mit passender Hardware und Wartung'])}
     </div>
   </div>
