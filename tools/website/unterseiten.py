@@ -96,10 +96,10 @@ page('kalender.html','Kalender','Der Familienkalender des Familiendashboards: Wo
  'Ein Kalender für die ganze Familie',
  'Alle Termine an einem Ort: an der Küchenwand für alle sichtbar, am Smartphone mit allen Details für die Eltern und in großen Bildern für die Kinder.',
  ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Smartphone mit „Mitnehmen“-Hinweis'],
- vid('kueche','dp','Video: Küchendisplay mit Wochen-, Tages- und Monatsansicht, Einkaufsliste und Essensplan'),
+ vid('kueche','dp','Video: Küchendisplay an der Wand, im Mittelpunkt der Familienkalender, dazu Einkaufsliste und Essensplan bei Bedarf'),
  f'''<section class="band">
   <div class="wrap">
-    {row('Die Woche hängt an der Wand','Das Küchendisplay zeigt die Familienwoche als Zeitleiste. Mit einem Tipp wechselt ihr zu Tag oder Monat, und neue Termine legt ihr direkt am Display an.',
+    {row('Die Woche hängt an der Wand','Das Küchendisplay ist ein eigenes Gerät, das für sich allein an der Küchenwand hängt. Sein Kern ist der Familienkalender: Die Familienwoche ist als Zeitleiste immer im Blick. Mit einem Tipp wechselt ihr zu Tag oder Monat, und neue Termine legt ihr direkt am Display an.',
       ['Woche als Grundansicht, Tage einzeln scrollbar','Tagesansicht mit Homeoffice und Essen des Tages','Monatsansicht mit erstem Termin und „+ weitere“','Geburtstage golden mit Alter, jedes Jahr automatisch'],
       '<div style="display:grid;gap:16px">'+dp('kueche-tag','Tagesansicht am Küchendisplay mit Zeitleiste, Homeoffice und Essen')+dp('kueche-monat','Monatsansicht am Küchendisplay')+'</div>')}
     {row('Am Smartphone mit allen Details','Eltern sehen zu jedem Termin, was mit muss, wer dabei ist und wo es stattfindet. Wer an welchem Tag im Homeoffice ist, steht gleich darüber.',
