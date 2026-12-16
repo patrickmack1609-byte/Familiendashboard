@@ -2,7 +2,7 @@ import re
 TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
 FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#konfigurator','Paket zusammenstellen')]
-OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
+OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten'),('ueber-mich.html','Über mich')]
 def menu(cur):
     cl=lambda h:' aria-current="page"' if h==cur else ''
     fam=''.join(f'<a href="{h}"{cl(h)}>{t}</a>' for h,t in FAMILY_ITEMS)
@@ -482,3 +482,56 @@ appw_page('3d-druck.html','3D-Druck',
     </form>
   </div>
 </section>''', DRUCK_JS)
+
+# ---------- Über mich ----------
+def station(zeit,titel,ort,punkte):
+    li=''.join(f'<li>{p}</li>' for p in punkte)
+    return f'<li class="tl-item"><span class="tl-zeit">{zeit}</span><div class="tl-body"><h3>{titel}</h3><p class="tl-ort">{ort}</p>{f"<ul>{li}</ul>" if punkte else ""}</div></li>'
+appw_page('ueber-mich.html','Über mich',
+ 'Patrick Mack, Ingenieur (M. Eng.) aus Landshut: Werdegang, Erfahrung und Kenntnisse des Entwicklers hinter Familiendashboard und Appwerkstatt.',
+ 'Über-mich-Seite von Patrick Mack, dem Entwickler hinter Familiendashboard und Appwerkstatt: Kurzvorstellung, beruflicher Werdegang als Ingenieur in der Fahrzeugentwicklung, Studium an der HAW Landshut, Auslandssemester in Mexiko, Engagement in der Formula Student sowie Kenntnisse in Programmiersprachen und Fremdsprachen.',
+ f'''<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>Über mich</h1>
+      <p class="lead">Ich bin Patrick Mack, Ingenieur (Master of Engineering) aus Landshut. Hauptberuflich entwickle ich als Spezialist Entwicklung bei der BMW Group das Bordnetz von Fahrzeugen und plane das Budget meiner Abteilung. In meiner Freizeit baue ich Software, die den Alltag leichter macht. Angefangen hat es mit dem Familiendashboard für meine eigene Familie.</p>
+      {checks(['Strukturiert wie in der Fahrzeugentwicklung: klare Anforderungen, saubere Umsetzung, gründlich getestet','Erfahrung in Budget- und Investitionsplanung, die in die Budgetplanung der App eingeflossen ist','Programmierung in Python, C und Visual Basic, dazu Web-Apps und 3D-Druck'])}
+    </div>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap narrow">
+    <h2>Beruflicher Werdegang</h2>
+    <ol class="tl">
+      {station('seit 06/2019','Spezialist Entwicklung, BMW Group','Forschungs- und Innovationszentrum (FIZ), München',['Teamleiter für die geometrische Gestaltung und Integration des Bordnetzes','Bis 12/2021 für die Frontantriebsarchitektur, seit 01/2022 für die Neue Klasse','08/2022 bis 12/2024 Lead-Teamleitung für das Niedervolt-Bordnetz','Seit 01/2025 Budgetplanung und Periodensteuerung der Abteilung'])}
+      {station('01/2019 – 05/2019','Masterarbeit, BMW Group','München',['Virtuelle Absicherung des Bordnetzes','Test und Validierung neuer Simulationsmethoden'])}
+      {station('01/2018 – 12/2018','Werkstudent, BMW M GmbH','Garching',['Planung und Steuerung des Fahrzeugmusterbaus','Budget- und Investitionsplanung'])}
+      {station('08/2017 – 12/2017','Bachelorarbeit, BMW M GmbH','Garching',['Analyse präventiver Qualitätsmethoden','Weiterentwicklung des Lastenheftprozesses'])}
+      {station('09/2016 – 02/2017','Praxissemester, BMW Group','Dingolfing',['Produkt- und Prozessplanung im Karosseriebau'])}
+      {station('10/2015 – 03/2018','Tutor „Elektronik und Messtechnik“','HAW Landshut',['Vorlesungsinhalte vertiefen, erklären und präsentieren'])}
+      {station('07/2010 – 05/2012','Transportsoldat','Bundeswehr',[])}
+    </ol>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap narrow">
+    <h2>Studium</h2>
+    <ol class="tl">
+      {station('03/2018 – 05/2019','Master of Engineering, Bordnetzentwicklung','HAW Landshut, Note 1,4',[])}
+      {station('08/2014 – 03/2018','Bachelor of Engineering, Automobilwirtschaft und -technik','HAW Landshut, Note 1,2',[])}
+      {station('08/2014 – 01/2015','Auslandssemester','Universidad Popular Autónoma del Estado de Puebla (UPAEP), Mexiko',[])}
+      {station('2016 – 2018','Vorstandsvorsitzender, LA eRacing e.V.','Studentischer Motorsportverein der Formula Student',['Jedes Jahr Konstruktion und Bau eines elektrischen Rennwagens'])}
+    </ol>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap narrow">
+    <h2>Kenntnisse</h2>
+    <div class="facts">
+      <div><span>Programmiersprachen</span><b>Python, C, Visual Basic</b></div>
+      <div><span>Sprachen</span><b>Deutsch, Englisch (B2), Spanisch (B2), Latinum</b></div>
+      <div><span>Schwerpunkte</span><b>Bordnetzentwicklung, Projekt- und Budgetsteuerung, Web-Apps, 3D-Druck</b></div>
+    </div>
+    <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:28px"><a class="btn" href="produkte.html#anfrage-produkt">Projekt anfragen</a><a class="btn sec" href="index.html">Zum Familiendashboard</a></div>
+  </div>
+</section>''')

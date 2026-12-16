@@ -289,3 +289,19 @@ select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
 .menu .menu-group[open]>summary::after{content:"";transform:rotate(-135deg) translateY(-2px)}
 .menu-sub{display:grid;gap:2px;margin:2px 0 4px 12px;padding-left:8px;border-left:2px solid var(--line)}
 .menu-sub a{min-height:40px;padding:8px 12px;font-size:15px}
+/* Über mich: Zeitleiste und Kenntnisse */
+.tl{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:0}
+.tl-item{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;padding:0 0 26px;position:relative}
+.tl-item::before{content:"";position:absolute;left:162px;top:8px;bottom:-8px;width:2px;background:var(--line)}
+.tl-item:last-child::before{display:none}
+.tl-zeit{color:var(--quiet);font-size:14px;font-weight:600;padding-top:3px;text-align:right}
+.tl-body{position:relative;padding-left:22px}
+.tl-body::before{content:"";position:absolute;left:-14px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--grad);box-shadow:0 0 0 4px var(--bg,#0a0e1a)}
+.tl-body h3{margin:0;font-size:18px}
+.tl-ort{margin:2px 0 0;color:var(--quiet);font-size:15px}
+.tl-body ul{margin:8px 0 0;padding-left:18px;color:#cfd6e6;font-size:15px}
+.tl-body li{margin:3px 0}
+.facts{display:grid;gap:12px;margin-top:20px}
+.facts div{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 20px}
+.facts span{color:var(--quiet);font-size:14px;font-weight:600}
+@media(max-width:600px){.tl-item{grid-template-columns:1fr;gap:4px;padding-left:24px}.tl-item::before{left:6px;top:10px}.tl-zeit{text-align:left}.tl-body{padding-left:0}.tl-body::before{left:-24px;top:-22px}.facts div{grid-template-columns:1fr;gap:4px}}
