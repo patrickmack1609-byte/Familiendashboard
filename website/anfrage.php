@@ -65,7 +65,7 @@ $kopf = [
   'Content-Transfer-Encoding: 8bit',
 ];
 $betreff = '=?UTF-8?B?' . base64_encode('Anfrage Familiendashboard: ' . $name) . '?=';
-if (!mail($cfg['empfaenger'], $betreff, $text, implode("\r\n", $kopf))) antwort(500, ['ok' => false, 'fehler' => 'Versand fehlgeschlagen']);
+if (!mail($cfg['empfaenger'], $betreff, $text, implode("\r\n", $kopf), '-f' . $cfg['absender'])) antwort(500, ['ok' => false, 'fehler' => 'Versand fehlgeschlagen']);
 
 $zeiten[] = time();
 @file_put_contents($sperrDatei, implode("\n", $zeiten));
