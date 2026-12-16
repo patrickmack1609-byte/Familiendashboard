@@ -281,3 +281,11 @@ select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
 .ptab td:not(:first-child),.ptab th:not(:first-child){text-align:right;font-weight:600}
 .ptab tr:last-child td{border-bottom:0}
 @media(max-width:900px){.stl{grid-template-columns:1fr}}
+/* Menü: Familiendashboard als aufklappbare Gruppe */
+.menu-group{border:0}
+.menu .menu-group>summary{list-style:none;width:auto;height:auto;border:0;background:none;gap:8px;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:12px;font-size:16px;font-weight:600;min-height:44px}
+.menu .menu-group>summary:hover{background:rgb(255 255 255 / .06)}
+.menu .menu-group>summary::after{content:"";width:8px;height:8px;border:solid var(--quiet);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.menu .menu-group[open]>summary::after{content:"";transform:rotate(-135deg) translateY(-2px)}
+.menu-sub{display:grid;gap:2px;margin:2px 0 4px 12px;padding-left:8px;border-left:2px solid var(--line)}
+.menu-sub a{min-height:40px;padding:8px 12px;font-size:15px}

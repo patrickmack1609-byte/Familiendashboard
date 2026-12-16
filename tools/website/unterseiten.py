@@ -1,12 +1,15 @@
 import re
 TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
-MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
+FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#konfigurator','Paket zusammenstellen')]
+OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
 def menu(cur):
-    links=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[:6])
-    links+='<hr>'+''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[6:])
+    cl=lambda h:' aria-current="page"' if h==cur else ''
+    fam=''.join(f'<a href="{h}"{cl(h)}>{t}</a>' for h,t in FAMILY_ITEMS)
+    oth=''.join(f'<a href="{h}"{cl(h)}>{t}</a>' for h,t in OTHER_ITEMS)
+    is_fam=cur not in [h for h,_ in OTHER_ITEMS]
     return f'''<details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
-      <div class="menu-panel" role="navigation" aria-label="Menü">{links}</div>
+      <div class="menu-panel" role="navigation" aria-label="Menü"><details class="menu-group"{' open' if is_fam else ''}><summary>Familiendashboard</summary><div class="menu-sub">{fam}</div></details><hr>{oth}</div>
     </details>'''
 def header(cur, tabs_on=True, brand=('index.html','Familiendashboard')):
     tabs=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in TABS)
