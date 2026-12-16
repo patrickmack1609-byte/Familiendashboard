@@ -305,7 +305,7 @@ html=f'''<!DOCTYPE html>
   </div>
 </section>
 </main>
-{FOOTER}
+{FOOTER.replace('© 2026 Familiendashboard','© 2026 Appwerkstatt')}
 {VIDJS}
 {PRODUKTE_JS}
 </body>
