@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 // Preise je kg (Patrick, 16.12.2026) nach Material und Anzahl Farben
 const PREIS = { PLA: [50, 100, 150, 250], PETG: [70, 150, 200, 350] };
 const DICHTE = { PLA: 1.24, PETG: 1.27 };      // g/cm³
+const VERSAND = 6.19;                           // € Verpackung und Versand je Sendung
 const WAND = 1.2;                               // mm Außenhaut (Wände, Boden, Deckel)
 const FARBE = { PLA: '#7b7cf7', PETG: '#3aa0ff' };
 
@@ -71,13 +72,14 @@ function rechnen() {
   $('stl-mass').textContent = `${zahl(daten.x, 1)} × ${zahl(daten.y, 1)} × ${zahl(daten.z, 1)} mm`;
   $('stl-vol').textContent = `${zahl(daten.vol / 1000, 1)} cm³`;
   $('stl-gew').textContent = `ca. ${zahl(gramm)} g`;
-  $('stl-preis').textContent = `ca. ${eur(preis)}`;
+  $('stl-druck').textContent = `ca. ${eur(preis)}`;
+  $('stl-preis').textContent = `ca. ${eur(preis + VERSAND)}`;
   $('stl-satz').textContent = `${eur(PREIS[mat][farben - 1])} je kg (${mat}, ${farben === 1 ? 'einfarbig' : farben + '-farbig'})`;
   const warn = Math.max(daten.x, daten.y, daten.z);
   $('stl-hinweis').textContent = warn < 3 ? 'Das Modell ist sehr klein. Ist es vielleicht in Zentimetern oder Metern gespeichert? Wir rechnen in Millimetern.'
     : warn > 350 ? 'Das Modell ist größer als 35 cm. Wir drucken es dann in Teilen, bitte fragen Sie an.' : '';
   const t = $('d-text');
-  if (t && !t.dataset.selbst) t.value = `Datei: ${daten.name}\nGröße: ${$('stl-mass').textContent}\nMaterial: ${mat}, ${farben === 1 ? 'einfarbig' : farben + '-farbig'}, Füllung ${Math.round(fuell * 100)} %\nGeschätztes Gewicht: ${$('stl-gew').textContent}\nRichtpreis: ${$('stl-preis').textContent}\n\nWünsche (Farben, Stückzahl, Termin):\n`;
+  if (t && !t.dataset.selbst) t.value = `Datei: ${daten.name}\nGröße: ${$('stl-mass').textContent}\nMaterial: ${mat}, ${farben === 1 ? 'einfarbig' : farben + '-farbig'}, Füllung ${Math.round(fuell * 100)} %\nGeschätztes Gewicht: ${$('stl-gew').textContent}\nDruck: ${$('stl-druck').textContent}\nVerpackung und Versand: ${eur(VERSAND)}\nRichtpreis gesamt: ${$('stl-preis').textContent}\n\nWünsche (Farben, Stückzahl, Termin):\n`;
 }
 
 function laden(file) {
