@@ -20,7 +20,7 @@ VIDJS='''<script>
 {const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>'''
 def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
-LBL={'kueche':'Küchendisplay · Rundgang','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Handy · Rundgang',
+LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Handy · Rundgang',
  'kueche-tag':'Küchendisplay · Tagesansicht','kueche-monat':'Küchendisplay · Monatsansicht','kueche-woche':'Küchendisplay · Wochenansicht','kueche-essen':'Küchendisplay · Essensplan','kueche-einkauf':'Küchendisplay · Einkaufsliste',
  'p-kalender':'Eltern-Handy · Kalender','p-wuensche':'Eltern-Handy · Wünsche der Kinder','p-listen':'Eltern-Handy · Listen und Vorlagen','p-einkauf':'Eltern-Handy · Einkaufsliste','p-budget':'Eltern-Handy · Ausgaben',
  'p-ausgaben-steuer':'Eltern-Handy · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Handy · Belegordner Steuererklärung','p-bp-monat':'Eltern-Handy · Budgetplanung Monat','p-bp-kredite':'Eltern-Handy · Budgetplanung Kredite',

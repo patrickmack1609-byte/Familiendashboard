@@ -206,3 +206,6 @@ footer a{color:var(--quiet)}
 .sub-hero .shot-fig,.row .pic .shot-fig{text-align:center}
 .shot-fig .dev,.shot-fig .chart{text-align:left}
 .gallery figcaption b{color:var(--ink)}
+.wallband .wrap{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,4vw,56px);align-items:center}
+.wallpic img{width:100%;height:auto;border-radius:22px;box-shadow:0 24px 60px rgb(0 0 0 / .5)}
+@media(max-width:900px){.wallband .wrap{grid-template-columns:1fr}}
