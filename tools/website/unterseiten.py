@@ -20,10 +20,10 @@ VIDJS='''<script>
 {const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
 </script>'''
 def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
-LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Handy · Rundgang',
+LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Smartphone · Rundgang',
  'kueche-tag':'Küchendisplay · Tagesansicht','kueche-monat':'Küchendisplay · Monatsansicht','kueche-woche':'Küchendisplay · Wochenansicht','kueche-essen':'Küchendisplay · Essensplan','kueche-einkauf':'Küchendisplay · Einkaufsliste',
- 'p-kalender':'Eltern-Handy · Kalender','p-wuensche':'Eltern-Handy · Wünsche der Kinder','p-listen':'Eltern-Handy · Listen und Vorlagen','p-einkauf':'Eltern-Handy · Einkaufsliste','p-budget':'Eltern-Handy · Ausgaben',
- 'p-ausgaben-steuer':'Eltern-Handy · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Handy · Belegordner Steuererklärung','p-bp-monat':'Eltern-Handy · Budgetplanung Monat','p-bp-kredite':'Eltern-Handy · Budgetplanung Kredite',
+ 'p-kalender':'Eltern-Smartphone · Kalender','p-wuensche':'Eltern-Smartphone · Wünsche der Kinder','p-listen':'Eltern-Smartphone · Listen und Vorlagen','p-einkauf':'Eltern-Smartphone · Einkaufsliste','p-budget':'Eltern-Smartphone · Ausgaben',
+ 'p-ausgaben-steuer':'Eltern-Smartphone · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Smartphone · Belegordner Steuererklärung','p-bp-monat':'Eltern-Smartphone · Budgetplanung Monat','p-bp-kredite':'Eltern-Smartphone · Budgetplanung Kredite',
  'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise'}
 def vid(name,cls,alt):
     return L(LBL.get(name),_vid(name,cls,alt))
@@ -92,23 +92,23 @@ def page(fn,title,desc,search,hero_h,hero_p,hero_items,hero_media,body):
 DEMO='<p class="demo">Alle Bilder und Videos zeigen Demodaten.</p>'
 
 page('kalender.html','Kalender','Der Familienkalender des Familiendashboards: Wochenansicht an der Küchenwand, Zusatzinfos für Eltern, Bilder für Kinder, Google-Kalender und Erinnerungen.',
- 'Unterseite der Familiendashboard-Verkaufsseite zum Familienkalender. Zeigt Küchendisplay mit Tag, Woche und Monat, Eltern-Kalender am Handy, Kinder-Ansicht in Bildern sowie Erinnerungen und Google-Kalender-Anbindung, mit Video und Bildschirmfotos aus Demodaten.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zum Familienkalender. Zeigt Küchendisplay mit Tag, Woche und Monat, Eltern-Kalender am Smartphone, Kinder-Ansicht in Bildern sowie Erinnerungen und Google-Kalender-Anbindung, mit Video und Bildschirmfotos aus Demodaten.',
  'Ein Kalender für die ganze Familie',
- 'Alle Termine an einem Ort: an der Küchenwand für alle sichtbar, am Handy mit allen Details für die Eltern und in großen Bildern für die Kinder.',
- ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Handy mit „Mitnehmen“-Hinweis'],
+ 'Alle Termine an einem Ort: an der Küchenwand für alle sichtbar, am Smartphone mit allen Details für die Eltern und in großen Bildern für die Kinder.',
+ ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Smartphone mit „Mitnehmen“-Hinweis'],
  vid('kueche','dp','Video: Küchendisplay mit Wochen-, Tages- und Monatsansicht, Einkaufsliste und Essensplan'),
  f'''<section class="band">
   <div class="wrap">
     {row('Die Woche hängt an der Wand','Das Küchendisplay zeigt die Familienwoche als Zeitleiste. Mit einem Tipp wechselt ihr zu Tag oder Monat, und neue Termine legt ihr direkt am Display an.',
       ['Woche als Grundansicht, Tage einzeln scrollbar','Tagesansicht mit Homeoffice und Essen des Tages','Monatsansicht mit erstem Termin und „+ weitere“','Geburtstage golden mit Alter, jedes Jahr automatisch'],
       '<div style="display:grid;gap:16px">'+dp('kueche-tag','Tagesansicht am Küchendisplay mit Zeitleiste, Homeoffice und Essen')+dp('kueche-monat','Monatsansicht am Küchendisplay')+'</div>')}
-    {row('Am Handy mit allen Details','Eltern sehen zu jedem Termin, was mit muss, wer dabei ist und wo es stattfindet. Wer an welchem Tag im Homeoffice ist, steht gleich darüber.',
+    {row('Am Smartphone mit allen Details','Eltern sehen zu jedem Termin, was mit muss, wer dabei ist und wo es stattfindet. Wer an welchem Tag im Homeoffice ist, steht gleich darüber.',
       ['Zusatzinfos wie „Brotdose und Wechselsachen“','Homeoffice je Elternteil und Wochentag','Termine antippen zum Bearbeiten, Serien einzeln oder ganz','Neue Termine landen in eurem Google-Kalender'],
-      ph('p-kalender','Eltern-Kalender am Handy mit Homeoffice und Terminen'),True)}
+      ph('p-kalender','Eltern-Kalender am Smartphone mit Homeoffice und Terminen'),True)}
     {row('Kinder sehen ihren Tag in Bildern','Ohne lesen zu können, wissen die Kinder, was heute und morgen ansteht. Jeder Termin hat ein großes Bild und eine Uhr, und auf Wunsch liest die App ihn vor.',
       ['Heute und morgen auf einen Blick','Uhr statt Uhrzeit-Text','Auch das Essen von heute und morgen als Bild'],
       tb('kind-heute','Kinder-Ansicht mit Kita und Schwimmkurs als große Bilder'))}
-    {row('Erinnert, bevor es zu spät ist','Jeder Elternteil stellt für jeden Termin selbst ein, wie lange vorher das Handy erinnern soll. Die Mitteilung zeigt groß, was mitgenommen werden muss.',
+    {row('Erinnert, bevor es zu spät ist','Jeder Elternteil stellt für jeden Termin selbst ein, wie lange vorher das Smartphone erinnern soll. Die Mitteilung zeigt groß, was mitgenommen werden muss.',
       ['Vorlaufzeit frei wählbar, je Termin und Person','„MITNEHMEN: Badesachen, Handtuch“ groß in der Mitteilung','Arbeitstermine aus Outlook per Weiterleitung','Termine per Alexa abfragen und anlegen'],
       dp('kueche-woche','Wochenansicht am Küchendisplay mit Terminen und Essen'),True)}
     {DEMO}
@@ -127,27 +127,27 @@ page('wuensche.html','Wünsche','Kinder-Wünsche im Familiendashboard: Kinder w�
       ['Lieblingssachen als Favoriten ganz vorn, gelernt aus euren Einkäufen','Zeitpunkt als Bild: heute, morgen, Wochenende, bald','Das Kind sieht, ob der Wunsch noch wartet oder erfüllt wird'],
       tb('kind-wunsch','Auswahl zum Einkaufen mit Bildern von Obst, Milch und Süßem'))}
     {row('Eltern entscheiden mit einem Tipp','Neue Wünsche erscheinen bei beiden Eltern als Mitteilung und im Menü. Ein Ja trägt den Wunsch gleich richtig ein, ein Nein beendet ihn freundlich.',
-      ['Einkauf: Ja setzt ihn auf die Einkaufsliste','Unternehmung: Ja trägt einen Termin in den Kalender ein','Essen: Ja plant es in den Essensplan ein, mittags oder abends','Mitteilungen aufs Handy, auf Android und iPhone'],
+      ['Einkauf: Ja setzt ihn auf die Einkaufsliste','Unternehmung: Ja trägt einen Termin in den Kalender ein','Essen: Ja plant es in den Essensplan ein, mittags oder abends','Mitteilungen aufs Smartphone, auf Android und iPhone'],
       ph('p-wuensche','Wünsche der Kinder in der Eltern-Ansicht mit Ja und Nein'),True)}
     {DEMO}
   </div>
 </section>''')
 
-page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essensplan im Familiendashboard, befüllbar am Handy, am Küchendisplay und per Alexa.',
- 'Unterseite der Familiendashboard-Verkaufsseite zu Listen und Essensplan. Zeigt Einkaufsliste, Packlisten-Vorlagen und den Wochen-Essensplan am Handy und am Küchendisplay, mit Bildschirmfotos aus Demodaten.',
+page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essensplan im Familiendashboard, befüllbar am Smartphone, am Küchendisplay und per Alexa.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zu Listen und Essensplan. Zeigt Einkaufsliste, Packlisten-Vorlagen und den Wochen-Essensplan am Smartphone und am Küchendisplay, mit Bildschirmfotos aus Demodaten.',
  'Listen, die alle füllen können',
- 'Die Einkaufsliste, Packlisten und euer Essensplan liegen an einem Ort. Eltern ergänzen sie am Handy, alle anderen an der Küchenwand oder per Sprache.',
+ 'Die Einkaufsliste, Packlisten und euer Essensplan liegen an einem Ort. Eltern ergänzen sie am Smartphone, alle anderen an der Küchenwand oder per Sprache.',
  ['Einkaufsliste mit Vorschlägen aus euren Einkäufen','Eigene Listen und Vorlagen, z. B. für den Urlaub','Essensplan für Mittag und Abend'],
- ph('p-einkauf','Einkaufsliste am Handy mit offenen Einträgen'),
+ ph('p-einkauf','Einkaufsliste am Smartphone mit offenen Einträgen'),
  f'''<section class="band">
   <div class="wrap">
-    {row('Einkaufen ohne Zettel','Wer etwas braucht, schreibt es auf, egal wo: am Handy, am Küchendisplay oder per Alexa. Im Laden hakt ihr ab, und alle sehen sofort, was noch fehlt.',
+    {row('Einkaufen ohne Zettel','Wer etwas braucht, schreibt es auf, egal wo: am Smartphone, am Küchendisplay oder per Alexa. Im Laden hakt ihr ab, und alle sehen sofort, was noch fehlt.',
       ['„Alexa, sag Familienplaner: Milch auf die Einkaufsliste“','Vorschläge aus euren Kassenbons, was ihr oft kauft','Wünsche der Kinder landen nach eurem Ja direkt hier','Am Küchendisplay per Touch mit Bildschirmtastatur'],
       dp('kueche-einkauf','Küchendisplay mit geöffneter Einkaufsliste und Schnellauswahl'))}
     {row('Eigene Listen und Vorlagen','Für alles, was immer wieder kommt: Packliste Urlaub, Schwimmtasche, Geburtstagsfeier. Aus einer Vorlage wird mit einem Tipp eine neue Liste.',
       ['Beliebig viele Listen mit eigenem Symbol','Vorlagen mit einem Tipp wiederverwenden','Haken zurücksetzen für die nächste Runde'],
-      ph('p-listen','Listen und Vorlagen am Handy'),True)}
-    {row('Was gibt es diese Woche?','Der Essensplan zeigt Mittag und Abend für die ganze Woche, am Handy und als eigene Ansicht an der Küchenwand. Die Kinder sehen heute und morgen als Bilder.',
+      ph('p-listen','Listen und Vorlagen am Smartphone'),True)}
+    {row('Was gibt es diese Woche?','Der Essensplan zeigt Mittag und Abend für die ganze Woche, am Smartphone und als eigene Ansicht an der Küchenwand. Die Kinder sehen heute und morgen als Bilder.',
       ['Vorschläge aus eurer Rezeptsammlung, die ihr oft kocht','Essenswünsche der Kinder mit einem Ja eingeplant','Per Alexa eintragen und vorlesen lassen'],
       '<div class="duo pic" style="display:grid;gap:16px">'+dp('kueche-essen','Essensplan der Woche am Küchendisplay')+'</div>')}
     {DEMO}
@@ -159,7 +159,7 @@ page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Ka
  'Ausgaben im Blick, Belege im Ordner',
  'Kassenzettel fotografieren, Betrag wird erkannt, fertig. Jeder Beleg landet als PDF in eurem Archiv, und alles für die Steuererklärung liegt schon im richtigen Ordner.',
  ['Kategorien mit Monatslimit und Fortschrittsbalken','Texterkennung direkt im Browser, ohne fremden Dienst','Haken „Steuererklärung“ sortiert den Beleg ein'],
- ph('p-budget','Ausgaben am Handy mit Kategorien und Monatslimits'),
+ ph('p-budget','Ausgaben am Smartphone mit Kategorien und Monatslimits'),
  f'''<section class="band">
   <div class="wrap">
     {row('Foto machen, Betrag steht da','Die Kamera öffnet sich direkt in der App. Das Foto wird aufs Blatt zugeschnitten und entschattet, Geschäft, Datum und Betrag werden erkannt und vorgeschlagen. Ihr bestätigt nur noch.',
@@ -169,7 +169,7 @@ page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Ka
       ['Ordner „Steuererklärung / 2026“ mit Summe aller Belege','Dateinamen wie 2026-12-05_Drogerie_01.pdf','Fotos werden als PDF gespeichert','10 Jahre aufbewahrt, danach automatisch gelöscht'],
       ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'),True)}
     {row('Auch an der Küchenwand, aber geschützt','Ausgaben und Budget gibt es am Küchendisplay nur nach der Eltern-PIN. Nach zwei Minuten ohne Berührung sperrt sich der Bereich von selbst.',
-      ['Eltern-PIN an der Küche, am Handy Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Belege sichern sich nachts auf euren Server zu Hause'],
+      ['Eltern-PIN an der Küche, am Smartphone Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Belege sichern sich nachts auf euren Server zu Hause'],
       dp('kueche-woche','Küchendisplay'))}
     {DEMO}
   </div>
@@ -180,11 +180,11 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
  'Das ganze Familienbudget in Grafiken',
  'Die Budgetplanung rechnet aus euren Einnahmen, Fixkosten, Krediten und erfassten Ausgaben, wo ihr steht und wohin es geht. Jeden Monat, jedes Jahr und fünf Jahre voraus.',
  ['Monat, Jahr, Analysen, Fixkosten, Einnahmen, Kredite','Gehaltsnachweise per Mail, PDF oder Foto auslesen','Monats- und Jahresabschluss automatisch als Excel'],
- vid('eltern','ph','Video: Eltern-App am Handy mit Kalender, Wünschen, Listen, Ausgaben und Budgetplanung'),
+ vid('eltern','ph','Video: Eltern-App am Smartphone mit Kalender, Wünschen, Listen, Ausgaben und Budgetplanung'),
  f'''<section class="band">
   <div class="wrap">
     <h2>Grafiken, die sofort zeigen, wo ihr steht</h2>
-    <p class="lead">Jede Grafik lässt sich antippen und auf Wunsch als Tabelle aufklappen. Alles passt aufs Handy, ohne seitliches Scrollen.</p>
+    <p class="lead">Jede Grafik lässt sich antippen und auf Wunsch als Tabelle aufklappen. Alles passt aufs Smartphone, ohne seitliches Scrollen.</p>
     <div class="charts">
       <figure>{chart('bp-ein-aus','Säulengrafik Einnahmen und Ausgaben je Monat',1100,449)}<figcaption><b>Einnahmen und Ausgaben je Monat</b>Zwölf Monate nebeneinander, Ausreißer wie Urlaubsgeld oder Weihnachten erkennt ihr sofort.</figcaption></figure>
       <figure>{chart('bp-fixtrend','Liniengrafik Entwicklung der Fixkosten mit gestrichelter Hochrechnung',1100,509)}<figcaption><b>Entwicklung der Fixkosten</b>Seit Start der App bis heute, danach gestrichelt hochgerechnet: Kredite laufen aus, Verträge ändern sich, ihr seht, wann es leichter wird.</figcaption></figure>
