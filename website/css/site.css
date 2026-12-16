@@ -245,3 +245,39 @@ footer a{color:var(--quiet)}
 .opt .eg{grid-column:2/4;margin:0;font-size:14px;color:var(--quiet)}
 .indik{font-size:14px;color:var(--quiet);border-left:3px solid #7b7cf7;padding:4px 0 4px 12px;margin:12px 0 0}
 @media(max-width:480px){.sizes,.opt .eg{grid-column:1/3}}
+/* Appwerkstatt: im Aufbau, 3D-Druck */
+.prod-link{display:block;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+.prod-link:hover{border-color:#7b7cf7;transform:translateY(-2px)}
+.prod-link h3::after{content:" →"}
+.soon .wrap{text-align:center}
+.soon-big{font-size:clamp(30px,5.4vw,60px);font-weight:800;line-height:1.1;margin:0 auto;max-width:16em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;border:2px dashed #4a5578;border-radius:28px;padding:clamp(28px,5vw,56px) clamp(18px,4vw,40px)}
+select{font:16px Poppins,system-ui,sans-serif;color:var(--ink);background:#0b0f1d;border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-height:48px;width:100%}
+select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
+.stl{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;margin-top:22px;align-items:start}
+.stl-view{position:relative;aspect-ratio:4/3;border-radius:24px;overflow:hidden;border:1px solid var(--line);background:#0b0f1d}
+.stl-view canvas{display:block;width:100%;height:100%;touch-action:none}
+.stl-view.drag{outline:3px dashed #7b7cf7;outline-offset:-10px}
+.stl-drop{position:absolute;inset:0;display:grid;place-items:center;text-align:center;cursor:pointer;color:var(--quiet);font-weight:400;font-size:16px;padding:20px}
+.stl-drop span{border:2px dashed #4a5578;border-radius:20px;padding:28px 26px;background:rgb(11 15 29 / .8)}
+.stl-drop b{display:block;color:var(--ink);font-size:18px;margin-bottom:4px}
+.stl-drop input{position:absolute;width:1px;height:1px;opacity:0}
+.stl-drop:focus-within span{outline:3px solid #9cc8ff;outline-offset:2px}
+.stl-view.loaded .stl-drop{inset:auto 12px 12px auto;display:block;padding:0}
+.stl-view.loaded .stl-drop span{display:block;padding:8px 16px;border-radius:99px;border-width:1px;font-size:14px}
+.stl-view.loaded .stl-drop b{display:inline;font-size:14px;margin:0}
+.stl-view.loaded .stl-drop span{font-size:0}
+.stl-view.loaded .stl-drop b{font-size:14px}
+.stl-view.loaded .stl-drop b::after{content:" (andere Datei)";font-weight:400;color:var(--quiet)}
+.stl-tip{position:absolute;left:14px;top:10px;margin:0;font-size:13px;color:var(--quiet);display:none}
+.stl-view.loaded .stl-tip{display:block}
+.stl-sum{display:grid;gap:12px}
+.stl-sum h3{margin:0;overflow-wrap:anywhere}
+.stl-sum .lines{margin:0}
+#stl-fehler:empty,#stl-hinweis:empty{display:none}
+.ptab-wrap{overflow-x:auto;margin-top:18px}
+.ptab{border-collapse:separate;border-spacing:0;min-width:320px;width:100%;max-width:560px;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.ptab th,.ptab td{padding:12px 18px;text-align:left;border-bottom:1px solid var(--line)}
+.ptab th{color:var(--quiet);font-weight:600;font-size:14px}
+.ptab td:not(:first-child),.ptab th:not(:first-child){text-align:right;font-weight:600}
+.ptab tr:last-child td{border-bottom:0}
+@media(max-width:900px){.stl{grid-template-columns:1fr}}

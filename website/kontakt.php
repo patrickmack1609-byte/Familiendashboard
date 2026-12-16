@@ -1,5 +1,5 @@
 <?php
-// Nimmt individuelle Anfragen von der Seite „Weitere Produkte“ entgegen und schickt sie per E-Mail.
+// Nimmt Anfragen von „Weitere Produkte“ und „3D-Druck“ (art=druck) entgegen und schickt sie per E-Mail.
 // Gleiche Einstellungen wie anfrage.php (config.php, siehe config.beispiel.php).
 declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
@@ -29,7 +29,8 @@ if ($name === '' || !filter_var($mail, FILTER_VALIDATE_EMAIL)) antwort(422, ['ok
 if ($nachricht === '') antwort(422, ['ok' => false, 'fehler' => 'Anfrage fehlt']);
 if (($_POST['datenschutz'] ?? '') === '') antwort(422, ['ok' => false, 'fehler' => 'Zustimmung fehlt']);
 
-$text = "Neue individuelle Anfrage (Weitere Produkte)\n\n"
+$druck = ($_POST['art'] ?? '') === 'druck';
+$text = ($druck ? "Neue Anfrage 3D-Druck\n\n" : "Neue individuelle Anfrage (Weitere Produkte)\n\n")
   . "Name: $name\nE-Mail: $mail\nFirma: " . $feld('firma', 160) . "\nTelefon: " . $feld('telefon', 40) . "\n\n"
   . "Anfrage:\n$nachricht\n";
 
@@ -39,7 +40,7 @@ $kopf = [
   'Content-Type: text/plain; charset=UTF-8',
   'Content-Transfer-Encoding: 8bit',
 ];
-$betreff = '=?UTF-8?B?' . base64_encode('Individuelle App-Anfrage: ' . $name) . '?=';
+$betreff = '=?UTF-8?B?' . base64_encode(($druck ? '3D-Druck-Anfrage: ' : 'Individuelle App-Anfrage: ') . $name) . '?=';
 if (!mail($cfg['empfaenger'], $betreff, $text, implode("\r\n", $kopf))) antwort(500, ['ok' => false, 'fehler' => 'Versand fehlgeschlagen']);
 
 $zeiten[] = time();

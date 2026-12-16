@@ -1,7 +1,7 @@
 import re
 TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
-MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Produkte')]
+MENU_ITEMS=TABS+[('index.html#konfigurator','Paket zusammenstellen'),('produkte.html','Weitere Produkte'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten')]
 def menu(cur):
     links=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[:6])
     links+='<hr>'+''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in MENU_ITEMS[6:])
@@ -283,6 +283,15 @@ html=f'''<!DOCTYPE html>
     </div>
   </div>
 </section>
+<section class="band">
+  <div class="wrap">
+    <h2>Außerdem von der Appwerkstatt</h2>
+    <div class="prods">
+      <a class="prod prod-link" href="3d-druck.html"><span class="prod-ic" aria-hidden="true">🖨️</span><h3>3D-Druck</h3><p>Ihre Modelle in PLA oder PETG, bis zu vierfarbig. STL-Datei öffnen, Gewicht und Richtpreis sofort sehen.</p></a>
+      <a class="prod prod-link" href="ortung.html"><span class="prod-ic" aria-hidden="true">📍</span><h3>Tag-Halsketten für Kinder</h3><p>Ortung der Kinder auf Weihnachtsmarkt, Volksfest und anderen Großveranstaltungen. In Kürze verfügbar.</p></a>
+    </div>
+  </div>
+</section>
 <section class="band" id="anfrage-produkt">
   <div class="wrap narrow">
     <h2>Ihre individuelle Anfrage</h2>
@@ -312,3 +321,159 @@ html=f'''<!DOCTYPE html>
 </html>
 '''
 open('produkte.html','w').write(html)
+
+# ---------- Appwerkstatt: Ortungs-Halsketten und 3D-Druck ----------
+APPW_FOOTER=FOOTER.replace('© 2026 Familiendashboard','© 2026 Appwerkstatt')
+def appw_page(fn,title,desc,search,main,extra=''):
+    html=f'''<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} · Appwerkstatt</title>
+<meta name="claude:search" content="{search}">
+<meta name="description" content="{desc}">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+{header(fn, tabs_on=False)}
+<main>
+{main}
+</main>
+{APPW_FOOTER}
+{VIDJS}
+{extra}
+</body>
+</html>
+'''
+    open(fn,'w').write(html)
+
+appw_page('ortung.html','Ortungs-Halsketten für Kinder',
+ 'Halsketten mit Ortungs-Tag für Kinder: auf Weihnachtsmarkt, Volksfest und anderen Großveranstaltungen sehen Eltern, wo ihr Kind ist. Bald verfügbar.',
+ 'Unterseite der Appwerkstatt: Tag-Halsketten für Kinder zur Ortung auf Großveranstaltungen wie Weihnachtsmarkt oder Volksfest. Kurze Beschreibung und großer Hinweis, dass die Seite im Aufbau ist.',
+ f'''<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>Tag-Halsketten für Kinder</h1>
+      <p class="lead">Auf dem Weihnachtsmarkt, dem Volksfest oder bei einem Stadtfest ist ein Kind schnell in der Menge verschwunden. Unsere Halsketten tragen einen kleinen Ortungs-Tag, so sehen Eltern auf dem Smartphone, wo ihr Kind gerade ist.</p>
+      {checks(['Leicht und kindgerecht, mit Sicherheitsverschluss','Ortung über das eigene Smartphone','Gemacht für Großveranstaltungen wie Weihnachtsmarkt und Volksfest'])}
+    </div>
+  </div>
+</section>
+<section class="band soon">
+  <div class="wrap">
+    <p class="soon-big">Seite im Aufbau, in Kürze verfügbar</p>
+    <p class="lead" style="margin:16px auto 0;text-align:center">Sie möchten informiert werden, sobald es losgeht? <a href="produkte.html#anfrage-produkt">Schreiben Sie uns</a>.</p>
+  </div>
+</section>''')
+
+DRUCK_JS='''<script type="module" src="js/stl-viewer.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const show=(cls,html)=>{$('d-msg').className='msg '+cls;$('d-msg').innerHTML=html};
+$('druck').addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  const f=ev.target;
+  if(!$('d-name').value.trim()){show('err','Bitte geben Sie Ihren Namen an.');$('d-name').focus();return}
+  if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test($('d-mail').value.trim())){show('err','Bitte geben Sie eine gültige E-Mail-Adresse an.');$('d-mail').focus();return}
+  if(!$('d-text').value.trim()){show('err','Bitte beschreiben Sie kurz, was gedruckt werden soll.');$('d-text').focus();return}
+  if(!$('d-ds').checked){show('err','Bitte stimmen Sie der Verarbeitung Ihrer Angaben zu.');$('d-ds').focus();return}
+  $('d-send').disabled=true;show('','Wird gesendet …');
+  try{
+    const r=await fetch(f.action,{method:'POST',body:new FormData(f),headers:{'Accept':'application/json'}});
+    const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.fehler||'Fehler');
+    show('ok','<b>Danke für Ihre Anfrage!</b> Wir melden uns per E-Mail. Die STL-Datei können Sie uns dann als Antwort schicken.');
+    f.reset();delete $('d-text').dataset.selbst;
+  }catch(e){
+    show('err','Die Anfrage konnte gerade nicht gesendet werden. Bitte versuchen Sie es später noch einmal oder schreiben Sie an <a href="mailto:anfragen@familie-mack.net">anfragen@familie-mack.net</a>.');
+  }finally{$('d-send').disabled=false}
+});
+}
+</script>'''
+appw_page('3d-druck.html','3D-Druck',
+ '3D-Druck in PLA oder PETG, ein- bis vierfarbig. STL-Datei im Browser ansehen, Gewicht und Richtpreis sofort berechnen und unverbindlich anfragen.',
+ 'Unterseite der Appwerkstatt zum 3D-Druck in PLA oder PETG. Enthält einen STL-Betrachter, der eine eigene STL-Datei im Browser anzeigt, das Materialgewicht schätzt und einen Richtpreis nach Material und Farbanzahl nennt, eine Preistabelle je kg, einen Link zur Modellsuche 3dsearch.net und ein Anfrageformular.',
+ f'''<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>3D-Druck nach Ihrer Vorlage</h1>
+      <p class="lead">Wir drucken Ihre Modelle in PLA oder PETG, auf Wunsch bis zu vierfarbig. Laden Sie Ihre STL-Datei unten in den Betrachter, dann sehen Sie sofort das Modell, das ungefähre Materialgewicht und einen Richtpreis.</p>
+      {checks(['PLA für Deko, Spielzeug und Prototypen','PETG für stabile, wärme- und wetterfestere Teile','Ein- bis vierfarbig gedruckt'])}
+      <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="#betrachter">STL-Datei ansehen</a><a class="btn sec" href="https://3dsearch.net/" target="_blank" rel="noopener">Modelle auf 3dsearch.net suchen ↗</a></div>
+    </div>
+  </div>
+</section>
+<section class="band alt" id="betrachter">
+  <div class="wrap">
+    <h2>STL-Betrachter und Preisrechner</h2>
+    <p class="lead">Die Datei wird nur in Ihrem Browser geöffnet und nicht hochgeladen.</p>
+    <div class="stl">
+      <div class="stl-view" id="stl-view">
+        <label class="stl-drop"><input type="file" id="stl-datei" accept=".stl,model/stl"><span><b>STL-Datei wählen</b> oder hierher ziehen</span></label>
+        <p class="stl-tip">Ziehen zum Drehen, Scrollen oder zwei Finger zum Zoomen</p>
+      </div>
+      <aside class="sum stl-sum" aria-live="polite">
+        <h3 id="stl-name">Noch keine Datei</h3>
+        <div class="two">
+          <label>Material<select id="stl-mat"><option value="PLA">PLA</option><option value="PETG">PETG</option></select></label>
+          <label>Farben<select id="stl-farben"><option value="1">einfarbig</option><option value="2">zweifarbig</option><option value="3">dreifarbig</option><option value="4">vierfarbig</option></select></label>
+        </div>
+        <label>Füllung<select id="stl-fuell"><option value="15">15 % (Standard)</option><option value="30">30 % (stabiler)</option><option value="100">100 % (massiv)</option></select></label>
+        <ul class="lines">
+          <li><span>Maße</span><span id="stl-mass">–</span></li>
+          <li><span>Volumen des Modells</span><span id="stl-vol">–</span></li>
+          <li><span>Materialgewicht</span><span id="stl-gew">–</span></li>
+        </ul>
+        <div class="total"><span>Richtpreis</span><strong id="stl-preis">–</strong></div>
+        <p class="note" id="stl-satz">Preis je kg nach Material und Farben</p>
+        <p class="note" id="stl-hinweis"></p>
+        <p class="msg err" id="stl-fehler" role="status" style="padding:0;background:none;border:0"></p>
+        <p class="indik"><b>Nur zur Orientierung:</b> Das Gewicht ist geschätzt (Außenhaut 1,2 mm plus Füllung, Maße in Millimetern). Der tatsächliche Preis hängt vom Modell ab und kann abweichen.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    <h2>Preise je Kilogramm</h2>
+    <div class="ptab-wrap"><table class="ptab">
+      <thead><tr><th>Farben</th><th>PLA</th><th>PETG</th></tr></thead>
+      <tbody>
+        <tr><td>einfarbig</td><td>50 €</td><td>70 €</td></tr>
+        <tr><td>zweifarbig</td><td>100 €</td><td>150 €</td></tr>
+        <tr><td>dreifarbig</td><td>150 €</td><td>200 €</td></tr>
+        <tr><td>vierfarbig</td><td>250 €</td><td>350 €</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note" style="margin-top:12px">Endpreise je Kilogramm verdrucktem Material. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    <h2>Noch kein Modell?</h2>
+    <p class="lead">Auf <a href="https://3dsearch.net/" target="_blank" rel="noopener">3dsearch.net</a> durchsuchen Sie viele Modell-Plattformen auf einmal. Laden Sie dort eine STL-Datei herunter und ziehen Sie sie oben in den Betrachter. Bitte achten Sie auf die Lizenz des Modells.</p>
+    <a class="btn" href="https://3dsearch.net/" target="_blank" rel="noopener">Zu 3dsearch.net ↗</a>
+  </div>
+</section>
+<section class="band" id="druck-anfrage">
+  <div class="wrap narrow">
+    <h2>Druck anfragen</h2>
+    <p class="lead">Ihre Auswahl aus dem Betrachter steht schon im Feld. Wir melden uns per E-Mail, die STL-Datei schicken Sie uns dann als Antwort.</p>
+    <form id="druck" class="card-form" action="kontakt.php" method="post" novalidate>
+      <input type="hidden" name="art" value="druck">
+      <div class="two">
+        <label>Name<input type="text" id="d-name" name="name" autocomplete="name" required></label>
+        <label>E-Mail<input type="email" id="d-mail" name="email" autocomplete="email" required></label>
+      </div>
+      <label>Telefon (optional)<input type="tel" id="d-tel" name="telefon" autocomplete="tel"></label>
+      <label>Ihre Anfrage<textarea id="d-text" name="nachricht" required rows="8" placeholder="Was soll gedruckt werden? Material, Farben, Stückzahl"></textarea></label>
+      <label class="hp" aria-hidden="true">Bitte leer lassen<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="d-ds" name="datenschutz" required><span>Ich bin einverstanden, dass meine Angaben zur Bearbeitung der Anfrage verwendet werden. Mehr in der <a href="datenschutz.html">Datenschutzerklärung</a>.</span></label>
+      <button class="btn" type="submit" id="d-send">Druck unverbindlich anfragen</button>
+      <div id="d-msg" role="status"></div>
+    </form>
+  </div>
+</section>''', DRUCK_JS)
