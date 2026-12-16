@@ -520,7 +520,7 @@ appw_page('ueber-mich.html','Über mich',
       {station('03/2018 – 05/2019','Master of Engineering, Bordnetzentwicklung','HAW Landshut, Note 1,4',[])}
       {station('08/2014 – 03/2018','Bachelor of Engineering, Automobilwirtschaft und -technik','HAW Landshut, Note 1,2',[])}
       {station('08/2014 – 01/2015','Auslandssemester','Universidad Popular Autónoma del Estado de Puebla (UPAEP), Mexiko',[])}
-      {station('2016 – 2018','Vorstandsvorsitzender, LA eRacing e.V.','Studentischer Motorsportverein der Formula Student',['Jedes Jahr Konstruktion und Bau eines elektrischen Rennwagens'])}
+      {station('2016 – 2018','Vorstandsvorsitzender, LA eRacing e.V.','Studentischer Motorsportverein der Formula Student',['Konstruktion und Bau eines elektrischen Rennwagens'])}
     </ol>
   </div>
 </section>
