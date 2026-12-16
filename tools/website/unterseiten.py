@@ -48,6 +48,7 @@ def cta(other):
     return f'''<section class="band cta-band">
   <div class="wrap">
     <h2>Passt das zu eurer Familie?</h2>
+    <p class="lead"><b>Eure App wird für eure Familie gebaut, nicht von der Stange.</b> Wir entwickeln und passen sie im Auftrag für euch an: eure Namen und Profilbilder, eure Kategorien und Listen, eure Kalender und genau die Funktionen, die ihr braucht.</p>
     <p class="lead">Stellt euer Paket zusammen und schickt uns eine unverbindliche Anfrage. Die App gibt es ab 149,99 €.</p>
     <a class="btn" href="index.html#konfigurator">Zum Konfigurator</a>
     <div class="next">{links}</div>
