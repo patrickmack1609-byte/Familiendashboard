@@ -6,7 +6,7 @@ const b=await chromium.launch();
 const mk=async(vp,dsf=2)=>{const c=await b.newContext({viewport:vp,deviceScaleFactor:dsf,locale:'de-DE',timezoneId:'Europe/Berlin',colorScheme:'dark'});await c.request.post(URL+'api/auth/login',{data:{password:'familie-demo'}});return c;};
 // Eltern
 const c=await mk({width:W,height:1000}); const p=await c.newPage(); p.on('pageerror',e=>console.log('ERR',e.message));
-await p.goto(URL); await p.locator('.profile',{hasText:'Elternteil 1'}).click(); await p.waitForTimeout(500);
+await p.goto(URL); await p.locator('.profile',{hasText:'Kathrin'}).click(); await p.waitForTimeout(500);
 for (const d of '1234') await p.getByRole('button',{name:d,exact:true}).click(); await p.getByRole('button',{name:'OK',exact:true}).click(); await p.waitForTimeout(1200);
 const go=async t=>{await p.evaluate(x=>location.hash=x,t);await p.waitForTimeout(1500);};
 const fig=async(t,n)=>{const l=p.locator('figure',{has:p.locator(`figcaption strong:text-is("${t}")`)}).first(); await l.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await l.screenshot({path:O+n+'.png'});};
@@ -21,7 +21,7 @@ await p.evaluate(()=>scrollTo(0,0)); await p.screenshot({path:O+'bp-einnahmen.pn
 await tab('Jahr'); await p.evaluate(()=>scrollTo(0,0)); await p.screenshot({path:O+'bp-jahr.png'});
 for (const t of ['kalender','budget','wuensche','listen','essen']) { await go(t); await p.evaluate(()=>scrollTo(0,0)); await p.screenshot({path:O+t+'.png'}); }
 // Kinder-Tablet
-const k=await mk({width:800,height:1000},1.5); const q=await k.newPage(); await q.goto(URL); await q.locator('.profile',{hasText:'Kind 1'}).click(); await q.waitForTimeout(1500); await q.screenshot({path:O+'kind.png'});
+const k=await mk({width:800,height:1000},1.5); const q=await k.newPage(); await q.goto(URL); await q.locator('.profile',{hasText:'Lena'}).click(); await q.waitForTimeout(1500); await q.screenshot({path:O+'kind.png'});
 console.log('kidbtns',await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.getAttribute('aria-label')||b.textContent).trim()).join(' | ')));
 // Küche
 const kc=await mk({width:1024,height:600},2); const prof=await (await kc.request.get(URL+'api/profiles')).json();

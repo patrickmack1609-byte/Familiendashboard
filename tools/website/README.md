@@ -5,6 +5,8 @@ Erzeugen Bilder, Videos und Unterseiten von `website/`. Nur Demodaten (`backend/
 
 1. App lokal mit Demodaten starten (README, Passwort `familie-demo`), Budgetplanung aus
    `docs/budgetplanung-beispiel.json` einlesen (Lebensmittel+Konsum als ein Posten „Ausgaben“), PIN 1234 für Elternteil 1.
+   Danach die Demo-Profile umbenennen (Patrick, 16.12.2026): Elternteil 1 = Kathrin (👩), Elternteil 2 = Herbert (🧔),
+   Kind 1 = Lena, Kind 2 = Adrian (Tabelle profiles, Spalten name/avatar, dazu added_by/created_by in list_items, meals, receipts).
 2. `node demo-1.cjs && node demo-2.cjs && node demo-3.cjs` (Ausgaben, Wünsche, Essen, Belege; demo-3 braucht /tmp/beleg-*.pdf)
 3. `node bilder.cjs` (W=760 für Grafiken, W=430 für Handy-Bilder), `node bilder-extra.cjs`, `node videos.cjs` (braucht ffmpeg)
 4. Im Ordner `website/`: `python3 ../tools/website/unterseiten.py` schreibt kalender/wuensche/listen/ausgaben/budgetplanung.html neu

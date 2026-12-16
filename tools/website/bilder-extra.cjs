@@ -5,7 +5,7 @@ const b=await chromium.launch();
 const c=await b.newContext({viewport:{width:430,height:900},deviceScaleFactor:2,locale:'de-DE',timezoneId:'Europe/Berlin',colorScheme:'dark'});
 await c.request.post(URL+'api/auth/login',{data:{password:'familie-demo'}});
 const p=await c.newPage(); p.on('pageerror',e=>console.log('ERR',e.message));
-await p.goto(URL); await p.locator('.profile',{hasText:'Elternteil 1'}).click(); await p.waitForTimeout(500);
+await p.goto(URL); await p.locator('.profile',{hasText:'Kathrin'}).click(); await p.waitForTimeout(500);
 for (const d of '1234') await p.getByRole('button',{name:d,exact:true}).click(); await p.getByRole('button',{name:'OK',exact:true}).click(); await p.waitForTimeout(1200);
 const go=async t=>{await p.evaluate(x=>location.hash=x,t);await p.waitForTimeout(1500);};
 await go('budget'); await p.locator('strong',{hasText:/Freizeit$/}).first().click(); await p.waitForTimeout(800);

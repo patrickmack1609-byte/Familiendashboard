@@ -27,7 +27,7 @@ const menu=async(p,tap,label)=>{ await tap(p.locator('button.menu-btn').first(),
 
 if(!process.env.ONLY||process.env.ONLY==='eltern') await film('eltern',{width:390,height:780},1.5,async(p,{snap,hold,scroll,tap})=>{
   await p.goto(URL); await p.locator('.profile').first().waitFor(); await p.waitForTimeout(500); await hold(20);
-  await tap(p.locator('.profile',{hasText:'Elternteil 1'}),8); await pin(p,tap);
+  await tap(p.locator('.profile',{hasText:'Kathrin'}),8); await pin(p,tap);
   await p.locator('.passkey-offer button, button:has-text("Später")').first().click({timeout:800}).catch(()=>{});
   await hold(15); await scroll(900,75); await hold(10); await scroll(-900,40);
   await menu(p,tap,'Wünsche'); await scroll(350,30); await hold(20); 
@@ -40,7 +40,7 @@ if(!process.env.ONLY||process.env.ONLY==='eltern') await film('eltern',{width:39
 });
 if(!process.env.ONLY||process.env.ONLY==='kinder') await film('kinder',{width:800,height:1000},1,async(p,{snap,hold,scroll,tap})=>{
   await p.goto(URL); await p.locator('.profile').first().waitFor(); await p.waitForTimeout(500); await hold(20);
-  await tap(p.locator('.profile',{hasText:'Kind 1'}),25);
+  await tap(p.locator('.profile',{hasText:'Lena'}),25);
   await scroll(800,70); await hold(15); await scroll(-800,40); await hold(5);
   await tap(p.getByRole('button',{name:'Ich wünsche mir etwas'}),25);
   await tap(p.locator('button').filter({hasText:/Einkaufen/}).first().or(p.locator('.wish-tile').first()),30);

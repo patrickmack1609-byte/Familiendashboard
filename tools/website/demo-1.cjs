@@ -5,7 +5,7 @@ const j = async (m, p, body) => { const res = await r.fetch(B+p, { method:m, dat
 await j('POST','/auth/login',{password:'familie-demo'});
 const profs = await j('GET','/profiles');
 const pid = n => profs.find(p=>p.name===n).id;
-await j('POST','/auth/profile',{profile_id:pid('Elternteil 1'),pin:'1234'});
+await j('POST','/auth/profile',{profile_id:pid('Kathrin'),pin:'1234'});
 const sum = await j('GET','/budget');
 console.log(sum.categories.map(c=>c.name));
 const cat = n => sum.categories.find(c=>c.name===n).id;
