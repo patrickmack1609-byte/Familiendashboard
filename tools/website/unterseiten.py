@@ -279,7 +279,7 @@ html=f'''<!DOCTYPE html>
     <div class="prods">
       {produkt('📈','Unternehmensführung','Ein Cockpit für Ihr Unternehmen: wichtige Kennzahlen, Aufgaben und Termine auf einen Blick, für die Geschäftsführung und das Team.',['Kennzahlen und Auswertungen als Grafiken','Aufgaben, Zuständigkeiten und Fristen','Urlaubs- und Einsatzplanung','Rollen und Rechte für Chef, Team und Buchhaltung'])}
       {produkt('🛋️','Einzelhandel-Showrooms','Verwalten Sie Ihre Showrooms an einem Ort: was ausgestellt ist, wo es steht und wann Kunden kommen.',['Ausstellungsstücke mit Fotos, Preisen und Standort','Beratungstermine und Kundenwünsche','Umbauten und Aufgaben je Showroom','Anzeige auf einem Display direkt im Showroom'])}
-      {produkt('💡','Ihre eigene Idee','Ein Verein, eine Praxis, ein Handwerksbetrieb oder ein ganz anderes Vorhaben? Erzählen Sie uns davon, wir prüfen gemeinsam, was möglich ist.',['Kostenlose Erstberatung','Festpreis-Angebot nach dem Gespräch','Auf Wunsch mit Server, Display und Wartung'])}
+      {produkt('💡','Ihre eigene Idee','Ein Verein, eine Praxis, ein Handwerksbetrieb oder ein ganz anderes Vorhaben? Erzählen Sie uns davon, wir prüfen gemeinsam, was möglich ist.',['Kostenlose Erstberatung','Festpreis-Angebot nach dem Gespräch','Auf Wunsch mit passender Hardware und Wartung'])}
     </div>
   </div>
 </section>
