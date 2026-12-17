@@ -844,3 +844,9 @@ progress { accent-color: var(--accent); }
   .gate-profiles .profile { padding: 10px; }
   .gate-profiles .face { --size: 72px !important; }
 }
+/* Homeoffice am Handy: „Homeoffice:“ + zwei Knöpfe „🏠 Name“ in einer Zeile (auch bei 320 px); aus = gut sichtbar mit Rand */
+.ho-day { flex-wrap: nowrap; align-items: center; }
+.ho-day .ho-label { color: var(--quiet); font-size: .9rem; flex: none; }
+.ho-day .ho-toggle, .k-dv-meals .ho-toggle { padding: 6px 14px; opacity: .85; border: 1px solid var(--line); min-width: 0; }
+.ho-day .ho-toggle .ho-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ho-day .ho-toggle.on, .k-dv-meals .ho-toggle.on { opacity: 1; border-color: #1f9d6b; }

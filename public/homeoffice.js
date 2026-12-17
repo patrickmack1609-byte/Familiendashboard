@@ -42,8 +42,9 @@ export function homeofficeToggle(set, day, parent, { compact = false, onChange =
       btn.setAttribute("aria-label", label());
     },
   },
-    face(parent, compact ? 18 : 24),
+    // Kompakt (Küchen-Woche): Gesicht + Haus. Sonst nur „🏠 Name“, das Wort „Homeoffice“ steht davor als Überschrift.
+    compact ? face(parent, 18) : null,
     h("span", { class: "ho-house", "aria-hidden": "true" }, "🏠"),
-    compact ? null : h("span", { class: "ho-name" }, `${parent.name} Homeoffice`));
+    compact ? null : h("span", { class: "ho-name" }, parent.name));
   return btn;
 }
