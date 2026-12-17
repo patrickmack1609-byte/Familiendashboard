@@ -377,3 +377,63 @@ function test_month_and_year_exports_as_excel(): void
     same(['2026-12', '2026'], $e->ensure());
     check(is_file(sys_get_temp_dir() . '/fd-export-' . getmypid() . '/2026/2026_Jahresabschluss_Budgetplanung.xlsx'), 'Jahresabschluss');
 }
+
+function test_loan_rate_change_with_balance(): void
+{
+    [$c] = planning_setup();   // heute: 10.12.2026
+    // KfW: Zins ändert sich, Patrick trägt neuen Zins + Restschuld laut Bank ab einem Tag ein; Rate bleibt, Laufzeit offen
+    $loan = $c->post('/api/planning/loans', ['name' => 'KfW', 'principal_cents' => 2000000, 'rate_percent' => 6, 'start_date' => '2020-01-01',
+        'first_payment' => '2020-02-01', 'payment_cents' => 30000,
+        'rate_changes' => [['date' => '2026-10-01', 'rate_percent' => 3, 'balance_cents' => 1000000], ['date' => '2027-04-01', 'rate_percent' => 1.2]]])->data();
+    same(2, count($loan['rate_changes']));
+    same(3.0, (float) $loan['rate_now_percent']);
+    // 01.10.: 10.000 € (vor der Oktober-Rate) → Okt, Nov, Dez je 300 € Rate bei 3 % (25 € Zinsen im ersten Monat)
+    $b = 1000000;
+    foreach ([1, 2, 3] as $_) { $b -= 30000 - (int) round($b * 0.03 / 12); }
+    same($b, $loan['today_balance_cents']);
+    same((int) round($b * 0.03 * 9 / 365), $loan['accrued_interest_cents'], 'Zinsen seit 01.12. mit 3 %');
+    // ab April 2027 1,2 %: weniger Zinsen, schneller fertig als mit 3 %
+    $flat = $c->post('/api/planning/loans', ['name' => 'KfW 3', 'principal_cents' => 2000000, 'rate_percent' => 6, 'start_date' => '2020-01-01',
+        'first_payment' => '2020-02-01', 'payment_cents' => 30000, 'rate_changes' => [['date' => '2026-10-01', 'rate_percent' => 3, 'balance_cents' => 1000000]]])->data();
+    check($loan['payoff_date'] <= $flat['payoff_date'] && $loan['interest_total_cents'] < $flat['interest_total_cents'], 'Zinssenkung wirkt');
+    same(null, $loan['installments']);
+}
+
+function test_credit_card_monthly_repayment(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    $card = $c->post('/api/planning/loans', ['name' => 'Karte', 'kind' => 'karte', 'profile_id' => $ids['parents'][0], 'principal_cents' => 600000,
+        'limit_cents' => 800000, 'rate_percent' => 0, 'start_date' => '2026-10-15', 'first_payment' => '2026-11-01', 'payment_cents' => 15500, 'months' => 12, 'capitalize' => true]);
+    same(201, $card->status, $card->body);
+    $card = $card->data();
+    same(['karte', 800000, null, false], [$card['kind'], $card['limit_cents'], $card['installments'], $card['capitalize']]);
+    same(600000 - 2 * 15500, $card['today_balance_cents'], 'Nov + Dez mit Richtwert');
+    // Dezember tatsächlich 400 € zurückgezahlt: Restschuld und Fixkosten (Schuldentilgung) im Dezember ziehen mit
+    $r = $c->put('/api/planning/loans/' . $card['id'] . '/payments/2026-12', ['cents' => 40000]);
+    same(200, $r->status, $r->body);
+    same(600000 - 15500 - 40000, $r->data()['today_balance_cents']);
+    same(40000, plan_month($c, '2026-12')['categories']['Schuldentilgung']);
+    same(15500, plan_month($c, '2027-01')['categories']['Schuldentilgung'], 'Zukunft: Richtwert');
+    // Eintrag wieder entfernen
+    same(600000 - 2 * 15500, $c->put('/api/planning/loans/' . $card['id'] . '/payments/2026-12', ['cents' => null])->data()['today_balance_cents']);
+    // Dispo ohne Rückzahlung: offen, kein Fehler
+    $dispo = $c->post('/api/planning/loans', ['name' => 'Dispo', 'kind' => 'dispo', 'principal_cents' => 50000, 'rate_percent' => 10, 'start_date' => '2026-12-01', 'payment_cents' => 0]);
+    same(201, $dispo->status, $dispo->body);
+    same(true, $dispo->data()['never_ends']);
+    same(400, $c->post('/api/planning/loans', ['name' => 'X', 'principal_cents' => 50000, 'rate_percent' => 10, 'start_date' => '2026-12-01', 'payment_cents' => 0])->status, 'Kredit braucht Rate');
+}
+
+function test_item_every_three_years(): void
+{
+    [$c, $ids] = planning_setup();
+    same(400, $c->post('/api/planning/items', ['name' => 'Jagd', 'kind' => 'expense', 'category' => 'Versicherung', 'split' => 'person', 'interval' => 'jahr3',
+        'amounts' => [(string) $ids['parents'][0] => 13000], 'due_date' => '29.04.'])->status, 'ohne Jahr');
+    $r = $c->post('/api/planning/items', ['name' => 'Jagd', 'kind' => 'expense', 'category' => 'Versicherung', 'split' => 'person', 'interval' => 'jahr3',
+        'amounts' => [(string) $ids['parents'][0] => 13000], 'due_date' => '29.04.2025']);
+    same(201, $r->status, $r->body);
+    same('2025-04-29', $r->data()['due_date']);
+    $id = (string) $r->data()['id'];
+    same(13000, plan_month($c, '2028-04')['items'][$id]['total_cents'] ?? null, 'alle 3 Jahre im April');
+    same(null, plan_month($c, '2026-04')['items'][$id] ?? null, '2026 nicht');
+    same(null, plan_month($c, '2027-04')['items'][$id] ?? null, '2027 nicht');
+}

@@ -16,7 +16,9 @@ use PDO;
 final class Planning
 {
     public const SPLITS = ['alle', 'erwachsene', 'auswahl', 'person', 'ausgaben'];
-    public const INTERVALS = ['monat' => 1, 'quartal' => 3, 'halbjahr' => 6, 'jahr' => 12];
+    public const INTERVALS = ['monat' => 1, 'quartal' => 3, 'halbjahr' => 6, 'jahr' => 12, 'jahr3' => 36];
+    /** Arten von Schulden: Ratenkredit, Kreditkarte, Dispo (bei Karte und Dispo schwankt die Rückzahlung je Monat). */
+    public const LOAN_KINDS = ['kredit', 'karte', 'dispo'];
     /** Vorgabe für neue Datenbanken; danach in den Einstellungen änderbar (Tabelle plan_categories). */
     public const CATEGORIES = ['Wohnen', 'Versicherung', 'Vorsorge', 'Schuldentilgung', 'Konsum', 'Lebensmittel', 'Auto',
         'Sparen', 'Pendelkosten', 'Kinder', 'Divers'];
@@ -201,6 +203,22 @@ final class Planning
         return $item;
     }
 
+    /** Rate eines Schulden-Postens: eingetragene Rückzahlung des Monats, sonst die Monatsrate (Richtwert). */
+    private function loanPayment(array $item, string $ym): array
+    {
+        $loan = $this->loan((int) $item['loan_id']);
+        $pay = $loan['payments'][$ym] ?? null;
+        if ($pay === null) {
+            return $item;
+        }
+        if ($item['split'] === 'person') {
+            $item['amounts'] = array_map(fn () => (int) $pay, $item['amounts']) ?: [];
+        } else {
+            $item['amount_cents'] = (int) $pay;
+        }
+        return $item;
+    }
+
     private function itemOut(array $r): array
     {
         $r['id'] = (int) $r['id'];
@@ -263,6 +281,9 @@ final class Planning
         $current = $this->today->format('Y-m');
         foreach ($items as $item) {
             $item = self::effective($item, $ym);
+            if ($item['loan_id'] !== null) {
+                $item = $this->loanPayment($item, $ym);
+            }
             if (!$this->active($item, $ym)) {
                 continue;
             }
@@ -301,11 +322,17 @@ final class Planning
         ];
     }
 
-    /** Wird ein Posten mit Rhythmus und Abbuchungsdatum (MM-TT) in diesem Monat abgebucht? Der Rhythmus läuft ab dem Datum weiter. */
+    /**
+     * Wird ein Posten mit Rhythmus und Abbuchungsdatum (MM-TT, bei „alle 3 Jahre“ JJJJ-MM-TT) in diesem Monat abgebucht?
+     * Der Rhythmus läuft ab dem Datum weiter.
+     */
     public static function dueIn(string $interval, string $due, string $ym): bool
     {
         $n = self::INTERVALS[$interval] ?? 1;
-        $diff = (int) substr($ym, 5, 2) - (int) substr($due, 0, 2);
+        $diff = (int) substr($ym, 5, 2) - (int) substr($due, -5, 2);
+        if (strlen($due) === 10) {
+            $diff += ((int) substr($ym, 0, 4) - (int) substr($due, 0, 4)) * 12;
+        }
         return (($diff % $n) + $n) % $n === 0;
     }
 
@@ -648,6 +675,24 @@ final class Planning
         $l['rate_percent'] = (float) $l['rate_percent'];
         $l['known_balance_cents'] = $l['known_balance_cents'] !== null ? (int) $l['known_balance_cents'] : null;
         $l['extra'] = json_decode((string) $l['extra'], true) ?: [];
+        $l['kind'] = in_array($l['kind'] ?? 'kredit', self::LOAN_KINDS, true) ? ($l['kind'] ?? 'kredit') : 'kredit';
+        $l['limit_cents'] = isset($l['limit_cents']) && $l['limit_cents'] !== null ? (int) $l['limit_cents'] : null;
+        $l['payments'] = array_map('intval', (is_array($l['payments'] ?? null) ? $l['payments'] : json_decode((string) ($l['payments'] ?? '{}'), true)) ?: []);
+        ksort($l['payments']);
+        $revolving = $l['kind'] !== 'kredit';
+        // Stände laut Bank / Zinsänderungen: ab dem Tag gilt der neue Zins, und (falls angegeben) die Restschuld laut Bank
+        $rawChanges = $l['rate_changes'] ?? '[]';
+        $l['rate_changes'] = [];
+        foreach ((is_array($rawChanges) ? $rawChanges : json_decode((string) $rawChanges, true)) ?: [] as $c) {
+            $l['rate_changes'][] = ['date' => (string) $c['date'],
+                'rate_percent' => isset($c['rate_percent']) && $c['rate_percent'] !== null ? (float) $c['rate_percent'] : null,
+                'balance_cents' => isset($c['balance_cents']) && $c['balance_cents'] !== null ? (int) $c['balance_cents'] : null];
+        }
+        $checkpoints = $l['rate_changes'];
+        if ($l['known_balance_cents'] !== null && $l['known_date']) {
+            $checkpoints[] = ['date' => $l['known_date'], 'rate_percent' => null, 'balance_cents' => $l['known_balance_cents']];
+        }
+        usort($checkpoints, fn ($a, $b) => strcmp($a['date'], $b['date']));
         $rate = $l['rate_percent'] / 100;
         $extras = [];
         foreach ($l['extra'] as $x) {
@@ -658,7 +703,7 @@ final class Planning
         $balance = $l['principal_cents'];
         $date = new DateTimeImmutable($l['first_payment']);
         $day = (int) $date->format('d');
-        $known = $l['known_balance_cents'] !== null && $l['known_date'] ? $l['known_date'] : null;
+        $cpIdx = 0;
         $points = [['date' => $l['start_date'], 'balance_cents' => $balance, 'interest_cents' => 0, 'principal_cents' => 0]];
         $interestPaid = 0;
         $paid = 0;
@@ -707,16 +752,34 @@ final class Planning
                 }
                 $extraIdx++;
             }
-            if ($known !== null && $known <= $due && $last['date'] < $known) {
-                $balance = $l['known_balance_cents'];
+            while ($cpIdx < count($checkpoints) && $checkpoints[$cpIdx]['date'] <= $due) {
+                $cp = $checkpoints[$cpIdx++];
+                if ($cp['rate_percent'] !== null) {
+                    $rate = $cp['rate_percent'] / 100;
+                }
+                if ($cp['balance_cents'] !== null) {
+                    $balance = $cp['balance_cents'];
+                    $points[] = ['date' => $cp['date'], 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
+                    if ($cp['date'] <= $todayStr && $cp['date'] > $lastBeforeToday['date']) {
+                        $lastBeforeToday = ['date' => $cp['date'], 'balance' => $balance];
+                    }
+                    // Stand vor der ersten Rate: die Zinsen bis dahin kommen (wenn angehakt) noch dazu
+                    if ($l['capitalize'] && $cp['date'] < $graceEnd) {
+                        $grace = (int) round($balance * $rate * self::days($cp['date'], $graceEnd) / 365);
+                        $balance += $grace;
+                        $interestPaid += $grace;
+                        $points[] = ['date' => $graceEnd, 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
+                    }
+                    $last = ['date' => max($cp['date'], $last['date']), 'balance' => $balance];
+                }
             }
             if ($balance <= 0) {
                 break;
             }
             $interest = (int) round($balance * $rate / 12);
-            $pay = min($l['payment_cents'], $balance + $interest);
-            if ($pay <= $interest && $balance > 0) {
-                $neverEnds = true;
+            $pay = min($l['payments'][substr($due, 0, 7)] ?? $l['payment_cents'], $balance + $interest);
+            if ($pay <= $interest && $balance > 0 && !($revolving && $due <= $todayStr)) {
+                $neverEnds = true;   // Karte/Dispo: Rückzahlung offen; Kredit: Rate deckt die Zinsen nicht
                 break;
             }
             $balance -= $pay - $interest;
@@ -738,10 +801,21 @@ final class Planning
                 $payoff = $due;
             }
         }
+        usort($points, fn ($a, $b) => strcmp($a['date'], $b['date']));
         // Stand heute: Restschuld nach der letzten fälligen Rate, dazu die seitdem aufgelaufenen Zinsen (Tage / 365)
-        if ($known !== null && $known <= $todayStr && $lastBeforeToday['date'] < $known) {
-            $lastBeforeToday = ['date' => $known, 'balance' => $l['known_balance_cents']];
+        $rateNow = $l['rate_percent'] / 100;
+        foreach ($checkpoints as $cp) {
+            if ($cp['date'] > $todayStr) {
+                break;
+            }
+            if ($cp['rate_percent'] !== null) {
+                $rateNow = $cp['rate_percent'] / 100;
+            }
+            if ($cp['balance_cents'] !== null && $lastBeforeToday['date'] < $cp['date']) {
+                $lastBeforeToday = ['date' => $cp['date'], 'balance' => $cp['balance_cents']];
+            }
         }
+        $l['rate_now_percent'] = round($rateNow * 100, 4);
         $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
         if ($l['capitalize'] && $todayStr < $graceEnd) {
             $lastBeforeToday = ['date' => $l['start_date'], 'balance' => $l['principal_cents']];   // Zinsen laufen seit der Auszahlung auf
@@ -750,7 +824,7 @@ final class Planning
         // ohne Zuschlag: bis einen Monat vor der ersten Rate fallen keine Zinsen an
         $from = !$l['capitalize'] && $lastBeforeToday['date'] < $graceEnd ? $graceEnd : $lastBeforeToday['date'];
         $days = max(0, self::days($from, $todayStr));
-        $accrued = $todayBalance > 0 ? (int) round($todayBalance * $rate * $days / 365) : 0;
+        $accrued = $todayBalance > 0 ? (int) round($todayBalance * $rateNow * $days / 365) : 0;
         $start = max(array_column($points, 'balance_cents'));
         $l['schedule'] = $this->thin($points);
         $l['today_balance_cents'] = $todayBalance;
@@ -766,7 +840,7 @@ final class Planning
         $l['never_ends'] = $neverEnds;
         $l['months_left'] = $l['payoff_date'] && $l['payoff_date'] > $todayStr
             ? (int) round(self::days($todayStr, $l['payoff_date']) / 30.4375) : 0;
-        $l['daily_interest_cents'] = (int) round($todayBalance * $rate / 365);
+        $l['daily_interest_cents'] = (int) round($todayBalance * $rateNow / 365);
         // Raten bis heute und letzte Rate laut Vertrag (erste Rate + Anzahl Raten − 1)
         $l['paid_installments'] = 0;
         for ($i = 0; $i < 1200 && $this->monthDay($date, $day, $i) <= $todayStr; $i++) {
@@ -890,6 +964,12 @@ final class Planning
         $from = $this->ym($b['from_month'] ?? null);
         $to = $this->ym($b['to_month'] ?? null);
         $due = $interval === 'monat' ? null : self::dueDate($b['due_date'] ?? null);
+        if ($due !== null && $interval === 'jahr3' && strlen($due) !== 10) {
+            throw new HttpError(400, 'Bei „alle 3 Jahre“ bitte das Abbuchungsdatum mit Jahr angeben (TT.MM.JJJJ)');
+        }
+        if ($due !== null && $interval !== 'jahr3') {
+            $due = substr($due, -5);   // sonst reicht Tag und Monat
+        }
         $values = [$name, $kind, $category, $split, $interval, (int) ($b['amount_cents'] ?? 0), json_encode($amounts ?: new \stdClass()),
             json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300), $due];
         if ($id === null) {
@@ -959,7 +1039,10 @@ final class Planning
         if ($t === '') {
             return null;
         }
-        if (preg_match('/^(\d{1,2})\.(\d{1,2})\.?$/', $t, $m)) {
+        $year = null;
+        if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/', $t, $m) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $t, $m2)) {
+            [$day, $month, $year] = isset($m2) && $m2 ? [(int) $m2[3], (int) $m2[2], (int) $m2[1]] : [(int) $m[1], (int) $m[2], (int) $m[3]];
+        } elseif (preg_match('/^(\d{1,2})\.(\d{1,2})\.?$/', $t, $m)) {
             [$day, $month] = [(int) $m[1], (int) $m[2]];
         } elseif (preg_match('/^(\d{2})-(\d{2})$/', $t, $m)) {
             [$month, $day] = [(int) $m[1], (int) $m[2]];
@@ -970,7 +1053,7 @@ final class Planning
         if ($day < 1 || $day > $max) {
             throw new HttpError(400, 'Abbuchungsdatum gibt es nicht');
         }
-        return sprintf('%02d-%02d', $month, $day);
+        return ($year !== null ? sprintf('%04d-', $year) : '') . sprintf('%02d-%02d', $month, $day);
     }
 
     // --- Kostenarten ------------------------------------------------------------------
@@ -1164,12 +1247,36 @@ final class Planning
         $payment = filter_var($b['payment_cents'] ?? null, FILTER_VALIDATE_INT);
         $months = filter_var($b['months'] ?? null, FILTER_VALIDATE_INT);
         $months = $months === false || $months === null || $months <= 0 ? null : $months;
-        if (($payment === false || $payment === null || $payment <= 0) && $months !== null) {
+        $kind = in_array($b['kind'] ?? 'kredit', self::LOAN_KINDS, true) ? ($b['kind'] ?? 'kredit') : 'kredit';
+        $revolving = $kind !== 'kredit';
+        if ($revolving) {
+            $months = null;   // Karte/Dispo: keine feste Laufzeit, die Rückzahlung trägt ihr je Monat ein
+            $payment = $payment === false || $payment === null || $payment < 0 ? 0 : $payment;
+        }
+        if (!$revolving && ($payment === false || $payment === null || $payment <= 0) && $months !== null) {
             $payment = self::annuity($principal, $rate, $months);   // Rate aus der Laufzeit
         }
-        if ($payment === false || $payment === null || $payment <= 0) {
+        if (!$revolving && ($payment === false || $payment === null || $payment <= 0)) {
             throw new HttpError(400, 'Monatsrate oder Laufzeit in Monaten nötig');
         }
+        $limit = filter_var($b['limit_cents'] ?? null, FILTER_VALIDATE_INT);
+        $limit = $limit === false || $limit === null || $limit <= 0 ? null : $limit;
+        $changes = [];
+        foreach ((array) ($b['rate_changes'] ?? []) as $c) {
+            $d = $this->date($c['date'] ?? null);
+            $cr = is_numeric($c['rate_percent'] ?? null) ? (float) $c['rate_percent'] : null;
+            $cb = filter_var($c['balance_cents'] ?? null, FILTER_VALIDATE_INT);
+            $cb = $cb === false || $cb === null || $cb < 0 ? null : $cb;
+            if ($d === null || ($cr === null && $cb === null)) {
+                continue;
+            }
+            if ($cr !== null && ($cr < 0 || $cr > 30)) {
+                throw new HttpError(400, 'Zinssatz bitte zwischen 0 und 30 %');
+            }
+            $changes[$d] = ['date' => $d, 'rate_percent' => $cr, 'balance_cents' => $cb];
+        }
+        ksort($changes);
+        $changes = array_values($changes);
         $knownBalance = filter_var($b['known_balance_cents'] ?? null, FILTER_VALIDATE_INT);
         $knownDate = $this->date($b['known_date'] ?? null);
         if ($knownBalance === false || $knownDate === null) {
@@ -1188,21 +1295,50 @@ final class Planning
         if ($profile !== null && !in_array($profile, array_map(fn ($p) => (int) $p['id'], $this->profiles()), true)) {
             throw new HttpError(400, 'Unbekannte Person');
         }
-        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $months, (int) !empty($b['capitalize']), $knownBalance, $knownDate,
-            json_encode($extra), mb_substr(trim((string) ($b['note'] ?? '')), 0, 300)];
+        $values = [mb_substr($name, 0, 80), $profile, $principal, $rate, $start, $first, $payment, $months, (int) (!$revolving && !empty($b['capitalize'])), $knownBalance, $knownDate,
+            json_encode($extra), mb_substr(trim((string) ($b['note'] ?? '')), 0, 300), $kind, $limit, json_encode($changes)];
         if ($id === null) {
             $this->pdo->prepare('INSERT INTO loans (name, profile_id, principal_cents, rate_percent, start_date, first_payment, payment_cents,
-                installments, capitalize, known_balance_cents, known_date, extra, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+                installments, capitalize, known_balance_cents, known_date, extra, note, kind, limit_cents, rate_changes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
             $id = (int) $this->pdo->lastInsertId();
         } else {
             if (!$this->exists('loans', $id)) {
                 throw new HttpError(404, 'Kredit nicht gefunden');
             }
             $this->pdo->prepare('UPDATE loans SET name = ?, profile_id = ?, principal_cents = ?, rate_percent = ?, start_date = ?, first_payment = ?,
-                payment_cents = ?, installments = ?, capitalize = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ? WHERE id = ?')->execute([...$values, $id]);
+                payment_cents = ?, installments = ?, capitalize = ?, known_balance_cents = ?, known_date = ?, extra = ? , note = ?, kind = ?, limit_cents = ?,
+                rate_changes = ? WHERE id = ?')->execute([...$values, $id]);
         }
         unset($this->loanCache[$id]);
         $this->syncLoanItems();
+        return $this->loan($id);
+    }
+
+    /** Rückzahlung eines Monats (JJJJ-MM) eintragen; null/leer entfernt sie wieder (dann gilt die Monatsrate). */
+    public function saveLoanPayment(int $id, string $ym, mixed $cents): array
+    {
+        $row = $this->pdo->prepare('SELECT payments FROM loans WHERE id = ?');
+        $row->execute([$id]);
+        $raw = $row->fetchColumn();
+        if ($raw === false) {
+            throw new HttpError(404, 'Kredit nicht gefunden');
+        }
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ym)) {
+            throw new HttpError(400, 'Monat bitte als JJJJ-MM');
+        }
+        $payments = json_decode((string) ($raw ?? '{}'), true) ?: [];
+        $c = filter_var($cents, FILTER_VALIDATE_INT);
+        if ($cents === null || $cents === '' ) {
+            unset($payments[$ym]);
+        } elseif ($c === false || $c < 0) {
+            throw new HttpError(400, 'Betrag ungültig');
+        } else {
+            $payments[$ym] = $c;
+        }
+        ksort($payments);
+        $this->pdo->prepare('UPDATE loans SET payments = ? WHERE id = ?')->execute([json_encode($payments ?: new \stdClass()), $id]);
+        unset($this->loanCache[$id]);
         return $this->loan($id);
     }
 

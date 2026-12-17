@@ -1034,3 +1034,9 @@ progress { accent-color: var(--accent); }
 .plan-k > .plan-tabs { order: -1; }
 .plan-k .list .row { padding: 8px 12px; min-height: 0; }
 .plan-k .plan > .btn:not(.small) { padding: 8px 14px; }
+/* Schulden: Zinsänderungen / Stände als kleine Karten, Rückzahlung je Monat */
+.rate-changes { gap: 8px; }
+.rate-change { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.rate-change > button { justify-self: start; }
+.plan-form h3 { margin: 14px 0 0; font-size: 1rem; }
+.loan .actions.left { margin-top: 6px; }

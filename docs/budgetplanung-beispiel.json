@@ -128,30 +128,16 @@
    "betrag": 620
   },
   {
-   "name": "Lebensmittel",
-   "kostenart": "Lebensmittel",
+   "name": "Ausgaben",
+   "kostenart": "Ausgaben",
    "aufschluesselung": "ausgaben",
    "je_person": {
-    "Elternteil 2": 110,
-    "Elternteil 1": 135,
-    "Kind 1": 90,
-    "Kind 2": 130
+    "Elternteil 2": 245,
+    "Elternteil 1": 390,
+    "Kind 1": 215,
+    "Kind 2": 270
    },
-   "ausgaben_kategorien": [
-    "Lebensmittel"
-   ]
-  },
-  {
-   "name": "Konsumgeld",
-   "kostenart": "Konsum",
-   "aufschluesselung": "ausgaben",
-   "je_person": {
-    "Elternteil 2": 135,
-    "Elternteil 1": 255,
-    "Kind 1": 125,
-    "Kind 2": 140
-   },
-   "ausgaben_kategorien": "rest"
+   "notiz": "Alle in „Ausgaben“ erfassten Beträge; Plan je Person"
   },
   {
    "name": "Pendelkosten",
@@ -218,6 +204,16 @@
     "Elternteil 2": 110
    },
    "kredit": "Studienkredit"
+  },
+  {
+   "name": "Jagdhaftpflicht",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "person",
+   "rhythmus": "jahr3",
+   "abbuchung": "29.04.2025",
+   "je_person": {
+    "Elternteil 1": 130
+   }
   }
  ],
  "kredite": [
@@ -252,6 +248,51 @@
      "betrag": 1000
     }
    ]
+  },
+  {
+   "name": "KfW-Studienkredit",
+   "person": "Elternteil 1",
+   "summe": 20000,
+   "zins": 5.5,
+   "auszahlung": "2015-10-01",
+   "erste_rate": "2021-04-01",
+   "rate": 200,
+   "zinsaenderungen": [
+    {
+     "datum": "2026-10-01",
+     "zins": 6.1,
+     "stand": 14250.5
+    },
+    {
+     "datum": "2027-04-01",
+     "zins": 5.8
+    }
+   ],
+   "notiz": "Zins variabel, Laufzeit offen"
+  },
+  {
+   "name": "Kreditkarte",
+   "art": "karte",
+   "person": "Elternteil 1",
+   "summe": 1800,
+   "rahmen": 3000,
+   "zins": 19.9,
+   "auszahlung": "2026-11-15",
+   "erste_rate": "2026-12-01",
+   "rate": 100,
+   "rueckzahlungen": {
+    "2026-12": 150
+   }
+  },
+  {
+   "name": "Dispo Girokonto",
+   "art": "dispo",
+   "person": "Elternteil 2",
+   "summe": 400,
+   "rahmen": 1500,
+   "zins": 10.9,
+   "auszahlung": "2026-12-01",
+   "rate": 0
   }
  ],
  "simulationen": [

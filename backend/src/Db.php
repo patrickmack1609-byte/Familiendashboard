@@ -144,7 +144,7 @@ final class Db
             kind                TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
             category            TEXT NOT NULL DEFAULT 'Divers',
             split               TEXT NOT NULL DEFAULT 'alle' CHECK (split IN ('alle', 'erwachsene', 'auswahl', 'person', 'ausgaben')),
-            interval            TEXT NOT NULL DEFAULT 'monat' CHECK (interval IN ('monat', 'quartal', 'halbjahr', 'jahr')),
+            interval            TEXT NOT NULL DEFAULT 'monat' CHECK (interval IN ('monat', 'quartal', 'halbjahr', 'jahr', 'jahr3')),
             amount_cents        INTEGER NOT NULL DEFAULT 0,
             amounts             TEXT NOT NULL DEFAULT '{}',   -- JSON {profile_id: cents}
             persons             TEXT NOT NULL DEFAULT '[]',   -- JSON [profile_id]
@@ -154,7 +154,7 @@ final class Db
             to_month            TEXT,
             note                TEXT NOT NULL DEFAULT '',
             sort                INTEGER NOT NULL DEFAULT 0,
-            due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich; leer = auf die Monate verteilt
+            due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich (alle 3 Jahre: JJJJ-MM-TT); leer = auf die Monate verteilt
         );
 
         -- Kostenarten der Fixkosten (in den Einstellungen änderbar); plan_items.category enthält den Namen
@@ -233,7 +233,11 @@ final class Db
             known_date            TEXT,                       -- ... an diesem Tag; ab da wird weitergerechnet
             extra                 TEXT NOT NULL DEFAULT '[]', -- Sondertilgungen JSON [{date, cents}]
             capitalize            INTEGER NOT NULL DEFAULT 0, -- 1 = Zinsen bis zur ersten Rate werden der Restschuld zugeschlagen
-            note                  TEXT NOT NULL DEFAULT ''
+            note                  TEXT NOT NULL DEFAULT '',
+            kind                  TEXT NOT NULL DEFAULT 'kredit', -- kredit | karte | dispo
+            limit_cents           INTEGER,                    -- Kreditrahmen (Karte/Dispo, optional)
+            rate_changes          TEXT NOT NULL DEFAULT '[]', -- Zinsänderungen/Stände laut Bank JSON [{date, rate_percent, balance_cents}]
+            payments              TEXT NOT NULL DEFAULT '{}'  -- eingetragene Rückzahlungen je Monat JSON {JJJJ-MM: cents}
         );
 
         -- Verdienstnachweise der Eltern als PDF (Dateien in data/verdienstnachweise/), nicht automatisch gelöscht
@@ -487,6 +491,15 @@ final class Db
             && !in_array('installments', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE loans ADD COLUMN installments INTEGER');
         }
+        if (in_array('loans', $tables, true)) {
+            $have = array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name');
+            foreach (['kind' => "TEXT NOT NULL DEFAULT 'kredit'", 'limit_cents' => 'INTEGER', 'rate_changes' => "TEXT NOT NULL DEFAULT '[]'",
+                'payments' => "TEXT NOT NULL DEFAULT '{}'"] as $col => $type) {
+                if (!in_array($col, $have, true)) {
+                    $pdo->exec("ALTER TABLE loans ADD COLUMN {$col} {$type}");
+                }
+            }
+        }
         if (in_array('loans', $tables, true)
             && !in_array('capitalize', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE loans ADD COLUMN capitalize INTEGER NOT NULL DEFAULT 0');
@@ -494,6 +507,21 @@ final class Db
         if (in_array('plan_items', $tables, true)
             && !in_array('due_date', array_column($pdo->query('PRAGMA table_info(plan_items)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE plan_items ADD COLUMN due_date TEXT');
+        }
+        if (in_array('plan_items', $tables, true)) {
+            // Seit Dezember 2026 gibt es den Rhythmus „alle 3 Jahre“ (jahr3): CHECK-Regel per Neuanlage erweitern
+            $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plan_items'")->fetchColumn();
+            if (!str_contains($sql, "'jahr3'")) {
+                $pdo->exec('PRAGMA foreign_keys = OFF');
+                $pdo->beginTransaction();
+                $pdo->exec(str_replace("'halbjahr', 'jahr')", "'halbjahr', 'jahr', 'jahr3')",
+                    str_replace('CREATE TABLE plan_items', 'CREATE TABLE plan_items_neu', $sql)));
+                $pdo->exec('INSERT INTO plan_items_neu SELECT * FROM plan_items');
+                $pdo->exec('DROP TABLE plan_items');
+                $pdo->exec('ALTER TABLE plan_items_neu RENAME TO plan_items');
+                $pdo->commit();
+                $pdo->exec('PRAGMA foreign_keys = ON');
+            }
         }
         if (in_array('shopping_items', $tables, true)) {
             // Bis Dezember 2026 hatte die Einkaufsliste eine eigene Tabelle; jetzt ist sie eine der Listen.

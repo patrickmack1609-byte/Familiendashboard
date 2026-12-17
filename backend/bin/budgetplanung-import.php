@@ -55,7 +55,16 @@ try {
             'extra' => array_map(fn ($x) => ['date' => $x['datum'], 'cents' => $cents($x['betrag'])], $k['sondertilgungen'] ?? []),
             'capitalize' => $k['zinsen_zuschlagen'] ?? false,
             'note' => $k['notiz'] ?? '',
+            // Art: kredit (Standard), karte oder dispo; Rahmen in Euro
+            'kind' => $k['art'] ?? 'kredit', 'limit_cents' => $cents($k['rahmen'] ?? null),
+            // Zinsänderungen (KfW): [{datum, zins, stand}] – ab dem Tag neuer Zins, „stand“ = Restschuld laut Bank (optional)
+            'rate_changes' => array_map(fn ($x) => ['date' => $x['datum'], 'rate_percent' => $x['zins'] ?? null,
+                'balance_cents' => $cents($x['stand'] ?? null)], $k['zinsaenderungen'] ?? []),
         ]);
+        // Rückzahlungen je Monat (Karte/Dispo): {"JJJJ-MM": Betrag}
+        foreach ($k['rueckzahlungen'] ?? [] as $ym => $euro) {
+            $loan = $planning->saveLoanPayment($loan['id'], (string) $ym, $cents($euro));
+        }
         $loanIds[$k['name']] = $loan['id'];
     }
     $used = [];
