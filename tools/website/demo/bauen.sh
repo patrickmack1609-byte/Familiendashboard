@@ -38,6 +38,9 @@ open(p, "w", encoding="utf-8").write(t)
 PY
 grep -q "demo: () => window.demoStatement()" "$ZIEL/budget.js" || { echo "Kontoauszug-Demo fehlt"; exit 1; }
 
+# Termin-Fenster der Küche über dem Jetzt-Strich (z-index 2) zeigen, bis die App das selbst hat
+grep -q "^\.k-modal {[^}]*z-index" "$ZIEL/styles.css" || printf '\n.k-modal { z-index: 10; }\n' >> "$ZIEL/styles.css"
+
 # Fingerabdruck/Face ID gibt es in der Demo nicht (PIN 1234)
 sed -i "s#^export async function passkeySupported() {\$#export async function passkeySupported() {\\n  return false;#" "$ZIEL/passkey.js"
 grep -q "^  return false;" "$ZIEL/passkey.js" || { echo "Passkey nicht abgeschaltet"; exit 1; }
