@@ -34,7 +34,7 @@ VIDJS='''<script>
 def L(lbl,inner): return f'<figure class="shot-fig"><figcaption class="lbl-cap">{lbl}</figcaption>{inner}</figure>' if lbl else inner
 LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet · Rundgang','eltern':'Eltern-Smartphone · Rundgang',
  'kueche-tag':'Küchendisplay · Tagesansicht','kueche-monat':'Küchendisplay · Monatsansicht','kueche-woche':'Küchendisplay · Wochenansicht','kueche-essen':'Küchendisplay · Essensplan','kueche-einkauf':'Küchendisplay · Einkaufsliste',
- 'p-kalender':'Eltern-Smartphone · Kalender','p-wuensche':'Eltern-Smartphone · Wünsche der Kinder','p-listen':'Eltern-Smartphone · Listen und Vorlagen','p-einkauf':'Eltern-Smartphone · Einkaufsliste','p-budget':'Eltern-Smartphone · Ausgaben',
+ 'p-kalender':'Eltern-Smartphone · Kalender','p-wuensche':'Eltern-Smartphone · Wünsche der Kinder','p-listen':'Eltern-Smartphone · Listen und Vorlagen','p-einkauf':'Eltern-Smartphone · Einkaufsliste','p-budget':'Eltern-Smartphone · Ausgaben','p-kontoauszug':'Eltern-Smartphone · Kontoauszug einlesen',
  'p-ausgaben-steuer':'Eltern-Smartphone · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Smartphone · Belegordner Steuererklärung','p-bp-monat':'Eltern-Smartphone · Budgetplanung Monat','p-bp-kredite':'Eltern-Smartphone · Budgetplanung Kredite',
  'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise'}
 def vid(name,cls,alt):
@@ -166,23 +166,26 @@ page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essenspl
   </div>
 </section>''')
 
-page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Kassenzettel fotografieren, Texterkennung im Browser, Belegarchiv und Steuererklärungs-Ordner.',
- 'Unterseite der Familiendashboard-Verkaufsseite zur Ausgabenerfassung. Zeigt Kategorien mit Monatslimit, Kassenzettel-Foto und PDF-Rechnungen mit Texterkennung, das Belegarchiv und den Ordner für die Steuererklärung, mit Bildschirmfotos aus Demodaten.',
+page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Kassenzettel fotografieren, Kontoauszug als PDF einlesen, Texterkennung im Browser, Belegarchiv und Steuererklärungs-Ordner.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zur Ausgabenerfassung. Zeigt Kategorien mit Monatslimit, Kassenzettel-Foto und PDF-Rechnungen mit Texterkennung, das Einlesen von Kontoauszügen als PDF, das Belegarchiv und den Ordner für die Steuererklärung, mit Bildschirmfotos aus Demodaten.',
  'Ausgaben im Blick, Belege im Ordner',
  'Kassenzettel fotografieren, Betrag wird erkannt, fertig. Jeder Beleg landet als PDF in eurem Archiv, und alles für die Steuererklärung liegt schon im richtigen Ordner.',
- ['Kategorien mit Monatslimit und Fortschrittsbalken','Texterkennung direkt im Browser, ohne fremden Dienst','Haken „Steuererklärung“ sortiert den Beleg ein'],
+ ['Kategorien mit Monatslimit und Fortschrittsbalken','Kontoauszug als PDF einlesen, alle Ausgaben auf einmal','Texterkennung direkt im Browser, ohne fremden Dienst','Haken „Steuererklärung“ sortiert den Beleg ein'],
  ph('p-budget','Ausgaben am Smartphone mit Kategorien und Monatslimits'),
  f'''<section class="band">
   <div class="wrap">
     {row('Foto machen, Betrag steht da','Die Kamera öffnet sich direkt in der App. Das Foto wird aufs Blatt zugeschnitten und entschattet, Geschäft, Datum und Betrag werden erkannt und vorgeschlagen. Ihr bestätigt nur noch.',
       ['Auch PDF-Rechnungen bis 20 MB','Ecken des Zuschnitts verschiebbar','Erkennung läuft im Browser, nichts geht an fremde Server','Einträge bleiben nachträglich änderbar'],
       ph('p-ausgaben-steuer','Ausgaben der Kategorie Freizeit mit Steuer-Markierung und PDF-Beleg'))}
+    {row('Kontoauszug rein, Monat erfasst','Ladet den Kontoauszug als PDF aus dem Online-Banking und wählt ihn in der App aus. Alle Abbuchungen des Zeitraums erscheinen als Liste mit passender Kategorie. Ihr prüft kurz und übernehmt sie mit einem Tipp.',
+      ['Schon erfasste Ausgaben werden erkannt und nicht doppelt eingetragen','Miete, Versicherungen und Kreditraten bleiben bei den Fixkosten der Budgetplanung','Der Auszug wird nur auf dem Gerät gelesen und nicht gespeichert','Name und Kategorie vor dem Übernehmen änderbar'],
+      ph('p-kontoauszug','Eingelesener Kontoauszug mit Abbuchungen und vorgeschlagenen Kategorien'),True)}
     {row('Die Steuererklärung sortiert sich selbst','Setzt beim Erfassen den Haken „Steuererklärung“. Der Beleg kommt dann zusätzlich in den Ordner Steuererklärung des Kaufjahres. Im Frühjahr liegt alles beisammen.',
       ['Ordner „Steuererklärung / 2026“ mit Summe aller Belege','Dateinamen wie 2026-12-05_Drogerie_01.pdf','Fotos werden als PDF gespeichert','10 Jahre aufbewahrt, danach automatisch gelöscht'],
-      ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'),True)}
+      ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'))}
     {row('Auch an der Küchenwand, aber geschützt','Ausgaben und Budget gibt es am Küchendisplay nur nach der Eltern-PIN. Nach zwei Minuten ohne Berührung sperrt sich der Bereich von selbst.',
       ['Eltern-PIN an der Küche, am Smartphone Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Belege sichern sich nachts auf euren Server zu Hause'],
-      dp('kueche-woche','Küchendisplay'))}
+      dp('kueche-woche','Küchendisplay'),True)}
     {DEMO}
   </div>
 </section>''')
@@ -384,11 +387,11 @@ def demo_page():
       </div>
       <aside class="demo-info">
         <h2>Das könnt ihr ausprobieren</h2>
-        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Einen Termin oder Geburtstag anlegen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen und im Monat ansehen, wie viel vom Limit noch übrig ist','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
+        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Einen Termin oder Geburtstag anlegen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen und im Monat ansehen, wie viel vom Limit noch übrig ist','Bei „Ausgaben“ auf „Kontoauszug (PDF) einlesen“ tippen: Ein erfundener Beispiel-Auszug zeigt, wie die Abbuchungen des Monats auf einmal übernommen werden','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
         {tips('kind',['Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
         {tips('kueche',['Zwischen Tag, Woche und Monat wechseln und mit den Pfeilen blättern','„＋ Termin“ antippen oder an einem Tag über das ＋ ergänzen','Über das Menü Einkaufsliste, Listen, Essensplan und Wünsche öffnen','Ausgaben und Budgetplanung sind gesperrt: mit der Eltern-PIN <b>1234</b> entsperren. Nach zwei Minuten sperrt das Display wieder','Am Smartphone das Gerät quer halten oder die Demo im eigenen Fenster öffnen'])}
         <div class="demo-knoepfe"><button type="button" class="btn sec" id="demo-neu">↺ Demo neu starten</button><a class="btn sec" id="demo-voll" href="demo/app/?rolle=eltern" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div>
-        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
+        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln und echten Kontoauszügen, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
       </aside>
     </div>
   </div>

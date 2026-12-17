@@ -4,7 +4,7 @@
 set -e
 APP="$1"; HIER="$(cd "$(dirname "$0")" && pwd)"; ZIEL="$HIER/../../../website/demo/app"
 mkdir -p "$ZIEL"
-for f in index.html styles.css app.js budget.js charts.js events.js homeoffice.js kitchen.js lists.js meals.js passkey.js \
+for f in index.html styles.css app.js budget.js charts.js events.js homeoffice.js kitchen.js kontoauszug.js lists.js meals.js passkey.js statement.js \
          payslip.js planung.js receipt.js scan.js ui.js verdienst.js wishes.js; do
   [ -f "$APP/public/$f" ] && cp "$APP/public/$f" "$ZIEL/$f"
 done
@@ -26,6 +26,18 @@ MSG='() => window.demoToast("Demo: In der echten App liest sie Foto oder PDF dir
 sed -i "s#onclick: camera }, \"📷 Kassenzettel fotografieren\"#onclick: $MSG }, \"📷 Kassenzettel fotografieren\"#; s#onclick: () => file.click() }, \"📎 Foto oder PDF hochladen\"#onclick: $MSG }, \"📎 Foto oder PDF hochladen\"#" "$ZIEL/budget.js"
 sed -i "s#onclick: () => file.click() }, \"📄 PDF hochladen\"#onclick: $MSG }, \"📄 PDF hochladen\"#; s#onclick: camera }, \"📷 Ausdruck fotografieren\"#onclick: $MSG }, \"📷 Ausdruck fotografieren\"#" "$ZIEL/verdienst.js"
 [ "$(grep -c demoToast "$ZIEL/budget.js")" = 2 ] && [ "$(grep -c demoToast "$ZIEL/verdienst.js")" = 2 ] || { echo "Kamera-Knöpfe nicht ersetzt"; exit 1; }
+# Kontoauszug: statt PDF-Auswahl ein erfundener Beispiel-Auszug aus demo-api.js
+python3 - "$ZIEL/budget.js" <<'PY' || { echo "Kontoauszug-Demo nicht eingebaut"; exit 1; }
+import sys, re
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+s = t.index("statementBox(summary.categories,")
+e = t.index("\n    }),", s) + len("\n    }")
+assert t.count("statementBox(summary.categories,") == 1
+t = t[:e] + ", { demo: () => window.demoStatement() }" + t[e:]
+open(p, "w", encoding="utf-8").write(t)
+PY
+grep -q "demo: () => window.demoStatement()" "$ZIEL/budget.js" || { echo "Kontoauszug-Demo fehlt"; exit 1; }
+
 # Fingerabdruck/Face ID gibt es in der Demo nicht (PIN 1234)
 sed -i "s#^export async function passkeySupported() {\$#export async function passkeySupported() {\\n  return false;#" "$ZIEL/passkey.js"
 grep -q "^  return false;" "$ZIEL/passkey.js" || { echo "Passkey nicht abgeschaltet"; exit 1; }

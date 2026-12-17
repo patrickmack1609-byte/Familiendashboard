@@ -3,6 +3,7 @@
 import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
+import { statementBox } from "./kontoauszug.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -84,8 +85,9 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
     if (c.id === openCat) entries(c, box);
     return h("div", { class: "row cat-row" }, h("div", { class: "main" }, head, box));
   };
-  const note = pendingNote ? h("p", { class: "error" }, pendingNote) : null;
+  const note = pendingNote ? h("p", { class: "error" }, pendingNote) : pendingInfo ? h("p", { class: "notice", role: "status" }, pendingInfo) : null;
   pendingNote = "";
+  pendingInfo = "";
   root.append(...[
     note,
     h("div", { class: "month-nav" },
@@ -97,11 +99,16 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       onChange?.();
       await again({ month: saved.spent_on.slice(0, 7) === summary.month ? month : saved.spent_on.slice(0, 7), openCat: saved.category_id });
     }),
+    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, month: m }) => {
+      pendingInfo = `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus dem Kontoauszug übernommen`
+        + (skipped ? ` (${skipped} waren schon übernommen)` : "") + ".";
+      onChange?.();
+      await again({ month: m, openCat: null });
+    }, { demo: () => window.demoStatement() }),
     thisMonth ? keyboard : null,
     h("p", { class: "quiet" }, kitchen ? "Kategorie antippen für alle Einträge." : "Kategorie antippen für alle Einträge, Eintrag antippen zum Ändern."),
     h("div", { class: "list" }, summary.categories.map(catRow)),
     kitchen ? null : archiveBox(),
-    kitchen ? null : h("p", { class: "quiet" }, "CSV-Import der Kontoumsätze folgt in einer späteren Version."),
   ].filter(Boolean));
 }
 
@@ -244,6 +251,7 @@ function receiptBox(categories, onSaved) {
 
 /** Hinweis oben in den Ausgaben, der nach dem Neuzeichnen stehen bleibt. */
 let pendingNote = "";
+let pendingInfo = "";
 function alertLater(text) { pendingNote = text; }
 
 /** Eine Ausgabe nachträglich ändern. */

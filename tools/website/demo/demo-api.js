@@ -456,6 +456,54 @@
     expenses.splice(i, 1);
     return { deleted: Number(m[1]) };
   });
+  // Kontoauszug einlesen: erfundener Beispiel-Auszug (statt PDF), Prüfen und Übernehmen wie in der echten App
+  const imported = new Set();
+  const FIXED = [[/miete|wohnbau/i, "Miete + NK"], [/stadtwerke|strom/i, "Strom"], [/versicherung/i, "Haftpflicht"], [/mobilfunk|telefon/i, "Mobilfunkvertrag"]];
+  window.demoStatement = async () => {
+    const m = today().slice(0, 7);
+    const b = (day, cents, kind, title, text, debit = true) => ({ date: `${m}-${String(day).padStart(2, "0")}`, amount_cents: cents, debit, kind, title, text, key: `demo-${day}-${cents}` });
+    return {
+      period: { from: `${m}-01`, to: today() },
+      pages: 1,
+      transactions: [
+        b(1, 318000, "Gutschrift", "Gehalt Musterfirma GmbH", "Lohn/Gehalt 12/2026", false),
+        b(1, 129000, "Dauerauftrag", "Wohnbau Beispielstadt eG", "Miete inkl. Nebenkosten"),
+        b(2, 6418, "Kartenzahlung", "REWE Markt", "Kartenzahlung girocard"),
+        b(4, 7740, "Kartenzahlung", "EDEKA Center", "Kartenzahlung girocard"),
+        b(5, 2345, "Kartenzahlung", "Apotheke am Markt", "Kartenzahlung girocard"),
+        b(6, 10000, "Bargeld", "Geldautomat Sparkasse", "Bargeldauszahlung"),
+        b(8, 3995, "Lastschrift", "Zalando SE", "Bestellung Kinderjacke"),
+        b(8, 51000, "Gutschrift", "Familienkasse", "Kindergeld 12/2026", false),
+        b(9, 8900, "Lastschrift", "Stadtwerke Beispielstadt", "Abschlag Strom"),
+        b(10, 1870, "Kartenzahlung", "dm-drogerie markt", "Kartenzahlung girocard"),
+        b(12, 3200, "Kartenzahlung", "Kino am Stadtpark", "Kartenzahlung girocard"),
+        b(13, 860, "Kartenzahlung", "Bäckerei Sonnenschein", "Kartenzahlung girocard"),
+        b(15, 6412, "Kartenzahlung", "Aral Tankstelle", "Kartenzahlung girocard"),
+      ].filter((t) => t.date <= today()),
+    };
+  };
+  const days = (a, b) => Math.abs(new Date(`${a}T12:00`) - new Date(`${b}T12:00`)) / 864e5;
+  on("POST", /^\/budget\/statement\/check$/, ({ body }) => {
+    requireParent();
+    return { rows: (body.rows || []).map((r, index) => {
+      const dup = expenses.find((e) => e.amount_cents === r.amount_cents && days(e.spent_on, r.date) <= 3);
+      const fx = FIXED.find(([re]) => re.test(`${r.title} ${r.text}`));
+      return { index, imported: imported.has(r.key), duplicate: dup ? { id: dup.id, description: dup.description, spent_on: dup.spent_on } : null,
+        fixed: fx ? { name: fx[1], by: "name" } : null, category_id: null };
+    }) };
+  });
+  on("POST", /^\/budget\/statement\/import$/, ({ body }) => {
+    const p = requireParent();
+    let added = 0, skipped = 0; const ids = [];
+    for (const r of body.rows || []) {
+      if (imported.has(r.key)) { skipped++; continue; }
+      imported.add(r.key);
+      const e = { id: nextId(), ...expenseInput({ category_id: r.category_id, amount_cents: r.amount_cents, description: r.title, spent_on: r.date }),
+        source: "statement", created_by: p.id, created_at: nowSql(), created_by_name: p.name, receipt_id: null, receipt_mime: null, receipt_image: null, receipt_name: null };
+      expenses.unshift(e); ids.push(e.id); added++;
+    }
+    return { added, skipped, ids };
+  });
   on("POST", /^\/budget\/expenses\/\d+\/receipt$/, () => fail(403, "In der Demo werden keine Fotos oder Dateien hochgeladen. Die Ausgabe selbst ist gespeichert."));
   on("GET", /^\/budget\/categories$/, () => {
     requireParent();
@@ -588,7 +636,7 @@
       try {
         const out = fn({ m: hit, q: url.searchParams, body, method });
         if (out && out.__file) return realFetch(out.__file);
-        const status = method === "POST" && /^\/(calendar\/events|lists(\/\d+\/items)?|shopping|wishes|meals|budget\/expenses|budget\/categories|birthdays)$/.test(path) ? 201 : 200;
+        const status = method === "POST" && /^\/(calendar\/events|lists(\/\d+\/items)?|shopping|wishes|meals|budget\/expenses|budget\/categories|budget\/statement\/import|birthdays)$/.test(path) ? 201 : 200;
         return json(out ?? {}, status);
       } catch (err) {
         if (err instanceof HttpError) return json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
