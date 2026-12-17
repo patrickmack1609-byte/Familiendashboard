@@ -252,7 +252,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
   box-shadow: -6px 0 24px rgb(0 0 0 / .2); display: grid; grid-template-rows: auto 1fr auto; }
 .k-panel-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card); border-bottom: 1px solid var(--line); }
 .k-panel-head h2 { margin: 0; flex: 1; }
-.k-panel-body { overflow-y: auto; padding: 12px 14px; }
+.k-panel-body { overflow-y: auto; min-height: 0; padding: 12px 14px; }
 .k-panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .k-countdown { color: var(--warn); font-variant-numeric: tabular-nums; font-weight: 600; }
 .kitchen-size .btn, .kitchen .btn { min-height: 48px; padding: 10px 16px; }
