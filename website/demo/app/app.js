@@ -335,7 +335,7 @@ async function viewCalendar(root) {
     const key = ymd(d);
     const items = events.filter((e) => ymd(new Date(e.start)) === key);
     root.append(h("h2", {}, dayOf(d)),
-      ...(isWorkday(key) ? [h("div", { class: "ho-day" }, parents.map((p) => homeofficeToggle(ho, key, p)))] : []),
+      ...(isWorkday(key) ? [h("div", { class: "ho-day" }, h("span", { class: "ho-label" }, "Homeoffice:"), parents.map((p) => homeofficeToggle(ho, key, p)))] : []),
       items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
   }
 }
