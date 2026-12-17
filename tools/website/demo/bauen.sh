@@ -38,6 +38,9 @@ open(p, "w", encoding="utf-8").write(t)
 PY
 grep -q "demo: () => window.demoStatement()" "$ZIEL/budget.js" || { echo "Kontoauszug-Demo fehlt"; exit 1; }
 
+# Küche Tagesansicht: Homeoffice-Knöpfe als Elemente statt „[object HTMLButtonElement]“ (h() glättet nur eine Ebene), bis die App das selbst hat
+sed -i 's#isWorkday(key) ? \[h("h3", {}, "🏠 Homeoffice"), state.parents.map((p) => homeofficeToggle(state.ho, key, p))\] : null,#isWorkday(key) ? [h("h3", {}, "🏠 Homeoffice"), ...state.parents.map((p) => homeofficeToggle(state.ho, key, p))] : null,#' "$ZIEL/kitchen.js"
+
 # Fingerabdruck/Face ID gibt es in der Demo nicht (PIN 1234)
 sed -i "s#^export async function passkeySupported() {\$#export async function passkeySupported() {\\n  return false;#" "$ZIEL/passkey.js"
 grep -q "^  return false;" "$ZIEL/passkey.js" || { echo "Passkey nicht abgeschaltet"; exit 1; }

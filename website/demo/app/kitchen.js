@@ -323,7 +323,7 @@ function dayView(events, meals = []) {
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
-      isWorkday(key) ? [h("h3", {}, "🏠 Homeoffice"), state.parents.map((p) => homeofficeToggle(state.ho, key, p))] : null,
+      isWorkday(key) ? [h("h3", {}, "🏠 Homeoffice"), ...state.parents.map((p) => homeofficeToggle(state.ho, key, p))] : null,
       h("h3", {}, "🍽️ Essen"),
       SLOTS.map(([slot, icon, name]) => {
         const m = meals.find((x) => x.day === key && x.slot === slot);
