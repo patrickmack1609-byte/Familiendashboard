@@ -1,5 +1,5 @@
 import re
-TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung')]
+TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung'),('demo.html','Demo')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
 FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#konfigurator','Paket zusammenstellen')]
 OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten'),('ueber-mich.html','Über mich')]
@@ -327,6 +327,83 @@ open('produkte.html','w').write(html)
 
 # ---------- Appwerkstatt: Ortungs-Halsketten und 3D-Druck ----------
 APPW_FOOTER=FOOTER.replace('© 2026 Familiendashboard','© 2026 Appwerkstatt')
+
+DEMO_JS='''<script>
+{
+const MODES={eltern:{w:390,h:844,cls:'ph',pad:16},kind:{w:768,h:1024,cls:'tb',pad:24},kueche:{w:1024,h:600,cls:'dp',pad:24}};
+const stage=document.getElementById('demo-stage'),dev=document.getElementById('demo-dev'),frame=document.getElementById('demo-frame'),voll=document.getElementById('demo-voll');
+let mode='eltern';
+const fit=()=>{const m=MODES[mode];const maxW=stage.clientWidth-m.pad;const maxH=Math.max(440,innerHeight*0.88)-m.pad;
+  const s=Math.min(1,maxW/m.w,mode==='kueche'?1:maxH/m.h);
+  frame.style.width=m.w+'px';frame.style.height=m.h+'px';frame.style.transform='scale('+s+')';
+  dev.style.width=(m.w*s+m.pad)+'px';dev.style.height=(m.h*s+m.pad)+'px';dev.className='dev demo-dev '+m.cls;};
+const show=(m)=>{mode=m;for(const b of document.querySelectorAll('[data-rolle]'))b.setAttribute('aria-pressed',String(b.dataset.rolle===m));
+  for(const t of document.querySelectorAll('[data-tipps]'))t.hidden=t.dataset.tipps!==m;
+  document.querySelector('.demo-grid').classList.toggle('breit',m==='kueche');
+  const url='demo/app/?rolle='+m;frame.src=url;voll.href=url;fit();};
+for(const b of document.querySelectorAll('[data-rolle]'))b.addEventListener('click',()=>show(b.dataset.rolle));
+document.getElementById('demo-neu').addEventListener('click',()=>show(mode));
+new ResizeObserver(fit).observe(stage);addEventListener('resize',fit);
+const start=new URLSearchParams(location.search).get('rolle');show(MODES[start]?start:'eltern');
+}
+</script>'''
+def demo_page():
+    tips=lambda key,items:f'<ul class="checks demo-tipps" data-tipps="{key}"{" hidden" if key!="eltern" else ""}>'+''.join(f'<li>{i}</li>' for i in items)+'</ul>'
+    html=f'''<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo zum Ausprobieren · Familiendashboard</title>
+<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite mit einer klickbaren Demo der App im Browser: Eltern am Smartphone, Kinder am Tablet und Küchendisplay, mit einer erfundenen Familie und Demodaten, die nur im Browser bleiben.">
+<meta name="description" content="Das Familiendashboard direkt im Browser ausprobieren: Eltern-App, Kinder-Ansicht und Küchendisplay mit einer erfundenen Beispielfamilie.">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+{header('demo.html')}
+<main>
+<section class="band sub-hero demo-hero">
+  <div class="wrap">
+    <div>
+      <h1>Probiert die App einfach aus</h1>
+      <p class="lead">Hier läuft das Familiendashboard direkt im Browser, mit einer erfundenen Familie: Kathrin und Herbert mit ihren Kindern Lena und Adrian. Tippt euch durch Kalender, Listen, Wünsche und Ausgaben, tragt etwas ein und nehmt Wünsche an. Alles bleibt nur in eurem Browser und ist nach dem Neuladen wieder weg.</p>
+    </div>
+  </div>
+</section>
+<section class="band alt demo-band" id="demo">
+  <div class="wrap">
+    <div class="demo-rollen" role="group" aria-label="Ansicht wählen">
+      <button type="button" class="btn sec" data-rolle="eltern" aria-pressed="true">📱 Eltern am Smartphone</button>
+      <button type="button" class="btn sec" data-rolle="kind" aria-pressed="false">🧒 Kinder am Tablet</button>
+      <button type="button" class="btn sec" data-rolle="kueche" aria-pressed="false">🍳 Küchendisplay</button>
+    </div>
+    <div class="demo-grid">
+      <div class="demo-stage" id="demo-stage">
+        <div class="dev demo-dev ph" id="demo-dev"><iframe id="demo-frame" title="Klickbare Demo des Familiendashboards"></iframe></div>
+      </div>
+      <aside class="demo-info">
+        <h2>Das könnt ihr ausprobieren</h2>
+        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Einen Termin oder Geburtstag anlegen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen und im Monat ansehen, wie viel vom Limit noch übrig ist','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
+        {tips('kind',['Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
+        {tips('kueche',['Zwischen Tag, Woche und Monat wechseln und mit den Pfeilen blättern','„＋ Termin“ antippen oder an einem Tag über das ＋ ergänzen','Über das Menü Einkaufsliste, Listen, Essensplan und Wünsche öffnen','Ausgaben und Budgetplanung sind gesperrt: mit der Eltern-PIN <b>1234</b> entsperren. Nach zwei Minuten sperrt das Display wieder','Am Smartphone das Gerät quer halten oder die Demo im eigenen Fenster öffnen'])}
+        <div class="demo-knoepfe"><button type="button" class="btn sec" id="demo-neu">↺ Demo neu starten</button><a class="btn sec" id="demo-voll" href="demo/app/?rolle=eltern" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div>
+        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+{cta('demo.html')}
+</main>
+{FOOTER}
+{VIDJS}
+{DEMO_JS}
+</body>
+</html>
+'''
+    open('demo.html','w').write(html)
+demo_page()
+
 def appw_page(fn,title,desc,search,main,extra=''):
     html=f'''<!DOCTYPE html>
 <html lang="de">

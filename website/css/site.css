@@ -327,3 +327,23 @@ select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
 .stl-warn summary{font-size:14px;padding:6px 0;color:#ffd58a}
 .stl-warn summary::after{font-size:18px}
 .stl-warn details p{font-size:14px}
+/* Klick-Demo (demo.html) */
+.demo-hero{padding-bottom:12px}
+.demo-band{padding-top:36px}
+.demo-rollen{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+.demo-rollen .btn[aria-pressed=true]{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 8px 24px rgb(58 160 255 / .25)}
+.demo-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:28px;align-items:start}
+.demo-stage{display:flex;justify-content:center;min-width:0}
+.demo-dev{position:relative;box-sizing:border-box}
+.demo-dev iframe{display:block;border:0;transform-origin:0 0;background:#080c17;border-radius:22px}
+.demo-dev.tb iframe{border-radius:14px}.demo-dev.dp iframe{border-radius:6px}
+.demo-info{position:sticky;top:96px;display:grid;gap:14px}
+.demo-info h2{margin:0;font-size:22px}
+.demo-tipps{margin:0}
+.demo-tipps li{font-size:15px}
+.demo-knoepfe{display:flex;flex-wrap:wrap;gap:10px}
+.demo-knoepfe .btn{min-height:42px;padding:8px 16px;font-size:15px}
+@media(max-width:1000px){.demo-grid{grid-template-columns:1fr}.demo-info{position:static}}
+@media(max-width:560px){.demo-rollen{gap:6px}.demo-rollen .btn{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:13px;line-height:1.25;white-space:normal;text-align:center}}
+.demo-tipps[hidden]{display:none}
+.demo-grid.breit{grid-template-columns:1fr}.demo-grid.breit .demo-info{position:static;max-width:760px}
