@@ -56,6 +56,11 @@
   const profiles = D.profiles;
   const profile = (id) => profiles.find((p) => p.id === Number(id));
   const events = clone(D.events);
+  // Beispieltermine des Familienkalenders sind wie in der App ganz änderbar (Serie = gleicher Name ohne Datum)
+  const seriesOf = (id) => String(id).replace(/-\d{4}-\d{2}-\d{2}$/, "");
+  const seriesCount = {};
+  for (const e of events) seriesCount[seriesOf(e.id)] = (seriesCount[seriesOf(e.id)] || 0) + 1;
+  for (const e of events) if (e.calendar === "familie" && !e.birthday) { e.editable = true; e.recurring = !String(e.id).startsWith("app-") && seriesCount[seriesOf(e.id)] > 1; }
   const notes = {};
   const birthdays = [
     { id: 1, name: "Lena", day: 21, month: 12, year: 2020 },
@@ -336,15 +341,27 @@
 
   on("GET", /^\/calendar$/, ({ q }) => calendar(q));
   on("POST", /^\/calendar\/events$/, ({ body }) => { requireParent(); return saveEvent(`app-${nextId()}`, body); });
-  on("PATCH", /^\/calendar\/events\/(app-\d+)$/, ({ m, body }) => { requireParent(); if (!events.some((e) => e.id === m[1])) fail(404, "Termin nicht gefunden"); return saveEvent(m[1], body); });
-  on("DELETE", /^\/calendar\/events\/(app-\d+)$/, ({ m }) => {
+  const editableEvent = (id) => {
+    const e = events.find((x) => x.id === id) ?? fail(404, "Termin nicht gefunden");
+    if (!e.editable) fail(403, "Dieser Termin lässt sich hier nicht ändern.");
+    return e;
+  };
+  on("PATCH", /^\/calendar\/events\/([^/?]+)$/, ({ m, body }) => {
     requireParent();
-    const i = events.findIndex((e) => e.id === m[1]);
-    if (i < 0) fail(404, "Termin nicht gefunden");
-    events.splice(i, 1);
-    return { deleted: m[1] };
+    const id = decodeURIComponent(m[1]); const e = editableEvent(id);
+    const out = saveEvent(id, body);
+    if (e.recurring) e.recurring = false; // nur dieser eine Termin der Serie
+    return out;
   });
-  on("*", /^\/calendar\/events\/g-/, () => { requireParent(); fail(404, "Dieser Beispieltermin kommt aus dem Google-Kalender und lässt sich in der Demo nicht ändern. Eigene Termine schon."); });
+  on("DELETE", /^\/calendar\/events\/([^/?]+)$/, ({ m, q }) => {
+    requireParent();
+    const id = decodeURIComponent(m[1]); const e = editableEvent(id);
+    if (q.get("serie") === "1" && e.recurring) {
+      const s = seriesOf(id);
+      for (let i = events.length - 1; i >= 0; i--) if (events[i].recurring && seriesOf(events[i].id) === s) events.splice(i, 1);
+    } else events.splice(events.indexOf(e), 1);
+    return { deleted: id };
+  });
   const reminders = {};
   on("PUT", /^\/calendar\/([^/]+)\/reminder$/, ({ m, body }) => {
     requireParent();
