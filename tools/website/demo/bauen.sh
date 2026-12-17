@@ -38,25 +38,6 @@ open(p, "w", encoding="utf-8").write(t)
 PY
 grep -q "demo: () => window.demoStatement()" "$ZIEL/budget.js" || { echo "Kontoauszug-Demo fehlt"; exit 1; }
 
-# Termin-Fenster der Küche über dem Jetzt-Strich (z-index 2) zeigen, bis die App das selbst hat
-grep -q "^\.k-modal {[^}]*z-index" "$ZIEL/styles.css" || printf '\n.k-modal { z-index: 10; }\n' >> "$ZIEL/styles.css"
-# PIN-Eingabe an der Küche (600 px hoch): Bereich scrollbar und kompakter, damit OK und Zurück ganz sichtbar sind
-grep -q "^\.k-panel-body {[^}]*min-height" "$ZIEL/styles.css" || cat >> "$ZIEL/styles.css" <<'CSS'
-.k-panel-body, .k-modal > * { min-height: 0; }
-@media (max-height: 680px) {
-  .kitchen .pin { grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; row-gap: 8px; max-width: 520px; margin: 4px auto; align-items: center; }
-  .kitchen .pin > * { grid-column: 1; }
-  .kitchen .pin > .pin-pad { grid-column: 2; grid-row: 1 / span 7; }
-  .kitchen .pin .face { --size: 64px; }
-  .kitchen .pin h1 { font-size: 1.2rem; margin: 0; }
-  .kitchen .pin-pad { grid-template-columns: repeat(3, 60px); gap: 8px; }
-  .kitchen .pin-pad button { width: 60px; height: 60px; font-size: 1.2rem; }
-}
-CSS
-# Kein „null“ unter der Elternwahl der Küche
-sed -i 's#    onCancel ? h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen") : null);#    ...(onCancel ? [h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen")] : []));#' "$ZIEL/kitchen.js"
-grep -q '\.\.\.(onCancel ? \[h("button"' "$ZIEL/kitchen.js" || { echo "null-Korrektur fehlt"; exit 1; }
-
 # Fingerabdruck/Face ID gibt es in der Demo nicht (PIN 1234)
 sed -i "s#^export async function passkeySupported() {\$#export async function passkeySupported() {\\n  return false;#" "$ZIEL/passkey.js"
 grep -q "^  return false;" "$ZIEL/passkey.js" || { echo "Passkey nicht abgeschaltet"; exit 1; }

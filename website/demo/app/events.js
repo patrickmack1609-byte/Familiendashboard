@@ -104,6 +104,8 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
   const pickup = text(e?.pickup, "Wer bringt/holt?");
   const note = text(e?.note, "Notiz");
   const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
+  // Erinnerung aufs eigene Handy (nur Eltern-App; an der Küche gibt es kein „eigenes“ Handy)
+  const remind = kitchen ? null : reminderField(e?.reminder ?? null);
 
   const save = async (ev) => {
     ev.preventDefault();
@@ -124,6 +126,14 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
       if (e && (bring.value || pickup.value || note.value || e.bring || e.pickup || e.note)) {
         await api(`/calendar/${encodeURIComponent(e.id)}/note`, { method: "PUT", body: { bring: bring.value, pickup: pickup.value, note: note.value } });
       }
+      if (remind && e && remind.minutes() !== (e.reminder ?? null)) {
+        const minutes = remind.minutes();
+        if (minutes === undefined) return fail("Bitte die Erinnerungszeit als Zahl eingeben.");
+        const allDay = isApp ? !time.value() : !!e.all_day;
+        const start = isApp ? isoStart(date.iso(), time.value()) : String(e.start);
+        await api(`/calendar/${encodeURIComponent(e.id)}/reminder`, { method: "PUT",
+          body: { minutes, start, all_day: allDay, title: isApp ? title.value : e.title, location: isApp ? place.value : (e.location || "") } });
+      }
       onDone?.();
     } catch (err) {
       fail(err.message);
@@ -141,6 +151,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
           h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)"))
       : null,
     bring, pickup, note,
+    remind,
     msg,
     h("div", { class: "actions left" },
       h("button", { class: "btn" }, e ? "Speichern" : "Termin anlegen"),
@@ -164,4 +175,38 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
     form.append(board);
   }
   return form;
+}
+
+/** "JJJJ-MM-TT" + "HH:MM" (Ortszeit des Handys) → ISO mit Zeitzone; ohne Uhrzeit Mitternacht (ganztägig). */
+function isoStart(day, hhmm) {
+  return new Date(`${day}T${hhmm || "00:00"}`).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+const REMINDER_CHOICES = [[0, "Keine"], [10, "10 Min vorher"], [15, "15 Min vorher"], [30, "30 Min vorher"],
+  [60, "1 Std vorher"], [120, "2 Std vorher"], [1440, "1 Tag vorher"], [-1, "Eigene Zeit …"]];
+const UNITS = [[1, "Minuten"], [60, "Stunden"], [1440, "Tage"]];
+
+/** Auswahl „⏰ Erinnerung aufs Handy“. .minutes() → Zahl, null (keine) oder undefined (ungültige eigene Zeit). */
+function reminderField(current) {
+  const preset = REMINDER_CHOICES.some(([m]) => m === current) ? current : (current ? -1 : 0);
+  const unit = current && current % 1440 === 0 ? 1440 : current && current % 60 === 0 ? 60 : 1;
+  const amount = h("input", { type: "number", min: 1, max: 999, inputmode: "numeric", class: "remind-amount",
+    "aria-label": "Wie lange vorher", value: preset === -1 ? String(current / unit) : "" });
+  const units = h("select", { "aria-label": "Einheit" }, UNITS.map(([v, l]) => h("option", { value: v, selected: v === unit }, l)));
+  const custom = h("span", { class: "remind-custom", hidden: preset !== -1 }, amount, units, h("span", { class: "quiet" }, "vorher"));
+  const pick = h("select", { "aria-label": "Erinnerung", onchange: () => {
+    custom.hidden = pick.value !== "-1";
+    if (!custom.hidden && !amount.value) amount.focus();
+  } }, REMINDER_CHOICES.map(([m, l]) => h("option", { value: m, selected: m === preset }, l)));
+  const el = h("div", { class: "remind-pick" },
+    h("label", { class: "remind-row" }, h("span", {}, "⏰ Erinnerung aufs Handy"), pick), custom,
+    h("p", { class: "quiet hint" }, "Nur für dich. Die Mitteilung zeigt groß, was mitzunehmen ist. Ganztägig: ab 07:00 Uhr. Mitteilungen müssen in den Einstellungen eingeschaltet sein."));
+  el.minutes = () => {
+    const v = Number(pick.value);
+    if (v === 0) return null;
+    if (v > 0) return v;
+    const n = Number(amount.value);
+    return Number.isInteger(n) && n > 0 ? n * Number(units.value) : undefined;
+  };
+  return el;
 }

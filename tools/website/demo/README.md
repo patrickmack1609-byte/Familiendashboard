@@ -1,6 +1,6 @@
 # Klick-Demo (website/demo.html und website/demo/app/)
 
-Die echte App-Oberfläche (public/ von Branch claude/project-thread-3nyifu) läuft im Browser, ohne Server.
+Die echte App-Oberfläche läuft im Browser, ohne Server. Quelle ist ein lokaler Stand aus Branch claude/project-thread-3nyifu (Budgetplanung) mit hineingemergt claude/project-thread-0cu34e (PR 2: Küche, Erinnerungen) und claude/project-thread-u2heiw (Kontoauszug). Nach dem Mergen prüfen, dass styles.css ausgeglichene Klammern hat.
 `demo-api.js` fängt alle Aufrufe an `/api/…` ab und antwortet aus `demo-daten.js` (erfundene Familie
 Kathrin, Herbert, Lena, Adrian). Änderungen bleiben nur im Browserfenster, Neuladen setzt alles zurück.
 „Heute“ ist in der Demo immer der Aufnahmetag (Uhrzeit läuft echt). Eltern-PIN in der Demo: 1234.

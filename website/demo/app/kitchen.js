@@ -4,12 +4,12 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, dayOf, dateDe, face, pinPad, themeSwitch, hamburgerMenu, kitchenViews } from "./ui.js";
+import { h, api, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor, birthdayLabel } from "./events.js";
-import { loadHomeoffice, homeofficeToggle } from "./homeoffice.js";
+import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -129,7 +129,7 @@ function kitchenMenu(shopping, openWishes, ctx) {
   const extra = Object.entries(kitchenViews).map(([kind, v]) =>
     ({ icon: v.icon, label: v.label, after: lock, current: state.panel?.kind === kind, onClick: () => openPanel({ kind }) }));
   return hamburgerMenu([
-    { icon: "🛒", label: "Einkauf", class: "k-shop", badge: shopping?.open_count, current: state.panel?.kind === "shopping",
+    { icon: "🛒", label: "Einkauf", class: "k-shop", badge: shopping?.open_count, quietBadge: true, current: state.panel?.kind === "shopping",
       onClick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
     { icon: "📋", label: "Listen", current: state.panel?.kind === "lists", onClick: () => openPanel({ kind: "lists" }) },
     state.view === "meals"
@@ -139,6 +139,10 @@ function kitchenMenu(shopping, openWishes, ctx) {
     "-",
     { icon: "💶", label: "Ausgaben", after: lock, current: state.panel?.kind === "budget", onClick: () => openPanel({ kind: "budget" }) },
     ...extra,
+    "-",
+    // Küchen-Display wieder zum normalen Gerät machen (nur mit Eltern-PIN)
+    { icon: "🚪", label: "Küchenmodus beenden", after: lock, class: "k-exit",
+      onClick: () => (ctx.me.parent_unlocked ? stopKitchen().catch(() => openPanel({ kind: "exit" })) : openPanel({ kind: "exit" })) },
   ], { className: "k-menu-btn" });
 }
 
@@ -243,7 +247,7 @@ export function weekTimeline({ week, events, meals = null, parents = [], ho = nu
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
         past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
       h("div", { class: "k-wt-allday" },
-        ho ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
+        ho && isWorkday(key) ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
         allDay.map((e) => allDayChip(e, showEvent, people(e)))),
       h("div", { class: "k-wt-wrap" }, scroller, up, down),
       meals ? mealLine(meals.filter((m) => m.day === key), onMeals) : null);
@@ -319,8 +323,7 @@ function dayView(events, meals = []) {
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
-      h("h3", {}, "🏠 Homeoffice"),
-      state.parents.map((p) => homeofficeToggle(state.ho, key, p)),
+      isWorkday(key) ? [h("h3", {}, "🏠 Homeoffice"), state.parents.map((p) => homeofficeToggle(state.ho, key, p))] : null,
       h("h3", {}, "🍽️ Essen"),
       SLOTS.map(([slot, icon, name]) => {
         const m = meals.find((x) => x.day === key && x.slot === slot);
@@ -476,6 +479,12 @@ async function fillPanel(panel) {
   const p = state.panel;
   const close = h("button", { class: "k-btn", "aria-label": "Schließen", onclick: closePanel }, "✕");
   const body = h("div", { class: "k-panel-body" });
+  if (p.kind === "exit") {
+    // Erst Eltern-PIN, dann Küchenmodus beenden
+    if (state.ctx.me.parent_unlocked) return stopKitchen();
+    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🚪 Küchenmodus beenden"), close), body);
+    return parentGate(body, "Küchenmodus beenden darf nur ein Elternteil. Wer bist du?", redraw);
+  }
   if (isLocked(p.kind)) {
     const extra = kitchenViews[p.kind];
     const title = extra ? extra.label : "Ausgaben";
@@ -491,11 +500,7 @@ async function fillPanel(panel) {
       h("div", { class: "k-panel-head" },
         h("h2", {}, `🔓 ${title}`), countdown,
         h("button", { class: "btn secondary", onclick: lockBudget }, "Sperren"), close),
-      body,
-      h("div", { class: "k-panel-foot" },
-        h("span", { class: "quiet" }, `Entsperrt von ${state.ctx.me.profile?.name ?? ""}.`),
-        themeSwitch(),
-        h("button", { class: "btn secondary", onclick: stopKitchen }, "Küchenmodus beenden")));
+      body);
     // Jede Berührung im Bereich verlängert die 2 Minuten
     const extend = () => { state.lockDeadline = Date.now() + (state.ctx.me.locks_in ?? 120) * 1000; };
     body.addEventListener("pointerdown", extend);
@@ -569,11 +574,11 @@ function parentGate(body, question, onUnlocked, onCancel = null) {
       extra: h("p", { class: "quiet" }, "Sperrt nach kurzer Zeit ohne Berührung von selbst wieder."),
     }));
   };
-  body.replaceChildren(
-    h("p", {}, question),
-    h("div", { class: "profiles" }, state.parents.map((p) =>
-      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 110), h("strong", {}, p.name)))),
-    ...(onCancel ? [h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen")] : []));
+  body.replaceChildren(...[
+    h("p", { class: "gate-question" }, question),
+    h("div", { class: "profiles gate-profiles" }, state.parents.map((p) =>
+      h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 88), h("strong", {}, p.name)))),
+    onCancel ? h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen") : null].filter(Boolean));
 }
 
 function paintCountdown() {
@@ -690,6 +695,8 @@ function startTimers() {
   state.lastTouch = Date.now();
   state.lastRefresh = Date.now();
   document.addEventListener("pointerdown", touch, { capture: true });
+  // Termin-Erinnerungen der Eltern: Strato hat keinen Zeitplaner, das Küchen-Display stößt jede Minute an
+  state.timers.push(setInterval(() => api("/reminders/tick").catch(() => {}), 60_000));
   state.timers.push(setInterval(() => {
     state.paintClock?.();
     state.paintNow?.();

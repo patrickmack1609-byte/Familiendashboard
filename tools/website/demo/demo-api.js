@@ -146,7 +146,7 @@
       });
     }
     return list.filter((e) => !session.kitchen || e.calendar === "familie")
-      .map((e) => ({ ...e, ...(notes[e.id] ?? { note: e.note ?? "", bring: e.bring ?? "", pickup: e.pickup ?? "" }) }));
+      .map((e) => ({ ...e, ...(notes[e.id] ?? { note: e.note ?? "", bring: e.bring ?? "", pickup: e.pickup ?? "" }), reminder: e.id in reminders ? reminders[e.id] : (e.reminder ?? null) }));
   }
   function eventInput(b) {
     const title = text(b.title, 120);
@@ -345,6 +345,14 @@
     return { deleted: m[1] };
   });
   on("*", /^\/calendar\/events\/g-/, () => { requireParent(); fail(404, "Dieser Beispieltermin kommt aus dem Google-Kalender und lässt sich in der Demo nicht ändern. Eigene Termine schon."); });
+  const reminders = {};
+  on("PUT", /^\/calendar\/([^/]+)\/reminder$/, ({ m, body }) => {
+    requireParent();
+    const id = decodeURIComponent(m[1]);
+    reminders[id] = body.minutes == null || body.minutes === "" ? null : Number(body.minutes);
+    if (reminders[id] != null) window.demoToast?.("In der echten App kommt die Erinnerung als Mitteilung aufs Smartphone.");
+    return { event_id: id, minutes: reminders[id] };
+  });
   on("PUT", /^\/calendar\/([^/]+)\/note$/, ({ m, body }) => {
     requireParent();
     const id = decodeURIComponent(m[1]);

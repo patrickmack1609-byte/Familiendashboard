@@ -16,6 +16,9 @@ export async function loadHomeoffice(from, days) {
  * Schalter „🏠 Name“ für einen Elternteil an einem Tag. compact: nur Gesicht + Haus (Küchen-Woche).
  * Speichert sofort; set wird mitgeführt, damit andere Anzeigen stimmen.
  */
+/** Homeoffice gibt es nur Montag bis Freitag (day = "JJJJ-MM-TT"). */
+export const isWorkday = (day) => { const wd = new Date(`${day}T12:00`).getDay(); return wd !== 0 && wd !== 6; };
+
 export function homeofficeToggle(set, day, parent, { compact = false, onChange = null } = {}) {
   const key = `${day}|${parent.id}`;
   const label = () => `${parent.name} Homeoffice: ${set.has(key) ? "ja" : "nein"}`;
