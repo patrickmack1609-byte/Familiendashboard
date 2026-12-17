@@ -573,7 +573,7 @@ function parentGate(body, question, onUnlocked, onCancel = null) {
     h("p", {}, question),
     h("div", { class: "profiles" }, state.parents.map((p) =>
       h("button", { class: "profile", style: `background:${p.color}22`, onclick: () => choose(p) }, face(p, 110), h("strong", {}, p.name)))),
-    onCancel ? h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen") : null);
+    ...(onCancel ? [h("button", { class: "btn secondary", onclick: onCancel }, "Abbrechen")] : []));
 }
 
 function paintCountdown() {
