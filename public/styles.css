@@ -261,7 +261,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .kitchen-size .icon-btn { font-size: 1.4rem; padding: 8px 14px; }
 .kitchen .profiles { grid-template-columns: repeat(2, 1fr); }
 .kitchen .pin { margin: 8px auto; }
-.k-modal { position: absolute; inset: 0; background: rgb(0 0 0 / .35); display: grid; place-items: center; }
+.k-modal { position: absolute; inset: 0; background: rgb(0 0 0 / .35); display: grid; place-items: center; z-index: 10; }
 .k-card { background: var(--card); border-radius: 20px; padding: 24px; width: min(520px, 90vw); font-size: 1.1rem; box-shadow: 0 10px 40px rgb(0 0 0 / .3); }
 .k-card-head { display: flex; align-items: center; gap: 14px; }
 .k-card-head h2 { margin: 0; font-size: 1.6rem; }
