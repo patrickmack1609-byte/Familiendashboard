@@ -437,3 +437,15 @@ function test_item_every_three_years(): void
     same(null, plan_month($c, '2026-04')['items'][$id] ?? null, '2026 nicht');
     same(null, plan_month($c, '2027-04')['items'][$id] ?? null, '2027 nicht');
 }
+
+function test_loan_known_balance_before_first_payment(): void
+{
+    [$c] = planning_setup();   // heute: 10.12.2026
+    // Bildungskredit mit Zuschlag, Stand laut Bank vor der ersten Rate: heute = Stand + Zinsen seit dem Stand
+    $l = $c->post('/api/planning/loans', ['name' => 'Bildung', 'principal_cents' => 720000, 'rate_percent' => 4, 'start_date' => '2024-06-11',
+        'first_payment' => '2028-05-01', 'payment_cents' => 12000, 'capitalize' => true,
+        'rate_changes' => [['date' => '2026-12-01', 'balance_cents' => 720000]]])->data();
+    same(720000, $l['today_balance_cents']);
+    same((int) round(720000 * 0.04 * 9 / 365), $l['accrued_interest_cents']);
+    check($l['interest_total_cents'] > 0, 'Zinsen bis zur ersten Rate kommen im Plan dazu');
+}

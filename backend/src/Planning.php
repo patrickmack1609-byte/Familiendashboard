@@ -818,8 +818,14 @@ final class Planning
         $l['rate_now_percent'] = round($rateNow * 100, 4);
         $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
         if ($l['capitalize'] && $todayStr < $graceEnd) {
-            $lastBeforeToday = ['date' => $l['start_date'], 'balance' => $l['principal_cents']];   // Zinsen laufen seit der Auszahlung auf
-            $todayBalance = $todayStr < $l['start_date'] ? 0 : $l['principal_cents'];
+            // Zinsen laufen seit der Auszahlung auf – oder seit dem letzten Stand laut Bank
+            $lastBeforeToday = ['date' => $l['start_date'], 'balance' => $l['principal_cents']];
+            foreach ($checkpoints as $cp) {
+                if ($cp['date'] <= $todayStr && $cp['balance_cents'] !== null) {
+                    $lastBeforeToday = ['date' => $cp['date'], 'balance' => $cp['balance_cents']];
+                }
+            }
+            $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
         }
         // ohne Zuschlag: bis einen Monat vor der ersten Rate fallen keine Zinsen an
         $from = !$l['capitalize'] && $lastBeforeToday['date'] < $graceEnd ? $graceEnd : $lastBeforeToday['date'];
