@@ -1040,3 +1040,4 @@ progress { accent-color: var(--accent); }
 .rate-change > button { justify-self: start; }
 .plan-form h3 { margin: 14px 0 0; font-size: 1rem; }
 .loan .actions.left { margin-top: 6px; }
+.plan-form p.quiet { font-size: .8rem; margin: 4px 0; }
