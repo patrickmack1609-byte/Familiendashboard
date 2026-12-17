@@ -151,6 +151,9 @@ final class App
             ['DELETE', '#^/receipts/(?<id>\d+)$#', fn (array $a) => $this->deleteReceipt($auth, (int) $a['id'])],
             ['PATCH', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->updateExpense($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/expenses/(?<id>\d+)$#', fn (array $a) => $this->deleteExpense($auth, (int) $a['id'])],
+            // Kontoauszug (PDF wird im Browser gelesen): Buchungen prüfen, dann als Ausgaben übernehmen
+            ['POST', '#^/budget/statement/check$#', fn () => $this->statementCheck($r, $auth)],
+            ['POST', '#^/budget/statement/import$#', fn () => $this->statementImport($r, $auth)],
             ['POST', '#^/budget/categories$#', fn () => $this->addCategory($r, $auth)],
             ['GET', '#^/budget/categories$#', fn () => $this->listCategories($auth)],
             ['PATCH', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->updateCategory($r, $auth, (int) $a['id'])],
@@ -1355,6 +1358,18 @@ final class App
     }
 
     // --- Was wir einkaufen -------------------------------------------------------------
+
+    private function statementCheck(Request $r, Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json((new Statements($this->pdo))->check($r->json()));
+    }
+
+    private function statementImport(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json((new Statements($this->pdo))->import($r->json(), (int) $profile['id']), 201);
+    }
 
     private function purchases(): Purchases
     {
