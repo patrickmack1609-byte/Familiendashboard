@@ -1,0 +1,1029 @@
+// Budgetplanung (nur Eltern, nur in der Eltern-App): feste Posten mit Aufschlüsselung auf die Personen,
+// Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
+// Ausgaben, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
+
+import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews } from "./ui.js";
+import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
+import { payslipBox, autoPayslips } from "./verdienst.js";
+
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "alle erfassten Ausgaben" };
+const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
+const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
+
+const SPREAD_KEY = "planung-umgelegt";
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread(), trendYear: null };
+function readSpread() { try { return localStorage.getItem(SPREAD_KEY) === "1"; } catch { return false; } }
+const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
+const de = (iso) => (iso ? dateDe(new Date(`${iso}T12:00`)) : "—");
+const mmYYYY = (iso) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "—");
+const monthsApart = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+const pct = (x) => `${(x * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
+const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
+/** „1.234,56“, „1234.56“ oder „1234“ → Cent; leer → null. */
+export function parseEuro(text) {
+  let t = String(text ?? "").replace(/\s|€/g, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const v = Number(t);
+  return Number.isFinite(v) ? Math.round(v * 100) : NaN;
+}
+const num = (text) => { const v = Number(String(text).replace(",", ".")); return Number.isFinite(v) ? v : null; };
+
+// Auch am Küchen-Display: erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten wieder (kitchen.js)
+kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => {
+  // 7-Zoll-Display: eigene, kompakte Gestaltung (styles.css .plan-k)
+  const box = h("div", { class: "plan-k" });
+  root.append(box);
+  return planningView(box);
+} };
+
+export async function planningView(root) {
+  const today = new Date();
+  ui.year ??= today.getFullYear();
+  ui.month ??= ymOf(today);
+  if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
+  const data = await api(`/planning?year=${ui.year}${ui.spread ? "&spread=1" : ""}`);
+  const redraw = async () => { root.replaceChildren(); await planningView(root); };
+  const ctx = { data, redraw, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
+  const nav = h("div", { class: "chips plan-tabs", role: "tablist" }, Object.entries(TABS).map(([k, label]) =>
+    h("button", { type: "button", class: `chip ${ui.tab === k ? "on" : ""}`, role: "tab", "aria-selected": String(ui.tab === k),
+      onclick: () => { ui.tab = k; redraw(); } }, label)));
+  const yearNav = h("div", { class: "month-nav" },
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; redraw(); } }, "‹"),
+    h("strong", {}, String(ui.year)),
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"),
+    spreadSwitch(redraw));
+  const body = h("div", { class: "plan" });
+  const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
+  ui.notice = "";
+  root.append(yearNav, nav, notice ?? "", body);
+  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
+  views[ui.tab](body, ctx);
+  // Verdienstnachweise per Mail: einmal beim Öffnen abrufen und sicher Erkanntes eintragen (im Hintergrund)
+  if (!ui.mailChecked) {
+    ui.mailChecked = true;
+    autoPayslips(data, ui.year).then((n) => {
+      if (n && root.isConnected) {
+        ui.notice = `✓ ${n} Verdienstnachweis${n > 1 ? "e" : ""} per Mail eingetragen (Einnahmen).`;
+        redraw();
+      }
+    }).catch(() => {});
+  }
+}
+
+// ---------- Bausteine ----------
+
+function tile(label, value, sub = null, cls = "") {
+  return h("div", { class: `stat ${cls}` }, h("span", { class: "quiet" }, label), h("strong", {}, value), sub ? h("small", { class: "quiet" }, sub) : null);
+}
+
+/** Saldo mit Zeichen und Wort, nicht nur Farbe. */
+function saldoTile(label, cents, sub) {
+  return tile(label, `${cents >= 0 ? "▲ +" : "▼ −"}${fullEuro(Math.abs(cents))}`, sub ?? (cents >= 0 ? "Überschuss" : "Fehlbetrag"), cents >= 0 ? "good" : "bad");
+}
+
+function field(label, input, hint = null) {
+  // Zusammengesetzte Felder (Datum mit ‹ ›, Monat + Jahr) nicht in <label>: ein Tipp auf den Text würde sonst ‹ auslösen
+  const tag = ["INPUT", "SELECT", "TEXTAREA"].includes(input.tagName) ? "label" : "div";
+  return h(tag, { class: "field" }, h("span", {}, label), input, hint ? h("small", { class: "quiet" }, hint) : null);
+}
+
+/** Datum TT.MM.JJJJ und Monat als Auswahl (statt type=date/month, die je nach Gerätesprache anders aussehen). .value wie bei einem Eingabefeld. */
+function dateIn(iso, label) {
+  const f = dateField(iso ?? "", label);
+  Object.defineProperty(f, "value", { get: () => { const v = f.iso(); return v === null ? "ungültig" : v; } });
+  return f;
+}
+function monthIn(ym, label) {
+  const f = monthField(ym ?? "", label, { empty: true });
+  const read = f.value;
+  Object.defineProperty(f, "value", { get: read });
+  return f;
+}
+
+const euroInput = (cents, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": label, placeholder: "0,00", value: euroIn(cents) });
+
+/**
+ * Einstellungen: Kostenarten der Fixkosten umbenennen, ergänzen, löschen. Beim Löschen einer benutzten Kostenart
+ * wird gefragt, wohin ihre Fixkosten wechseln.
+ */
+export async function categorySettings() {
+  const box = h("div", { class: "settings-box plan-cats" });
+  const msg = errorBox();
+  const draw = async () => {
+    const { categories } = await api("/planning/categories");
+    msg.hidden = true;
+    const act = async (fn) => { try { await fn(); await draw(); } catch (err) { fail(msg, err.message); } };
+    const rows = categories.map((c) => {
+      const name = h("input", { value: c.name, "aria-label": `Kostenart ${c.name}`, maxlength: 60 });
+      const save = h("button", { type: "button", class: "btn secondary small", hidden: true,
+        onclick: () => act(() => api(`/planning/categories/${c.id}`, { method: "PATCH", body: { name: name.value } })) }, "Speichern");
+      name.addEventListener("input", () => { save.hidden = name.value.trim() === c.name; });
+      name.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !save.hidden) save.click(); });
+      const others = categories.filter((o) => o.id !== c.id);
+      const moveBox = h("div", { class: "cat-move", hidden: true });
+      const del = c.used
+        ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
+          const to = h("select", { "aria-label": "Fixkosten verschieben nach" }, others.map((o) => h("option", { value: o.name }, o.name)));
+          moveBox.replaceChildren(h("span", {}, `${c.used} Fixkosten wechseln zu`), to,
+            h("button", { type: "button", class: "btn small danger",
+              onclick: () => act(() => api(`/planning/categories/${c.id}?move_to=${encodeURIComponent(to.value)}`, { method: "DELETE" })) }, "Löschen"),
+            h("button", { type: "button", class: "btn secondary small", onclick: () => { moveBox.hidden = true; } }, "Abbrechen"));
+          moveBox.hidden = !moveBox.hidden;
+        } }, "Löschen")
+        : confirmButton("Löschen", "Wirklich löschen?", () => act(() => api(`/planning/categories/${c.id}`, { method: "DELETE" })), "btn secondary small");
+      if (!others.length) del.hidden = true;
+      return h("div", { class: "cat-row" },
+        h("div", { class: "cat-line" }, name, h("small", { class: "quiet" }, c.used ? `${c.used} Fixkosten` : "unbenutzt"), save, del),
+        moveBox);
+    });
+    const add = h("input", { placeholder: "Neue Kostenart, z. B. Haustiere", "aria-label": "Neue Kostenart", maxlength: 60 });
+    const addForm = h("form", { class: "cat-line", onsubmit: (ev) => {
+      ev.preventDefault();
+      if (add.value.trim()) act(() => api("/planning/categories", { method: "POST", body: { name: add.value } }));
+    } }, add, h("button", { class: "btn small" }, "＋ Hinzufügen"));
+    box.replaceChildren(h("h2", {}, "🏷️ Kostenarten der Fixkosten"),
+      h("p", { class: "quiet" }, "Umbenennen ändert auch alle Fixkosten dieser Art. Sparquote und Kreditraten rechnen mit den Kostenarten „Sparen“ und „Schuldentilgung“."),
+      ...rows, addForm, msg);
+  };
+  try { await draw(); } catch { return h("div"); }
+  return box;
+}
+
+/** „15.01., 15.04., 15.07., 15.10.“: alle Abbuchungen im Jahr ab Tag d im Monat m, Rhythmus n Monate. */
+function dueDates(n, d, m) {
+  const out = [];
+  for (let k = 0; k < 12 / n; k++) out.push(((m - 1 + k * n) % 12) + 1);
+  return out.sort((a, b) => a - b).map((x) => `${String(d).padStart(2, "0")}.${String(x).padStart(2, "0")}.`).join(", ");
+}
+
+/**
+ * Schalter „monatlich umgelegt“: aus = vierteljährliche/halbjährliche/jährliche Fixkosten mit Abbuchungsdatum zählen voll
+ * im Monat der Abbuchung; an = alles gleichmäßig auf die Monate verteilt. Gilt je Gerät.
+ */
+function spreadSwitch(redraw) {
+  const knob = h("span", { class: "knob", "aria-hidden": "true" });
+  return h("button", { type: "button", class: "theme-switch plan-spread", role: "switch", "aria-checked": String(ui.spread),
+    title: "Vierteljährliche, halbjährliche und jährliche Fixkosten gleichmäßig auf die Monate verteilen",
+    onclick: () => {
+      ui.spread = !ui.spread;
+      try { localStorage.setItem(SPREAD_KEY, ui.spread ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
+      redraw();
+    } }, h("span", {}, "Monatlich umgelegt"), h("span", { class: "track" }, knob));
+}
+
+function errorBox() { return h("p", { class: "error", hidden: true }); }
+function fail(msg, text) { msg.textContent = text; msg.hidden = false; }
+
+// ---------- Monat ----------
+
+function monthView(root, { data, redraw, names }) {
+  const m = data.months.find((x) => x.month === ui.month) ?? data.months[0];
+  const shift = (n) => {
+    const [y, mo] = ui.month.split("-").map(Number);
+    const d = new Date(y, mo - 1 + n, 1);
+    ui.month = ymOf(d);
+    ui.year = d.getFullYear();
+    redraw();
+  };
+  const persons = data.profiles;
+  const income = m.income_cents || 1;
+  const cat = (name) => m.categories[name] ?? 0;
+  const debtToday = data.loans.reduce((s, l) => s + l.today_with_interest_cents, 0);
+  root.append(
+    h("div", { class: "month-nav" },
+      h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat zurück", onclick: () => shift(-1) }, "‹"),
+      h("strong", {}, monthLabel(m.month)),
+      h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat vor", onclick: () => shift(1) }, "›")),
+    h("div", { class: "stats" },
+      tile("Einnahmen", fullEuro(m.income_cents), "netto"),
+      tile("Ausgaben", fullEuro(m.expense_cents)),
+      saldoTile("Saldo", m.saldo_cents),
+      tile("Sparquote", pct(cat("Sparen") / income), `${fullEuro(cat("Sparen"))} Sparen`),
+      tile("Kreditraten", pct(cat("Schuldentilgung") / income), "vom Netto"),
+      tile("Restschuld heute", fullEuro(debtToday), `${data.loans.length} Kredite`)),
+    personTable(m, persons),
+    expenseBox(m.expenses ?? {}, data, 1, `Erfasste Ausgaben im ${monthLabel(m.month)}`),
+    bars({ title: "Kostenarten im Monat", rows: Object.entries(m.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (m.expense_cents || 1)) })) }),
+    h("h2", {}, "Posten"),
+    itemTable(m, data, names));
+}
+
+/** Das ganze Kalenderjahr: alle zwölf Monate zusammengezählt, sonst wie die Monatsansicht. */
+function yearView(root, { data, names }) {
+  const ms = data.months;
+  const y = { income_cents: 0, expense_cents: 0, saldo_cents: 0, persons: {}, categories: {}, items: {}, salaries: {}, expenses: {}, extras: [] };
+  for (const m of ms) {
+    y.income_cents += m.income_cents; y.expense_cents += m.expense_cents; y.saldo_cents += m.saldo_cents;
+    for (const [pid, p] of Object.entries(m.persons)) {
+      y.persons[pid] ??= { income_cents: 0, expense_cents: 0 };
+      y.persons[pid].income_cents += p.income_cents; y.persons[pid].expense_cents += p.expense_cents;
+    }
+    for (const [k, v] of Object.entries(m.categories)) y.categories[k] = (y.categories[k] ?? 0) + v;
+    for (const [k, v] of Object.entries(m.expenses ?? {})) y.expenses[k] = (y.expenses[k] ?? 0) + v;
+    y.extras.push(...(m.extras ?? []));
+    for (const [id, v] of Object.entries(m.items)) {
+      const t = (y.items[id] ??= { total_cents: 0, persons: {} });
+      t.total_cents += v.total_cents;
+      for (const [pid, c] of Object.entries(v.persons)) t.persons[pid] = (t.persons[pid] ?? 0) + c;
+      if (v.actual_cents != null) { t.actual_cents = (t.actual_cents ?? 0) + v.actual_cents; t.plan_cents = (t.plan_cents ?? 0) + v.plan_cents; }
+    }
+    for (const [pid, s] of Object.entries(m.salaries)) {
+      const t = (y.salaries[pid] ??= { source: "jahr", gross_cents: 0, net_cents: 0, entered: 0 });
+      t.gross_cents += s.gross_cents; t.net_cents += s.net_cents; if (s.source === "erfasst") t.entered++;
+    }
+  }
+  for (const s of Object.values(y.salaries)) s.note = `${s.entered} von 12 erfasst`;
+  y.categories = Object.fromEntries(Object.entries(y.categories).sort((a, b) => b[1] - a[1]));
+  const income = y.income_cents || 1;
+  const cat = (name) => y.categories[name] ?? 0;
+  const plus = ms.filter((m) => m.saldo_cents >= 0).length;
+  root.append(
+    h("p", { class: "quiet intro" }, `Ganzes Jahr ${ui.year}: alle zwölf Monate zusammen. Vergangene Monate mit erfassten Werten, die übrigen nach Plan und Gehaltssimulation.`),
+    h("div", { class: "stats" },
+      tile(`Einnahmen ${ui.year}`, fullEuro(y.income_cents), `netto · Ø ${fullEuro(Math.round(y.income_cents / 12))} / Monat`),
+      tile(`Ausgaben ${ui.year}`, fullEuro(y.expense_cents), `Ø ${fullEuro(Math.round(y.expense_cents / 12))} / Monat`),
+      saldoTile(`Saldo ${ui.year}`, y.saldo_cents, `${y.saldo_cents >= 0 ? "Überschuss" : "Fehlbetrag"} · ${plus} von 12 Monaten im Plus`),
+      tile("Sparquote", pct(cat("Sparen") / income), `${fullEuro(cat("Sparen"))} Sparen im Jahr`),
+      tile("Kreditraten", pct(cat("Schuldentilgung") / income), `${fullEuro(cat("Schuldentilgung"))} im Jahr`),
+      tile("Brutto zusammen", fullEuro(Object.values(y.salaries).reduce((s, x) => s + x.gross_cents, 0)), "Gehälter im Jahr")),
+    personTable(y, data.profiles),
+    expenseBox(y.expenses, data, 12, `Erfasste Ausgaben ${ui.year}`),
+    columns({ title: `Erfasste Ausgaben je Monat ${ui.year}`, note: "alle Kategorien aus „Ausgaben“", labels: MON, tipLabels: ms.map((m) => monthLabel(m.month)),
+      series: [{ name: "Ausgaben", values: ms.map((m) => Object.values(m.expenses ?? {}).reduce((a, b) => a + b, 0)), cls: "s2" }] }),
+    bars({ title: `Kostenarten ${ui.year}`, rows: Object.entries(y.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (y.expense_cents || 1)) })) }),
+    h("h2", {}, `Posten ${ui.year}`),
+    itemTable(y, data, names),
+    exportsBox());
+}
+
+/**
+ * Monats- und Jahresabschlüsse als Excel auf dem Server: legt die App nach jedem abgeschlossenen Monat/Jahr
+ * selbst an (beim Öffnen der Budgetplanung und nachts vom Pi). Hier zum Herunterladen und neu Erstellen.
+ */
+function exportsBox() {
+  const box = h("div", { class: "plan-exports" }, h("h2", {}, `Abschlüsse ${ui.year} (Excel)`));
+  const msg = errorBox();
+  const draw = async () => {
+    const { exports } = await api(`/planning/exports?year=${ui.year}`);
+    const label = (e) => e.kind === "jahr" ? `Jahresabschluss ${e.period}` : monthLabel(e.period);
+    const download = async (e) => {
+      try {
+        const res = await fetch(`/api/planning/exports/${e.id}/file`, { credentials: "same-origin" });
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Datei nicht verfügbar");
+        const url = URL.createObjectURL(await res.blob());
+        const a = h("a", { href: url, download: e.file.split("/").pop() });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (err) { fail(msg, err.message); }
+    };
+    box.replaceChildren(box.firstChild,
+      h("p", { class: "quiet intro" }, "Nach jedem Monat und nach jedem Jahr legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab "
+        + "(Ordner budgetplanung, im Pi-Backup unter Budgetplanung). Ändert sich danach noch etwas, „Neu erstellen“ schreibt sie mit dem heutigen Stand."),
+      exports.length ? h("div", { class: "list" }, exports.map((e) => h("div", { class: "row" }, h("div", { class: "main" },
+        h("div", { class: "export-line" },
+          h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`)),
+          h("span", { class: "actions left" },
+            h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
+            h("button", { type: "button", class: "btn secondary small", onclick: async (ev) => {
+              ev.target.disabled = true;
+              try { await api(`/planning/exports/${e.id}`, { method: "POST", body: {} }); await draw(); } catch (err) { fail(msg, err.message); ev.target.disabled = false; }
+            } }, "↻ Neu erstellen"))))))) 
+        : h("p", { class: "quiet" }, "Noch keine Abschlüsse in diesem Jahr: der erste entsteht, sobald ein Monat vorbei ist."),
+      msg);
+  };
+  draw().catch(() => box.replaceChildren(box.firstChild, h("p", { class: "quiet" }, "Abschlüsse gerade nicht abrufbar.")));
+  return box;
+}
+
+/**
+ * Die in „Ausgaben“ erfassten Kategorien: Ist gegen Limit (× Monate) und zu welchem Posten der Planung sie zählen.
+ * months = 1 für einen Monat, 12 fürs Jahr.
+ */
+function expenseBox(map, data, months, title) {
+  // alle erfassten Ausgaben zählen in einem Posten (z. B. „Ausgaben“); die Kategorien zeigt nur diese Übersicht
+  const target = data.items.find((it) => it.split === "ausgaben")?.name;
+  const total = Object.values(map).reduce((a, b) => a + b, 0);
+  const limit = data.expense_categories.reduce((s, c) => s + (c.monthly_limit_cents ?? 0), 0) * months;
+  const rows = data.expense_categories.map((c) => {
+    const v = map[c.id] ?? 0;
+    const lim = (c.monthly_limit_cents ?? 0) * months;
+    return h("tr", {},
+      h("th", {}, c.name),
+      h("td", {}, fullEuro(v)),
+      h("td", { class: "quiet" }, lim ? fullEuro(lim) : "—"),
+      h("td", { class: lim && v > lim ? "neg" : null }, lim ? `${lim && v > lim ? "⚠️ " : ""}${pct(v / lim)}` : ""));
+  });
+  return h("div", {},
+    h("h2", {}, title),
+    h("p", { class: "quiet intro" }, target ? `Alle erfassten Ausgaben zählen zusammen im Posten „${target}“; hier die Aufteilung nach Kategorien.` : "Kein Posten nimmt die erfassten Ausgaben."),
+    h("div", { class: "table-wrap" }, h("table", { class: "num-table expense-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kategorie"), h("th", {}, "Ist"), h("th", {}, months === 1 ? "Limit" : "Limit × 12"), h("th", {}, "Anteil"))),
+      h("tbody", {}, rows,
+        h("tr", { class: "total" }, h("th", {}, "Summe"), h("td", {}, fullEuro(total)), h("td", { class: "quiet" }, fullEuro(limit)), h("td", {}, limit ? pct(total / limit) : ""))))));
+}
+
+/** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person (je Person eine Zeile, damit es aufs Handy passt). */
+function personTable(m, persons) {
+  const cell = (c, signed = false) => h("td", { class: signed ? (c >= 0 ? "pos" : "neg") : null }, signed ? `${c >= 0 ? "+" : "−"}${fullEuro(Math.abs(c))}` : fullEuro(c));
+  const sum = (k) => Object.values(m.persons).reduce((s, p) => s + p[k], 0);
+  return h("div", { class: "table-wrap" }, h("table", { class: "num-table person-table" },
+    h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Einkünfte"), h("th", {}, "Ausgaben"), h("th", {}, "Delta"))),
+    h("tbody", {},
+      persons.map((p) => {
+        const inc = m.persons[p.id]?.income_cents ?? 0, exp = m.persons[p.id]?.expense_cents ?? 0;
+        return h("tr", {}, h("th", {}, p.name), cell(inc), cell(exp), cell(inc - exp, true));
+      }),
+      h("tr", { class: "total" }, h("th", {}, "Gesamt"), cell(sum("income_cents")), cell(sum("expense_cents")), cell(m.saldo_cents, true)))));
+}
+
+function itemTable(m, data, names) {
+  const persons = data.profiles;
+  const groups = new Map();
+  // Gehälter zuerst
+  const salaryRows = Object.entries(m.salaries).map(([pid, s]) => ({
+    name: `Gehalt ${names[pid]}`, tag: s.source === "jahr" ? s.note : s.source === "erfasst" ? "erfasst" : s.source === "simuliert" ? "simuliert" : "fehlt",
+    total: s.net_cents, persons: { [pid]: s.net_cents }, note: s.source === "jahr" ? `brutto ${fullEuro(s.gross_cents)}` : s.source === "simuliert" ? `${s.note}: brutto ${fullEuro(s.gross_cents)}` : s.gross_cents ? `brutto ${fullEuro(s.gross_cents)}` : "" }));
+  for (const x of m.extras ?? []) salaryRows.push({ name: x.description, tag: "Sondereinnahme", total: x.amount_cents, persons: x.persons,
+    note: `${de(x.received_on)}${x.profile_id ? "" : " · gleich auf die Eltern"}` });
+  groups.set("Einkommen", salaryRows);
+  for (const it of data.items) {
+    const v = m.items[it.id];
+    if (!v) continue;
+    const key = it.kind === "income" ? "Einkommen" : it.category;
+    const row = { name: it.name, total: v.total_cents, persons: v.persons, interval: it.interval, item: it,
+      tag: it.split === "ausgaben" ? (v.actual_cents != null ? "Ist" : "Plan") : null,
+      note: it.split === "ausgaben" && v.actual_cents != null ? `Ist ${fullEuro(v.actual_cents)} · Plan ${fullEuro(v.plan_cents)}`
+        : it.interval !== "monat" ? `${INTERVALS[it.interval]} ${fullEuro(it.split === "person" ? Object.values(it.amounts).reduce((a, b) => a + b, 0) : it.amount_cents)}` : "" };
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  // Am Handy als Liste: Posten mit Gesamtbetrag, darunter die Aufteilung auf die Personen
+  const short = Object.fromEntries(persons.map((p) => [p.id, p.name]));
+  return h("div", { class: "item-groups" }, [...groups].map(([group, rows]) => h("details", { class: "item-group", open: true },
+    h("summary", {}, h("strong", {}, group), h("span", { class: "amt" }, fullEuro(rows.reduce((s, r) => s + r.total, 0)))),
+    rows.map((r) => h("div", { class: "item-line" },
+      h("div", { class: "item-main" },
+        h("span", {}, soft(r.name), r.tag ? h("span", { class: `tag ${r.tag === "Ist" || r.tag === "erfasst" ? "receipt" : ""}` }, r.tag) : null),
+        h("strong", { class: "amt" }, fullEuro(r.total))),
+      r.note ? h("small", { class: "quiet" }, r.note) : null,
+      h("small", { class: "quiet split" }, Object.entries(r.persons).filter(([, c]) => c).map(([pid, c]) => `${short[pid]} ${fullEuro(c)}`).join(" · ")))))));
+}
+
+// ---------- Analysen ----------
+
+function analysisView(root, { data }) {
+  const ms = data.months;
+  const labels = ms.map((m) => MON[Number(m.month.slice(5, 7)) - 1]);
+  const tipLabels = ms.map((m) => monthLabel(m.month));
+  const yIncome = ms.reduce((s, m) => s + m.income_cents, 0);
+  const yExpense = ms.reduce((s, m) => s + m.expense_cents, 0);
+  const catYear = {};
+  for (const m of ms) for (const [k, v] of Object.entries(m.categories)) catYear[k] = (catYear[k] ?? 0) + v;
+  const sorted = Object.entries(catYear).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  let run = 0;
+  const cumulative = ms.map((m) => (run += m.saldo_cents));
+  const share = (k) => (catYear[k] ?? 0) / (yIncome || 1);
+  const fromExpenses = data.items.filter((i) => i.split === "ausgaben");
+  const variable = fromExpenses.reduce((s, it) => s + ms.reduce((t, m) => t + (m.items[it.id]?.total_cents ?? 0), 0), 0);
+
+  // Top-Posten im Jahr (Gehälter ausgenommen)
+  const itemYear = data.items.filter((i) => i.kind === "expense").map((it) => ({ label: it.name, value: ms.reduce((s, m) => s + (m.items[it.id]?.total_cents ?? 0), 0) }))
+    .filter((r) => r.value).sort((a, b) => b.value - a.value).slice(0, 10).map((r) => ({ ...r, value: Math.round(r.value / 12), extra: "/ Monat" }));
+
+  // Je Person übers Jahr
+  const persons = data.profiles;
+  const personYear = (pid, k) => ms.reduce((s, m) => s + (m.persons[pid]?.[k] ?? 0), 0);
+
+  root.append(
+    h("div", { class: "stats" },
+      tile(`Einnahmen ${ui.year}`, fullEuro(yIncome), `Ø ${fullEuro(Math.round(yIncome / 12))} / Monat`),
+      tile(`Ausgaben ${ui.year}`, fullEuro(yExpense), `Ø ${fullEuro(Math.round(yExpense / 12))} / Monat`),
+      saldoTile(`Saldo ${ui.year}`, yIncome - yExpense, `Ø ${fullEuro(Math.round((yIncome - yExpense) / 12))} / Monat`),
+      tile("Monate im Plus", `${ms.filter((m) => m.saldo_cents >= 0).length} von 12`)),
+    columns({ title: "Einnahmen und Ausgaben je Monat", labels, tipLabels,
+      series: [{ name: "Einnahmen", values: ms.map((m) => m.income_cents), cls: "s1" }, { name: "Ausgaben", values: ms.map((m) => m.expense_cents), cls: "s2" }] }),
+    columns({ title: "Saldo je Monat", note: "über der Linie Überschuss, darunter Fehlbetrag", labels, tipLabels, signed: true,
+      series: [{ name: "Saldo", values: ms.map((m) => m.saldo_cents), cls: "s1" }] }),
+    lines({ title: "Saldo seit Jahresbeginn (aufsummiert)", x: ms.map((m) => `${m.month}-15`), fmtX: (d) => monthLabel(d.slice(0, 7)),
+      xTicks: ms.filter((_, i) => i % 3 === 0).map((m) => ({ at: `${m.month}-15`, label: MON[Number(m.month.slice(5, 7)) - 1] })),
+      series: [{ name: "Saldo aufsummiert", values: cumulative, cls: "s1" }], area: true }),
+    trendBox(data),
+    bars({ title: "Kostenarten im Jahr", note: "Anteil an allen Ausgaben", rows: sorted.map(([k, v]) => ({ label: k, value: v, extra: pct(v / (yExpense || 1)) })) }),
+    bars({ title: "Kennzahlen", note: "Anteil am Netto-Einkommen des Jahres", fmt: pct, rows: [
+      { label: "Wohnen", value: share("Wohnen") }, { label: "Kreditraten", value: share("Schuldentilgung") },
+      { label: "Versicherungen", value: share("Versicherung") }, { label: "Vorsorge + Sparen", value: share("Vorsorge") + share("Sparen") },
+      { label: "Fixkosten", value: (yExpense - variable) / (yIncome || 1) }, { label: "Erfasste Ausgaben", value: variable / (yIncome || 1) }] }),
+    columns({ title: "Je Person im Jahr", labels: persons.map((p) => p.name),
+      series: [{ name: "Einnahmen", values: persons.map((p) => personYear(p.id, "income_cents")), cls: "s1" },
+        { name: "Ausgaben", values: persons.map((p) => personYear(p.id, "expense_cents")), cls: "s2" }] }),
+    ...fromExpenses.map((it) => columns({ title: `${it.name}: Plan und Ist`, note: "Ist aus den Ausgaben, Zukunft = Plan", labels, tipLabels,
+      series: [{ name: "Plan", values: ms.map((m) => m.items[it.id]?.plan_cents ?? m.items[it.id]?.total_cents ?? 0), cls: "s1" },
+        { name: "Ist", values: ms.map((m) => m.items[it.id]?.actual_cents ?? 0), cls: "s3" }] })),
+    bars({ title: "Größte Posten", note: "Durchschnitt je Monat", rows: itemYear }),
+    outlookCharts(data));
+}
+
+/** Ausblick: wie sich das freie Geld entwickelt, wenn Kredite auslaufen. */
+/**
+ * Entwicklung der Fixkosten seit Start der App: bis heute durchgezogen, danach gestrichelt hochgerechnet
+ * (Kredite laufen aus, befristete Posten enden, Betragsänderungen; Ausgaben = Ø der abgeschlossenen Monate).
+ * Abgelaufene Kalenderjahre lassen sich einzeln anzeigen.
+ */
+function trendBox(data) {
+  const t = data.trend;
+  if (!t?.months?.length) return null;
+  const box = h("div", { class: "trend-box" });
+  const thisYear = Number(t.current.slice(0, 4));
+  const pastYears = [...new Set(t.months.map((m) => Number(m.month.slice(0, 4))))].filter((y) => y < thisYear);
+  const draw = () => {
+    const year = pastYears.includes(ui.trendYear) ? ui.trendYear : null;
+    const ms = year ? t.months.filter((m) => m.month.startsWith(`${year}-`)) : t.months;
+    const x = ms.map((m) => `${m.month}-15`);
+    const past = (m) => !m.projected;
+    const fut = (m, i) => m.projected || (i + 1 < ms.length && ms[i + 1].projected);   // Prognose schließt an den laufenden Monat an
+    const fixed = ms.map((m) => m.fixed_cents), total = ms.map((m) => m.fixed_cents + m.variable_cents);
+    const series = [
+      { name: "Fixkosten", values: ms.map((m, i) => (past(m) ? fixed[i] : null)), cls: "s1" },
+      { name: "Fixkosten + Ausgaben", values: ms.map((m, i) => (past(m) ? total[i] : null)), cls: "s2" },
+    ];
+    if (ms.some((m) => m.projected)) {
+      series.push({ name: "Hochrechnung", tipName: "Fixkosten", values: ms.map((m, i) => (fut(m, i) ? fixed[i] : null)), cls: "s1", dashed: true },
+        { name: "Hochrechnung", tipName: "Fixkosten + Ausgaben", values: ms.map((m, i) => (fut(m, i) ? total[i] : null)), cls: "s2", dashed: true, legend: false });
+    }
+    const span = ms.length;
+    const xTicks = span <= 30
+      ? ms.filter((m) => (Number(m.month.slice(5, 7)) - 1) % (span <= 14 ? 2 : 3) === 0)
+        .map((m) => ({ at: `${m.month}-15`, label: `${MON[Number(m.month.slice(5, 7)) - 1]}${m.month.slice(5, 7) === "01" || span > 14 ? ` ${m.month.slice(2, 4)}` : ""}` }))
+      : null;
+    const avg = t.average_variable_cents;
+    const note = year
+      ? `${year}: je Monat, Fixkosten monatlich umgelegt`
+      : `seit ${monthLabel(t.start)}, ab ${monthLabel(t.current)} gestrichelt hochgerechnet · Ausgaben in der Zukunft: ${avg != null ? `Ø ${fullEuro(avg)} aus ${t.average_months} ${t.average_months === 1 ? "Monat" : "Monaten"}` : "Plan (noch kein Monat abgeschlossen)"}`;
+    const now = t.months.find((m) => m.month === t.current);
+    const last = t.months.at(-1);
+    box.replaceChildren(...[
+      pastYears.length ? h("div", { class: "chips trend-years" },
+        h("button", { type: "button", class: `chip ${year ? "" : "on"}`, onclick: () => { ui.trendYear = null; draw(); } }, "Gesamt"),
+        pastYears.map((y) => h("button", { type: "button", class: `chip ${year === y ? "on" : ""}`, onclick: () => { ui.trendYear = y; draw(); } }, String(y)))) : null,
+      lines({ title: "Entwicklung der Fixkosten", note, x, fmtX: (d) => monthLabel(d.slice(0, 7)), xTicks, series,
+        marker: year ? null : { at: `${t.current}-15`, label: "heute" } }),
+      !year && now && last && last.month !== now.month
+        ? h("p", { class: "quiet" }, `Fixkosten heute ${fullEuro(now.fixed_cents)} im Monat, ${monthLabel(last.month)} voraussichtlich ${fullEuro(last.fixed_cents)}`
+          + (last.fixed_cents === now.fixed_cents ? " (gleich)." : ` (${last.fixed_cents < now.fixed_cents ? "−" : "+"}${fullEuro(Math.abs(last.fixed_cents - now.fixed_cents))}).`))
+        : null].filter(Boolean));
+  };
+  draw();
+  return box;
+}
+
+function outlookCharts(data) {
+  const o = data.outlook;
+  const ends = data.loans.filter((l) => l.payoff_date && l.payoff_date > data.today && l.payoff_date.slice(0, 7) <= o.at(-1).month)
+    .sort((a, b) => a.payoff_date.localeCompare(b.payoff_date));
+  const x = o.map((m) => `${m.month}-15`);
+  return h("div", {},
+    h("h2", {}, "Ausblick 5 Jahre"),
+    lines({ title: "Saldo je Monat", note: "mit Gehaltssimulation und Plan-Werten; Punkte: ein Kredit ist abbezahlt",
+      x, fmtX: (d) => monthLabel(d.slice(0, 7)), series: [{ name: "Saldo", values: o.map((m) => m.saldo_cents), cls: "s1" }],
+      events: ends.map((l) => ({ at: `${l.payoff_date.slice(0, 7)}-15`, value: o.find((m) => m.month === l.payoff_date.slice(0, 7))?.saldo_cents ?? 0, cls: "s2" })) }),
+    ends.length ? h("div", { class: "list" }, ends.map((l) => h("div", { class: "row" }, h("div", { class: "main" },
+      h("strong", {}, `${mmYYYY(l.payoff_date)}: ${l.name} abbezahlt`),
+      h("div", { class: "meta" }, `danach ${fullEuro(l.payment_cents)} im Monat mehr frei`))))) : null,
+    lines({ title: "Restschuld aller Kredite", x, fmtX: (d) => monthLabel(d.slice(0, 7)), area: true,
+      series: [{ name: "Restschuld", values: o.map((m) => m.debt_cents), cls: "s2" }] }));
+}
+
+// ---------- Fixkosten (feste Ausgaben) ----------
+
+function itemsView(root, ctx) {
+  const { data } = ctx;
+  const addBox = h("div", { hidden: true });
+  const expenses = data.items.filter((it) => it.kind !== "income");
+  root.append(
+    h("p", { class: "quiet intro" }, "Feste Ausgaben mit Aufschlüsselung auf die Personen. Vierteljährliche, halbjährliche und jährliche Beträge zählen mit Abbuchungsdatum voll im Monat der Abbuchung, ohne Datum anteilig je Monat. "
+      + "Der Posten mit „alle erfassten Ausgaben“ nimmt jeden Monat alles, was in „Ausgaben“ erfasst ist (egal welche Kategorie), für die Zukunft den Plan. "
+      + "Feste Einnahmen wie Kindergeld stehen im Reiter „Einnahmen“."),
+    h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Fixkosten"),
+    addBox);
+  const byCat = new Map();
+  for (const it of expenses) {
+    if (!byCat.has(it.category)) byCat.set(it.category, []);
+    byCat.get(it.category).push(it);
+  }
+  for (const [catName, items] of byCat) {
+    root.append(h("h2", {}, catName), h("div", { class: "list" }, items.map((it) => itemRow(ctx, it))));
+  }
+  if (!expenses.length) root.append(h("p", { class: "quiet" }, "Noch keine Fixkosten. Die Werte aus der Excel-Datei lassen sich mit backend/bin/budgetplanung-import.php einlesen."));
+}
+
+/** Feste Einnahmen (z. B. Kindergeld): im Reiter „Einnahmen“, gleiche Aufteilung wie die Fixkosten. */
+function fixedIncomeBox(ctx) {
+  const list = ctx.data.items.filter((it) => it.kind === "income");
+  const addBox = h("div", { hidden: true });
+  return h("div", {},
+    h("h2", {}, "Feste Einnahmen"),
+    h("p", { class: "quiet intro" }, "Regelmäßige Einnahmen außer dem Gehalt, z. B. Kindergeld, mit Aufteilung auf die Personen."),
+    list.length ? h("div", { class: "list" }, list.map((it) => itemRow(ctx, it))) : h("p", { class: "quiet" }, "Noch keine festen Einnahmen."),
+    h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(itemForm(ctx, null, () => { addBox.hidden = true; }, "income")); } }, "＋ Feste Einnahme"),
+    addBox);
+}
+
+/** Weiche Trennstellen an Wortfugen langer Namen (z. B. Berufsunfähigkeits-versicherung), damit sie am Handy sauber umbrechen. */
+const soft = (name) => String(name)
+  .replace(/(keits|heits|ungs|schafts|tions|tags|jahres|monats)(?=[a-zäöüß]{5,})/gi, "$1\u00AD")
+  .replace(/([a-zäöüß]{4})(versicherung|vorsorge|beitrag|vertrag)/g, "$1\u00AD$2");
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const perPersonSplit = (split) => split === "person" || split === "ausgaben";
+/** Betrag eines Postens, der im Monat ym gilt: letzte Änderung „wirksam ab“ bis zu diesem Monat, sonst der Grundbetrag. */
+function amountAt(it, ym) {
+  let v = { amount_cents: it.amount_cents, amounts: it.amounts };
+  for (const c of it.changes ?? []) {
+    if (c.valid_from.slice(0, 7) > ym) break;
+    v = { amount_cents: c.amount_cents, amounts: c.amounts };
+  }
+  return v;
+}
+const changeSum = (split, v) => (perPersonSplit(split) ? Object.values(v.amounts).reduce((a, b) => a + b, 0) : v.amount_cents);
+
+function itemRow(ctx, it) {
+  const { names, data } = ctx;
+  const edit = h("div", { hidden: true });
+  const now = todayIso().slice(0, 7);
+  const cur = amountAt(it, now);
+  const next = (it.changes ?? []).find((c) => c.valid_from.slice(0, 7) > now);
+  const perMonth = changeSum(it.split, cur);
+  const who = perPersonSplit(it.split)
+    ? Object.entries(cur.amounts).map(([pid, c]) => `${names[pid]} ${fullEuro(c)}`).join(" · ")
+    : it.split === "auswahl" ? `${it.persons.map((p) => names[p]).join(", ")} je ${fullEuro(Math.round(cur.amount_cents / it.persons.length))}`
+      : `je Person ${fullEuro(Math.round(cur.amount_cents / data.profiles.filter((p) => it.split === "alle" || p.role === "parent").length))}`;
+  const loan = it.loan_id ? data.loans.find((l) => l.id === it.loan_id) : null;
+  return h("div", { class: "row" }, h("div", { class: "main" },
+    h("button", { type: "button", class: "expense-tap", onclick: () => {
+      edit.hidden = !edit.hidden;
+      if (edit.hidden) return;
+      edit.replaceChildren(it.loan_id
+        ? h("div", { class: "receipt-review" },
+          h("p", {}, `Diese Rate kommt automatisch aus dem Kredit „${loan?.name ?? "?"}“: Monatsrate, Person und Laufzeit änderst du im Reiter „Kredite“. Sie zählt bis zur letzten Rate.`),
+          h("div", { class: "actions left" },
+            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.redraw(); } }, "🏦 Zum Kredit"),
+            h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Schließen")))
+        : itemForm(ctx, it, () => { edit.hidden = true; }));
+    } },
+      h("span", { class: "what" }, h("strong", {}, soft(it.name)), h("span", { class: "tag" }, SPLITS[it.split]),
+        it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
+        it.due_date ? h("span", { class: "tag" }, `📅 ${dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.split("-").map(Number).reverse())}`) : null,
+        loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null,
+        next ? h("span", { class: "tag change-tag" }, `ab ${de(next.valid_from)}: ${fullEuro(changeSum(it.split, next))}`) : null),
+      h("strong", { class: "amt" }, fullEuro(perMonth))),
+    h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
+    edit));
+}
+
+function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
+  const v = it ?? { name: "", kind: newKind, category: newKind === "income" ? "Einkommen" : (data.categories[0] ?? "Divers"), split: "alle", interval: "monat", amount_cents: 0, amounts: {}, persons: [], expense_categories: [], loan_id: null, from_month: "", to_month: "", note: "" };
+  const name = h("input", { value: v.name, "aria-label": "Bezeichnung" });
+  // Art steht fest: Fixkosten sind Ausgaben, feste Einnahmen werden im Reiter „Einnahmen“ angelegt
+  const kind = { value: v.kind === "income" ? "income" : "expense" };
+  const cats = [...new Set([...data.categories, ...data.items.filter((i) => i.kind !== "income").map((i) => i.category)])].filter((c) => c !== "Einkommen" && (c !== "Schuldentilgung" || c === v.category));
+  // Schuldentilgung kommt aus den Krediten: neue Fixkosten nicht dort einordnen
+  const category = h("select", {}, cats.map((c) => h("option", { value: c, selected: c === v.category }, c)));
+  const split = h("select", {}, Object.entries(SPLITS).map(([k, l]) => h("option", { value: k, selected: k === v.split }, l)));
+  const interval = h("select", {}, Object.entries(INTERVALS).map(([k, l]) => h("option", { value: k, selected: k === v.interval }, l)));
+  const amount = euroInput(v.amount_cents, "Betrag");
+  const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(v.amounts[p.id] ?? null, p.name)]));
+  const checks = Object.fromEntries(data.profiles.map((p) => [p.id, h("input", { type: "checkbox", checked: v.persons.includes(p.id) })]));
+  const from = monthIn(v.from_month, "ab Monat");
+  const to = monthIn(v.to_month, "bis Monat");
+  const note = h("input", { value: v.note ?? "", "aria-label": "Notiz" });
+  const firstChange = it?.changes?.[0];
+  const until = firstChange ? (() => { const d = new Date(`${firstChange.valid_from}T12:00`); d.setDate(d.getDate() - 1); return dateDe(d); })() : null;
+  const amountRow = field("Betrag", amount, until ? `gesamt je Rhythmus, gilt bis ${until}, danach siehe „Betrag ändert sich“` : "gesamt je Rhythmus");
+  // Abbuchung (nur vierteljährlich/halbjährlich/jährlich): Tag + Monat, danach läuft der Rhythmus von selbst weiter
+  const [dueM, dueD] = v.due_date ? v.due_date.split("-").map(Number) : [0, 0];
+  const dueDay = h("select", { "aria-label": "Abbuchung Tag" }, h("option", { value: "" }, "Tag"),
+    Array.from({ length: 31 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === dueD }, `${String(i + 1).padStart(2, "0")}.`)));
+  const dueMonth = h("select", { "aria-label": "Abbuchung Monat" }, h("option", { value: "" }, "Monat"),
+    MONTHS.map((m, i) => h("option", { value: i + 1, selected: i + 1 === dueM }, m)));
+  const dueHint = h("small", { class: "quiet" });
+  const dueRow = h("div", { class: "field" }, h("span", {}, "Abbuchung am"), h("div", { class: "due-field" }, dueDay, dueMonth), dueHint);
+  const syncDue = () => {
+    dueRow.hidden = interval.value === "monat";
+    const n = { quartal: 3, halbjahr: 6, jahr: 12 }[interval.value];
+    const d = Number(dueDay.value), m = Number(dueMonth.value);
+    dueHint.textContent = !d || !m
+      ? "Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt."
+      : `Voller Betrag jeweils am ${dueDates(n, d, m)}`;
+  };
+  for (const el of [interval, dueDay, dueMonth]) el.addEventListener("change", syncDue);
+  syncDue();
+  const personRows = h("div", { class: "person-amounts" }, until ? h("p", { class: "quiet" }, `Beträge gelten bis ${until}, danach siehe „Betrag ändert sich“.`) : null,
+    data.profiles.map((p) => field(p.name, perPerson[p.id])));
+  const pickRow = h("div", { class: "chips" }, data.profiles.map((p) => h("label", { class: "check" }, checks[p.id], p.name)));
+  const catRow = h("p", { class: "quiet" }, "Nimmt alle in „Ausgaben“ erfassten Beträge, egal welche Kategorie. Die Beträge je Person oben sind der Plan für Monate ohne erfasste Ausgaben.");
+  const sync = () => {
+    const s = split.value;
+    amountRow.hidden = s === "person" || s === "ausgaben";
+    personRows.hidden = !(s === "person" || s === "ausgaben");
+    pickRow.hidden = s !== "auswahl";
+    catRow.hidden = s !== "ausgaben";
+  };
+  const catField = field("Kostenart", category);
+  catField.hidden = kind.value === "income";
+  split.addEventListener("change", sync);
+  sync();
+  const msg = errorBox();
+  const save = async (ev) => {
+    ev.preventDefault();
+    const amounts = {};
+    for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
+    const body = { name: name.value.trim(), kind: kind.value, category: kind.value === "income" ? (v.kind === "income" ? v.category : "Einkommen") : category.value, split: split.value, interval: interval.value,
+      due_date: interval.value !== "monat" && dueDay.value && dueMonth.value ? `${dueDay.value}.${dueMonth.value}.` : null,
+      amount_cents: parseEuro(amount.value) ?? 0, amounts,
+      persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
+      expense_categories: [],
+      from_month: from.value || null, to_month: to.value || null, note: note.value };
+    if (Number.isNaN(body.amount_cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte die Beträge prüfen.");
+    try {
+      await api(it ? `/planning/items/${it.id}` : "/planning/items", { method: it ? "PATCH" : "POST", body });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  };
+  const form = h("form", { class: "receipt-review plan-form", onsubmit: save },
+    field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval), dueRow,
+    amountRow, personRows, pickRow, catRow,
+    field("ab", from), field("bis", to), field("Notiz", note), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+      h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+  // Betragsänderungen mit eigenem Speichern-Knopf, außerhalb des Formulars (Enter speichert sie nicht mit dem Posten)
+  return it ? h("div", { class: "plan-item-edit" }, form, changesBox({ data, redraw }, it, split)) : form;
+}
+
+/** Betragsänderungen „wirksam ab“: bis zum Monat davor gilt der alte Betrag, ab dem Monat des Datums der neue. */
+function changesBox({ data, redraw }, it, splitSel) {
+  // folgt der Aufteilung oben im Formular (auch vor dem Speichern): „je Person“ zeigt Beträge je Person, sonst einen Gesamtbetrag
+  const byPerson = () => perPersonSplit(splitSel?.value ?? it.split);
+  const list = it.changes ?? [];
+  const date = dateIn("", "Änderung wirksam ab");
+  const amount = euroInput(null, "Neuer Betrag");
+  const perPerson = Object.fromEntries(data.profiles.map((p) => [p.id, euroInput(amountAt(it, "9999-12").amounts[p.id] ?? null, p.name)]));
+  const personRows = h("div", { class: "person-amounts" }, data.profiles.map((p) => field(p.name, perPerson[p.id])));
+  const amountRow = field("Neuer Betrag", amount, "gesamt je Rhythmus");
+  const sync = () => { personRows.hidden = !byPerson(); amountRow.hidden = byPerson(); };
+  splitSel?.addEventListener("change", sync);
+  sync();
+  const msg = errorBox();
+  const add = async () => {
+    msg.hidden = true;
+    if (!date.value || date.value === "ungültig") return fail(msg, "Bitte das Datum „Änderung wirksam ab“ als TT.MM.JJJJ eintragen.");
+    const amounts = {};
+    for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
+    const cents = byPerson() ? 0 : parseEuro(amount.value);
+    if (cents === null || Number.isNaN(cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte den neuen Betrag prüfen.");
+    try {
+      await api(`/planning/items/${it.id}/changes`, { method: "POST", body: { valid_from: date.value, amount_cents: cents, amounts: byPerson() ? amounts : {} } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  };
+  return h("div", { class: "receipt-review plan-form plan-changes" },
+    h("h3", {}, "Betrag ändert sich"),
+    h("p", { class: "quiet" }, "Neuen Betrag schon jetzt eintragen: bis zum Monat davor rechnet die Planung mit dem bisherigen Betrag, ab dem Monat des Datums mit dem neuen."),
+    list.length ? h("div", { class: "list" }, list.map((c) => h("div", { class: "row change-row" },
+      h("span", {}, `ab ${de(c.valid_from)}`),
+       h("strong", { class: "amt" }, perPersonSplit(it.split) ? Object.entries(c.amounts).map(([pid, x]) => `${data.profiles.find((p) => p.id === Number(pid))?.name ?? "?"} ${fullEuro(x)}`).join(" · ") || fullEuro(0) : fullEuro(c.amount_cents)),
+      confirmButton("✕", `Änderung ab ${de(c.valid_from)} löschen?`, async () => { await api(`/planning/items/${it.id}/changes/${c.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary small")))) : null,
+    h("div", { class: "change-add" },
+      field("Änderung wirksam ab", date),
+      personRows, amountRow,
+      msg,
+      h("div", { class: "actions left" }, h("button", { type: "button", class: "btn", onclick: add }, "＋ Änderung speichern"))));
+}
+
+// ---------- Gehalt ----------
+
+function salaryView(root, ctx) {
+  const { data, names } = ctx;
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const sums = parents.map((p) => {
+    const list = data.salaries[p.id] ?? [];
+    return { p, list, gross: list.reduce((s, x) => s + x.gross_cents, 0), net: list.reduce((s, x) => s + x.net_cents, 0) };
+  });
+  root.append(
+    h("div", { class: "stats" },
+      ...sums.map((x) => tile(`${x.p.name} ${ui.year}`, fullEuro(x.net), `netto · brutto ${fullEuro(x.gross)}`)),
+      tile("Zusammen netto", fullEuro(sums.reduce((s, x) => s + x.net, 0)), `Netto-Anteil ${pct(sums.reduce((s, x) => s + x.net, 0) / Math.max(1, sums.reduce((s, x) => s + x.gross, 0)))}`),
+      tile("Zusammen brutto", fullEuro(sums.reduce((s, x) => s + x.gross, 0)), `Ø ${fullEuro(Math.round(sums.reduce((s, x) => s + x.gross, 0) / 12))} / Monat`),
+      tile(`Sondereinnahmen ${ui.year}`, fullEuro((data.extra_income ?? []).reduce((s, x) => s + x.amount_cents, 0)), `${(data.extra_income ?? []).length} Einträge`)),
+    payslipBox(ctx, ui.year),
+    fixedIncomeBox(ctx),
+    extraIncomeBox(ctx),
+    h("p", { class: "quiet intro" }, "Monat antippen und Brutto/Netto eintragen (oder oben einen Verdienstnachweis einlesen). Monate ohne Eintrag rechnen mit der Gehaltssimulation (unten); "
+      + "das Netto schätzt die App dann mit eurem Netto-Anteil der letzten 12 erfassten Monate."));
+  for (const x of sums) {
+    const labels = MON;
+    root.append(h("h2", {}, `Gehalt ${x.p.name}`),
+      columns({ title: "Brutto und Netto je Monat", note: `Netto-Anteil ${pct(data.net_ratio[x.p.id] ?? 0.7)}`, labels,
+        tipLabels: x.list.map((s) => `${monthLabel(s.month)} (${s.source})`),
+        series: [{ name: "Brutto", values: x.list.map((s) => s.gross_cents), cls: "s1" }, { name: "Netto", values: x.list.map((s) => s.net_cents), cls: "s2" }] }),
+      h("div", { class: "list" }, x.list.map((s) => salaryRow(ctx, x.p, s))));
+  }
+  root.append(h("h2", {}, "Gehaltssimulation"),
+    h("p", { class: "quiet intro" }, "Wie in der Excel-Datei: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / 35. "
+      + "„In der Planung“ heißt: Monate ohne Eintrag ab dem Startmonat rechnen damit. Eine Simulation antippen, um sie zu ändern oder zu löschen."));
+  for (const p of parents) {
+    const list = data.scenarios.filter((s) => s.profile_id === p.id);
+    const addBox = h("div", { hidden: true });
+    const current = list.filter((s) => s.use_in_plan).at(-1);
+    root.append(h("h2", {}, p.name),
+      list.length ? bars({ title: `Brutto im Monat je Simulation`, note: current ? `Unterschied zu „${current.name}“` : null,
+        rows: list.map((s) => ({ label: s.name, value: s.gross_cents, cls: s.use_in_plan ? "s1" : "s3",
+          extra: current && s.id !== current.id ? `${s.gross_cents >= current.gross_cents ? "+" : "−"}${fullEuro(Math.abs(s.gross_cents - current.gross_cents))}` : "" })) }) : null,
+      h("div", { class: "list" }, list.map((s) => scenarioRow(ctx, s))),
+      h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(scenarioForm(ctx, { profile_id: p.id }, () => { addBox.hidden = true; })); } }, `＋ Simulation für ${p.name}`),
+      addBox);
+  }
+  void names;
+}
+
+/** Sondereinnahmen (z. B. Steuerrückerstattung): zählen im Monat des Eingangs als Einkommen. */
+function extraIncomeBox(ctx) {
+  const { data, names } = ctx;
+  const list = data.extra_income ?? [];
+  const addBox = h("div", { hidden: true });
+  return h("div", {},
+    h("h2", {}, `Sondereinnahmen ${ui.year}`),
+    h("p", { class: "quiet intro" }, "Einmalige Einnahmen wie Steuerrückerstattung, Bonus oder Verkauf. Sie zählen im Monat des Eingangs; ohne Person gleich auf euch beide."),
+    list.length ? h("div", { class: "list" }, list.map((x) => {
+      const edit = h("div", { hidden: true });
+      return h("div", { class: "row salary-row" }, h("div", { class: "main" },
+        h("button", { type: "button", class: "expense-tap", onclick: () => {
+          edit.hidden = !edit.hidden;
+          if (!edit.hidden) edit.replaceChildren(extraForm(ctx, x, () => { edit.hidden = true; }));
+        } },
+          h("span", { class: "date" }, de(x.received_on)),
+          h("span", { class: "what" }, x.description, h("span", { class: "quiet" }, x.profile_id ? names[x.profile_id] : "gemeinsam")),
+          h("strong", { class: "amt" }, fullEuro(x.amount_cents))),
+        edit));
+    })) : h("p", { class: "quiet" }, "Noch keine Sondereinnahmen in diesem Jahr."),
+    h("button", { class: "btn secondary", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(extraForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Sondereinnahme"),
+    addBox);
+}
+
+function extraForm({ data, redraw }, x, onCancel) {
+  const today = new Date();
+  const v = x ?? { received_on: `${ui.year}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`, amount_cents: null, description: "", profile_id: null };
+  const desc = h("input", { value: v.description, placeholder: "z. B. Steuerrückerstattung", "aria-label": "Bezeichnung" });
+  const amount = euroInput(v.amount_cents, "Betrag");
+  const date = dateIn(v.received_on, "Eingang am");
+  const person = h("select", { "aria-label": "Wer" }, h("option", { value: "" }, "gemeinsam (gleich auf die Eltern)"),
+    data.profiles.map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(amount.value);
+    if (!cents || Number.isNaN(cents)) return fail(msg, "Bitte den Betrag prüfen.");
+    try {
+      await api(x ? `/planning/extra/${x.id}` : "/planning/extra", { method: x ? "PATCH" : "POST",
+        body: { description: desc.value.trim(), amount_cents: cents, received_on: date.value, profile_id: person.value ? Number(person.value) : null } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Bezeichnung", desc), field("Betrag", amount, "€"), field("Eingang am", date), field("Wer", person), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+      h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      x ? confirmButton("Löschen", "Sondereinnahme löschen?", async () => { await api(`/planning/extra/${x.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}
+
+function salaryRow({ redraw }, p, s) {
+  const edit = h("div", { hidden: true });
+  const open = () => {
+    edit.hidden = !edit.hidden;
+    if (edit.hidden) return;
+    const gross = euroInput(s.source === "erfasst" ? s.gross_cents : null, "Brutto");
+    const net = euroInput(s.source === "erfasst" ? s.net_cents : null, "Netto");
+    const note = h("input", { value: s.source === "erfasst" ? s.note : "", placeholder: "z. B. Prämie", "aria-label": "Notiz" });
+    if (s.source !== "erfasst") { gross.placeholder = euroIn(s.gross_cents); net.placeholder = euroIn(s.net_cents); }
+    const msg = errorBox();
+    edit.replaceChildren(h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const g = parseEuro(gross.value), n = parseEuro(net.value);
+      if (g == null || n == null || Number.isNaN(g) || Number.isNaN(n)) return fail(msg, "Bitte Brutto und Netto eintragen.");
+      try {
+        await api(`/planning/salaries/${p.id}/${s.month}`, { method: "PUT", body: { gross_cents: g, net_cents: n, note: note.value } });
+        await redraw();
+      } catch (err) { fail(msg, err.message); }
+    } },
+      field("Brutto", gross, "€"), field("Netto", net, "€"), field("Notiz", note), msg,
+      h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+        h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Abbrechen"),
+        s.source === "erfasst" ? confirmButton("Eintrag löschen", "Wieder simulieren?", async () => {
+          await api(`/planning/salaries/${p.id}/${s.month}`, { method: "DELETE" }); await redraw();
+        }, "btn secondary") : null)));
+  };
+  return h("div", { class: "row salary-row" }, h("div", { class: "main" },
+    h("button", { type: "button", class: "expense-tap", onclick: open },
+      h("span", { class: "date" }, MONTHS[Number(s.month.slice(5, 7)) - 1]),
+      h("span", { class: "what" }, h("span", { class: `tag ${s.source === "erfasst" ? "receipt" : ""}` }, s.source),
+        s.note ? h("span", { class: "quiet" }, ` ${s.note}`) : null),
+      h("span", { class: "amt" }, h("small", { class: "quiet" }, `brutto ${fullEuro(s.gross_cents)} `), h("strong", {}, fullEuro(s.net_cents)))),
+    edit));
+}
+
+function scenarioRow(ctx, s) {
+  const edit = h("div", { hidden: true });
+  const formula = `${fullEuro(s.base_cents)} × (1 + ${String(s.points).replace(".", ",")} × ${String(s.percent_per_point).replace(".", ",")} %) × ${String(s.hours).replace(".", ",")}/${String(s.standard_hours).replace(".", ",")}`;
+  return h("div", { class: "row" }, h("div", { class: "main" },
+    h("button", { type: "button", class: "expense-tap", onclick: () => {
+      edit.hidden = !edit.hidden;
+      if (!edit.hidden) edit.replaceChildren(scenarioForm(ctx, s, () => { edit.hidden = true; }));
+    } },
+      h("span", { class: "what" }, h("strong", {}, s.name), s.use_in_plan ? h("span", { class: "tag receipt" }, `in der Planung${s.from_month ? ` ab ${s.from_month.slice(5)}/${s.from_month.slice(0, 4)}` : ""}`) : null),
+      h("strong", { class: "amt" }, fullEuro(s.gross_cents))),
+    h("div", { class: "meta" }, `${formula} = ${fullEuro(s.gross_cents)} brutto · netto ca. ${fullEuro(s.net_cents)} (${pct(s.ratio_used)}) · im Jahr ${fullEuro(s.gross_cents * 12)} brutto`),
+    edit));
+}
+
+function scenarioForm({ redraw }, s, onCancel) {
+  const v = { name: "", base_cents: null, points: 0, percent_per_point: 0.28, hours: 35, standard_hours: 35, from_month: "", use_in_plan: false, net_ratio: null, ...s };
+  const name = h("input", { value: v.name, placeholder: "z. B. EG12B, 50 Pkt.", "aria-label": "Name" });
+  const base = euroInput(v.base_cents, "Grundentgelt");
+  const nIn = (val, label) => h("input", { inputmode: "decimal", class: "qty", value: String(val ?? "").replace(".", ","), "aria-label": label });
+  const points = nIn(v.points, "Punkte"), ppp = nIn(v.percent_per_point, "Prozent je Punkt"), hours = nIn(v.hours, "Wochenstunden"), std = nIn(v.standard_hours, "Tarifstunden");
+  const ratio = nIn(v.net_ratio != null ? Math.round(v.net_ratio * 1000) / 10 : "", "Netto-Anteil in Prozent");
+  ratio.placeholder = "automatisch";
+  const from = monthIn(v.from_month, "ab Monat");
+  const plan = h("input", { type: "checkbox", checked: v.use_in_plan });
+  const preview = h("p", { class: "quiet" });
+  const calc = () => {
+    const b = parseEuro(base.value) ?? 0, pt = num(points.value) ?? 0, pp = num(ppp.value) ?? 0, hh = num(hours.value) ?? 0, st = num(std.value) || 35;
+    preview.textContent = `= ${fullEuro(Math.round(b * (1 + (pt * pp) / 100) * (hh / st)))} brutto im Monat`;
+  };
+  for (const i of [base, points, ppp, hours, std]) i.addEventListener("input", calc);
+  calc();
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const r = num(ratio.value);
+    try {
+      await api(s.id ? `/planning/scenarios/${s.id}` : "/planning/scenarios", { method: s.id ? "PATCH" : "POST", body: {
+        profile_id: v.profile_id, name: name.value.trim(), base_cents: parseEuro(base.value), points: num(points.value) ?? 0,
+        percent_per_point: num(ppp.value) ?? 0, hours: num(hours.value) ?? 35, standard_hours: num(std.value) ?? 35,
+        from_month: from.value || null, use_in_plan: plan.checked, net_ratio: r ? r / 100 : null } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Name", name), field("Grundentgelt", base, "€ im Monat"), field("Punkte", points), field("% je Punkt", ppp),
+    field("Wochenstunden", hours), field("Tarifstunden", std), preview,
+    field("Netto-Anteil", ratio, "% (leer = aus euren Gehältern)"), field("gilt ab", from),
+    h("label", { class: "check" }, plan, "In der Planung verwenden (für Monate ohne Eintrag)"), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+      h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      s.id ? confirmButton("Löschen", "Simulation löschen?", async () => { await api(`/planning/scenarios/${s.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}
+
+// ---------- Kredite ----------
+
+/** Restschuld eines Kredits an einem Tag (aus dem Tilgungsplan). */
+function balanceAt(loan, date) {
+  if (date < loan.start_date) return 0;
+  let b = loan.principal_cents;
+  for (const p of loan.schedule) { if (p.date > date) break; b = p.balance_cents; }
+  return b;
+}
+
+/** Tilgung seit 1. Januar bis heute (Server rechnet sie aus; ältere Stände: aus dem Tilgungsplan geschätzt). */
+function repaidThisYear(l, today) {
+  if (l.repaid_this_year_cents != null) return l.repaid_this_year_cents;
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const upTo = (pred) => (l.schedule ?? []).filter((p) => pred(p.date)).at(-1)?.principal_cents ?? 0;
+  return Math.max(0, upTo((d) => d <= today) - upTo((d) => d < yearStart));
+}
+
+function loansView(root, ctx) {
+  const { data } = ctx;
+  const loans = data.loans;
+  const addBox = h("div", { hidden: true });
+  const total = loans.reduce((s, l) => s + l.today_with_interest_cents, 0);
+  const active = loans.filter((l) => l.today_balance_cents > 0 && l.first_payment <= data.today);
+  const free = loans.filter((l) => l.payoff_date).map((l) => l.payoff_date).sort().at(-1);
+  root.append(
+    h("p", { class: "quiet intro" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen.`),
+    h("div", { class: "stats" },
+      tile("Restschuld heute", fullEuro(total), `davon ${fullEuro(loans.reduce((s, l) => s + l.accrued_interest_cents, 0))} Zinsen seit der letzten Rate`, "bad-ink"),
+      tile("Schon getilgt", fullEuro(loans.reduce((s, l) => s + l.repaid_cents, 0)),
+        pct(loans.reduce((s, l) => s + l.repaid_cents, 0) / Math.max(1, loans.reduce((s, l) => s + l.repaid_cents + l.today_balance_cents, 0)))),
+      tile(`Getilgt ${data.today.slice(0, 4)} bisher`, fullEuro(loans.reduce((s, l) => s + repaidThisYear(l, data.today), 0)),
+        `seit 01.01.${data.today.slice(0, 4)}, Raten ohne Zinsen + Sondertilgungen`),
+      tile("Raten im Monat", fullEuro(active.reduce((s, l) => s + l.payment_cents, 0)), `${active.length} laufende Kredite`),
+      tile("Zinsen pro Tag", fullEuro(loans.reduce((s, l) => s + l.daily_interest_cents, 0)), `noch ${fullEuro(loans.reduce((s, l) => s + l.interest_left_cents, 0))} Zinsen offen`),
+      tile("Schuldenfrei", free ? mmYYYY(free) : "—", loans.some((l) => l.never_ends) ? "⚠️ ein Kredit endet nie" : "wenn alles nach Plan läuft")));
+  if (loans.length) {
+    // Gesamtverlauf: ein Punkt je Monat vom ersten Kredit bis zum letzten
+    const start = loans.map((l) => l.start_date).sort()[0];
+    const end = loans.map((l) => l.payoff_date ?? data.today).sort().at(-1);
+    const xs = [];
+    for (let d = new Date(`${start.slice(0, 7)}-01T12:00`); ymOf(d) <= end.slice(0, 7); d.setMonth(d.getMonth() + 1)) xs.push(`${ymOf(d)}-28`);
+    root.append(
+      lines({ title: "Restschuld aller Kredite", note: "Linie = heute", x: xs, fmtX: (d) => monthLabel(d.slice(0, 7)), area: true,
+        series: [{ name: "Restschuld", values: xs.map((d) => loans.reduce((s, l) => s + balanceAt(l, d), 0)), cls: "s2" }],
+        marker: { at: data.today, label: "heute" } }),
+      timeline({ title: "Laufzeiten", note: "dunkel = schon getilgt", today: data.today,
+        rows: [...loans].sort((a, b) => (a.payoff_date ?? "9").localeCompare(b.payoff_date ?? "9")).map((l) => ({
+          label: l.name, start: l.start_date, end: l.payoff_date ?? data.today, progress: l.progress,
+          startLabel: mmYYYY(l.start_date), endLabel: l.payoff_date ? mmYYYY(l.payoff_date) : "nie" })) }),
+      bars({ title: "Restschuld je Kredit heute", rows: [...loans].sort((a, b) => b.today_balance_cents - a.today_balance_cents)
+        .map((l) => ({ label: l.name, value: l.today_with_interest_cents, extra: `${pct(l.progress)} getilgt` })), cls: "s2" }));
+  }
+  root.append(h("h2", {}, "Kredite"),
+    h("div", { class: "list" }, loans.map((l) => loanCard(ctx, l))),
+    h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(loanForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Kredit"),
+    addBox);
+}
+
+function loanCard(ctx, l) {
+  const { names, data } = ctx;
+  const edit = h("div", { hidden: true });
+  const done = l.today_balance_cents <= 0 && l.payoff_date && l.payoff_date <= data.today;
+  return h("div", { class: "row loan" }, h("div", { class: "main" },
+    h("div", { class: "loan-head" },
+      h("div", {}, h("strong", {}, l.name), l.profile_id ? h("span", { class: "tag" }, names[l.profile_id]) : null, done ? h("span", { class: "tag receipt" }, "✓ abbezahlt") : null,
+        h("div", { class: "loan-balance" }, fullEuro(l.today_with_interest_cents)),
+        h("div", { class: "meta" }, l.accrued_interest_cents ? `Restschuld ${fullEuro(l.today_balance_cents)} + ${fullEuro(l.accrued_interest_cents)} Zinsen seit der letzten Rate` : "Restschuld heute")),
+      spark(l.schedule.map((p) => ({ date: p.date, value: p.balance_cents })), data.today, "s2")),
+    h("div", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(l.progress * 100), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": `${l.name} getilgt` },
+      h("span", { style: `width:${Math.min(100, l.progress * 100)}%` })),
+    h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${String(l.rate_percent).replace(".", ",")} %`,
+      l.installments ? ` · Rate ${Math.min(l.paid_installments, l.installments)} von ${l.installments}` : ""),
+    l.installments && l.planned_end && l.payoff_date && Math.abs(monthsApart(l.planned_end, l.payoff_date)) > 1
+      ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
+    h("div", { class: "meta" }, l.never_ends ? "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig."
+      : `Schuldenfrei ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
+    h("div", { class: "meta" }, `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
+      l.known_balance_cents != null ? ` · Stand laut Bank ${fullEuro(l.known_balance_cents)} am ${de(l.known_date)}` : "",
+      l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : "",
+      l.capitalize ? ` · Zinsen bis zur ersten Rate zugeschlagen${l.grace_interest_cents ? ` (${fullEuro(l.grace_interest_cents)})` : ""}` : ""),
+    l.note ? h("div", { class: "meta" }, l.note) : null,
+    h("button", { type: "button", class: "btn secondary small", onclick: () => {
+      edit.hidden = !edit.hidden;
+      if (!edit.hidden) edit.replaceChildren(loanForm(ctx, l, () => { edit.hidden = true; }));
+    } }, "Bearbeiten"),
+    edit));
+}
+
+function loanForm({ data, redraw }, l, onCancel) {
+  const v = l ?? { name: "", profile_id: null, principal_cents: null, rate_percent: 0, start_date: "", first_payment: "", payment_cents: null, known_balance_cents: null, known_date: "", extra: [], note: "" };
+  const name = h("input", { value: v.name, "aria-label": "Name" });
+  const person = h("select", {}, h("option", { value: "" }, "gemeinsam"), data.profiles.filter((p) => p.role === "parent").map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
+  const principal = euroInput(v.principal_cents, "Ursprüngliche Summe");
+  const rate = h("input", { inputmode: "decimal", class: "qty", value: String(v.rate_percent).replace(".", ","), "aria-label": "Zinssatz" });
+  const start = dateIn(v.start_date, "Auszahlungsdatum");
+  const first = dateIn(v.first_payment, "Beginn der Rückzahlung");
+  const payment = euroInput(v.payment_cents, "Monatsrate");
+  const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
+  const known = euroInput(v.known_balance_cents, "Stand laut Bank");
+  const knownDate = dateIn(v.known_date ?? "", "Stand am");
+  const extraBox = h("div", { class: "list" });
+  const extraRow = (x = { date: "", cents: null }) => {
+    const d = dateIn(x.date, "Datum der Sondertilgung");
+    const c = euroInput(x.cents, "Betrag der Sondertilgung");
+    const row = h("div", { class: "add" }, d, c, h("button", { type: "button", class: "btn secondary small", "aria-label": "entfernen", onclick: () => row.remove() }, "✕"));
+    row.read = () => ({ date: d.value, cents: parseEuro(c.value) });
+    return row;
+  };
+  for (const x of v.extra) extraBox.append(extraRow(x));
+  const note = h("textarea", { rows: 3, "aria-label": "Notiz" }, v.note ?? "");
+  const capitalize = h("input", { type: "checkbox", checked: !!v.capitalize });
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form stacked", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const body = { name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
+      rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: first.value || null, payment_cents: parseEuro(payment.value),
+      months: months.value ? Number(months.value) : null, capitalize: capitalize.checked, known_balance_cents: parseEuro(known.value), known_date: knownDate.value || null,
+      extra: [...extraBox.children].map((r) => r.read()).filter((x) => x.date && x.cents), note: note.value };
+    try {
+      await api(l ? `/planning/loans/${l.id}` : "/planning/loans", { method: l ? "PATCH" : "POST", body });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Name", name), field("Wer", person, "Die Rate steht automatisch in den Fixkosten unter „Schuldentilgung“, ohne Person gleich auf euch beide."),
+    field("Auszahlungs­datum", start, "Tag, an dem das Geld ausgezahlt wurde"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
+    field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)"),
+    field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),
+    field("Monatsrate", payment, "€"),
+    h("label", { class: "check" }, capitalize, "Zinsen bis zur ersten Rate der Restschuld zuschlagen"),
+    h("p", { class: "quiet" }, "Nicht angehakt (z. B. Bildungskredit): bis einen Monat vor der ersten Rate fallen keine Zinsen an. Angehakt: die Zinsen ab der Auszahlung kommen zur Restschuld dazu."),
+    h("p", { class: "quiet" }, "Optional: Stand laut Kontoauszug. Ab diesem Tag rechnet die App von dort weiter (z. B. nach Umschuldung oder geänderter Rate)."),
+    field("Stand laut Bank", known, "€"), field("am", knownDate),
+    h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,
+    h("button", { type: "button", class: "btn secondary small", onclick: () => extraBox.append(extraRow()) }, "＋ Sondertilgung"),
+    field("Notiz", note), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
+      h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      l ? confirmButton("Löschen", "Kredit löschen?", async () => { await api(`/planning/loans/${l.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}

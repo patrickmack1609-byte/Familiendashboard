@@ -1,0 +1,130 @@
+<?php
+declare(strict_types=1);
+
+namespace Familie;
+
+/** Einstellungen aus config.php (liegt außerhalb von public/ und wird nicht eingecheckt). */
+final class Config
+{
+    public function __construct(
+        public readonly string $dbPath,
+        public readonly ?string $seedFile = null,
+        public readonly string $timezone = 'Europe/Berlin',
+        /** password_hash() des Familien-Passworts, mit dem ein Gerät einmalig angemeldet wird */
+        public readonly string $familyPasswordHash = '',
+        /** SHA-256 des Backup-Schlüssels für /api/admin/backup (leer = Backup aus) */
+        public readonly string $backupTokenHash = '',
+        /** Wie lange ein Gerät angemeldet bleibt (verlängert sich bei jeder Nutzung) */
+        public readonly int $deviceDays = 365,
+        /** Eltern-PIN ohne "angemeldet bleiben": sperrt nach so vielen Minuten ohne Nutzung */
+        public readonly int $parentIdleMinutes = 10,
+        /** Eltern-PIN mit "angemeldet bleiben" (eigenes Handy) */
+        public readonly int $parentRememberDays = 90,
+        /** Küchen-Display: Eltern-PIN (Budget) sperrt nach so vielen Minuten ohne Nutzung */
+        public readonly int $kitchenUnlockMinutes = 2,
+        /** Kontakt für die Push-Dienste (VAPID "sub"), z. B. mailto:familie@deine-domain.de */
+        public readonly string $pushContact = '',
+        /** Cookies nur über HTTPS (lokal zum Ausprobieren auf false setzen) */
+        public readonly bool $secureCookies = true,
+        /** Skill-ID des eigenen Alexa-Skills (amzn1.ask.skill.…); leer = Alexa aus */
+        public readonly string $alexaSkillId = '',
+        /** Nur für Tests: eigene Stammzertifikate statt der des Servers */
+        public readonly ?string $alexaCaFile = null,
+        /** Kalender-ID des Google-Kalenders „Familie“ (…@group.calendar.google.com); leer = Beispieltermine */
+        public readonly string $googleCalendarId = '',
+        /** Schlüsseldatei des Google-Dienstkontos (JSON), Standard: data/google-dienstkonto.json */
+        public readonly string $googleKeyFile = '',
+        /** Lohn-Postfach für Verdienstnachweise per Mail: host, port, user, password, senders (Adresse → Name) */
+        public readonly array $payslipMail = [],
+        /**
+         * Termin-Postfach für Arbeitstermine aus Outlook (leer = aus), siehe docs/outlook-termine.md.
+         * @var array<string,mixed>
+         */
+        public readonly array $appointmentMailbox = [],
+    ) {
+    }
+
+    /** Ordner für die Profilfotos (neben der Datenbank, nie im Git und nicht im Web). */
+    /** Belege-Archiv (Fotos der Kassenzettel), nicht im Web erreichbar */
+    public function receiptDir(): string
+    {
+        return dirname($this->dbPath) . '/belege';
+    }
+
+    /** Monats- und Jahresabschlüsse der Budgetplanung (Excel), nicht im Web erreichbar */
+    public function planExportDir(): string
+    {
+        return dirname($this->dbPath) . '/budgetplanung';
+    }
+
+    /** Verdienstnachweise (PDF), nicht im Web erreichbar */
+    public function payslipDir(): string
+    {
+        return dirname($this->dbPath) . '/verdienstnachweise';
+    }
+
+    /** Ist das Lohn-Postfach eingerichtet? */
+    public function payslipMailConfigured(): bool
+    {
+        return ($this->payslipMail['user'] ?? '') !== '' && ($this->payslipMail['password'] ?? '') !== '' && $this->payslipSenders() !== [];
+    }
+
+    /** @return array<string,string> freigegebene Absender (klein geschrieben) → Name des Elternteils */
+    public function payslipSenders(): array
+    {
+        $out = [];
+        foreach ((array) ($this->payslipMail['senders'] ?? []) as $addr => $name) {
+            if (is_string($addr) && str_contains($addr, '@') && is_string($name) && trim($name) !== '') {
+                $out[strtolower(trim($addr))] = trim($name);
+            }
+        }
+        return $out;
+    }
+
+    public function photoDir(): string
+    {
+        return dirname($this->dbPath) . '/fotos';
+    }
+
+    /** Fotos der Rezepte (von Cookidoo geladen): privat, nicht im Web und nicht im Git */
+    public function recipePhotoDir(): string
+    {
+        return dirname($this->dbPath) . '/rezeptbilder';
+    }
+
+    /** Schlüsseldatei des Google-Dienstkontos (neben der Datenbank, nie im Git und nicht im Web) */
+    public function googleKey(): string
+    {
+        return $this->googleKeyFile !== '' ? $this->googleKeyFile : dirname($this->dbPath) . '/google-dienstkonto.json';
+    }
+
+    /** Schlüssel für Push-Mitteilungen (entsteht beim ersten Gebrauch). */
+    public function vapidFile(): string
+    {
+        return dirname($this->dbPath) . '/vapid.json';
+    }
+
+    /** @param array<string,mixed> $c */
+    public static function fromArray(array $c, string $root): self
+    {
+        return new self(
+            dbPath: (string) ($c['db_path'] ?? $root . '/data/familiendashboard.db'),
+            seedFile: $c['seed_file'] ?? (is_file($root . '/backend/seed.json') ? $root . '/backend/seed.json' : null),
+            timezone: (string) ($c['timezone'] ?? 'Europe/Berlin'),
+            familyPasswordHash: (string) ($c['family_password_hash'] ?? ''),
+            backupTokenHash: strtolower((string) ($c['backup_token_hash'] ?? '')),
+            deviceDays: (int) ($c['device_days'] ?? 365),
+            parentIdleMinutes: (int) ($c['parent_idle_minutes'] ?? 10),
+            parentRememberDays: (int) ($c['parent_remember_days'] ?? 90),
+            kitchenUnlockMinutes: max(1, (int) ($c['kitchen_unlock_minutes'] ?? 2)),
+            pushContact: (string) ($c['push_contact'] ?? ''),
+            secureCookies: (bool) ($c['secure_cookies'] ?? true),
+            alexaSkillId: trim((string) ($c['alexa_skill_id'] ?? '')),
+            alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
+            googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
+            googleKeyFile: (string) ($c['google_key_file'] ?? ''),
+            payslipMail: is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [],
+            appointmentMailbox: is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [],
+        );
+    }
+}
