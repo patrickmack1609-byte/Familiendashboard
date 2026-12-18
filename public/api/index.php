@@ -8,7 +8,17 @@ require dirname(__DIR__, 2) . '/backend/bootstrap.php';
 
 try {
     $app = new Familie\App(familie_config());
-    $app->handle(Familie\Request::fromGlobals())->send();
+    $request = Familie\Request::fromGlobals();
+    $app->handle($request)->send();
+    // Danach (ohne die Antwort aufzuhalten, wo der Server das kann): Termin-Postfach abholen.
+    // Nur bei Kalender-Abrufen, die das Küchen-Display ohnehin regelmäßig macht.
+    if ($request->method === 'GET' && str_starts_with($request->path, '/calendar')) {
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        $app->backgroundTasks();
+    }
 } catch (Throwable $e) {
     error_log('Familiendashboard: ' . $e);
     Familie\Response::json(['error' => 'Interner Fehler'], 500)->send();

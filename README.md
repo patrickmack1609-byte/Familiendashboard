@@ -43,6 +43,10 @@ Jede Person sieht nach Rolle das Wichtigste:
   vorne beim Essenswunsch der Kinder und Vorschläge im Essensplan (lange nicht gekocht, passt zur Jahreszeit,
   neu ausprobieren). Einzelheiten und Import: [docs/essens-vorschlaege.md](docs/essens-vorschlaege.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
+- **Arbeitstermine aus Outlook**: Einzelnen Termin in Outlook „Als iCalendar weiterleiten“ an das Termin-Postfach der
+  Familie; die App übernimmt nur Titel (= Betreff) und Zeit in den Familienkalender (💼, mit Person), löscht die Mail und
+  schickt eine Push-Mitteilung. Nochmal weiterleiten ändert, „Abgesagt:“ im Betreff entfernt. Ohne Admin-Rechte in der Firma.
+  Anleitung: [docs/outlook-termine.md](docs/outlook-termine.md).
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
 
@@ -132,6 +136,8 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/birthdays` | Eltern | Alle Geburtstage (Name, Tag, Monat, Geburtsjahr oder leer) |
 | POST | `/birthdays` | Eltern | Geburtstag anlegen (`name`, `day`, `month`, `year` optional); erscheint jedes Jahr im Kalender, für alle |
 | PATCH/DELETE | `/birthdays/{id}` | Eltern | Geburtstag ändern oder löschen |
+| GET | `/termin-postfach` | Eltern | Termin-Postfach (Outlook): eingerichtet?, Adresse, letzter Abruf |
+| POST | `/termin-postfach/abrufen` | Eltern | Termin-Postfach sofort abrufen |
 | GET | `/wishes?status=open` | Kind (eigene), Eltern, Küche | Wünsche |
 | POST | `/alexa` | Amazon (signiert) | Alexa-Skill, nur mit `alexa_skill_id` in config.php |
 | GET | `/meals?from=JJJJ-MM-TT&days=7` | alle Profile, Küche | Essensplan (ohne `from`: Montag dieser Woche) |

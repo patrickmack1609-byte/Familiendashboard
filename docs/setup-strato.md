@@ -170,6 +170,11 @@ Eigenes Postfach (z. B. `lohn@deine-domain.de`) anlegen und in `config.php` unte
 siehe [verdienstnachweise.md](verdienstnachweise.md#per-mail-was-du-auf-strato-einrichten-musst).
 Die Nachweise liegen in `data/verdienstnachweise/`, nicht über das Web erreichbar.
 
+## Arbeitstermine aus Outlook (optional)
+
+Eigenes Postfach `termine@…` anlegen und in `config.php` unter `termin_postfach` eintragen:
+[outlook-termine.md](outlook-termine.md).
+
 ## Updates einspielen
 
 Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.

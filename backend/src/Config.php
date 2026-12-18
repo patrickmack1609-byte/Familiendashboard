@@ -36,6 +36,11 @@ final class Config
         public readonly string $googleKeyFile = '',
         /** Lohn-Postfach für Verdienstnachweise per Mail: host, port, user, password, senders (Adresse → Name) */
         public readonly array $payslipMail = [],
+        /**
+         * Termin-Postfach für Arbeitstermine aus Outlook (leer = aus), siehe docs/outlook-termine.md.
+         * @var array<string,mixed>
+         */
+        public readonly array $appointmentMailbox = [],
     ) {
     }
 
@@ -119,6 +124,7 @@ final class Config
             googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
             googleKeyFile: (string) ($c['google_key_file'] ?? ''),
             payslipMail: is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [],
+            appointmentMailbox: is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [],
         );
     }
 }
