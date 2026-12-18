@@ -154,6 +154,24 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_receipts_delete ON receipts (delete_after);
 
+        -- Was wir einkaufen: Posten der Kassenbons, nur für Einkaufs-Vorschläge (Products.php ordnet die Bon-Texte zu).
+        -- key = Datum|TSE-Transaktion|Summe, damit derselbe Bon nicht doppelt zählt.
+        CREATE TABLE IF NOT EXISTS purchase_receipts (
+            key          TEXT PRIMARY KEY,
+            bought_on    TEXT NOT NULL,            -- JJJJ-MM-TT
+            store        TEXT NOT NULL DEFAULT '',
+            total_cents  INTEGER NOT NULL DEFAULT 0,
+            created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS purchases (
+            id           INTEGER PRIMARY KEY,
+            receipt_key  TEXT NOT NULL REFERENCES purchase_receipts(key) ON DELETE CASCADE,
+            raw          TEXT NOT NULL,            -- Text auf dem Bon, z. B. "H-MILCH 3,5%"
+            quantity     INTEGER NOT NULL DEFAULT 1,
+            price_cents  INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_purchases_receipt ON purchases (receipt_key);
+
         -- Kleine Merkwerte (z. B. wann zuletzt aufgeräumt wurde)
         CREATE TABLE IF NOT EXISTS settings (
             key    TEXT PRIMARY KEY,

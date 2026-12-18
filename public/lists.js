@@ -70,6 +70,32 @@ async function overview(root, { kitchen, open, changed }) {
   ].filter(Boolean));
 }
 
+/**
+ * Vorschläge für die Einkaufsliste aus den Kassenbons: was wir oft kaufen, Fälliges zuerst
+ * (seit dem letzten Kauf ist so viel Zeit vergangen wie sonst zwischen zwei Käufen).
+ * Ohne eingelesene Bons: feste Kurzwahl (nur an der Küche).
+ */
+async function suggestions(onList, addItem, kitchen) {
+  let tips = [];
+  try {
+    tips = await api("/purchases/suggestions");
+  } catch {
+    tips = [];
+  }
+  if (!tips.length) {
+    return kitchen ? h("div", { class: "quick" }, QUICK.filter((q) => !onList.includes(q.toLowerCase())).map((q) =>
+      h("button", { type: "button", class: "chip", onclick: () => addItem(q) }, `＋ ${q}`))) : null;
+  }
+  const hint = (t) => [t.due ? "Wahrscheinlich bald wieder nötig." : null,
+    `In ${Math.round(t.share * 100)} % unserer Einkäufe`, t.every_days ? `meist alle ${t.every_days} Tage` : null,
+    `zuletzt am ${t.last_bought.split("-").reverse().join(".")}`].filter(Boolean).join(", ");
+  return h("div", { class: "suggest" },
+    h("p", { class: "quiet suggest-title" }, "🧾 Das kaufen wir oft", tips.some((t) => t.due) ? h("span", {}, " · ", h("span", { class: "due-dot" }), " bald wieder fällig") : null),
+    h("div", { class: "quick" }, tips.map((t) =>
+      h("button", { type: "button", class: `chip ${t.due ? "due" : ""}`, title: hint(t), "aria-label": `${t.name} hinzufügen. ${hint(t)}`,
+        onclick: () => addItem(t.name) }, `＋ ${t.image} ${t.name}`))));
+}
+
 async function listDetail(root, id, { kitchen, back, open, changed, host = root }) {
   const list = await api(`/lists/${id}`);
   // Neu zeichnen immer in den sichtbaren Bereich (host), nicht in den Zwischenspeicher des letzten Neuzeichnens:
@@ -87,10 +113,7 @@ async function listDetail(root, id, { kitchen, back, open, changed, host = root 
   const form = h("form", { class: "add", onsubmit: async (ev) => { ev.preventDefault(); await addItem(title.value, qty.value); } },
     title, kitchen ? null : qty, h("button", { class: "btn" }, "Hinzufügen"));
   const open_ = list.items.filter((i) => !i.done).map((i) => i.title.toLowerCase());
-  const quick = isShopping && kitchen
-    ? h("div", { class: "quick" }, QUICK.filter((q) => !open_.includes(q.toLowerCase())).map((q) =>
-        h("button", { type: "button", class: "chip", onclick: () => addItem(q) }, `＋ ${q}`)))
-    : null;
+  const quick = isShopping ? await suggestions(open_, addItem, kitchen) : null;
 
   const row = (i) => h("div", { class: `row item ${i.done ? "done" : ""}` },
     h("label", { class: "main" },

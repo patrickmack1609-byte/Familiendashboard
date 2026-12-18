@@ -869,3 +869,13 @@ progress { accent-color: var(--accent); }
   .ho-day .ho-label { font-size: .8rem; }
   .ho-day .ho-toggle { padding: 6px 10px; gap: 4px; }
 }
+/* Einkaufs-Vorschläge aus den Kassenbons */
+.suggest { margin: 6px 0 2px; }
+.suggest .suggest-title { margin: 0; }
+.suggest .quick { margin-top: 6px; gap: 6px; }
+.suggest .chip { padding: 6px 11px; font-size: .9rem; }
+.due-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+.chip.due { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+/* Kinder-Wünsche: was wir oft kaufen, mit Stern */
+.wish-tile.fav { position: relative; }
+.wish-tile.fav::after { content: "⭐"; position: absolute; top: 6px; right: 8px; font-size: 1.1rem; }

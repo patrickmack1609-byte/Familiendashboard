@@ -26,6 +26,15 @@ const STATUS = {
 
 // ---------- Kinder ----------
 
+/** Beliebte Einkäufe für die Wunsch-Auswahl ([Bild, Name]), ohne Bons leer. */
+async function kidFavorites() {
+  try {
+    return await api("/purchases/kid-favorites");
+  } catch {
+    return [];
+  }
+}
+
 /** Leiste in der Kinder-Ansicht: großer Wunsch-Knopf und die eigenen Wünsche mit Stand als Bild. */
 export async function kidWishBar(onWish) {
   const wishes = await api("/wishes");
@@ -76,9 +85,15 @@ export function wishFlow(root, { send, onDone, onCancel, who = null }) {
     h("div", { class: "wish-grid when" }, WHEN.map(([key, icon, label]) =>
       big(icon, label, () => done({ kind, title, image, when: key })))));
 
-  const pickItem = (kind) => screen(
-    h("div", { class: "wish-grid" }, ({ shopping: SHOP, event: DO, meal: MEAL_CHOICES })[kind].map(([icon, label]) =>
-      big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(kind, label, icon))))));
+  const pickItem = async (kind) => {
+    // Einkauf: was wir oft kaufen (aus den Kassenbons) mit Stern vorne, dann die üblichen Bilder
+    const favs = kind === "shopping" ? await kidFavorites() : [];
+    const names = new Set(favs.map(([, label]) => label.toLowerCase()));
+    const choices = [...favs.map((c) => [...c, "fav"]),
+      ...({ shopping: SHOP, event: DO, meal: MEAL_CHOICES })[kind].filter(([, label]) => !names.has(label.toLowerCase()))];
+    screen(h("div", { class: "wish-grid" }, choices.map(([icon, label, cls = ""]) =>
+      big(icon, label, () => (kind === "shopping" ? done({ kind, title: label, image: icon }) : pickWhen(kind, label, icon)), cls))));
+  };
 
   screen(h("div", { class: "wish-grid kinds" },
     big("🛒", "Etwas zum Einkaufen", () => pickItem("shopping"), "kind"),
