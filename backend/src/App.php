@@ -214,6 +214,11 @@ final class App
             ['GET', '#^/purchases/stats$#', fn () => $this->purchaseStats($auth)],
             ['GET', '#^/purchases/suggestions$#', fn () => $this->purchaseSuggestions($auth)],
             ['GET', '#^/purchases/kid-favorites$#', fn () => $this->kidFavorites($auth)],
+            // Was wir gern kochen (Cookidoo): Essenswünsche der Kinder und Vorschläge im Essensplan
+            ['GET', '#^/recipes$#', fn () => $this->recipeStats($auth)],
+            ['GET', '#^/recipes/kid-favorites$#', fn () => $this->recipeKidFavorites($auth)],
+            ['GET', '#^/recipes/suggestions$#', fn () => $this->recipeSuggestions($r, $auth)],
+            ['GET', '#^/recipes/(?<id>r\d{1,9})/photo$#', fn (array $a) => $this->recipePhoto($auth, $a['id'])],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Essensplan
@@ -1457,6 +1462,60 @@ final class App
     {
         $auth->requireDevice();
         return Response::json($this->purchases()->kidFavorites());
+    }
+
+    // --- Was wir gern kochen ------------------------------------------------------------
+
+    private function recipes(): Recipes
+    {
+        return new Recipes($this->pdo, $this->today());
+    }
+
+    private function recipeStats(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json(array_map(function (array $r) {
+            unset($r['days'], $r['upcoming']);
+            return $r;
+        }, $this->recipes()->stats()));
+    }
+
+    /** Für die Wunsch-Auswahl „Essen“: jedes angemeldete Gerät. */
+    private function recipeKidFavorites(Auth $auth): Response
+    {
+        $auth->requireDevice();
+        return Response::json($this->recipes()->kidFavorites());
+    }
+
+    /** Für den Essensplan: Eltern und Küchen-Display. from = Montag der Woche (sonst diese Woche). */
+    private function recipeSuggestions(Request $r, Auth $auth): Response
+    {
+        $auth->requireListAccess();
+        $from = $r->query['from'] ?? '';
+        if (!is_string($from) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            $from = $this->meals()->weekStart();
+        }
+        return Response::json($this->recipes()->suggestions($from));
+    }
+
+    /** Foto eines Gerichts, nur für angemeldete Geräte (die Bilder liegen privat auf dem Server). */
+    private function recipePhoto(Auth $auth, string $id): Response
+    {
+        $auth->requireDevice();
+        $name = $this->recipes()->photoFile($id);
+        $file = $name ? $this->config->recipePhotoDir() . '/' . $name : '';
+        if ($file === '' || !is_file($file)) {
+            throw new HttpError(404, 'Kein Foto');
+        }
+        $types = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+        $type = $types[strtolower(pathinfo($file, PATHINFO_EXTENSION))] ?? null;
+        if ($type === null) {
+            throw new HttpError(404, 'Kein Foto');
+        }
+        $response = new Response(200, (string) file_get_contents($file));
+        $response->headers['Content-Type'] = $type;
+        $response->headers['Cache-Control'] = 'private, max-age=604800';
+        return $response;
     }
 
     private function listReceipts(Request $r, Auth $auth): Response

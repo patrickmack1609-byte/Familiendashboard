@@ -15,3 +15,7 @@ config.php
 # Private Budgetplanung (echte Zahlen), siehe docs/budgetplanung.md
 /budgetplanung*.json
 backend/budgetplanung*.json
+
+# Was wir kochen (Cookidoo-Export), privat, siehe docs/essens-vorschlaege.md
+/rezepte*.json
+backend/rezepte*.json

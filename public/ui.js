@@ -96,6 +96,19 @@ export function picture(image, alt) {
   return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
 }
 
+/**
+ * Bild eines Gerichts oder Wunsches: Emoji oder Foto (z. B. /api/recipes/r781675/photo), nur zur Zierde.
+ * Fehlt das Foto, erscheint ein Teller.
+ */
+export function dishPic(image, cls = "") {
+  if (!isImageUrl(image || "")) return h("span", { class: cls, "aria-hidden": "true" }, image || "🍽️");
+  const box = h("span", { class: `${cls} has-photo`, "aria-hidden": "true" });
+  const img = h("img", { src: image, alt: "", loading: "lazy" });
+  img.onerror = () => { box.classList.remove("has-photo"); box.replaceChildren("🍽️"); };
+  box.append(img);
+  return box;
+}
+
 /** Vorlesen (Kinder können noch nicht lesen). */
 export function speak(text, card) {
   if (!("speechSynthesis" in window)) return;
