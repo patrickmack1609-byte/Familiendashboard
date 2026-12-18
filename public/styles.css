@@ -477,6 +477,20 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 :root[data-theme="dark"] .k-meal-wish { color: #ffd76a; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.voice-list { display: grid; gap: 6px; margin: 8px 0 12px; }
+.voice-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.voice-row.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.voice-dot { width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--quiet); }
+.voice-row.selected .voice-dot { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.voice-name { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.voice-play { flex: none; }
+.voice-play.speaking { outline: 3px solid var(--accent); }
+.voice-slider { display: grid; grid-template-columns: 5.5rem 1fr 4.5rem; align-items: center; gap: 10px; margin: 6px 0; }
+.voice-slider input { width: 100%; accent-color: var(--accent); }
+.voice-slider output { color: var(--quiet); }
+.voice-help { margin-top: 10px; }
+.voice-help summary { cursor: pointer; font-weight: 600; }
+.voice-help li { margin: 4px 0; }
 
 /* =====================================================================
    Design „Nachtblau“ (Dezember 2026): dunkle, stark gerundete Kacheln,

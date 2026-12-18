@@ -1,4 +1,5 @@
 // Gemeinsame Bausteine für alle Ansichten (Handy, Tablet, Küchen-Display).
+import { utterance } from "./voice.js";
 
 /** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */
 export function h(tag, attrs = {}, ...children) {
@@ -99,11 +100,9 @@ export function picture(image, alt) {
 export function speak(text, card) {
   if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "de-DE";
-  u.rate = 0.9;
+  const u = utterance(text);   // Stimme, Tempo, Tonhöhe aus den Einstellungen dieses Geräts
   card?.classList.add("speaking");
-  u.onend = () => card?.classList.remove("speaking");
+  u.onend = u.onerror = () => card?.classList.remove("speaking");
   speechSynthesis.speak(u);
 }
 

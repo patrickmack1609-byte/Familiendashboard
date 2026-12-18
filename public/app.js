@@ -7,6 +7,7 @@ import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
+import { voiceSettings } from "./voice.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { renderKitchen, leaveKitchen, weekTimeline, isoWeek, monthCalendar, monthSpan } from "./kitchen.js";
@@ -292,7 +293,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, await expenseCategorySettings(), await passkeySettings(profile), push);
+      root.append(look, voiceSettings(), await expenseCategorySettings(), await passkeySettings(profile), push);
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };
