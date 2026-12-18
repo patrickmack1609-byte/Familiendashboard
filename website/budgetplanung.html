@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budgetplanung · Familiendashboard</title>
+<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite zur Budgetplanung. Zeigt Grafiken zu Einnahmen und Ausgaben je Monat, aufsummiertem Saldo, Fixkosten-Hochrechnung, Kostenarten und Restschuld aller Kredite sowie Verdienstnachweise, die per Mail, PDF oder Foto ausgelesen werden. Alle Zahlen sind Demodaten.">
+<meta name="description" content="Budgetplanung im Familiendashboard: Grafiken zu Einnahmen, Ausgaben, Fixkosten und Krediten, Gehaltsnachweise per Mail auslesen, Monats- und Jahresabschluss als Excel.">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+<header>
+  <nav aria-label="Hauptnavigation">
+    <a class="logo" href="index.html"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>Familiendashboard</a>
+    <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
+    <details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
+      <div class="menu-panel" role="navigation" aria-label="Menü"><details class="menu-group" open><summary>Familiendashboard</summary><div class="menu-sub"><a href="index.html">Übersicht</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html" aria-current="page">Budgetplanung</a><a href="demo.html">Demo</a><a href="index.html#konfigurator">Paket zusammenstellen</a></div></details><hr><a href="produkte.html">Weitere Softwarelösungen</a><a href="3d-druck.html">3D-Druck</a><a href="ortung.html">Tag-Halsketten</a><a href="ueber-mich.html">Über mich</a></div>
+    </details>
+  </nav>
+  <div class="tabs" aria-label="Bereiche"><a href="index.html">Start</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html" aria-current="page">Budgetplanung</a><a href="demo.html">Demo</a></div>
+</header>
+<main>
+<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>Das ganze Familienbudget in Grafiken</h1>
+      <p class="lead">Die Budgetplanung rechnet aus euren Einnahmen, Fixkosten, Krediten und erfassten Ausgaben, wo ihr steht und wohin es geht. Jeden Monat, jedes Jahr und fünf Jahre voraus.</p>
+      <ul class="checks"><li>Monat, Jahr, Analysen, Fixkosten, Einnahmen, Kredite</li><li>Gehaltsnachweise per Mail, PDF oder Foto auslesen</li><li>Monats- und Jahresabschluss automatisch als Excel</li></ul>
+      <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="index.html#konfigurator">Paket zusammenstellen</a></div>
+    </div>
+    <div class="media"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Rundgang</figcaption><div class="dev ph"><video data-auto autoplay muted loop playsinline preload="metadata" poster="img/poster-eltern.webp" aria-label="Video: Eltern-App am Smartphone mit Kalender, Wünschen, Listen, Ausgaben und Budgetplanung"><source src="video/eltern.mp4" type="video/mp4"></video></div></figure></div>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    <h2>Grafiken, die sofort zeigen, wo ihr steht</h2>
+    <p class="lead">Jede Grafik lässt sich antippen und auf Wunsch als Tabelle aufklappen. Alles passt aufs Smartphone, ohne seitliches Scrollen.</p>
+    <div class="charts">
+      <figure><div class="chart"><img src="img/bp-ein-aus.webp" alt="Säulengrafik Einnahmen und Ausgaben je Monat" loading="lazy" width="1100" height="449"></div><figcaption><b>Einnahmen und Ausgaben je Monat</b>Zwölf Monate nebeneinander, Ausreißer wie Urlaubsgeld oder Weihnachten erkennt ihr sofort.</figcaption></figure>
+      <figure><div class="chart"><img src="img/bp-fixtrend.webp" alt="Liniengrafik Entwicklung der Fixkosten mit gestrichelter Hochrechnung" loading="lazy" width="1100" height="509"></div><figcaption><b>Entwicklung der Fixkosten</b>Seit Start der App bis heute, danach gestrichelt hochgerechnet: Kredite laufen aus, Verträge ändern sich, ihr seht, wann es leichter wird.</figcaption></figure>
+      <figure><div class="chart"><img src="img/bp-saldo.webp" alt="Liniengrafik Saldo seit Jahresbeginn" loading="lazy" width="1100" height="416"></div><figcaption><b>Saldo seit Jahresbeginn</b>Wie viel bisher übrig geblieben ist, aufsummiert Monat für Monat.</figcaption></figure>
+      <figure><div class="chart"><img src="img/bp-restschuld.webp" alt="Flächengrafik Restschuld aller Kredite" loading="lazy" width="1100" height="416"></div><figcaption><b>Restschuld aller Kredite</b>Von der Auszahlung bis zur letzten Rate, mit Markierung für heute.</figcaption></figure>
+      <figure class="wide"><div class="chart"><img src="img/bp-kostenarten.webp" alt="Balkengrafik Kostenarten im Jahr" loading="lazy" width="1100" height="425"></div><figcaption><b>Kostenarten im Jahr</b>Wohnen, Versicherung, Auto, Konsum: welcher Bereich wie viel vom Jahr ausmacht.</figcaption></figure>
+    </div>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    <div class="row">
+      <div class="txt"><h2>Der Monat auf einen Blick</h2><p class="lead">Einnahmen, Ausgaben, Saldo, Sparquote, Kreditquote und Restschuld stehen ganz oben. Darunter seht ihr für jede Person, was sie einbringt und was auf sie entfällt.</p><ul class="checks"><li>Erfasste Ausgaben fließen automatisch ein</li><li>Fixkosten monatlich, vierteljährlich oder jährlich mit Abbuchungsmonat</li><li>Betragsänderungen mit „wirksam ab“</li><li>Ausblick fünf Jahre mit Gehaltssimulation</li><li>Monats- und Jahresabschluss automatisch als Excel auf eurem Server</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Budgetplanung Monat</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-bp-monat.webp" alt="Monatsübersicht der Budgetplanung mit Kennzahlen und Tabelle je Person" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <div class="row flip">
+      <div class="txt"><h2>Kredite unter Kontrolle</h2><p class="lead">Für jeden Kredit seht ihr Restschuld, schon Getilgtes, Zinsen pro Tag und das Datum, an dem ihr schuldenfrei seid. Sondertilgungen rechnet die App gleich mit ein.</p><ul class="checks"><li>Raten erscheinen automatisch in den Fixkosten</li><li>Laufzeiten aller Kredite als Balken</li><li>Hinweis, ab wann im Monat mehr frei ist</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Budgetplanung Kredite</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-bp-kredite.webp" alt="Kredit-Übersicht mit Restschuld, Zinsen pro Tag und Schuldenfrei-Datum" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    <div class="row">
+      <div class="txt"><h2>Gehaltsnachweise lesen sich selbst</h2><p class="lead">Leitet eure Verdienstnachweise einfach per Mail an euer eigenes Lohn-Postfach weiter. Die App holt sie ab, liest Brutto, Netto und Monat aus und trägt das Gehalt in die Planung ein.</p><ul class="checks"><li>Per Mail, als PDF hochladen oder Ausdruck fotografieren</li><li>Nur Mails von freigegebenen Absendern werden übernommen</li><li>Ablage als PDF je Person und Jahr auf eurem Server</li><li>Auslesen im Browser, kein fremder Dienst</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Budgetplanung · Einnahmen, Verdienstnachweise</figcaption><div class="chart"><img src="img/bp-verdienst.webp" alt="Kasten Verdienstnachweise mit Knöpfen PDF hochladen und Ausdruck fotografieren" loading="lazy" width="1100" height="496"></div></figure></div>
+    </div>
+    <p class="demo">Alle Bilder und Videos zeigen Demodaten.</p>
+  </div>
+</section>
+<section class="band cta-band">
+  <div class="wrap">
+    <h2>Passt das zu eurer Familie?</h2>
+    <p class="lead"><b>Eure App wird für eure Familie gebaut, nicht von der Stange.</b> Wir entwickeln und passen sie im Auftrag für euch an: eure Namen und Profilbilder, eure Kategorien und Listen, eure Kalender und genau die Funktionen, die ihr braucht.</p>
+    <p class="lead">Stellt euer Paket zusammen und schickt uns eine unverbindliche Anfrage. Die App gibt es ab 149,99 €.</p>
+    <a class="btn" href="index.html#konfigurator">Zum Konfigurator</a>
+    <div class="next"><a class="btn sec" href="kalender.html">Kalender</a><a class="btn sec" href="wuensche.html">Wünsche</a><a class="btn sec" href="listen.html">Listen</a><a class="btn sec" href="ausgaben.html">Ausgaben</a><a class="btn sec" href="demo.html">Demo</a></div>
+  </div>
+</section>
+</main>
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>© 2026 Familiendashboard · Patrick Mack, Landshut</span>
+    <nav aria-label="Rechtliches"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="index.html#konfigurator">Anfrage</a></nav>
+  </div>
+</footer>
+<script>
+{const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
+{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){v.defaultPlaybackRate=v.playbackRate=0.6;if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
+</script>
+</body>
+</html>
