@@ -35,6 +35,21 @@ return [
     // Die Schlüsseldatei des Dienstkontos liegt in data/google-dienstkonto.json.
     'google_calendar_id' => '',
 
+    // Ein gemeinsames App-Postfach für Arbeitstermine (Outlook) UND Verdienstnachweise (empfohlen, weil
+    // Strato Hosting Basic nur zwei Postfächer hat). Ist es ausgefüllt, gelten payslip_mail und
+    // termin_postfach weiter unten nicht. Mails mit Termin gehen in den Kalender, Mails mit PDF zu den
+    // Verdienstnachweisen; jede Mail wird nach dem Abholen gelöscht. Siehe docs/outlook-termine.md.
+    'app_postfach' => [
+        'server' => 'imap.strato.de',
+        'port' => 993,
+        'benutzer' => '',      // z. B. app@deine-domain.de (leer = aus)
+        'passwort' => '',
+        // Nur Mails von diesen Adressen werden übernommen (Arbeits- und Lohn-Absender) => Vorname wie in der App
+        'absender' => [
+            // 'vorname.nachname@firma.de' => 'Vorname',
+        ],
+    ],
+
     // Verdienstnachweise per Mail, siehe docs/verdienstnachweise.md.
     // Eigenes Postfach auf der Domain (im Strato-Kundenbereich anlegen); leer = aus.
     // senders: nur Mails von diesen Adressen werden übernommen (Adresse => Vorname wie in der App).

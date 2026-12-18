@@ -1,5 +1,9 @@
 # Arbeitstermine aus Outlook in den Familienkalender
 
+> **Ein Postfach für alles:** Mit `app_postfach` in `config.php` (z. B. `app@deine-domain.de`) teilen sich
+> Arbeitstermine und Verdienstnachweise ein Postfach. Der Termin-Abruf nimmt nur Mails mit Termin
+> (iCalendar), der Lohn-Abruf alle übrigen. Dann `termin_postfach` und `payslip_mail` leer lassen.
+
 Besonders lange Arbeitstage, Dienstreisen oder Abendtermine sollen ohne Abtippen im Familienkalender
 stehen. Dafür bekommt die Familie ein eigenes **Termin-Postfach** auf der Strato-Domain
 (z. B. `termine@deine-domain.de`). In Outlook wird ein einzelner Termin dorthin weitergeleitet,
