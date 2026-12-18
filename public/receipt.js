@@ -179,7 +179,7 @@ function loadScript(src) {
 /** Foto verkleinern, grau und kontrastreicher machen: schneller und genauer. */
 async function prepare(file) {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));   // ganze A4-Seite: kleine Schrift bleibt lesbar
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -194,7 +194,8 @@ async function prepare(file) {
  * Text eines Fotos erkennen (Deutsch). Lädt die Erkennung beim ersten Mal (ca. 6 MB).
  * @param onProgress  (anteil 0..1, text) für die Anzeige
  */
-export async function recognize(file, onProgress = () => {}) {
+let readingLabel = "Kassenzettel";
+export async function recognize(file, onProgress = () => {}, what = "Kassenzettel") {
   progress = onProgress;
   const base = new URL("vendor/ocr/", document.baseURI).href;
   if (!workerPromise) {
@@ -208,15 +209,16 @@ export async function recognize(file, onProgress = () => {}) {
         gzip: false,
         workerBlobURL: false,
         logger: (m) => {
-          if (m.status === "recognizing text") progress(m.progress, "Kassenzettel wird gelesen …");
+          if (m.status === "recognizing text") progress(m.progress, `${readingLabel} wird gelesen …`);
           else if (m.progress != null) progress(m.progress * 0.2, "Texterkennung wird geladen …");
         },
       });
     })().catch((err) => { workerPromise = null; throw err; });
   }
+  readingLabel = what;
   const worker = await workerPromise;
   const image = await prepare(file);
-  onProgress(0, "Kassenzettel wird gelesen …");
+  onProgress(0, `${what} wird gelesen …`);
   const { data } = await worker.recognize(image);
   return data.text || "";
 }
@@ -283,7 +285,7 @@ async function pageText(page) {
  * Rechnung als PDF lesen: Text direkt aus der PDF; ist sie nur ein Scan, erste Seite per Texterkennung.
  * @returns {{text:string, preview:Blob|null, pages:number, scanned:boolean}}
  */
-export async function readPdf(file, onProgress = () => {}) {
+export async function readPdf(file, onProgress = () => {}, what = "Rechnung") {
   onProgress(0, "PDF wird geöffnet …");
   const pdf = await openPdf(file);
   try {
@@ -292,13 +294,13 @@ export async function readPdf(file, onProgress = () => {}) {
     let text = "";
     const pages = Math.min(pdf.numPages, 3);   // Endbetrag steht fast immer auf den ersten Seiten
     for (let n = 1; n <= pages; n++) {
-      onProgress((n - 1) / pages, "Rechnung wird gelesen …");
+      onProgress((n - 1) / pages, `${what} wird gelesen …`);
       text += (text ? "\n" : "") + await pageText(await pdf.getPage(n));
     }
     const scanned = text.replace(/\s/g, "").length < 30;
     if (scanned) {
       const big = await renderPdfPage(pdf, 1, 1800);
-      text = await recognize(big, onProgress);
+      text = await recognize(big, onProgress, what);
     }
     return { text, preview, pages: pdf.numPages, scanned };
   } finally {
@@ -312,7 +314,7 @@ export async function readPdf(file, onProgress = () => {}) {
  * Kamera direkt in der App öffnen (Rückkamera, Vollbild) und ein Foto aufnehmen.
  * @returns Blob (JPEG) oder null bei Abbruch. Wirft, wenn es keine Kamera gibt oder sie nicht erlaubt ist.
  */
-export async function takePhoto() {
+export async function takePhoto(hintText = "Kassenzettel flach hinlegen und ganz ins Bild nehmen") {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Keine Kamera verfügbar");
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } },
@@ -342,7 +344,7 @@ export async function takePhoto() {
     frame.className = "camera-frame";
     const hint = document.createElement("p");
     hint.className = "camera-hint";
-    hint.textContent = "Kassenzettel flach hinlegen und ganz ins Bild nehmen";
+    hint.textContent = hintText;
     const bar = document.createElement("div");
     bar.className = "camera-bar";
     bar.append(btn("camera-cancel", "Abbrechen", "Abbrechen", () => done(null)), btn("camera-shoot", "", "Foto aufnehmen", shoot), document.createElement("span"));

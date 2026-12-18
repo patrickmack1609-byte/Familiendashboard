@@ -89,8 +89,8 @@ Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim P
   entstehen von selbst in `data/vapid.json` und gehören ins Backup.
 - Küchen-Display: im Kiosk-Browser die Domain öffnen, mit dem Familien-Passwort anmelden, in der
   Profilwahl „Als Küchen-Display einrichten“ tippen und mit einer Eltern-PIN bestätigen. Danach zeigt
-  das Gerät dauerhaft die Wochenansicht. Beenden: Budget mit PIN öffnen, „Küchenmodus beenden“.
-  Wie lange das Budget dort offen bleibt: `kitchen_unlock_minutes` in `config.php` (Standard 2).
+  das Gerät dauerhaft die Wochenansicht. Beenden: Ausgaben mit PIN öffnen, „Küchenmodus beenden“.
+  Wie lange die Ausgaben dort offen bleiben: `kitchen_unlock_minutes` in `config.php` (Standard 2).
 
 - Termin-Erinnerung: Termin antippen, „⏰ Erinnerung aufs Handy“ wählen (z. B. 30 Min vorher oder eigene Zeit).
   Was unter „Mitnehmen“ steht, zeigt die Mitteilung groß; Antippen öffnet eine große Anzeige. Verschickt wird,
@@ -117,7 +117,7 @@ Die Zeiten lassen sich in `config.php` ändern.
 
 ## Kassenzettel fotografieren
 
-Im Budget „📷 Kassenzettel fotografieren“ antippen. Das Handy liest den Bon selbst (beim ersten Mal werden
+In den Ausgaben „📷 Kassenzettel fotografieren“ antippen. Das Handy liest den Bon selbst (beim ersten Mal werden
 etwa 6 MB aus `vendor/ocr/` geladen, danach aus dem Speicher). Das Foto wird nicht hochgeladen und nicht
 gespeichert. Danach Betrag, Datum, Kategorie und „Wofür“ prüfen; gelb heißt „nicht sicher gelesen“.
 Tipp: Bon glatt hinlegen, von oben und hell fotografieren. Lange Bons notfalls nur den unteren Teil mit der Summe.
@@ -163,6 +163,12 @@ Haken an der Ausgabe, benennt die App den Beleg um bzw. verschiebt ihn.
 
 Für die Steuererklärung eines Jahres reicht es, auf dem Pi (oder in der Dropbox-Kopie) den Ordner
 `Steuererklärung/JAHR` zu nehmen. In der App zeigt der Belege-Bereich dieselbe Einteilung.
+
+## Verdienstnachweise per Mail (optional)
+
+Eigenes Postfach (z. B. `lohn@deine-domain.de`) anlegen und in `config.php` unter `payslip_mail` eintragen,
+siehe [verdienstnachweise.md](verdienstnachweise.md#per-mail-was-du-auf-strato-einrichten-musst).
+Die Nachweise liegen in `data/verdienstnachweise/`, nicht über das Web erreichbar.
 
 ## Updates einspielen
 

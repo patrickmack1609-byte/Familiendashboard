@@ -1,0 +1,480 @@
+{
+ "hinweis": "Beispieldaten (ausgedacht). Eigene Werte in eine private Datei, nie ins Git.",
+ "posten": [
+  {
+   "name": "Kindergeld",
+   "kostenart": "Einkommen",
+   "art": "einnahme",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Kind 1": 259.0,
+    "Kind 2": 259.0
+   }
+  },
+  {
+   "name": "Miete + NK",
+   "kostenart": "Wohnen",
+   "aufschluesselung": "alle",
+   "betrag": 945
+  },
+  {
+   "name": "Heizstrom",
+   "kostenart": "Wohnen",
+   "aufschluesselung": "alle",
+   "betrag": 70
+  },
+  {
+   "name": "Strom",
+   "kostenart": "Wohnen",
+   "aufschluesselung": "alle",
+   "betrag": 95
+  },
+  {
+   "name": "Internet und Streaming",
+   "kostenart": "Wohnen",
+   "aufschluesselung": "alle",
+   "betrag": 60
+  },
+  {
+   "name": "Rundfunkbeitrag",
+   "kostenart": "Wohnen",
+   "aufschluesselung": "alle",
+   "betrag": 17.5
+  },
+  {
+   "name": "Zahnzusatzversicherung",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 25
+   }
+  },
+  {
+   "name": "Berufsunfähigkeitsversicherung",
+   "kostenart": "Vorsorge",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 225,
+    "Elternteil 1": 195
+   }
+  },
+  {
+   "name": "Altersvorsorge",
+   "kostenart": "Vorsorge",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 10.0,
+    "Elternteil 1": 120
+   }
+  },
+  {
+   "name": "Krankenversicherung",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 15,
+    "Elternteil 1": 635,
+    "Kind 1": 140,
+    "Kind 2": 140
+   }
+  },
+  {
+   "name": "Hausratversicherung",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "alle",
+   "rhythmus": "jahr",
+   "betrag": 70
+  },
+  {
+   "name": "Unfallversicherung",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "alle",
+   "rhythmus": "jahr",
+   "betrag": 175
+  },
+  {
+   "name": "Rechtschutzversicherung",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "alle",
+   "rhythmus": "jahr",
+   "betrag": 180
+  },
+  {
+   "name": "Haftpflicht",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "alle",
+   "rhythmus": "jahr",
+   "betrag": 70
+  },
+  {
+   "name": "Mobilfunkvertrag",
+   "kostenart": "Konsum",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 14.95,
+    "Elternteil 1": 30
+   }
+  },
+  {
+   "name": "Streaming-Abo",
+   "kostenart": "Konsum",
+   "aufschluesselung": "alle",
+   "betrag": 25
+  },
+  {
+   "name": "Leasing Fahrzeug",
+   "kostenart": "Auto",
+   "aufschluesselung": "erwachsene",
+   "betrag": 620
+  },
+  {
+   "name": "Ausgaben",
+   "kostenart": "Ausgaben",
+   "aufschluesselung": "ausgaben",
+   "je_person": {
+    "Elternteil 2": 245,
+    "Elternteil 1": 390,
+    "Kind 1": 215,
+    "Kind 2": 270
+   },
+   "notiz": "Alle in „Ausgaben“ erfassten Beträge; Plan je Person"
+  },
+  {
+   "name": "Pendelkosten",
+   "kostenart": "Pendelkosten",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 1": 50
+   }
+  },
+  {
+   "name": "Sparen",
+   "kostenart": "Sparen",
+   "aufschluesselung": "erwachsene",
+   "betrag": 100
+  },
+  {
+   "name": "Sparen Kinder",
+   "kostenart": "Sparen",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Kind 1": 210,
+    "Kind 2": 200
+   }
+  },
+  {
+   "name": "Kita",
+   "kostenart": "Kinder",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Kind 1": 100,
+    "Kind 2": 460
+   }
+  },
+  {
+   "name": "Taschengeld",
+   "kostenart": "Konsum",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Kind 1": 10.0,
+    "Kind 2": 10.0
+   }
+  },
+  {
+   "name": "Rate Autokredit",
+   "kostenart": "Schuldentilgung",
+   "aufschluesselung": "erwachsene",
+   "betrag": 320,
+   "kredit": "Autokredit"
+  },
+  {
+   "name": "Rate Küche",
+   "kostenart": "Schuldentilgung",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 1": 145
+   },
+   "kredit": "Ratenkredit Küche"
+  },
+  {
+   "name": "Rate Studienkredit",
+   "kostenart": "Schuldentilgung",
+   "aufschluesselung": "person",
+   "je_person": {
+    "Elternteil 2": 110
+   },
+   "kredit": "Studienkredit"
+  },
+  {
+   "name": "Jagdhaftpflicht",
+   "kostenart": "Versicherung",
+   "aufschluesselung": "person",
+   "rhythmus": "jahr3",
+   "abbuchung": "29.04.2025",
+   "je_person": {
+    "Elternteil 1": 130
+   }
+  }
+ ],
+ "kredite": [
+  {
+   "name": "Autokredit",
+   "summe": 18000,
+   "zins": 4.9,
+   "auszahlung": "2024-03-01",
+   "erste_rate": "2024-04-01",
+   "rate": 320
+  },
+  {
+   "name": "Ratenkredit Küche",
+   "person": "Elternteil 1",
+   "summe": 7500,
+   "zins": 3.5,
+   "auszahlung": "2023-09-15",
+   "erste_rate": "2023-10-01",
+   "rate": 145
+  },
+  {
+   "name": "Studienkredit",
+   "person": "Elternteil 2",
+   "summe": 15000,
+   "zins": 4.2,
+   "auszahlung": "2019-10-01",
+   "erste_rate": "2022-04-01",
+   "rate": 110,
+   "sondertilgungen": [
+    {
+     "datum": "2025-12-20",
+     "betrag": 1000
+    }
+   ]
+  },
+  {
+   "name": "KfW-Studienkredit",
+   "person": "Elternteil 1",
+   "summe": 20000,
+   "zins": 5.5,
+   "auszahlung": "2015-10-01",
+   "erste_rate": "2021-04-01",
+   "rate": 200,
+   "zinsaenderungen": [
+    {
+     "datum": "2026-10-01",
+     "zins": 6.1,
+     "stand": 14250.5
+    },
+    {
+     "datum": "2027-04-01",
+     "zins": 5.8
+    }
+   ],
+   "notiz": "Zins variabel, Laufzeit offen"
+  },
+  {
+   "name": "Kreditkarte",
+   "art": "karte",
+   "person": "Elternteil 1",
+   "summe": 1800,
+   "rahmen": 3000,
+   "zins": 19.9,
+   "auszahlung": "2026-11-15",
+   "erste_rate": "2026-12-01",
+   "rate": 100,
+   "rueckzahlungen": {
+    "2026-12": 150
+   }
+  },
+  {
+   "name": "Dispo Girokonto",
+   "art": "dispo",
+   "person": "Elternteil 2",
+   "summe": 400,
+   "rahmen": 1500,
+   "zins": 10.9,
+   "auszahlung": "2026-12-01",
+   "rate": 0
+  }
+ ],
+ "simulationen": [
+  {
+   "person": "Elternteil 1",
+   "name": "Tarif aktuell (EG 11, 40 Pkt.)",
+   "grundentgelt": 4800,
+   "punkte": 40,
+   "stunden": 40,
+   "tarifstunden": 35,
+   "ab": "2026-01",
+   "in_planung": true
+  },
+  {
+   "person": "Elternteil 1",
+   "name": "EG 12, 25 Pkt.",
+   "grundentgelt": 5050,
+   "punkte": 25,
+   "stunden": 40,
+   "tarifstunden": 35
+  },
+  {
+   "person": "Elternteil 1",
+   "name": "EG 12, 50 Pkt.",
+   "grundentgelt": 5250,
+   "punkte": 50,
+   "stunden": 40,
+   "tarifstunden": 35
+  },
+  {
+   "person": "Elternteil 2",
+   "name": "Teilzeit",
+   "grundentgelt": 1800,
+   "ab": "2026-01",
+   "in_planung": true
+  }
+ ],
+ "gehalt": [
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-01",
+   "brutto": 6230,
+   "netto": 4010
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-01",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-02",
+   "brutto": 7120,
+   "netto": 4490
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-02",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-03",
+   "brutto": 6230,
+   "netto": 3980
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-03",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-04",
+   "brutto": 6510,
+   "netto": 4120
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-04",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-05",
+   "brutto": 6510,
+   "netto": 4130
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-05",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-06",
+   "brutto": 9850,
+   "netto": 5950
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-06",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-07",
+   "brutto": 6510,
+   "netto": 4140
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-07",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-08",
+   "brutto": 7400,
+   "netto": 4610
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-08",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-09",
+   "brutto": 6510,
+   "netto": 4120
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-09",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-10",
+   "brutto": 6510,
+   "netto": 4130
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-10",
+   "brutto": 1800,
+   "netto": 1340
+  },
+  {
+   "person": "Elternteil 1",
+   "monat": "2026-11",
+   "brutto": 9980,
+   "netto": 6010
+  },
+  {
+   "person": "Elternteil 2",
+   "monat": "2026-11",
+   "brutto": 1800,
+   "netto": 2100
+  }
+ ],
+ "sondereinnahmen": [
+  {
+   "datum": "2026-08-14",
+   "betrag": 1234.56,
+   "bezeichnung": "Steuerrückerstattung"
+  },
+  {
+   "datum": "2026-05-03",
+   "betrag": 180,
+   "bezeichnung": "Kinderwagen verkauft",
+   "person": "Elternteil 2"
+  }
+ ]
+}

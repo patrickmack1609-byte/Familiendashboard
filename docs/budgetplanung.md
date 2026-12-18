@@ -1,0 +1,95 @@
+# Budgetplanung
+
+In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Küchen-Display (Menü 📊, erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten ohne Berührung).
+„Budget“ heißt jetzt **Ausgaben**: dort werden nur Ausgaben erfasst (Kassenzettel, Rechnungen).
+
+## Was drin ist
+
+- **Monat**: Einnahmen, Ausgaben, Saldo, Spar- und Kreditquote, Restschuld heute; Tabelle *Einkünfte / Ausgaben / Delta*
+  je Person (wie in der Excel-Vorlage), Kostenarten und alle Posten mit Aufteilung auf die Personen.
+- **Analysen**: Einnahmen und Ausgaben je Monat, Saldo je Monat und aufsummiert, Kostenarten im Jahr, Kennzahlen
+  (Anteil am Netto für Wohnen, Kredite, Versicherungen, Vorsorge/Sparen, Fixkosten), je Person im Jahr,
+  Lebensmittel und Konsum Plan gegen Ist, größte Posten, Ausblick 5 Jahre (Saldo und Restschuld, wann welcher Kredit endet).
+  Jede Grafik zeigt beim Antippen die Werte und hat darunter „Zahlen als Tabelle“.
+  **Entwicklung der Fixkosten**: je Monat seit Start der App (erster Aufruf der Budgetplanung bzw. erste erfasste
+  Ausgabe) die Fixkosten (monatlich umgelegt, ohne den Posten der erfassten Ausgaben) und Fixkosten + erfasste Ausgaben.
+  Ab dem laufenden Monat gestrichelt hochgerechnet: Laufzeiten, Kredit-Enden und Betragsänderungen der Posten, die
+  Ausgaben als Mittelwert der abgeschlossenen Monate. Reicht bis Ende nächsten Jahres bzw. bis zur letzten Kreditrate;
+  abgelaufene Kalenderjahre lassen sich einzeln anzeigen (Daten: `trend` in GET /planning).
+- **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
+  unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
+  Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
+  beim Löschen einer benutzten Kostenart wählt man, wohin ihre Fixkosten wechseln.
+  - Aufteilung: *gleich auf alle* (alle vier), *nur Erwachsene*, *gleich auf Auswahl* (z. B. drei Personen),
+    *je Person* (eigener Betrag je Person) oder *alle erfassten Ausgaben*.
+  - Rhythmus monatlich, vierteljährlich, halbjährlich oder jährlich. Mit **Abbuchung am** (TT.MM., z. B. 15.01.) zählt
+    der volle Betrag nur im Monat der Abbuchung, der Rhythmus läuft von dort weiter (vierteljährlich: 15.01., 15.04.,
+    15.07., 15.10.). Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt (Jahresbetrag je Monat ein Zwölftel).
+    Import-Feld: `"abbuchung": "01.11."`.
+    Der Schalter **Monatlich umgelegt** neben der Jahresauswahl verteilt alle Beträge trotzdem gleichmäßig auf die
+    Monate (gilt je Gerät).
+  - **Betrag ändert sich** (Fixkosten und feste Einnahmen): im Posten unter „Änderung wirksam ab“ ein Datum
+    (TT.MM.JJJJ) und den neuen Betrag eintragen, auch schon vorab. Bis zum Monat davor rechnet die Planung mit dem
+    bisherigen Betrag, ab dem Monat des Datums mit dem neuen (01.03.2027: Februar alt, März neu). Mehrere Änderungen
+    hintereinander gehen; dasselbe Datum noch einmal ersetzt den Eintrag. Der Betrag im Formular oben ist der Betrag
+    vor der ersten Änderung; die Liste zeigt den heute gültigen Betrag und die nächste Änderung.
+    Import-Feld: `"aenderungen": [{"ab": "01.03.2027", "betrag": 25.5}]` (oder `"je_person"`).
+  - *alle erfassten Ausgaben*: ein einziger Posten (z. B. „Ausgaben“) nimmt je Monat alles, was im Reiter „Ausgaben“
+    erfasst ist, egal welche Kategorie; verteilt im Verhältnis der Plan-Beträge je Person. Die Aufteilung nach
+    Kategorien zeigt die Übersicht „Erfasste Ausgaben“. Ältere getrennte Posten (Lebensmittel, Konsum) legt die App
+    beim Öffnen zu einem Posten „Ausgaben“ zusammen (Plan-Beträge addiert). Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
+    vor der ersten erfassten Ausgabe: der Plan.
+  - **Schuldentilgung** kommt automatisch aus dem Reiter **Kredite**: je Kredit ein Eintrag „Rate …“ mit der Monatsrate,
+    auf die Person des Kredits (ohne Person gleich auf die Eltern), von der ersten bis zur letzten Rate. Neue Kredite
+    kommen dazu, Änderungen ziehen mit, ein gelöschter Kredit nimmt seine Rate mit. Ändern nur im Reiter Kredite.
+    Beim Import werden Posten mit „kredit“ übersprungen, weil die Rate aus dem Kredit kommt.
+- **Einnahmen** (früher „Gehalt“): **Feste Einnahmen** (z. B. Kindergeld) mit Aufteilung auf die Personen, **Sondereinnahmen** wie Steuerrückerstattung, Bonus oder Verkauf mit Datum, Betrag und
+  Person (ohne Person gleich auf die Eltern); sie zählen im Monat des Eingangs. Dazu das Gehalt je Elternteil und Monat Brutto und Netto eintragen (Monat antippen) oder einen
+  **Verdienstnachweis** einlesen (PDF hochladen, Ausdruck fotografieren oder per Mail, siehe
+  [verdienstnachweise.md](verdienstnachweise.md)). Monate ohne Eintrag rechnen mit der
+  **Gehaltssimulation**: Grundentgelt × (1 + Punkte × 0,28 %) × Wochenstunden / Tarifstunden, wie in der Excel-Datei
+  (z. B. 6.104 × (1 + 65 × 0,28 %) × 40/35 = 8.245,63 €). Gilt die Simulation „in der Planung“ ab einem Monat, nimmt
+  jeder spätere Monat ohne Eintrag die jüngste. Das Netto schätzt die App mit eurem Netto-Anteil der letzten 12
+  erfassten Monate (oder einem festen Anteil je Simulation). Weitere Simulationen (z. B. EG12B, 50 Punkte) dienen
+  dem Vergleich.
+- **Kredite**: Auszahlungsdatum, Auszahlungsbetrag, Beginn der Rückzahlung (erste Rate), Sollzins, Anzahl Raten und
+  Monatsrate (ohne Monatsrate wird sie aus Zins und Anzahl Raten ausgerechnet). Kästchen „Zinsen bis zur ersten Rate der
+  Restschuld zuschlagen“: ohne Haken (z. B. Bildungskredit) fallen bis einen Monat vor der ersten Rate keine Zinsen an,
+  mit Haken kommen die Zinsen ab der Auszahlung zur Restschuld dazu (Import: `"zinsen_zuschlagen": true`). Der Tilgungsplan rechnet Zinsen monatlich (Zins / 12 auf die Restschuld). **Stand heute** = Restschuld
+  nach der letzten fälligen Rate plus die seitdem aufgelaufenen Zinsen (taggenau, Tage / 365). Optional: Stand laut
+  Kontoauszug an einem Tag (ab da wird von dort weitergerechnet, z. B. nach Umschuldung) und Sondertilgungen.
+  Grafiken: Restschuld aller Kredite über die Zeit mit „heute“, Laufzeiten, Restschuld je Kredit, Mini-Verlauf je Kredit.
+
+## Eigene Werte einlesen
+
+Die echten Zahlen gehören nicht ins Git. Eine private JSON-Datei (Format wie
+[budgetplanung-beispiel.json](budgetplanung-beispiel.json), Beträge in Euro, Personen mit ihrem Namen in der App)
+auf den Server laden und einlesen:
+
+```sh
+php backend/bin/budgetplanung-import.php budgetplanung.json --ersetzen
+rm budgetplanung.json
+```
+
+`--ersetzen` löscht vorher alle Posten, Gehälter, Simulationen und Kredite; ohne kommt alles dazu.
+Danach lässt sich alles in der App ändern. Die Daten liegen in der SQLite-Datenbank und sind damit im nächtlichen Backup.
+
+## Monats- und Jahresabschluss als Excel
+
+Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab, nach jedem Jahr zusätzlich einen
+Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
+Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
+darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
+gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
+zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe).
+
+- Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
+  (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
+  heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
+- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
+  nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
+  dem Monat vor dem ersten Öffnen nach dem Update.
+- Abbuchungsdaten zählen wie im Monat ohne den Schalter „Monatlich umgelegt“.
+- Braucht die PHP-Erweiterung `zip` (bei Strato vorhanden). Fehlt sie, läuft die Budgetplanung normal weiter und
+  der Fehler steht im PHP-Fehlerprotokoll.
+- Backup: der Pi spiegelt die Dateien nach `Budgetplanung/` in jedem Stand (unveränderte als Hardlink).

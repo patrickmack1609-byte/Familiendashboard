@@ -1,7 +1,8 @@
-// Haushaltsbudget (nur Eltern; am Küchen-Display nur kurz nach Eltern-PIN).
+// Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
 import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
+import { cropDialog, readUpright } from "./scan.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -115,7 +116,9 @@ function receiptBox(categories, onSaved) {
   const camera = async () => {
     camMsg.hidden = true;
     try {
-      const photo = await takePhoto();
+      const shot = await takePhoto();
+      // Aufs Blatt zuschneiden und gerade ziehen (Ecken prüfbar), dann auslesen
+      const photo = shot && await cropDialog(shot, { title: "Beleg zuschneiden" });
       if (photo) await handle(photo);
     } catch (err) {
       // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Handys
@@ -129,7 +132,13 @@ function receiptBox(categories, onSaved) {
     h("button", { type: "button", class: "btn", onclick: camera }, "📷 Kassenzettel fotografieren"),
     h("button", { type: "button", class: "btn secondary", onclick: () => file.click() }, "📎 Foto oder PDF hochladen"));
   const reset = () => { file.value = ""; box.replaceChildren(start, camMsg, file); };
-  file.addEventListener("change", () => { const photo = file.files?.[0]; if (photo) handle(photo); });
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    if (isPdf(f)) return handle(f);
+    const photo = await cropDialog(f, { title: "Beleg zuschneiden" });
+    if (photo) handle(photo); else file.value = "";
+  });
   const handle = async (photo) => {
     const pdf = isPdf(photo);
     if (pdf && photo.size > MAX_PDF_BYTES) {
@@ -153,7 +162,10 @@ function receiptBox(categories, onSaved) {
           shown = h("img", { class: "receipt-thumb", alt: "Erste Seite der Rechnung", src: URL.createObjectURL(read.preview) });
         }
       } else {
-        text = await recognize(photo, onProgress);
+        // Steht der Zettel auf dem Kopf, wird er gedreht erkannt und so gespeichert
+        const up = await readUpright(photo, (b) => recognize(b, onProgress), 6);
+        text = up.text;
+        if (up.blob !== photo) { photo = up.blob; shown.src = URL.createObjectURL(photo); }
       }
     } catch (err) {
       status.textContent = `Das hat nicht geklappt (${err.message}). Bitte von Hand eintragen.`;
@@ -230,7 +242,7 @@ function receiptBox(categories, onSaved) {
   return box;
 }
 
-/** Hinweis oben im Budget, der nach dem Neuzeichnen stehen bleibt. */
+/** Hinweis oben in den Ausgaben, der nach dem Neuzeichnen stehen bleibt. */
 let pendingNote = "";
 function alertLater(text) { pendingNote = text; }
 

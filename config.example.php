@@ -35,6 +35,19 @@ return [
     // Die Schlüsseldatei des Dienstkontos liegt in data/google-dienstkonto.json.
     'google_calendar_id' => '',
 
+    // Verdienstnachweise per Mail, siehe docs/verdienstnachweise.md.
+    // Eigenes Postfach auf der Domain (im Strato-Kundenbereich anlegen); leer = aus.
+    // senders: nur Mails von diesen Adressen werden übernommen (Adresse => Vorname wie in der App).
+    'payslip_mail' => [
+        'host' => 'imap.strato.de',
+        'port' => 993,
+        'user' => '',          // z. B. lohn@deine-domain.de
+        'password' => '',
+        'senders' => [
+            // 'vorname.nachname@firma.de' => 'Vorname',
+        ],
+    ],
+
     // Nur zum Ausprobieren auf dem eigenen Rechner ohne HTTPS auf false setzen.
     'secure_cookies' => true,
 

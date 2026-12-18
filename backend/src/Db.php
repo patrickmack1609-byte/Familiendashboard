@@ -134,6 +134,129 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
 
+        -- Budgetplanung (nur Eltern): feste Posten je Monat/Jahr mit Aufschlüsselung auf die Personen.
+        -- split: alle = gleich auf alle, erwachsene = gleich auf die Eltern, auswahl = gleich auf persons,
+        --        person = Betrag je Person (amounts), ausgaben = Ist-Werte aus den Ausgaben (expense_categories),
+        --        amounts sind dann der Plan je Person.
+        CREATE TABLE IF NOT EXISTS plan_items (
+            id                  INTEGER PRIMARY KEY,
+            name                TEXT NOT NULL,
+            kind                TEXT NOT NULL DEFAULT 'expense' CHECK (kind IN ('expense', 'income')),
+            category            TEXT NOT NULL DEFAULT 'Divers',
+            split               TEXT NOT NULL DEFAULT 'alle' CHECK (split IN ('alle', 'erwachsene', 'auswahl', 'person', 'ausgaben')),
+            interval            TEXT NOT NULL DEFAULT 'monat' CHECK (interval IN ('monat', 'quartal', 'halbjahr', 'jahr', 'jahr3')),
+            amount_cents        INTEGER NOT NULL DEFAULT 0,
+            amounts             TEXT NOT NULL DEFAULT '{}',   -- JSON {profile_id: cents}
+            persons             TEXT NOT NULL DEFAULT '[]',   -- JSON [profile_id]
+            expense_categories  TEXT NOT NULL DEFAULT '[]',   -- JSON [budget_categories.id]
+            loan_id             INTEGER REFERENCES loans(id) ON DELETE SET NULL,
+            from_month          TEXT,                         -- JJJJ-MM, leer = immer
+            to_month            TEXT,
+            note                TEXT NOT NULL DEFAULT '',
+            sort                INTEGER NOT NULL DEFAULT 0,
+            due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich (alle 3 Jahre: JJJJ-MM-TT); leer = auf die Monate verteilt
+        );
+
+        -- Kostenarten der Fixkosten (in den Einstellungen änderbar); plan_items.category enthält den Namen
+        CREATE TABLE IF NOT EXISTS plan_categories (
+            id    INTEGER PRIMARY KEY,
+            name  TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            sort  INTEGER NOT NULL DEFAULT 0
+        );
+
+        -- Betragsänderungen eines Postens: ab valid_from (JJJJ-MM-TT, zählt ab diesem Monat) gilt der neue Betrag, davor der alte
+        CREATE TABLE IF NOT EXISTS plan_item_changes (
+            id            INTEGER PRIMARY KEY,
+            item_id       INTEGER NOT NULL REFERENCES plan_items(id) ON DELETE CASCADE,
+            valid_from    TEXT NOT NULL,
+            amount_cents  INTEGER NOT NULL DEFAULT 0,
+            amounts       TEXT NOT NULL DEFAULT '{}',   -- JSON {profile_id: cents} bei Aufteilung „je Person“/„aus den Ausgaben“
+            UNIQUE (item_id, valid_from)
+        );
+
+        -- Monats- (JJJJ-MM) und Jahresabschlüsse (JJJJ) der Budgetplanung als Excel-Datei unter data/budgetplanung/
+        CREATE TABLE IF NOT EXISTS plan_exports (
+            id          INTEGER PRIMARY KEY,
+            period      TEXT NOT NULL UNIQUE,
+            file        TEXT NOT NULL,
+            bytes       INTEGER NOT NULL,
+            sha256      TEXT NOT NULL,
+            created_at  TEXT NOT NULL
+        );
+
+        -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
+        CREATE TABLE IF NOT EXISTS salaries (
+            profile_id   INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            month        TEXT NOT NULL,                       -- JJJJ-MM
+            gross_cents  INTEGER NOT NULL DEFAULT 0,
+            net_cents    INTEGER NOT NULL DEFAULT 0,
+            note         TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (profile_id, month)
+        );
+
+        -- Sondereinnahmen (z. B. Steuerrückerstattung): einmalig an einem Tag; ohne Person = gleich auf die Eltern
+        CREATE TABLE IF NOT EXISTS extra_income (
+            id            INTEGER PRIMARY KEY,
+            received_on   TEXT NOT NULL,                      -- JJJJ-MM-TT
+            amount_cents  INTEGER NOT NULL,
+            description   TEXT NOT NULL DEFAULT '',
+            profile_id    INTEGER REFERENCES profiles(id) ON DELETE SET NULL
+        );
+
+        -- Gehaltssimulation: Grundentgelt × (1 + Punkte × Prozent je Punkt) × Wochenstunden / Tarifstunden
+        CREATE TABLE IF NOT EXISTS salary_scenarios (
+            id                 INTEGER PRIMARY KEY,
+            profile_id         INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            name               TEXT NOT NULL,
+            base_cents         INTEGER NOT NULL,
+            points             REAL NOT NULL DEFAULT 0,
+            percent_per_point  REAL NOT NULL DEFAULT 0.28,
+            hours              REAL NOT NULL DEFAULT 35,
+            standard_hours     REAL NOT NULL DEFAULT 35,
+            from_month         TEXT,                          -- ab wann es für die Planung gilt
+            use_in_plan        INTEGER NOT NULL DEFAULT 0,    -- 1 = Monate ohne Eintrag rechnen damit
+            net_ratio          REAL                           -- Netto-Anteil, leer = aus den erfassten Monaten
+        );
+
+        -- Kredite: Tilgungsplan aus Summe, Zins und Rate; Stand wird tagesgenau gerechnet
+        CREATE TABLE IF NOT EXISTS loans (
+            id                    INTEGER PRIMARY KEY,
+            name                  TEXT NOT NULL,
+            profile_id            INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+            principal_cents       INTEGER NOT NULL,           -- ursprüngliche Summe
+            rate_percent          REAL NOT NULL DEFAULT 0,    -- Sollzins p. a.
+            start_date            TEXT NOT NULL,              -- Auszahlung
+            first_payment         TEXT NOT NULL,              -- erste Rate (danach monatlich am selben Tag)
+            payment_cents         INTEGER NOT NULL,           -- Monatsrate
+            installments          INTEGER,                    -- Anzahl Raten laut Vertrag (optional)
+            known_balance_cents   INTEGER,                    -- Stand laut Bank (optional) ...
+            known_date            TEXT,                       -- ... an diesem Tag; ab da wird weitergerechnet
+            extra                 TEXT NOT NULL DEFAULT '[]', -- Sondertilgungen JSON [{date, cents}]
+            capitalize            INTEGER NOT NULL DEFAULT 0, -- 1 = Zinsen bis zur ersten Rate werden der Restschuld zugeschlagen
+            note                  TEXT NOT NULL DEFAULT '',
+            kind                  TEXT NOT NULL DEFAULT 'kredit', -- kredit | karte | dispo
+            limit_cents           INTEGER,                    -- Kreditrahmen (Karte/Dispo, optional)
+            rate_changes          TEXT NOT NULL DEFAULT '[]', -- Zinsänderungen/Stände laut Bank JSON [{date, rate_percent, balance_cents}]
+            payments              TEXT NOT NULL DEFAULT '{}'  -- eingetragene Rückzahlungen je Monat JSON {JJJJ-MM: cents}
+        );
+
+        -- Verdienstnachweise der Eltern als PDF (Dateien in data/verdienstnachweise/), nicht automatisch gelöscht
+        CREATE TABLE IF NOT EXISTS payslips (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
+            month         TEXT,                    -- Abrechnungsmonat JJJJ-MM (NULL = noch nicht erkannt)
+            file          TEXT NOT NULL UNIQUE,    -- relativ zu data/verdienstnachweise
+            bytes         INTEGER NOT NULL,
+            sha256        TEXT NOT NULL,
+            source        TEXT NOT NULL,           -- upload | foto | mail
+            status        TEXT NOT NULL DEFAULT 'neu',   -- neu | erfasst (Brutto/Netto als Gehalt eingetragen)
+            gross_cents   INTEGER,
+            net_cents     INTEGER,
+            from_addr     TEXT NOT NULL DEFAULT '',
+            subject       TEXT NOT NULL DEFAULT '',
+            created_at    TEXT NOT NULL
+        );
+
         -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
         -- Angaben zur Ausgabe sind kopiert, damit der Beleg auch ohne die Ausgabe verständlich bleibt.
         CREATE TABLE IF NOT EXISTS receipts (
@@ -373,6 +496,42 @@ final class Db
                 $pdo->exec('INSERT INTO wishes_neu SELECT * FROM wishes');
                 $pdo->exec('DROP TABLE wishes');
                 $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');
+                $pdo->commit();
+                $pdo->exec('PRAGMA foreign_keys = ON');
+            }
+        }
+        if (in_array('loans', $tables, true)
+            && !in_array('installments', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE loans ADD COLUMN installments INTEGER');
+        }
+        if (in_array('loans', $tables, true)) {
+            $have = array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name');
+            foreach (['kind' => "TEXT NOT NULL DEFAULT 'kredit'", 'limit_cents' => 'INTEGER', 'rate_changes' => "TEXT NOT NULL DEFAULT '[]'",
+                'payments' => "TEXT NOT NULL DEFAULT '{}'"] as $col => $type) {
+                if (!in_array($col, $have, true)) {
+                    $pdo->exec("ALTER TABLE loans ADD COLUMN {$col} {$type}");
+                }
+            }
+        }
+        if (in_array('loans', $tables, true)
+            && !in_array('capitalize', array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE loans ADD COLUMN capitalize INTEGER NOT NULL DEFAULT 0');
+        }
+        if (in_array('plan_items', $tables, true)
+            && !in_array('due_date', array_column($pdo->query('PRAGMA table_info(plan_items)')->fetchAll(), 'name'), true)) {
+            $pdo->exec('ALTER TABLE plan_items ADD COLUMN due_date TEXT');
+        }
+        if (in_array('plan_items', $tables, true)) {
+            // Seit Dezember 2026 gibt es den Rhythmus „alle 3 Jahre“ (jahr3): CHECK-Regel per Neuanlage erweitern
+            $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'plan_items'")->fetchColumn();
+            if (!str_contains($sql, "'jahr3'")) {
+                $pdo->exec('PRAGMA foreign_keys = OFF');
+                $pdo->beginTransaction();
+                $pdo->exec(str_replace("'halbjahr', 'jahr')", "'halbjahr', 'jahr', 'jahr3')",
+                    str_replace('CREATE TABLE plan_items', 'CREATE TABLE plan_items_neu', $sql)));
+                $pdo->exec('INSERT INTO plan_items_neu SELECT * FROM plan_items');
+                $pdo->exec('DROP TABLE plan_items');
+                $pdo->exec('ALTER TABLE plan_items_neu RENAME TO plan_items');
                 $pdo->commit();
                 $pdo->exec('PRAGMA foreign_keys = ON');
             }

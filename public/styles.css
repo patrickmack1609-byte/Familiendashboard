@@ -742,6 +742,149 @@ progress { accent-color: var(--accent); }
 .kind-btn.active { background: var(--grad); color: #fff; }
 .birthday-form .add select { min-width: 0; }
 
+
+/* ---------- Budgetplanung und Grafiken ---------- */
+
+/* Farben der Grafiken (geprüfte Reihenfolge blau, orange, türkis; dunkel eigene Stufen) */
+:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --pos: #257de0; --neg: #ec4647;
+  --grid: #e7e7e7; --axis: #c2c2c2; --good-ink: #006c10; --bad-ink: #c0392b; }
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --pos: #338ced; --neg: #eb6263;
+  --grid: #2a3350; --axis: #47506b; --good-ink: #53c556; --bad-ink: #ff8a80; }
+
+.plan-tabs { margin: 10px 0 14px; }
+.plan h2 { margin-top: 22px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 6px; }
+.stat { border-radius: var(--r-sm, 12px); border: 1px solid var(--line); background: var(--card); padding: 10px 12px; display: grid; gap: 2px; min-width: 0; }
+.stat > span { font-size: .8rem; }
+.stat strong { font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
+.stat small { font-size: .75rem; }
+.stat.good strong { color: var(--good-ink); }
+.stat.bad strong, .stat.bad-ink strong { color: var(--bad-ink); }
+
+.chart { margin: 14px 0; padding: 12px 12px 8px; border-radius: var(--r-sm, 12px); border: 1px solid var(--line); background: var(--card); }
+.chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 6px; }
+.chart figcaption .quiet { font-size: .8rem; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .8rem; color: var(--quiet); margin-bottom: 4px; }
+.chart-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.chart-area { position: relative; }
+.chart-plot { width: 100%; min-height: 40px; touch-action: pan-y; }
+.chart svg { display: block; overflow: visible; }
+.chart .tick { font-size: 11px; fill: var(--quiet); font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--grid); stroke-width: 1; }
+.chart .axis { stroke: var(--axis); stroke-width: 1; }
+.spark .line { fill: none; stroke-width: 2; }
+.spark .area { opacity: .18; stroke: none; }
+.chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .area { opacity: .16; stroke: none; }
+.chart .marker, .spark .marker { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; }
+.chart .marker-label { fill: var(--ink); }
+.chart .cross { stroke: var(--quiet); stroke-width: 1; }
+.chart .hover-band { fill: var(--line); opacity: .5; }
+.chart .dot, .spark .dot { stroke: var(--card); stroke-width: 2; }
+.s1.fill, .s1.area, .dot.s1, .sw.s1, .hbar-fill.s1 { fill: var(--s1); background: var(--s1); }
+.s2.fill, .s2.area, .dot.s2, .sw.s2, .hbar-fill.s2 { fill: var(--s2); background: var(--s2); }
+.s3.fill, .s3.area, .dot.s3, .sw.s3, .hbar-fill.s3 { fill: var(--s3); background: var(--s3); }
+.line.s1 { stroke: var(--s1); } .line.s2 { stroke: var(--s2); } .line.s3 { stroke: var(--s3); }
+.fill.pos { fill: var(--pos); } .fill.neg { fill: var(--neg); }
+.chart-tip { position: absolute; pointer-events: none; background: var(--card-hi, var(--card)); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 10px; padding: 6px 9px; font-size: .8rem; box-shadow: 0 4px 14px rgb(0 0 0 / .18); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+.chart-table summary { font-size: .8rem; cursor: pointer; margin-top: 4px; }
+.table-wrap { overflow-x: auto; margin: 10px 0; border-radius: var(--r-sm, 12px); border: 1px solid var(--line); background: var(--card); }
+.num-table { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.num-table th, .num-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.num-table th:first-child { text-align: left; white-space: normal; min-width: 9em; }
+.num-table thead th { color: var(--quiet); font-weight: 500; }
+.num-table tr.total th, .num-table tr.total td { font-weight: 600; border-bottom: 0; }
+.num-table td.pos { color: var(--good-ink); } .num-table td.neg { color: var(--bad-ink); }
+.num-table tr.group th { background: var(--field, var(--bg)); font-weight: 600; text-align: left; }
+.item-table tbody th small { display: block; font-weight: 400; }
+.item-table tbody th .tag { margin-left: 6px; }
+.chart .num-table { margin-top: 6px; }
+
+.hbars { display: grid; gap: 6px; }
+.hbar { display: grid; grid-template-columns: minmax(6em, 34%) 1fr auto; gap: 8px; align-items: center; font-size: .85rem; }
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 12px; }
+.hbar-fill { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.hbar-value { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+.loan-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.loan-balance { font-size: 1.35rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.loan .bar { margin: 8px 0 6px; }
+.loan .meta { margin-top: 2px; }
+.loan .btn.small { margin-top: 8px; }
+.spark { flex: none; }
+
+.timeline { display: grid; gap: 6px; font-size: .8rem; }
+.tl-row { display: grid; grid-template-columns: minmax(6em, 30%) 1fr; gap: 8px; align-items: center; }
+.tl-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-track { position: relative; height: 16px; margin-right: 58px; }
+.tl-bar { position: absolute; top: 3px; height: 10px; border-radius: 4px; background: color-mix(in srgb, var(--s2) 30%, transparent); overflow: hidden; }
+.tl-done { display: block; height: 100%; background: var(--s2); }
+.tl-end { position: absolute; top: 0; padding-left: 4px; color: var(--quiet); white-space: nowrap; }
+.tl-axis .tl-track { height: 18px; border-top: 1px solid var(--axis); }
+.tl-year, .tl-today { position: absolute; top: 2px; transform: translateX(-50%); color: var(--quiet); }
+.tl-today { color: var(--ink); font-weight: 600; }
+.tl-today::before { content: ""; position: absolute; left: 50%; bottom: 100%; height: 600px; border-left: 1px dashed var(--ink); opacity: .35; pointer-events: none; }
+.timeline { overflow: hidden; }
+
+.plan-form .person-amounts { display: grid; gap: 8px; }
+.plan-form .check { display: inline-flex; gap: 6px; align-items: center; }
+.salary-row .amt { margin-left: auto; text-align: right; }
+.salary-row .date { min-width: 6.5em; }
+
+.item-groups { display: grid; gap: 10px; }
+.item-group { border-radius: var(--r-sm, 12px); border: 1px solid var(--line); background: var(--card); padding: 4px 12px 8px; }
+.item-group summary { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; cursor: pointer; }
+.item-line { border-top: 1px solid var(--line); padding: 7px 0; display: grid; gap: 1px; }
+.item-main { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.item-main .tag { margin-left: 6px; }
+.amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.item-line small { font-size: .75rem; }
+.salary-row { padding: 6px 14px; }
+.salary-row .what { flex: 1; min-width: 0; }
+.salary-row .what .quiet { display: block; font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.salary-row .amt small { display: block; font-size: .72rem; }
+.plan .list { gap: 6px; }
+.plan .expense-tap { width: 100%; }
+.plan .expense-tap .amt { margin-left: auto; text-align: right; }
+.plan-form .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; align-items: center; }   /* Beschriftung oben, Feld darunter in voller Breite */
+.plan-form .field > span:first-child { width: auto; overflow-wrap: anywhere; }
+.plan-form .field > input, .plan-form .field > select { width: 100%; min-width: 0; }
+.plan-form .field > small { grid-column: 1; font-size: .75rem; }
+.plan-form .person-amounts .field { grid-template-columns: minmax(0, 1fr); }
+.plan-form textarea { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border-radius: var(--r-sm, 10px); border: 1px solid var(--line); background: var(--field, var(--card)); color: var(--ink); resize: vertical; }
+.expense-table th small { display: block; font-weight: 400; font-size: .72rem; }
+.plan .expense-tap .amt { flex: none; }
+.salary-row .what { overflow-wrap: anywhere; }
+
+/* Verdienstnachweise, Monatsfeld, Hinweis oben in der Budgetplanung */
+.month-field { display: flex; gap: 6px; width: 100%; }
+.month-field select { min-width: 0; padding-left: 8px; padding-right: 4px; }
+.month-field select:first-child { flex: 1 1 auto; }
+.month-field select:last-child { flex: 0 0 5.2em; }
+.month-field.unsure select { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .month-field.unsure select { background: #4a3d00; border-color: #c9a200; }
+.payslips h3 { margin: 16px 0 6px; font-size: 1rem; }
+.payslips .salary-row a { display: inline-block; margin: 2px 0 0 4px; font-size: .85rem; word-break: break-all; }
+.notice { background: #e3f5e9; color: #1f7a3d; border-radius: 12px; padding: 10px 14px; }
+:root[data-theme="dark"] .notice { background: #1f3d2a; color: #8fdcaa; }
+
+/* Zuschneiden aufs Blatt (scan.js) */
+.scan { position: fixed; inset: 0; z-index: 50; background: #000; display: grid; grid-template-rows: auto 1fr auto; color: #fff; }
+.scan-hint { margin: 0; padding: 12px 16px; text-align: center; }
+.scan-stage { min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0 8px; }
+.scan-stage canvas, .scan-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+.scan-bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+
+/* Einstellungen: Kostenarten der Fixkosten */
+.plan-cats .cat-row { border-top: 1px solid var(--line); padding: 8px 0; }
+.plan-cats .cat-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.plan-cats .cat-line input { flex: 1 1 160px; min-width: 0; }
+.plan-cats form.cat-line { border-top: 1px solid var(--line); padding-top: 10px; }
+.plan-cats .cat-move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.due-field { display: flex; gap: 8px; }
+.due-field select { flex: 1 1 0; min-width: 0; }
 /* Homeoffice: je Tag und Elternteil; an = grün (ohne Farbverlauf), aus = blass */
 .ho-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px 4px 4px; min-height: 0; border-radius: 999px;
   border: 1px solid var(--line); background: var(--card-hi, var(--card)); color: var(--quiet); font: inherit; font-weight: 600; opacity: .6; }
@@ -755,6 +898,10 @@ progress { accent-color: var(--accent); }
 .k-dv-meals .ho-toggle { width: 100%; justify-content: flex-start; padding: 6px 12px 6px 6px; }
 .k-mho { display: inline-flex; align-items: center; margin-left: 4px; font-size: .7rem; vertical-align: middle; }
 .free-day { margin: 0 0 8px; }
+.month-nav .plan-spread { margin-left: auto; font-size: .9rem; color: var(--quiet); }
+.month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }
+.plan-exports .export-line { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.plan-exports .export-line .actions { margin: 0; gap: 6px; }
 
 /* Hamburger-Menü der Eltern-Ansicht */
 .menu { position: relative; flex: none; }
@@ -793,6 +940,58 @@ progress { accent-color: var(--accent); }
 .k-scrim { z-index: 5; }
 .k-panel { z-index: 6; }
 
+/* Budgetplanung: Betragsänderungen „wirksam ab“ */
+.plan-changes { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.plan-changes h3 { margin: 0 0 4px; font-size: 1rem; }
+.plan-changes .change-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.plan-changes .change-row .amt { margin-left: auto; }
+.change-tag { background: rgba(124, 92, 255, .22); }
+.plan-item-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.plan-changes .change-row { flex-wrap: wrap; min-width: 0; }
+.plan-changes .change-row .amt { white-space: normal; text-align: right; }
+/* Datum mit ‹ › in schmalen Formularen: Feld schrumpft, Knöpfe bleiben sichtbar */
+.plan-form .field > .date-field { display: flex; min-width: 0; width: 100%; }
+.plan-form .date-field input.date-de { flex: 1 1 auto; }
+.plan-form .date-field input.date-de { flex: 1 1 5.5em; width: auto; min-width: 0; }
+.plan-form .date-field .step { flex: none; }
+/* „Betrag ändert sich“: Beschriftung über dem Feld, damit Datum mit ‹ › auch auf schmalen Handys ganz passt */
+.plan-changes .field, .plan-form .plan-changes .person-amounts .field { grid-template-columns: minmax(0, 1fr); }
+.plan-changes .field > small { grid-column: 1; }
+
+.plan-changes .change-row { flex-wrap: nowrap; }
+.plan-changes .change-row .amt { min-width: 0; overflow-wrap: anywhere; }
+/* Kredit-Formular: Beschriftung oben, Eingabefeld darunter in voller Breite */
+.plan-form.stacked .field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.plan-form.stacked .field > small { grid-column: 1; }
+.plan-form.stacked .field > input, .plan-form.stacked .field > select { width: 100%; }
+.plan-form.stacked .field > .date-field { display: flex; width: 100%; }
+.plan-form.stacked .date-field input.date-de { flex: 1 1 auto; }
+.plan-form.stacked .add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* Budgetplanung am Handy: nichts breiter als der Bildschirm (kein seitliches Scrollen) */
+.item-groups { grid-template-columns: minmax(0, 1fr); }
+.item-group, .item-line, .item-main { min-width: 0; }
+.item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.item-main .amt, .item-group summary .amt { flex: none; white-space: nowrap; }
+.item-line small, .item-line .split { white-space: normal; overflow-wrap: anywhere; }
+.plan .row, .plan .row .main, .plan .list { min-width: 0; }
+.plan .expense-tap .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.plan .expense-tap .what .tag { white-space: nowrap; }
+.plan .row .meta { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .plan .num-table { font-size: .78rem; }
+  .plan .num-table th, .plan .num-table td { padding: 6px 4px; }
+  .plan .num-table th:first-child { min-width: 0; overflow-wrap: break-word; }
+  .plan svg { max-width: 100%; }
+}
+.loan-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.loan-head .spark { flex: 0 1 120px; min-width: 60px; }
+@media (max-width: 380px) {
+  .plan .person-table { font-size: .7rem; }
+  .plan .person-table th, .plan .person-table td { padding: 6px 2px; }
+}
+/* Namen nur an Silben/Wortfugen trennen (weiche Trennstriche), nicht mitten im Wort */
+.item-main > span:first-child, .plan .expense-tap .what { overflow-wrap: break-word; hyphens: manual; }
 /* Eltern-Handy im Querformat: Kalender als Wochen-Zeitleiste wie an der Küche */
 .wk-bar { display: flex; align-items: center; gap: 8px; padding: 6px 0; scroll-margin-top: 0; }
 .wk-label { display: grid; line-height: 1.15; text-align: center; min-width: 120px; }
@@ -879,3 +1078,31 @@ progress { accent-color: var(--accent); }
 /* Kinder-Wünsche: was wir oft kaufen, mit Stern */
 .wish-tile.fav { position: relative; }
 .wish-tile.fav::after { content: "⭐"; position: absolute; top: 6px; right: 8px; font-size: 1.1rem; }
+.chart-legend .sw.dashed { background: none !important; border-top: 2px dashed currentColor; height: 0; border-radius: 0; width: 14px; vertical-align: 3px; }
+.chart-legend .sw.dashed.s1 { color: var(--s1); } .chart-legend .sw.dashed.s2 { color: var(--s2); }
+.trend-years { margin: 8px 0 -4px; }
+
+/* Budgetplanung am Küchen-Display (7 Zoll, 1024×600 / 800×480): Reiter und Jahr in einer Leiste, kompakte Kacheln, ohne Erklärtexte */
+.plan-k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.plan-k > * { flex: 1 1 100%; min-width: 0; }
+.plan-k > .plan-tabs { flex: 0 1 auto; margin: 0; gap: 6px; }
+.plan-k > .plan-tabs .chip { padding: 7px 12px; font-size: .9rem; min-height: 40px; }
+.plan-k > .month-nav { flex: 1 0 auto; gap: 6px; }
+.plan-k > .month-nav .plan-spread { font-size: .8rem; }
+.plan-k .intro { display: none; }
+.plan-k .plan h2 { font-size: 1.05rem; margin: 10px 0 6px; }
+.plan-k .stats { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 6px 0 4px; }
+.plan-k .stat { padding: 6px 10px; gap: 0; }
+.plan-k .stat strong { font-size: 1.1rem; }
+.plan-k .stat small { font-size: .7rem; }
+.plan-k .plan .month-nav { margin: 4px 0; }
+.plan-k > .plan-tabs { order: -1; }
+.plan-k .list .row { padding: 8px 12px; min-height: 0; }
+.plan-k .plan > .btn:not(.small) { padding: 8px 14px; }
+/* Schulden: Zinsänderungen / Stände als kleine Karten, Rückzahlung je Monat */
+.rate-changes { gap: 8px; }
+.rate-change { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.rate-change > button { justify-self: start; }
+.plan-form h3 { margin: 14px 0 0; font-size: 1rem; }
+.loan .actions.left { margin-top: 6px; }
+.plan-form p.quiet { font-size: .8rem; margin: 4px 0; }

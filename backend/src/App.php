@@ -29,6 +29,8 @@ final class App
     private $alexaFetch = null;
     /** @var \Closure|null Anfragen an Google (Tests ersetzen sie) */
     private ?\Closure $googleHttp = null;
+    /** @var (\Closure(): PayslipInbox)|null Lohn-Postfach (Tests ersetzen es) */
+    public ?\Closure $payslipInboxFactory = null;
 
     public function __construct(
         public readonly Config $config,
@@ -56,8 +58,10 @@ final class App
             if (!in_array($request->method, ['GET', 'HEAD'], true)
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
-                    && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege als Bild oder PDF.
+                    && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))
+                && !($request->path === '/planning/payslips'
+                    && strtolower(trim(explode(';', $request->header('content-type'))[0])) === 'application/pdf')) {
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege und Verdienstnachweise als Bild oder PDF.
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
@@ -158,6 +162,53 @@ final class App
             ['GET', '#^/budget/categories$#', fn () => $this->listCategories($auth)],
             ['PATCH', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->updateCategory($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->deleteCategory($r, $auth, (int) $a['id'])],
+            // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
+            ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
+                $this->ensurePlanExports();   // abgeschlossene Monate/Jahre als Excel ablegen (kein Cron auf Strato Basic)
+                $p->spread = ($r->query['spread'] ?? '') === '1';
+                return $p->overview($this->year($r));
+            })],
+            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth,
+                fn () => ['exports' => $this->planExport()->list(is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null)])],
+            ['POST', '#^/planning/exports/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->planExport()->refresh((int) $a['id']))],
+            ['GET', '#^/planning/exports/(?<id>\d+)/file$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], false)],
+            ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
+            ['POST', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json()), 201)],
+            ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->deleteCategory((int) $a['id'], is_string($r->query['move_to'] ?? null) ? $r->query['move_to'] : null))],
+            ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
+            ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'plan_items', (int) $a['id']))],
+            ['POST', '#^/planning/items/(?<id>\d+)/changes$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveChange((int) $a['id'], $r->json()), 201)],
+            ['DELETE', '#^/planning/items/(?<id>\d+)/changes/(?<cid>\d+)$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->deleteChange((int) $a['id'], (int) $a['cid']))],
+            ['PUT', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->saveSalary((int) $a['profile'], $a['month'], $r->json()))],
+            ['DELETE', '#^/planning/salaries/(?<profile>\d+)/(?<month>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth, function (Planning $p) use ($a) {
+                $p->deleteSalary((int) $a['profile'], $a['month']);
+                return ['deleted' => $a['month']];
+            })],
+            ['POST', '#^/planning/scenarios$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveScenario($r->json()), 201)],
+            ['PATCH', '#^/planning/scenarios/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveScenario($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/scenarios/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'salary_scenarios', (int) $a['id']))],
+            ['POST', '#^/planning/extra$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveExtra($r->json()), 201)],
+            ['PATCH', '#^/planning/extra/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveExtra($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/extra/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'extra_income', (int) $a['id']))],
+            ['GET', '#^/planning/payslips$#', fn () => $this->withPlanning($auth, fn () => $this->listPayslips($r))],
+            ['POST', '#^/planning/payslips$#', fn () => $this->withPlanning($auth, fn () => $this->uploadPayslip($r), 201)],
+            ['POST', '#^/planning/payslips/mail$#', fn () => $this->withPlanning($auth, fn () => $this->fetchPayslipMail(($r->query['auto'] ?? '') === '1'))],
+            ['GET', '#^/planning/payslips/(?<id>\d+)/file$#', fn (array $a) => $this->payslipFile($auth, (int) $a['id'])],
+            ['PATCH', '#^/planning/payslips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->payslips()->assign((int) $a['id'], $r->json()))],
+            ['DELETE', '#^/planning/payslips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, function () use ($a) {
+                $this->payslips()->delete((int) $a['id']);
+                return ['deleted' => (int) $a['id']];
+            })],
+            ['POST', '#^/planning/loans$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json()), 201)],
+            ['PATCH', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json(), (int) $a['id']))],
+            ['PUT', '#^/planning/loans/(?<id>\d+)/payments/(?<ym>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->saveLoanPayment((int) $a['id'], $a['ym'], $r->json()['cents'] ?? null))],
+            ['DELETE', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'loans', (int) $a['id']))],
             // Was wir einkaufen (aus den Kassenbons): Vorschläge für Einkaufsliste und Kinder-Wünsche
             ['POST', '#^/purchases$#', fn () => $this->importPurchases($r, $auth)],
             ['GET', '#^/purchases/stats$#', fn () => $this->purchaseStats($auth)],
@@ -188,6 +239,11 @@ final class App
             ['GET', '#^/admin/backup$#', fn () => $this->backup($auth)],
             ['GET', '#^/admin/receipts$#', fn () => $this->backupReceipts($auth)],
             ['GET', '#^/admin/receipts/(?<id>\d+)$#', fn (array $a) => $this->backupReceiptFile($auth, (int) $a['id'])],
+            ['GET', '#^/admin/payslips$#', fn () => $this->backupPayslips($auth)],
+            ['GET', '#^/admin/payslips/(?<id>\d+)$#', fn (array $a) => $this->backupPayslipFile($auth, (int) $a['id'])],
+            ['GET', '#^/admin/payslip-mail$#', fn () => $this->nightlyPayslipMail($auth)],
+            ['GET', '#^/admin/plan-exports$#', fn () => $this->backupPlanExports($auth)],
+            ['GET', '#^/admin/plan-exports/(?<id>\d+)$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], true)],
         ];
 
         $pathMatched = false;
@@ -1002,7 +1058,7 @@ final class App
             $limit = (int) $c['monthly_limit_cents'];
             $c['spent_cents'] = (int) $c['spent_cents'];
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
-            $c['warning'] = $c['ratio'] >= 0.8;
+            $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1119,6 +1175,170 @@ final class App
             throw $e;
         }
         return Response::json(['id' => (int) $this->pdo->lastInsertId(), 'name' => $name, 'monthly_limit_cents' => $limit], 201);
+    }
+
+    // --- Budgetplanung --------------------------------------------------------------------
+
+    /** Nur Eltern am eigenen Gerät: am Küchen-Display gibt es keine Budgetplanung. */
+    private function withPlanning(Auth $auth, callable $action, int $status = 200): Response
+    {
+        $auth->requireParent();
+        return Response::json($action(new Planning($this->pdo, $this->today())), $status);
+    }
+
+    private function deleted(Planning $p, string $table, int $id): array
+    {
+        $p->delete($table, $id);
+        return ['deleted' => $id];
+    }
+
+    private function year(Request $r): int
+    {
+        $year = $r->query['year'] ?? '';
+        if ($year === '' || $year === null) {
+            return (int) $this->today()->format('Y');
+        }
+        if (!is_string($year) || !preg_match('/^(19|20)\d{2}$/', $year)) {
+            throw new HttpError(400, 'year als Jahreszahl');
+        }
+        return (int) $year;
+    }
+
+    // --- Verdienstnachweise -----------------------------------------------------------
+
+    private function payslips(): Payslips
+    {
+        return new Payslips($this->pdo, $this->config->payslipDir(), $this->today());
+    }
+
+    private function listPayslips(Request $r): array
+    {
+        $mail = new PayslipMail($this->payslips(), $this->pdo, [], $this->today());
+        return ['payslips' => $this->payslips()->list($this->year($r)),
+            'mail' => ['configured' => $this->config->payslipMailConfigured(), 'address' => (string) ($this->config->payslipMail['user'] ?? ''),
+                'last' => $mail->last()]];
+    }
+
+    /** PDF als Rohdaten (Angaben in der Adresse) oder Fotos als JSON {pages: [Base64-JPEG], …}. */
+    private function uploadPayslip(Request $r): array
+    {
+        if (strtolower(trim(explode(';', $r->header('content-type'))[0])) === 'application/pdf') {
+            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'gross_cents', 'net_cents']));
+            return $this->payslips()->store($b + ['source' => 'upload'], $r->body);
+        }
+        $b = $r->json();
+        $pages = [];
+        foreach ((array) ($b['pages'] ?? []) as $page) {
+            $bytes = is_string($page) ? base64_decode(preg_replace('#^data:image/jpeg;base64,#', '', $page), true) : false;
+            if ($bytes === false) {
+                throw new HttpError(400, 'Foto nicht lesbar');
+            }
+            $pages[] = $bytes;
+        }
+        unset($b['pages']);
+        return $this->payslips()->store(['source' => 'foto'] + $b, null, $pages);
+    }
+
+    /** Lohn-Postfach abrufen; $auto = beim Öffnen der Budgetplanung (höchstens alle 5 Minuten). */
+    private function fetchPayslipMail(bool $auto): array
+    {
+        if (!$this->config->payslipMailConfigured()) {
+            return ['configured' => false];
+        }
+        $mail = new PayslipMail($this->payslips(), $this->pdo, $this->config->payslipSenders(), $this->today());
+        if ($auto && !$mail->due()) {
+            return ['configured' => true, 'skipped' => true, 'last' => $mail->last()];
+        }
+        try {
+            $inbox = $this->openPayslipInbox();
+        } catch (\RuntimeException $e) {
+            return ['configured' => true, 'error' => $e->getMessage()];
+        }
+        return ['configured' => true] + $mail->fetch($inbox);
+    }
+
+    private function openPayslipInbox(): PayslipInbox
+    {
+        if ($this->payslipInboxFactory !== null) {
+            return ($this->payslipInboxFactory)();
+        }
+        $c = $this->config->payslipMail;
+        return new PayslipImap((string) ($c['host'] ?? 'imap.strato.de'), (int) ($c['port'] ?? 993), (string) $c['user'], (string) $c['password']);
+    }
+
+    private function payslipFile(Auth $auth, int $id): Response
+    {
+        $auth->requireParent();
+        [$bytes, $name] = $this->payslips()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = 'application/pdf';
+        $response->headers['Cache-Control'] = 'private, no-cache';
+        $response->headers['Content-Disposition'] = "inline; filename*=UTF-8''" . rawurlencode($name);
+        return $response;
+    }
+
+    // --- Abschlüsse der Budgetplanung (Excel) ---------------------------------------------
+
+    private function planExport(): PlanExport
+    {
+        return new PlanExport($this->pdo, $this->config->planExportDir(), $this->today());
+    }
+
+    /** Fehlende Monats-/Jahresabschlüsse anlegen; ein Fehler hier darf die Budgetplanung nicht blockieren. */
+    private function ensurePlanExports(): array
+    {
+        try {
+            return $this->planExport()->ensure();
+        } catch (\Throwable $e) {
+            error_log('Budgetplanung-Abschluss: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    private function planExportFile(Auth $auth, int $id, bool $backup): Response
+    {
+        if ($backup) {
+            $auth->requireBackupToken();
+        } else {
+            $auth->requireParent();
+        }
+        [$bytes, $name] = $this->planExport()->file($id);
+        $response = new Response(200, $bytes);
+        $response->headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        $response->headers['Cache-Control'] = 'private, no-cache';
+        $response->headers['Content-Disposition'] = "attachment; filename*=UTF-8''" . rawurlencode($name);
+        return $response;
+    }
+
+    /** Der Pi legt nachts fehlende Abschlüsse an und holt die Liste fürs Backup. */
+    private function backupPlanExports(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        $made = $this->ensurePlanExports();
+        return Response::json(['neu' => $made, 'files' => $this->planExport()->list()]);
+    }
+
+    private function backupPayslips(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        return Response::json($this->payslips()->manifest());
+    }
+
+    private function backupPayslipFile(Auth $auth, int $id): Response
+    {
+        $auth->requireBackupToken();
+        $response = new Response(200, $this->payslips()->file($id)[0]);
+        $response->headers['Content-Type'] = 'application/pdf';
+        return $response;
+    }
+
+    /** Der Pi ruft nachts das Lohn-Postfach ab (Strato Basic hat keine Cronjobs). */
+    private function nightlyPayslipMail(Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        $result = $this->fetchPayslipMail(false);
+        $result['stored'] = isset($result['stored']) ? count($result['stored']) : 0;   // für das Pi-Protokoll reichen Zahlen
+        return Response::json($result);
     }
 
     // --- Belege-Archiv ------------------------------------------------------------------

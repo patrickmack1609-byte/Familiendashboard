@@ -39,6 +39,8 @@ class Server:
     def __init__(self):
         self.db = database()
         self.files = {}   # id -> (file, bytes, delete_after)
+        self.payslips = {}   # id -> (file, bytes)
+        self.exports = {}    # id -> (file, bytes)
 
     def put(self, rid, file, data, delete_after="2036-12-31"):
         self.files[rid] = (file, data, delete_after)
@@ -49,6 +51,18 @@ class Server:
         if path == "/api/admin/receipts":
             return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest(), "delete_after": a}
                                for i, (f, d, a) in sorted(self.files.items())]).encode()
+        if path == "/api/admin/payslip-mail":
+            return json.dumps({"configured": False}).encode()
+        if path == "/api/admin/payslips":
+            return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()}
+                               for i, (f, d) in sorted(self.payslips.items())]).encode()
+        if path == "/api/admin/plan-exports":
+            return json.dumps({"neu": [], "files": [{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()}
+                                                   for i, (f, d) in sorted(self.exports.items())]}).encode()
+        if path.startswith("/api/admin/plan-exports/"):
+            return self.exports[int(path.rsplit("/", 1)[1])][1]
+        if path.startswith("/api/admin/payslips/"):
+            return self.payslips[int(path.rsplit("/", 1)[1])][1]
         return self.files[int(path.rsplit("/", 1)[1])][1]
 
 
@@ -72,6 +86,26 @@ class PiBackupTest(unittest.TestCase):
         self.assertEqual(os.stat(os.path.join(a, f)).st_ino, os.stat(os.path.join(b, f)).st_ino, "Hardlink statt Kopie")
         self.assertFalse(os.path.exists(os.path.join(a, "Belege-Familiendashboard/2026/2026-12-02_Drogerie_01.pdf")), "alter Stand bleibt alt")
         self.assertEqual(os.readlink(os.path.join(self.dir, "aktuell")), "versionen/2026-12-02")
+
+    def test_payslips_are_backed_up_with_hardlinks(self):
+        self.server.payslips[1] = ("Elternteil-1/2026/2026-11_Verdienstnachweis_Elternteil-1.pdf", b"%PDF nov")
+        _, a = self.run_on("2026-12-01")
+        self.server.payslips[2] = ("Eingang/2026-12-02_Verdienstnachweis.pdf", b"%PDF dez")
+        _, b = self.run_on("2026-12-02")
+        f = "Verdienstnachweise/Elternteil-1/2026/2026-11_Verdienstnachweis_Elternteil-1.pdf"
+        self.assertEqual(os.stat(os.path.join(a, f)).st_ino, os.stat(os.path.join(b, f)).st_ino)
+        with open(os.path.join(b, "Verdienstnachweise/Eingang/2026-12-02_Verdienstnachweis.pdf"), "rb") as fh:
+            self.assertEqual(fh.read(), b"%PDF dez")
+
+    def test_plan_exports_are_backed_up(self):
+        self.server.exports[1] = ("2026/2026-11_Budgetplanung.xlsx", b"PK nov")
+        _, a = self.run_on("2026-12-01")
+        self.server.exports[2] = ("2026/2026-12_Budgetplanung.xlsx", b"PK dez")
+        _, b = self.run_on("2027-01-02")
+        f = "Budgetplanung/2026/2026-11_Budgetplanung.xlsx"
+        self.assertEqual(os.stat(os.path.join(a, f)).st_ino, os.stat(os.path.join(b, f)).st_ino)
+        with open(os.path.join(b, "Budgetplanung/2026/2026-12_Budgetplanung.xlsx"), "rb") as fh:
+            self.assertEqual(fh.read(), b"PK dez")
 
     def test_receipts_survive_deletion_and_change_until_deadline(self):
         self.server.put(1, "2026/a.jpg", b"original a")

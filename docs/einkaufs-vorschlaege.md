@@ -11,7 +11,7 @@ Die App merkt sich, was auf den Kassenbons steht, und macht daraus
 
 ## Woher die Bons kommen
 
-- **Im Budget**: Kassenzettel fotografieren oder den eBon als PDF hochladen. Beim Speichern der Ausgabe
+- **In den Ausgaben**: Kassenzettel fotografieren oder den eBon als PDF hochladen. Beim Speichern der Ausgabe
   gehen die erkannten Posten mit (Name, Menge, Preis). Derselbe Bon zählt nur einmal
   (Schlüssel: Datum, TSE-Transaktion und Summe).
 - **Alte Bons auf einmal**: `php backend/bin/einkaeufe-import.php einkaeufe.json` (Format steht im Skript).

@@ -6,9 +6,10 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Kinder** (gemeinsames Android-Tablet): Termine für heute, morgen und bald als große Bildkarten,
   Uhrzeit als analoge Uhr, „noch X Mal schlafen“ als Monde, Vorlesen per Tipp. Ganz ohne Lesen bedienbar.
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
-  Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), Haushaltsbudget je Kategorie mit Warnung ab 80 %.
+  Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), **Ausgaben** je Kategorie mit Warnung ab 80 %
+  und die **Budgetplanung** (siehe unten).
 - **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender als Wochenansicht, Einkaufsliste
-  und Listen per Touch mit Bildschirm-Tastatur, Budget nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
+  und Listen per Touch mit Bildschirm-Tastatur, Ausgaben nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
   Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
 - **Alexa** (eigener privater Skill „Familienplaner“): Termine abfragen und anlegen,
@@ -17,17 +18,24 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
-- **Kassenzettel fotografieren** (Budget): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
+- **Kassenzettel fotografieren** (Ausgaben): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
   direkt in der App (Hochladen geht auch). Das Foto kommt ins **Belege-Familiendashboard**: auf dem Server in
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
   Haken oder Datum, wird er umsortiert.
-- **Rechnungen als PDF** (Budget, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
+- **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
   `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
   werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
-- **Budget-Einträge** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
+- **Ausgaben** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
+- **Budgetplanung** (nur Eltern-App): feste Einnahmen und Ausgaben mit Aufteilung auf die Personen (gleich auf alle,
+  nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
+  Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
+  Einzelheiten und Import: [docs/budgetplanung.md](docs/budgetplanung.md).
+- **Verdienstnachweise**: als PDF hochladen, Ausdruck fotografieren oder per Mail an ein Lohn-Postfach der Domain;
+  Brutto, Netto und Monat werden im Browser gelesen und als Gehalt eingetragen, der Nachweis liegt als PDF auf dem
+  Server: [docs/verdienstnachweise.md](docs/verdienstnachweise.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
@@ -170,4 +178,4 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Geburtstage: jedes Jahr, ganze Familie, mit 🎂 und Alter golden hervorgehoben (App, Küche, Kinder)
 - [x] Homeoffice je Tag und Elternteil (Häkchen am Handy und an der Küche, grün markiert)
 - [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
-- [ ] CSV-Import der Kontoumsätze ins Budget
+- [ ] CSV-Import der Kontoumsätze in die Ausgaben

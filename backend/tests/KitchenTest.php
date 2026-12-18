@@ -109,3 +109,17 @@ function test_stop_kitchen_needs_pin(): void
     same(401, $c->get('/api/lists')->status);
     same(409, client()->asParent()->delete('/api/auth/kitchen')->status);
 }
+
+function test_kitchen_planning_needs_pin_and_relocks(): void
+{
+    $clock = new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin'));
+    $c = client(new_app($clock))->asKitchen();
+    same(401, $c->get('/api/planning?year=2026')->status, 'Budgetplanung an der Küche nur nach PIN');
+    same(401, $c->get('/api/planning/exports')->status);
+    $c->post('/api/auth/profile', ['profile_id' => $c->profile('parent')['id'], 'pin' => TEST_PIN]);
+    same(200, $c->get('/api/planning?year=2026')->status);
+    same(200, $c->get('/api/planning/payslips?year=2026')->status);
+    same(200, $c->get('/api/planning/exports')->status);
+    $clock->now += 121;
+    same(401, $c->get('/api/planning?year=2026')->status, 'nach 2 Minuten gesperrt');
+}

@@ -168,7 +168,7 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
   root.append(...[
     open.length ? null : h("p", { class: "quiet" }, "Gerade keine offenen Wünsche."),
     h("div", { class: "list" }, open.map(card)),
-    !canDecide && open.length ? h("p", { class: "quiet" }, "Ja oder Nein sagen Eltern mit ihrer PIN (Budget-Knopf) oder in der App.") : null,
+    !canDecide && open.length ? h("p", { class: "quiet" }, "Ja oder Nein sagen Eltern mit ihrer PIN (Knopf „Ausgaben“) oder in der App.") : null,
     decided.length ? h("h2", {}, "Schon beantwortet") : null,
     h("div", { class: "list" }, decided.map(card)),
   ].filter(Boolean));

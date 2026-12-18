@@ -34,6 +34,8 @@ final class Config
         public readonly string $googleCalendarId = '',
         /** Schlüsseldatei des Google-Dienstkontos (JSON), Standard: data/google-dienstkonto.json */
         public readonly string $googleKeyFile = '',
+        /** Lohn-Postfach für Verdienstnachweise per Mail: host, port, user, password, senders (Adresse → Name) */
+        public readonly array $payslipMail = [],
     ) {
     }
 
@@ -42,6 +44,36 @@ final class Config
     public function receiptDir(): string
     {
         return dirname($this->dbPath) . '/belege';
+    }
+
+    /** Monats- und Jahresabschlüsse der Budgetplanung (Excel), nicht im Web erreichbar */
+    public function planExportDir(): string
+    {
+        return dirname($this->dbPath) . '/budgetplanung';
+    }
+
+    /** Verdienstnachweise (PDF), nicht im Web erreichbar */
+    public function payslipDir(): string
+    {
+        return dirname($this->dbPath) . '/verdienstnachweise';
+    }
+
+    /** Ist das Lohn-Postfach eingerichtet? */
+    public function payslipMailConfigured(): bool
+    {
+        return ($this->payslipMail['user'] ?? '') !== '' && ($this->payslipMail['password'] ?? '') !== '' && $this->payslipSenders() !== [];
+    }
+
+    /** @return array<string,string> freigegebene Absender (klein geschrieben) → Name des Elternteils */
+    public function payslipSenders(): array
+    {
+        $out = [];
+        foreach ((array) ($this->payslipMail['senders'] ?? []) as $addr => $name) {
+            if (is_string($addr) && str_contains($addr, '@') && is_string($name) && trim($name) !== '') {
+                $out[strtolower(trim($addr))] = trim($name);
+            }
+        }
+        return $out;
     }
 
     public function photoDir(): string
@@ -80,6 +112,7 @@ final class Config
             alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
             googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
             googleKeyFile: (string) ($c['google_key_file'] ?? ''),
+            payslipMail: is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [],
         );
     }
 }
