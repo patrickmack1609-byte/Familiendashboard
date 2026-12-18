@@ -1,6 +1,6 @@
 // Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v50";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/voice.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/manifest.webmanifest", "/icons/icon.svg"];
+const CACHE = "familiendashboard-v51";
+const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/voice.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/statement.js", "/kontoauszug.js", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

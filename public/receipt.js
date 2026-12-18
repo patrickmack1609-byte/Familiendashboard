@@ -15,6 +15,17 @@ const STORES = [
   [/\bzoo\b|\btierpark\b|\bschwimmbad\b|\bkino\b|\bfreibad\b/i, null, "Freizeit"],
 ];
 
+/** Bekanntes Geschäft im Text (auch für Kontoauszüge): Name und passende Kategorie, falls es sie gibt. */
+export function knownStore(text, categories = []) {
+  for (const [re, name, cat] of STORES) {
+    if (re.test(text)) {
+      const c = categories.find((x) => x.name.toLowerCase() === cat.toLowerCase());
+      return { store: name, category_id: c ? c.id : null };
+    }
+  }
+  return null;
+}
+
 // Rechnungen: Endbetrag (auch „brutto“ und „inkl. MwSt“ ist hier richtig)
 const INVOICE_TOTAL = /rechnungsbetrag|rechnungssumme|gesamtbetrag|gesamtsumme|endbetrag|zahlbetrag|zu\s*zahlende[rn]?\s*betrag|offener\s*betrag|betrag\s*brutto|summe\s*brutto|brutto\s*(summe|betrag|gesamt)|total\s*eur/i;
 const INVOICE_NOT = /netto|zwischensumme|rabatt|skonto|bereits\s*(bezahlt|gezahlt)|anzahlung|abschlag/i;

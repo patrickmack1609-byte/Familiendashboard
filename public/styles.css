@@ -1142,3 +1142,40 @@ progress { accent-color: var(--accent); }
 .meal-chip.idea { display: grid; gap: 4px; justify-items: center; width: 84px; height: auto; flex: none; padding: 4px; font-size: .7rem; line-height: 1.2; color: var(--ink); }
 .meal-chip-pic { width: 72px; height: 54px; border-radius: 10px; background: var(--grad-soft); display: grid; place-items: center; font-size: 1.6rem; }
 .meal-chip.idea span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* ---------- Ausgaben: Kontoauszug einlesen ---------- */
+.statement { margin: 0 0 12px; }
+.statement-start { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.statement-review { gap: 12px; }
+.statement-list { display: grid; gap: 8px; }
+.statement-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
+.statement-row > input[type="checkbox"] { width: 22px; height: 22px; margin-top: 10px; flex: none; accent-color: var(--accent); }
+.statement-main { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.statement-line { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.statement-date { flex: none; width: 3.4em; font-size: .85rem; }
+.statement-title { flex: 1 1 0; min-width: 0; padding: 8px 10px; }
+.statement-line select { flex: 1 1 0; min-width: 0; padding: 8px 10px; }
+.statement-line .amt { flex: none; white-space: nowrap; }
+.statement-kind { flex: none; font-size: .8rem; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statement-why { margin: 0; font-size: .85rem; color: var(--quiet); }
+.statement-why.duplicate::before { content: "🧾 "; }
+.statement-why.fixed::before { content: "📊 "; }
+.statement-why.imported::before { content: "✅ "; }
+.statement-why.cash::before { content: "💶 "; }
+.statement-skip { opacity: .85; }
+.statement-row .unsure { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-skipped > summary, .statement-credits > summary { cursor: pointer; padding: 6px 0; }
+.statement-skipped[open] > .statement-list, .statement-credits[open] > .statement-list { margin-top: 8px; }
+.statement-credit { display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
+.statement-credit > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.statement-credit .amt { color: var(--good); }
+.statement-bar { position: sticky; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--card); padding: 10px 0 4px; border-top: 1px solid var(--line); }
+.statement-bar .actions { margin: 0; }
+@media (max-width: 420px) {
+  .statement-row { padding: 8px; gap: 8px; }
+  .statement-line:first-child { flex-wrap: wrap; }
+  .statement-line:first-child .statement-title { flex-basis: 100%; order: 3; }
+  .statement-kind { display: none; }
+}

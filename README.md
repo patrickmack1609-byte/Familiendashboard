@@ -18,6 +18,9 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
+- **Kontoauszug einlesen** (Ausgaben): PDF aus dem Online-Banking wählen, die App liest Zeitraum und Buchungen im
+  Browser, markiert schon Erfasstes, Fixkosten der Budgetplanung und Bargeld und übernimmt die bestätigten Ausgaben
+  ohne Doppelte ([docs/kontoauszug.md](docs/kontoauszug.md)).
 - **Kassenzettel fotografieren** (Ausgaben): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
@@ -183,4 +186,4 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Geburtstage: jedes Jahr, ganze Familie, mit 🎂 und Alter golden hervorgehoben (App, Küche, Kinder)
 - [x] Homeoffice je Tag und Elternteil (Häkchen am Handy und an der Küche, grün markiert)
 - [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
-- [ ] CSV-Import der Kontoumsätze in die Ausgaben
+- [x] Kontoauszug (PDF) in die Ausgaben einlesen (docs/kontoauszug.md)
