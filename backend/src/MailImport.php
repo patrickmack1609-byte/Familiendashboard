@@ -34,6 +34,88 @@ interface Mailbox
     public function close(): void;
 }
 
+/**
+ * Sicht auf ein gemeinsames App-Postfach, die nur bestimmte Mails zeigt: Der Termin-Abruf sieht nur
+ * Mails mit Termin (iCalendar), der Lohn-Abruf nur die übrigen. So löscht keiner die Mails des anderen.
+ */
+final class FilteredMailbox implements Mailbox, PayslipInbox
+{
+    /** @var array<string,string> schon gelesene Mails */
+    private array $cache = [];
+
+    /**
+     * @param \Closure(string):bool $accept bekommt die ganze Mail
+     * @param bool $acceptLarge Mails über $maxBytes ungelesen zeigen (true) oder auslassen (false)
+     */
+    public function __construct(
+        private readonly Mailbox|PayslipInbox $inner,
+        private readonly \Closure $accept,
+        private readonly int $maxBytes,
+        private readonly bool $acceptLarge,
+    ) {
+    }
+
+    /** Mails mit Termin (für den Termin-Abruf) */
+    public static function appointments(Mailbox|PayslipInbox $inner): self
+    {
+        return new self($inner, static fn (string $raw): bool => self::hasCalendar($raw), MailImport::MAX_BYTES, false);
+    }
+
+    /** Alle übrigen Mails (für den Lohn-Abruf) */
+    public static function payslips(Mailbox|PayslipInbox $inner): self
+    {
+        return new self($inner, static fn (string $raw): bool => !self::hasCalendar($raw), MailImport::MAX_BYTES, true);
+    }
+
+    public static function hasCalendar(string $raw): bool
+    {
+        try {
+            return MailMessage::parse($raw)->calendars !== [];
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    public function ids(): array
+    {
+        $ids = [];
+        foreach ($this->inner->ids() as $id) {
+            if ($this->inner->size($id) > $this->maxBytes) {
+                if ($this->acceptLarge) {
+                    $ids[] = $id;
+                }
+                continue;
+            }
+            $raw = $this->inner->fetch($id);
+            if (($this->accept)($raw)) {
+                $this->cache[$id] = $raw;
+                $ids[] = $id;
+            }
+        }
+        return $ids;
+    }
+
+    public function size(string $id): int
+    {
+        return $this->inner->size($id);
+    }
+
+    public function fetch(string $id): string
+    {
+        return $this->cache[$id] ?? $this->inner->fetch($id);
+    }
+
+    public function delete(string $id): void
+    {
+        $this->inner->delete($id);
+    }
+
+    public function close(): void
+    {
+        $this->inner->close();
+    }
+}
+
 /** Schlanker IMAP-Zugang (ohne PHP-Erweiterung imap, die es ab PHP 8.4 nicht mehr gibt). */
 final class ImapMailbox implements Mailbox
 {

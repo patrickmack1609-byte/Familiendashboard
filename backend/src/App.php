@@ -889,6 +889,9 @@ final class App
                 ? ($this->mailboxFactory)($cfg)
                 : new ImapMailbox((string) ($cfg['server'] ?? 'imap.strato.de'), (int) ($cfg['port'] ?? 993),
                     (string) $cfg['benutzer'], (string) ($cfg['passwort'] ?? ''), ($cfg['verschluesselung'] ?? 'ssl') !== 'keine');
+            if ($this->config->sharedAppMailbox) {
+                $box = FilteredMailbox::appointments($box);
+            }
             $result += $import->run($box);
         } catch (\Throwable $e) {
             error_log('Termin-Postfach: ' . $e->getMessage());
@@ -1346,10 +1349,13 @@ final class App
     private function openPayslipInbox(): PayslipInbox
     {
         if ($this->payslipInboxFactory !== null) {
-            return ($this->payslipInboxFactory)();
+            $inbox = ($this->payslipInboxFactory)();
+        } else {
+            $c = $this->config->payslipMail;
+            $inbox = new PayslipImap((string) ($c['host'] ?? 'imap.strato.de'), (int) ($c['port'] ?? 993), (string) $c['user'], (string) $c['password']);
         }
-        $c = $this->config->payslipMail;
-        return new PayslipImap((string) ($c['host'] ?? 'imap.strato.de'), (int) ($c['port'] ?? 993), (string) $c['user'], (string) $c['password']);
+        // Gemeinsames App-Postfach: Mails mit Termin bleiben für den Termin-Abruf liegen.
+        return $this->config->sharedAppMailbox ? FilteredMailbox::payslips($inbox) : $inbox;
     }
 
     private function payslipFile(Auth $auth, int $id): Response

@@ -1,5 +1,8 @@
 # Verdienstnachweise (Gehaltsabrechnungen)
 
+> **Ein Postfach für alles:** Statt eines eigenen Lohn-Postfachs kann das gemeinsame App-Postfach
+> (`app_postfach` in `config.php`) genutzt werden, siehe docs/outlook-termine.md.
+
 In der Budgetplanung, Reiter **Einnahmen**, Kasten **Verdienstnachweise**. Nur für Eltern: in der Eltern-App
 oder am Küchen-Display nach der Eltern-PIN. Drei Wege, alle enden gleich: **Brutto und Netto werden als Gehalt des Monats eingetragen,
 der Nachweis liegt als PDF auf dem Server.**
