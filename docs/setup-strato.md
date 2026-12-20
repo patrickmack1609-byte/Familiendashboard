@@ -82,6 +82,13 @@ php backend/bin/foto-setzen.php "Kind 1" --entfernen      # wieder Emoji
 Ohne SSH: die Bilder per SFTP nach `data/fotos/` legen und in `seed.json` beim Profil
 `"photo": "kind1.jpg"` eintragen (wirkt nur beim ersten Start mit leerer Datenbank).
 
+### Eigenes App-Symbol (z. B. Familienfoto)
+
+Das Symbol auf dem Startbildschirm kommt von `/api/app-icon/…`. Liegen in `data/app-symbol/` die Dateien
+`icon-512.png`, `icon-192.png` und `icon-180.png` (quadratisch, randlos), bekommen **nur angemeldete Geräte**
+dieses Symbol; ohne Familien-Passwort gibt es immer das allgemeine Haus. Die Bilder gehören nicht ins Git.
+Nach dem Austauschen die App auf dem Handy vom Startbildschirm entfernen und neu hinzufügen.
+
 ## 4. Testen
 
 - `https://<deine-domain>/api/health` zeigt `{"status":"ok"}`.
