@@ -466,9 +466,18 @@ function eventRow(e, names, profiles) {
 
 // ---------- Start ----------
 
+/** Eigenes App-Symbol (z. B. Familienfoto) nur für angemeldete Geräte: Manifest und Symbol mit geheimem Schlüssel. */
+function useAppIcon(key) {
+  if (!key) return;
+  const k = encodeURIComponent(key);
+  document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/app-manifest?k=${k}`);
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", `/api/app-icon/180?k=${k}`);
+}
+
 async function render() {
   try {
     if (!me) me = await api("/auth/me");
+    useAppIcon(me.app_icon_key);
     const profile = me.profile;
     if (me.kitchen) return await renderKitchen(app, { me, setMe: (m) => { me = m; }, render });
     if (!profile) return await renderProfilePicker();

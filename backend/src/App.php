@@ -92,11 +92,12 @@ final class App
 
         $routes = [
             ['GET', '#^/health$#', fn () => Response::json(['status' => 'ok'])],
-            ['GET', '#^/app-icon/(180|192|512)$#', fn ($m) => $this->appIcon($auth, (int) $m[1])],
+            ['GET', '#^/app-icon/(180|192|512)$#', fn ($m) => $this->appIcon($auth, (int) $m[1], (string) ($r->query['k'] ?? ''))],
+            ['GET', '#^/app-manifest$#', fn () => $this->appManifest((string) ($r->query['k'] ?? ''))],
             // Anmeldung
             ['POST', '#^/auth/login$#', fn () => $this->login($r, $auth)],
             ['POST', '#^/auth/logout$#', fn () => $this->logout($auth)],
-            ['GET', '#^/auth/me$#', fn () => Response::json($auth->me())],
+            ['GET', '#^/auth/me$#', fn () => Response::json($auth->me() + ['app_icon_key' => $this->appIconKey()])],
             ['POST', '#^/auth/profile$#', fn () => $this->chooseProfile($r, $auth)],
             ['DELETE', '#^/auth/profile$#', fn () => $this->clearProfile($auth)],
             ['POST', '#^/auth/lock$#', fn () => $this->lock($auth)],
@@ -411,17 +412,51 @@ final class App
 
     /**
      * App-Symbol: angemeldete Geräte bekommen das private Familien-Symbol (data/app-symbol/icon-GRÖSSE.png),
-     * alle anderen das allgemeine Haus. So ist ohne Familien-Passwort nichts von der Familie zu sehen.
+     * alle anderen das allgemeine Haus. Weil Android das Symbol beim Installieren ohne Anmelde-Cookie lädt,
+     * bekommen angemeldete Geräte über /auth/me einen geheimen Schlüssel (app_icon_key) für Manifest und Symbol.
      */
-    private function appIcon(Auth $auth, int $size): Response
+    private function appIcon(Auth $auth, int $size, string $key): Response
     {
-        $private = dirname($this->config->dbPath) . "/app-symbol/icon-$size.png";
+        $private = $this->appIconFile($size);
+        $mine = $private !== null && (($key !== '' && hash_equals((string) $this->appIconKey(), $key)) || $auth->session() !== null);
         $public = dirname(__DIR__, 2) . '/public/icons/' . ($size === 180 ? 'apple-touch-icon.png' : "icon-$size.png");
-        $mine = $auth->session() !== null && is_file($private);
         $response = new Response(200, (string) file_get_contents($mine ? $private : $public));
         $response->headers['Content-Type'] = 'image/png';
         $response->headers['Cache-Control'] = $mine ? 'private, max-age=86400' : 'no-cache';
         $response->headers['Vary'] = 'Cookie';
+        return $response;
+    }
+
+    private function appIconFile(int $size): ?string
+    {
+        $file = dirname($this->config->dbPath) . "/app-symbol/icon-$size.png";
+        return is_file($file) ? $file : null;
+    }
+
+    /** Geheimer Schlüssel fürs eigene App-Symbol (null, solange keins hinterlegt ist). */
+    private function appIconKey(): ?string
+    {
+        if ($this->appIconFile(512) === null) {
+            return null;
+        }
+        $this->pdo->prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('app_icon_key', ?)")->execute([bin2hex(random_bytes(16))]);
+        return (string) $this->rows("SELECT value FROM settings WHERE key = 'app_icon_key'")[0]['value'];
+    }
+
+    /** Manifest mit dem eigenen Symbol, nur mit gültigem Schlüssel (sonst das allgemeine). */
+    private function appManifest(string $key): Response
+    {
+        $manifest = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/public/manifest.webmanifest'), true);
+        $valid = $key !== '' && ($own = $this->appIconKey()) !== null && hash_equals($own, $key);
+        if ($valid) {
+            foreach ($manifest['icons'] as &$icon) {
+                $icon['src'] .= '?k=' . rawurlencode($key);
+            }
+            unset($icon);
+        }
+        $response = Response::json($manifest);
+        $response->headers['Content-Type'] = 'application/manifest+json';
+        $response->headers['Cache-Control'] = 'no-cache';
         return $response;
     }
 
