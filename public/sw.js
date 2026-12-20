@@ -1,6 +1,6 @@
 // Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v51";
-const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/voice.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/statement.js", "/kontoauszug.js", "/manifest.webmanifest", "/icons/icon.svg"];
+const CACHE = "familiendashboard-v52";
+const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/voice.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/statement.js", "/kontoauszug.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
@@ -37,7 +37,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Familiendashboard", body: e.data?.text() }; }
   e.waitUntil(self.registration.showNotification(data.title || "Familiendashboard", {
-    body: data.body || "", tag: data.tag, requireInteraction: !!data.require_interaction, renotify: !!data.tag, icon: "/icons/icon.svg", badge: "/icons/icon.svg", data: { url: data.url || "/" },
+    body: data.body || "", tag: data.tag, requireInteraction: !!data.require_interaction, renotify: !!data.tag, icon: "/icons/icon-192.png", badge: "/icons/icon.svg", data: { url: data.url || "/" },
   }));
 });
 
