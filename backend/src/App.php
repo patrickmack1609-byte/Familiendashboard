@@ -59,7 +59,9 @@ final class App
         $auth = new Auth($this->pdo, $this->config, $request, ($this->clock)());
         $this->request = $request;
         try {
-            if (!in_array($request->method, ['GET', 'HEAD'], true)
+            // DELETE ohne Inhalt: fremde Seiten können DELETE nie ohne Rückfrage des Browsers (CORS-Preflight) senden,
+            // und manche Server (Strato) reichen bei leerem Inhalt den Content-Type nicht weiter.
+            if (!in_array($request->method, ['GET', 'HEAD', 'DELETE'], true)
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
                     && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))
