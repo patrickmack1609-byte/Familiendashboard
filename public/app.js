@@ -466,11 +466,10 @@ function eventRow(e, names, profiles) {
 
 // ---------- Start ----------
 
-/** Eigenes App-Symbol (z. B. Familienfoto) nur für angemeldete Geräte: Manifest und Symbol mit geheimem Schlüssel. */
+/** Eigenes App-Symbol (z. B. Familienfoto) nur für angemeldete Geräte. Das Manifest (/api/app-manifest) regelt das selbst, hier nur das iPhone-Symbol. */
 function useAppIcon(key) {
   if (!key) return;
   const k = encodeURIComponent(key);
-  document.querySelector('link[rel="manifest"]')?.setAttribute("href", `/api/app-manifest?k=${k}`);
   document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", `/api/app-icon/180?k=${k}`);
 }
 

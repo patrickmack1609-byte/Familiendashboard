@@ -93,7 +93,7 @@ final class App
         $routes = [
             ['GET', '#^/health$#', fn () => Response::json(['status' => 'ok'])],
             ['GET', '#^/app-icon/(180|192|512)$#', fn ($m) => $this->appIcon($auth, (int) $m[1], (string) ($r->query['k'] ?? ''))],
-            ['GET', '#^/app-manifest$#', fn () => $this->appManifest((string) ($r->query['k'] ?? ''))],
+            ['GET', '#^/app-manifest$#', fn () => $this->appManifest($auth, (string) ($r->query['k'] ?? ''))],
             // Anmeldung
             ['POST', '#^/auth/login$#', fn () => $this->login($r, $auth)],
             ['POST', '#^/auth/logout$#', fn () => $this->logout($auth)],
@@ -443,11 +443,16 @@ final class App
         return (string) $this->rows("SELECT value FROM settings WHERE key = 'app_icon_key'")[0]['value'];
     }
 
-    /** Manifest mit dem eigenen Symbol, nur mit gültigem Schlüssel (sonst das allgemeine). */
-    private function appManifest(string $key): Response
+    /**
+     * Manifest der App. Angemeldete Geräte (Cookie oder gültiger Schlüssel) bekommen Symbol-Adressen mit Schlüssel,
+     * damit Android sie beim Installieren und bei späteren Aktualisierungen auch ohne Cookie laden kann.
+     */
+    private function appManifest(Auth $auth, string $key): Response
     {
         $manifest = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/public/manifest.webmanifest'), true);
-        $valid = $key !== '' && ($own = $this->appIconKey()) !== null && hash_equals($own, $key);
+        $own = $this->appIconKey();
+        $valid = $own !== null && (($key !== '' && hash_equals($own, $key)) || $auth->session() !== null);
+        $key = (string) $own;
         if ($valid) {
             foreach ($manifest['icons'] as &$icon) {
                 $icon['src'] .= '?k=' . rawurlencode($key);
@@ -457,6 +462,7 @@ final class App
         $response = Response::json($manifest);
         $response->headers['Content-Type'] = 'application/manifest+json';
         $response->headers['Cache-Control'] = 'no-cache';
+        $response->headers['Vary'] = 'Cookie';
         return $response;
     }
 

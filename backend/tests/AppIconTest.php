@@ -50,4 +50,6 @@ function test_app_icon_key_for_android_install_without_cookie(): void
     same('/', $manifest['start_url'] ?? '/');
     $plain = json_decode($guest->get('/api/app-manifest?k=falsch')->body, true);
     same('/api/app-icon/192', $plain['icons'][0]['src'], 'falscher Schlüssel: allgemeines Manifest');
+    $own = json_decode($device->get('/api/app-manifest')->body, true);
+    same("/api/app-icon/512?k=$key", $own['icons'][1]['src'], 'angemeldet: Manifest gleich mit Schlüssel');
 }
