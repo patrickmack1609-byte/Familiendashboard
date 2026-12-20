@@ -670,7 +670,7 @@ final class MailImport
         $prefix = '/^\s*(?:(?:WG|FW|FWD|AW|RE|Wtr|Weitergeleitet|Antw)\s*:\s*)+/iu';
         $s = preg_replace($prefix, '', $subject);
         $cancel = false;
-        if (preg_match('/^\s*(?:Abgesagt|Absage|Löschen|Loeschen|Canceled|Cancelled)\s*:\s*/iu', $s, $m)) {
+        if (preg_match('/^\s*(?:Abgesagt|Absage|Zurückgezogen|Löschen|Loeschen|Canceled|Cancelled|Retracted)\s*:\s*/iu', $s, $m)) {
             $cancel = true;
             $s = preg_replace($prefix, '', substr($s, strlen($m[0])));
         }
