@@ -92,6 +92,7 @@ final class App
 
         $routes = [
             ['GET', '#^/health$#', fn () => Response::json(['status' => 'ok'])],
+            ['GET', '#^/app-icon/(180|192|512)$#', fn ($m) => $this->appIcon($auth, (int) $m[1])],
             // Anmeldung
             ['POST', '#^/auth/login$#', fn () => $this->login($r, $auth)],
             ['POST', '#^/auth/logout$#', fn () => $this->logout($auth)],
@@ -406,6 +407,22 @@ final class App
         $auth->requireDevice();
         $rows = $this->rows('SELECT * FROM profiles ORDER BY role DESC, id');
         return Response::json(array_map([Auth::class, 'publicProfile'], $rows));
+    }
+
+    /**
+     * App-Symbol: angemeldete Geräte bekommen das private Familien-Symbol (data/app-symbol/icon-GRÖSSE.png),
+     * alle anderen das allgemeine Haus. So ist ohne Familien-Passwort nichts von der Familie zu sehen.
+     */
+    private function appIcon(Auth $auth, int $size): Response
+    {
+        $private = dirname($this->config->dbPath) . "/app-symbol/icon-$size.png";
+        $public = dirname(__DIR__, 2) . '/public/icons/' . ($size === 180 ? 'apple-touch-icon.png' : "icon-$size.png");
+        $mine = $auth->session() !== null && is_file($private);
+        $response = new Response(200, (string) file_get_contents($mine ? $private : $public));
+        $response->headers['Content-Type'] = 'image/png';
+        $response->headers['Cache-Control'] = $mine ? 'private, max-age=86400' : 'no-cache';
+        $response->headers['Vary'] = 'Cookie';
+        return $response;
     }
 
     /** Profilfoto, nur für angemeldete Geräte (Fotos der Kinder sind nie öffentlich). */
