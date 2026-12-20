@@ -279,3 +279,76 @@ function test_imap_client_against_fake_server(): void
     check(str_contains($log, 'UID STORE 7 +FLAGS.SILENT (\\Deleted)'), 'gelöscht');
     check(str_contains($log, 'EXPUNGE'), 'aufgeräumt');
 }
+
+// --- GroupWise (Anikas Arbeit) -----------------------------------------------------------
+
+/** iCalendar, wie GroupWise (über den Internet-Agenten GWIA) es nach außen schickt: Zeiten in UTC. */
+function groupwise_ics(string $method = 'REQUEST', string $start = '20261216T060000Z', string $end = '20261216T200000Z'): string
+{
+    return "BEGIN:VCALENDAR\r\nMETHOD:$method\r\nPRODID:-//Novell Inc//Groupwise 18.4.1\r\nVERSION:2.0\r\n"
+        . "BEGIN:VEVENT\r\nSTATUS:" . ($method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED') . "\r\n"
+        . "DTSTART:$start\r\nDTEND:$end\r\nSUMMARY:Stadtratssitzung\r\nLOCATION:Rathaus\\, Sitzungssaal\r\n"
+        . "DESCRIPTION:Tagesordnung siehe Anlage\r\nUID:20261210T101500Z_5E6B4A00D8F1\r\n"
+        . "ORGANIZER;CN=\"Anika Mack\":MAILTO:" . MAIL_ANIKA . "\r\n"
+        . "ATTENDEE;CN=\"termine\";PARTSTAT=NEEDS-ACTION;RSVP=TRUE:MAILTO:termine@familie.example\r\n"
+        . "END:VEVENT\r\nEND:VCALENDAR\r\n";
+}
+
+/** Einladung mit dem Termin-Postfach als Empfänger: multipart/alternative mit Text, HTML und Kalender. */
+function groupwise_invite(string $subject, string $ics): string
+{
+    $b = 'Part1A2B3C4D';
+    return "From: \"Anika Mack\" <" . strtoupper(MAIL_ANIKA) . ">\r\nTo: termine@familie.example\r\nSubject: $subject\r\n"
+        . "X-Mailer: GroupWise 18.4.1\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"=__$b\"\r\n\r\n"
+        . "--=__$b\r\nContent-Type: text/plain; charset=US-ASCII\r\n\r\nStadtratssitzung\r\n"
+        . "--=__$b\r\nContent-Type: text/html; charset=US-ASCII\r\n\r\n<p>Stadtratssitzung</p>\r\n"
+        . "--=__$b\r\nContent-Type: text/calendar; method=" . (str_contains($ics, 'METHOD:CANCEL') ? 'CANCEL' : 'REQUEST') . "; charset=UTF-8\r\n"
+        . "Content-Transfer-Encoding: 8bit\r\n\r\n$ics\r\n--=__$b--\r\n";
+}
+
+function test_groupwise_invitation_update_and_retract(): void
+{
+    $box = new FakeMailbox();
+    $clock = new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin'));
+    $app = mail_app($box, $clock);
+    $box->add(groupwise_invite('Stadtratssitzung', groupwise_ics()));
+    $app->backgroundTasks();
+    $rows = app_events($app);
+    same(1, count($rows));
+    same('Stadtratssitzung', $rows[0]['title']);
+    same('2026-12-16T07:00:00+01:00', $rows[0]['start_at'], 'UTC aus GroupWise in deutscher Zeit');
+    same('2026-12-16T21:00:00+01:00', $rows[0]['end_at']);
+    same('', $rows[0]['location']);
+    $anikaId = (int) $app->pdo->query("SELECT id FROM profiles WHERE name = 'Elternteil 2'")->fetchColumn();
+    same([$anikaId], json_decode($rows[0]['profile_ids'], true), 'Termin gehört Anika');
+
+    // Verschoben: GroupWise schickt dieselbe UID erneut
+    $clock->now += 600;
+    $box->add(groupwise_invite('Stadtratssitzung', groupwise_ics('REQUEST', '20261216T070000Z', '20261216T210000Z')));
+    $app->backgroundTasks();
+    $rows = app_events($app);
+    same(1, count($rows));
+    same('2026-12-16T22:00:00+01:00', $rows[0]['end_at']);
+
+    // Zurückgezogen: GroupWise schickt METHOD:CANCEL mit „Abgesagt“ bzw. „Retracted“ im Betreff
+    $clock->now += 600;
+    $box->add(groupwise_invite('Zurückgezogen: Stadtratssitzung', groupwise_ics('CANCEL')));
+    $app->backgroundTasks();
+    same([], app_events($app));
+}
+
+function test_groupwise_forward_with_item_attached(): void
+{
+    // „Weiterleiten“ in GroupWise hängt den Termin als eigene Nachricht an (message/rfc822)
+    $inner = groupwise_invite('Stadtratssitzung', groupwise_ics());
+    $mail = "From: Anika Mack <" . MAIL_ANIKA . ">\r\nSubject: Fwd: Stadtratssitzung\r\nMIME-Version: 1.0\r\n"
+        . "Content-Type: multipart/mixed; boundary=\"=__Outer\"\r\n\r\n--=__Outer\r\nContent-Type: text/plain\r\n\r\n\r\n"
+        . "--=__Outer\r\nContent-Type: message/rfc822\r\n\r\n$inner\r\n--=__Outer--\r\n";
+    $box = new FakeMailbox();
+    $box->add($mail);
+    $app = mail_app($box);
+    $app->backgroundTasks();
+    $rows = app_events($app);
+    same(1, count($rows));
+    same('Stadtratssitzung', $rows[0]['title']);
+}
