@@ -52,14 +52,15 @@ Schnellzugriff hinzufügen**. Dann ist es ein Klick oben links im geöffneten Te
 ## Mit GroupWise (statt Outlook)
 
 GroupWise schickt Termine an Adressen außerhalb der Firma als normale Kalender-Einladung (iCalendar).
-Die App versteht das genauso wie die Mail aus Outlook. Zwei Wege:
+Die App versteht das genauso wie die Mail aus Outlook. Ziel ist dieselbe Adresse wie bei Outlook: das
+Termin-Postfach bzw. das gemeinsame App-Postfach (`app_postfach`, z. B. `app@deine-domain.de`). Zwei Wege:
 
-- **Eigener Termin:** Beim Anlegen oder nachträglich `termine@deine-domain.de` als zusätzlichen
+- **Eigener Termin:** Beim Anlegen oder nachträglich die Postfach-Adresse als zusätzlichen
   Empfänger (An/CC) eintragen und senden. Verschieben schickt GroupWise automatisch als Änderung
   hinterher, Zurückziehen/Löschen entfernt den Eintrag wieder. Hinweis: Bei Besprechungen mit
   Kollegen sehen diese die Adresse in der Teilnehmerliste. Dann lieber den zweiten Weg nehmen.
 - **Termin von jemand anderem** (oder wenn niemand die Adresse sehen soll): Termin markieren →
-  **Weiterleiten** → an `termine@deine-domain.de` → Senden. Titel ist auch hier der Betreff
+  **Weiterleiten** → an die Postfach-Adresse → Senden. Titel ist auch hier der Betreff
   (ohne „Fwd:“), also bei Bedarf vorher ändern.
 
 Nimmt das Postfach die Einladung an, bekommt der Absender keine automatische Zusage zurück; die App
