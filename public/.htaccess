@@ -6,6 +6,17 @@ DirectoryIndex index.html
 
 RewriteEngine On
 
+# Immer HTTPS (das Anmelde-Cookie geht nur über HTTPS). Weitere Domains leitet Strato
+# selbst auf die Haupt-Domain um (Domain-Einstellungen), siehe docs/setup-strato.md.
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# www.<domain> auf <domain> umleiten (Fingerabdruck-Anmeldung und Push hängen an genau einer Adresse).
+RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
 # Alle Aufrufe unter /api/ gehen an die PHP-API.
 RewriteRule ^api/index\.php$ - [L]
 RewriteRule ^api(/.*)?$ api/index.php [L,QSA]

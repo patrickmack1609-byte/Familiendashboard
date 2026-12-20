@@ -41,6 +41,11 @@ final class Config
          * @var array<string,mixed>
          */
         public readonly array $appointmentMailbox = [],
+        /**
+         * Ein gemeinsames App-Postfach (config app_postfach) für Termine und Verdienstnachweise:
+         * Termin-Abruf sieht nur Mails mit Termin (iCalendar), Lohn-Abruf nur die übrigen.
+         */
+        public readonly bool $sharedAppMailbox = false,
     ) {
     }
 
@@ -107,6 +112,21 @@ final class Config
     /** @param array<string,mixed> $c */
     public static function fromArray(array $c, string $root): self
     {
+        $payslipMail = is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [];
+        $appointmentMailbox = is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [];
+        $app = is_array($c['app_postfach'] ?? null) ? $c['app_postfach'] : [];
+        $shared = trim((string) ($app['benutzer'] ?? '')) !== '';
+        if ($shared) {
+            // Ein Postfach für beides (Strato Basic hat nur zwei): Absender gelten für Termine und Lohnnachweise.
+            $server = (string) ($app['server'] ?? 'imap.strato.de');
+            $port = (int) ($app['port'] ?? 993);
+            $absender = (array) ($app['absender'] ?? []);
+            $appointmentMailbox = ['server' => $server, 'port' => $port, 'benutzer' => (string) $app['benutzer'],
+                'passwort' => (string) ($app['passwort'] ?? ''), 'absender' => $absender,
+                'abruf_minuten' => (int) ($app['abruf_minuten'] ?? 3)];
+            $payslipMail = ['host' => $server, 'port' => $port, 'user' => (string) $app['benutzer'],
+                'password' => (string) ($app['passwort'] ?? ''), 'senders' => $absender];
+        }
         return new self(
             dbPath: (string) ($c['db_path'] ?? $root . '/data/familiendashboard.db'),
             seedFile: $c['seed_file'] ?? (is_file($root . '/backend/seed.json') ? $root . '/backend/seed.json' : null),
@@ -123,8 +143,9 @@ final class Config
             alexaCaFile: isset($c['alexa_ca_file']) ? (string) $c['alexa_ca_file'] : null,
             googleCalendarId: trim((string) ($c['google_calendar_id'] ?? '')),
             googleKeyFile: (string) ($c['google_key_file'] ?? ''),
-            payslipMail: is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [],
-            appointmentMailbox: is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [],
+            payslipMail: $payslipMail,
+            appointmentMailbox: $appointmentMailbox,
+            sharedAppMailbox: $shared,
         );
     }
 }

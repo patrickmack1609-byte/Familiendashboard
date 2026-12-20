@@ -9,10 +9,15 @@ Es läuft dort kein eigener Serverdienst: Jede Anfrage an `/api` startet kurz
 
 ## 1. Voraussetzungen im Strato-Kundenlogin
 
-1. **PHP-Version** auf 8.1 oder neuer stellen, am besten die neueste angebotene (Stichwort „PHP-Version“).
+1. **PHP-Version** auf **8.4** stellen (Stichwort „PHP-Version“). Achtung: Bei Strato fehlt PHP 8.5 und 8.6
+   (Stand 12/2026) der SQLite-Baustein (`pdo_sqlite`), dann meldet die App „Interner Fehler“.
+   Im Terminal (SSH) ebenso `php8.4` statt `php` verwenden, z. B. `php8.4 backend/bin/pin-setzen.php "Name"`.
+   Prüfen: `php8.4 -m | grep -i sqlite` muss `pdo_sqlite` zeigen.
 2. **SSL** für die Domain aktivieren (Stichwort „SSL-Verwaltung“) und die
-   **Weiterleitung auf HTTPS** einschalten. Ohne HTTPS funktioniert die Anmeldung nicht,
-   weil das Anmelde-Cookie nur über HTTPS geschickt wird.
+   **Weiterleitung auf HTTPS** einschalten, falls angeboten. Ohne HTTPS funktioniert die Anmeldung nicht,
+   weil das Anmelde-Cookie nur über HTTPS geschickt wird. Die App leitet zur Sicherheit selbst
+   auf HTTPS und von `www.` auf die Domain ohne `www.` um (`public/.htaccess`).
+   Weitere Domains im Paket per Strato-Umleitung auf die Haupt-Domain zeigen lassen.
 3. **SFTP/SSH-Zugang** einrichten bzw. das Passwort setzen (Stichwort „SFTP/SSH“).
    Dort stehen auch Server-Name und Benutzername.
 
