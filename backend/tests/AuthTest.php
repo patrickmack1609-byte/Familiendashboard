@@ -132,6 +132,14 @@ function test_writes_need_json_content_type(): void
     same(415, $r->status);
 }
 
+function test_delete_without_content_type(): void
+{
+    // Strato reicht bei DELETE ohne Inhalt keinen Content-Type weiter.
+    $c = client()->asParent();
+    $id = $c->post('/api/shopping', ['title' => 'Milch'])->data()['id'];
+    same(200, $c->call('DELETE', "/api/shopping/$id", null, ['Content-Type' => ''])->status);
+}
+
 function test_backup_needs_token(): void
 {
     $c = client();

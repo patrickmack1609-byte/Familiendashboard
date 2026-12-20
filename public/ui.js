@@ -27,7 +27,8 @@ export async function api(path, options = {}) {
     ...options,
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...options.headers },
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    // Auch ohne Inhalt "{}" mitschicken: manche Server (Strato) lassen sonst bei DELETE den Content-Type weg.
+    body: options.body ? JSON.stringify(options.body) : (options.method && options.method !== "GET" ? "{}" : undefined),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
