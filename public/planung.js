@@ -916,12 +916,12 @@ function loansView(root, ctx) {
   const loans = data.loans;
   const addBox = h("div", { hidden: true });
   const total = loans.reduce((s, l) => s + l.today_with_interest_cents, 0);
-  const active = loans.filter((l) => l.today_balance_cents > 0 && l.first_payment <= data.today);
+  const active = loans.filter((l) => (l.today_balance_cents > 0 && l.first_payment <= data.today) || l.settled?.[data.today.slice(0, 7)] || ((l.kind ?? "kredit") !== "kredit" && l.payments?.[data.today.slice(0, 7)] != null));
   const fixed = loans.filter((l) => (l.kind ?? "kredit") === "kredit");
   const revolving = loans.filter((l) => (l.kind ?? "kredit") !== "kredit");
   const free = fixed.filter((l) => l.payoff_date).map((l) => l.payoff_date).sort().at(-1);
   const ym = data.today.slice(0, 7);
-  const payNow = (l) => l.payments?.[ym] ?? l.payment_cents;
+  const payNow = (l) => l.settled?.[ym] ? (l.settled_cents?.[ym] ?? 0) : l.payments?.[ym] ?? l.payment_cents;
   root.append(
     h("p", { class: "quiet intro" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen. `
       + "Alle Raten und Rückzahlungen stehen automatisch in den Fixkosten unter „Schuldentilgung“."),
@@ -975,6 +975,17 @@ function paymentBox({ data, redraw }, l) {
   const syncAmount = () => { const v = l.payments?.[month.value()]; amount.value = v != null ? euroIn(v) : ""; };
   month.addEventListener("change", syncAmount);
   const msg = errorBox();
+  // Haken „ausgeglichen“ für den gewählten Monat (nur dieser und frühere Monate): Restschuld springt auf 0
+  const settle = h("input", { type: "checkbox", checked: !!l.settled?.[cur] });
+  const settleLabel = h("label", { class: "check" }, settle, "In diesem Monat ausgeglichen (Restschuld 0 €)");
+  const syncSettle = () => { const m = month.value(); settle.checked = !!l.settled?.[m]; settle.disabled = m > cur; };
+  month.addEventListener("change", syncSettle);
+  settle.addEventListener("change", async () => {
+    try {
+      await api(`/planning/loans/${l.id}/settled/${month.value()}`, { method: "PUT", body: { settled: settle.checked } });
+      await redraw();
+    } catch (err) { settle.checked = !settle.checked; fail(msg, err.message); }
+  });
   const recent = Object.entries(l.payments ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6);
   return h("form", { class: "receipt-review plan-form loan-pay", onsubmit: async (ev) => {
     ev.preventDefault();
@@ -985,9 +996,11 @@ function paymentBox({ data, redraw }, l) {
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
-    field("Monat", month), field("Zurückgezahlt", amount, `€; leer = Richtwert ${fullEuro(l.payment_cents)}`), msg,
+    field("Monat", month), settleLabel, field("Zurückgezahlt", amount, `€, zählt sofort (auch Teilbeträge); leer = Richtwert ${fullEuro(l.payment_cents)}`), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Rückzahlung speichern")),
-    recent.length ? h("p", { class: "quiet" }, "Eingetragen: ", recent.map(([m, c]) => `${monthLabel(m)} ${fullEuro(c)}`).join(" · ")) : null);
+    recent.length ? h("p", { class: "quiet" }, "Eingetragen: ", recent.map(([m, c]) => `${monthLabel(m)} ${fullEuro(c)}`).join(" · ")) : null,
+    Object.keys(l.settled ?? {}).length ? h("p", { class: "quiet" }, "Ausgeglichen: ", Object.entries(l.settled).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6)
+      .map(([m, d]) => `${monthLabel(m)} (${de(d)}, ${fullEuro(l.settled_cents?.[m] ?? 0)})`).join(" · ")) : null);
 }
 
 function loanCard(ctx, l) {
@@ -1001,11 +1014,23 @@ function loanCard(ctx, l) {
   const nextChange = (l.rate_changes ?? []).find((c) => c.date > data.today && c.rate_percent != null);
   const ym = data.today.slice(0, 7);
   const thisMonth = l.payments?.[ym];
+  const settledNow = l.settled?.[ym];
+  const settledOn = Object.values(l.settled ?? {}).sort().at(-1);
+  const isSettled = revolving && settledOn && l.today_balance_cents <= 0;
+  const settleBox = h("input", { type: "checkbox", checked: !!settledNow });
+  const settleMsg = errorBox();
+  settleBox.addEventListener("change", async () => {
+    settleBox.disabled = true;
+    try {
+      await api(`/planning/loans/${l.id}/settled/${ym}`, { method: "PUT", body: { settled: settleBox.checked } });
+      await ctx.redraw();
+    } catch (err) { settleBox.checked = !settleBox.checked; settleBox.disabled = false; fail(settleMsg, err.message); }
+  });
   const comma = (x) => String(x).replace(".", ",");
   return h("div", { class: "row loan" }, h("div", { class: "main" },
     h("div", { class: "loan-head" },
       h("div", {}, h("strong", {}, l.name), revolving ? h("span", { class: "tag" }, LOAN_KINDS[kind]) : null,
-        l.profile_id ? h("span", { class: "tag" }, names[l.profile_id]) : null, done ? h("span", { class: "tag receipt" }, "✓ abbezahlt") : null,
+        l.profile_id ? h("span", { class: "tag" }, names[l.profile_id]) : null, isSettled ? h("span", { class: "tag receipt" }, "✓ ausgeglichen") : done ? h("span", { class: "tag receipt" }, "✓ abbezahlt") : null,
         h("div", { class: "loan-balance" }, fullEuro(l.today_with_interest_cents)),
         h("div", { class: "meta" }, l.accrued_interest_cents ? `Restschuld ${fullEuro(l.today_balance_cents)} + ${fullEuro(l.accrued_interest_cents)} Zinsen seit der letzten Rate` : "Restschuld heute")),
       spark(l.schedule.map((p) => ({ date: p.date, value: p.balance_cents })), data.today, "s2")),
@@ -1017,13 +1042,17 @@ function loanCard(ctx, l) {
     revolving
       ? h("div", { class: "meta" }, l.limit_cents ? `${pct(l.today_balance_cents / l.limit_cents)} vom Rahmen ${fullEuro(l.limit_cents)} · ` : "",
         `Zins ${comma(rateNow)} % · Richtwert ${fullEuro(l.payment_cents)} im Monat · ${MONTHS[Number(ym.slice(5)) - 1]}: `,
-        thisMonth != null ? `${fullEuro(thisMonth)} eingetragen` : "noch nichts eingetragen")
+        settledNow ? `ausgeglichen am ${de(settledNow)} (${fullEuro(l.settled_cents?.[ym] ?? 0)})`
+          : thisMonth != null ? `${fullEuro(thisMonth)} eingetragen` : "noch nichts eingetragen")
       : h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${comma(rateNow)} %`,
         l.installments ? ` · Rate ${Math.min(l.paid_installments, l.installments)} von ${l.installments}` : " · Laufzeit offen"),
     nextChange ? h("div", { class: "meta" }, `Ab ${de(nextChange.date)}: Zins ${comma(nextChange.rate_percent)} %`) : null,
     !revolving && l.installments && l.planned_end && l.payoff_date && Math.abs(monthsApart(l.planned_end, l.payoff_date)) > 1
       ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
-    h("div", { class: "meta" }, l.never_ends
+    revolving ? h("label", { class: "check settle" }, settleBox, `${MONTHS[Number(ym.slice(5)) - 1]} ausgeglichen`) : null,
+    revolving ? settleMsg : null,
+    isSettled ? h("div", { class: "meta" }, `Ausgeglichen am ${de(settledOn)}: keine Schuld mehr. Wird ${kind === "dispo" ? "der Dispo" : "die Karte"} wieder genutzt, unter „Bearbeiten“ den neuen Stand eintragen.`)
+    : h("div", { class: "meta" }, l.never_ends
       ? (revolving ? "Mit dem Richtwert wird die Schuld nicht kleiner: Rückzahlungen je Monat eintragen." : "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig.")
       : `${revolving ? "Mit dem Richtwert getilgt" : "Schuldenfrei"} ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
     h("div", { class: "meta" }, revolving ? `Stand ${fullEuro(l.principal_cents)} am ${de(l.start_date)}` : `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,

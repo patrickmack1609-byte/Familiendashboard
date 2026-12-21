@@ -219,6 +219,8 @@ final class App
             ['PATCH', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveLoan($r->json(), (int) $a['id']))],
             ['PUT', '#^/planning/loans/(?<id>\d+)/payments/(?<ym>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
                 fn (Planning $p) => $p->saveLoanPayment((int) $a['id'], $a['ym'], $r->json()['cents'] ?? null))],
+            ['PUT', '#^/planning/loans/(?<id>\d+)/settled/(?<ym>\d{4}-\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn (Planning $p) => $p->saveLoanSettled((int) $a['id'], $a['ym'], (bool) ($r->json()['settled'] ?? false)))],
             ['DELETE', '#^/planning/loans/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'loans', (int) $a['id']))],
             // Was wir einkaufen (aus den Kassenbons): Vorschläge für Einkaufsliste und Kinder-Wünsche
             ['POST', '#^/purchases$#', fn () => $this->importPurchases($r, $auth)],

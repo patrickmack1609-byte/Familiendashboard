@@ -423,6 +423,58 @@ function test_credit_card_monthly_repayment(): void
     same(400, $c->post('/api/planning/loans', ['name' => 'X', 'principal_cents' => 50000, 'rate_percent' => 10, 'start_date' => '2026-12-01', 'payment_cents' => 0])->status, 'Kredit braucht Rate');
 }
 
+function test_revolving_settled_jumps_to_zero(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    // Dispo: Stand 1.500 € am 01.12., erste Rückzahlung erst im Januar, Richtwert 0 €
+    $d = $c->post('/api/planning/loans', ['name' => 'Dispo', 'kind' => 'dispo', 'profile_id' => $ids['parents'][0], 'principal_cents' => 150000,
+        'limit_cents' => 150000, 'rate_percent' => 9.9, 'start_date' => '2026-12-01', 'payment_cents' => 0])->data();
+    check($d['today_with_interest_cents'] > 150000, 'Zinsen laufen');
+    same(0, plan_month($c, '2026-12')['categories']['Schuldentilgung'] ?? 0, 'vor dem Ausgleich keine Tilgung im Dezember');
+    $r = $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => true]);
+    same(200, $r->status, $r->body);
+    $s = $r->data();
+    same(['2026-12' => '2026-12-10'], $s['settled']);
+    same([0, 0, 0], [$s['today_balance_cents'], $s['today_with_interest_cents'], $s['accrued_interest_cents']], 'sofort 0');
+    $paid = 150000 + (int) round(150000 * 0.099 * 9 / 365);
+    same($paid, $s['settled_cents']['2026-12'], 'Restschuld + Zinsen seit 01.12.');
+    same(150000, $s['repaid_this_year_cents']);
+    same(false, $s['never_ends']);
+    same($paid, plan_month($c, '2026-12')['categories']['Schuldentilgung'], 'Fixkosten Dezember');
+    same(0, plan_month($c, '2027-01')['categories']['Schuldentilgung'] ?? 0, 'danach nichts mehr');
+    $data = $c->get('/api/planning?year=2026')->data();
+    same(0, $data['outlook'][0]['debt_cents'], 'Analysen: Schulden Dezember 0');
+    // Haken weg, dafür Teilrückzahlung 500 € im Dezember: zählt sofort (ab heute), nicht erst zur Rate im Januar
+    $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => false]);
+    $interest = (int) round(150000 * 0.099 * 9 / 365);
+    $p = $c->put('/api/planning/loans/' . $d['id'] . '/payments/2026-12', ['cents' => 50000])->data();
+    same(150000 + $interest - 50000, $p['today_balance_cents'], 'Teilrückzahlung sofort');
+    same(0, $p['accrued_interest_cents']);
+    same(50000, plan_month($c, '2026-12')['categories']['Schuldentilgung']);
+    same(150000 + $interest - 50000, $c->get('/api/planning?year=2026')->data()['outlook'][0]['debt_cents']);
+    // und dann doch ganz ausgeglichen: Dezember = Teilbetrag + Rest
+    $s = $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => true])->data();
+    same(0, $s['today_balance_cents']);
+    same(150000 + $interest, $s['settled_cents']['2026-12']);
+    same(150000 + $interest, plan_month($c, '2026-12')['categories']['Schuldentilgung']);
+    $c->put('/api/planning/loans/' . $d['id'] . '/payments/2026-12', ['cents' => null]);
+    // Zukunft geht nicht, Kredit geht nicht
+    same(400, $c->put('/api/planning/loans/' . $d['id'] . '/settled/2027-01', ['settled' => true])->status);
+    $k = $c->post('/api/planning/loans', ['name' => 'K', 'principal_cents' => 100000, 'rate_percent' => 3, 'start_date' => '2026-01-01', 'payment_cents' => 10000])->data();
+    same(400, $c->put('/api/planning/loans/' . $k['id'] . '/settled/2026-12', ['settled' => true])->status);
+    // Haken wieder weg: alte Restschuld
+    same(150000, $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => false])->data()['today_balance_cents']);
+    // Karte: im November ausgeglichen (Monatsende), im Dezember wieder genutzt (neuer Stand laut Bank) → zählt ab da wieder
+    $card = $c->post('/api/planning/loans', ['name' => 'Karte', 'kind' => 'karte', 'principal_cents' => 60000, 'rate_percent' => 0,
+        'start_date' => '2026-10-15', 'first_payment' => '2026-11-01', 'payment_cents' => 10000,
+        'rate_changes' => [['date' => '2026-12-05', 'balance_cents' => 30000]]])->data();
+    $card = $c->put('/api/planning/loans/' . $card['id'] . '/settled/2026-11', ['settled' => true])->data();
+    same('2026-11-30', $card['settled']['2026-11']);
+    same(60000, $card['settled_cents']['2026-11'], 'Rate 100 € am 01.11. + Ausgleich 500 €');
+    same(30000, $card['today_balance_cents'], 'neuer Stand 05.12. zählt wieder (Dezember-Rate am 01.12. lag davor, da war sie 0)');
+    same('2027-03-01', $card['payoff_date'], 'danach wieder mit Richtwert getilgt');
+}
+
 function test_item_every_three_years(): void
 {
     [$c, $ids] = planning_setup();

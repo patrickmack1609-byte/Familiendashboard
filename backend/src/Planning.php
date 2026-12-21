@@ -207,7 +207,8 @@ final class Planning
     private function loanPayment(array $item, string $ym): array
     {
         $loan = $this->loan((int) $item['loan_id']);
-        $pay = $loan['payments'][$ym] ?? null;
+        // ausgeglichen: alles, was in dem Monat tatsächlich zurückgezahlt wurde (Rate + Ausgleich)
+        $pay = isset($loan['settled'][$ym]) ? ($loan['settled_cents'][$ym] ?? 0) : ($loan['payments'][$ym] ?? null);
         if ($pay === null) {
             return $item;
         }
@@ -351,6 +352,9 @@ final class Planning
         if ($item['loan_id'] !== null) {
             $loan = $this->loan((int) $item['loan_id']);
             if ($loan !== null) {
+                if (isset($loan['settled'][$ym]) || ($loan['kind'] !== 'kredit' && isset($loan['payments'][$ym]))) {
+                    return true;   // Karte/Dispo: in dem Monat zurückgezahlt oder ausgeglichen: zählt als Schuldentilgung
+                }
                 if ($loan['payoff_date'] !== null && $ym > substr($loan['payoff_date'], 0, 7)) {
                     return false;
                 }
@@ -680,6 +684,16 @@ final class Planning
         $l['payments'] = array_map('intval', (is_array($l['payments'] ?? null) ? $l['payments'] : json_decode((string) ($l['payments'] ?? '{}'), true)) ?: []);
         ksort($l['payments']);
         $revolving = $l['kind'] !== 'kredit';
+        // Karte/Dispo „ausgeglichen“: {JJJJ-MM: Tag}, an dem Tag springt die Restschuld auf 0
+        $settled = is_array($l['settled'] ?? null) ? $l['settled'] : json_decode((string) ($l['settled'] ?? '{}'), true);
+        $l['settled'] = [];
+        foreach ($revolving && is_array($settled) ? $settled : [] as $ym => $d) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $d) && (string) $d >= $l['start_date']) {
+                $l['settled'][(string) $ym] = (string) $d;
+            }
+        }
+        ksort($l['settled']);
+        $l['settled_cents'] = [];
         // Stände laut Bank / Zinsänderungen: ab dem Tag gilt der neue Zins, und (falls angegeben) die Restschuld laut Bank
         $rawChanges = $l['rate_changes'] ?? '[]';
         $l['rate_changes'] = [];
@@ -693,6 +707,35 @@ final class Planning
             $checkpoints[] = ['date' => $l['known_date'], 'rate_percent' => null, 'balance_cents' => $l['known_balance_cents']];
         }
         usort($checkpoints, fn ($a, $b) => strcmp($a['date'], $b['date']));
+        // Stände und Ausgleiche gemeinsam nach Datum abarbeiten (bei gleichem Tag erst der Stand, dann der Ausgleich)
+        $events = $checkpoints;
+        // Karte/Dispo: Rückzahlungen bis zum laufenden Monat zählen sofort – laufender Monat ab heute,
+        // frühere Monate am Tag der Rate (ohne Rate in dem Monat: am Monatsende)
+        $nowYm = $this->today->format('Y-m');
+        $paidEarly = [];
+        if ($revolving) {
+            $first = new DateTimeImmutable($l['first_payment']);
+            foreach ($l['payments'] as $ym => $cents) {
+                $ym = (string) $ym;
+                if ($ym > $nowYm) {
+                    continue;
+                }
+                $monthEnd = (new DateTimeImmutable($ym . '-01'))->format('Y-m-t');
+                $offset = ((int) substr($ym, 0, 4) - (int) $first->format('Y')) * 12 + (int) substr($ym, 5) - (int) $first->format('n');
+                $d = $ym === $nowYm ? $this->today->format('Y-m-d') : ($offset >= 0 ? $this->monthDay($first, (int) $first->format('d'), $offset) : $monthEnd);
+                $d = max($d, $l['start_date']);
+                if (substr($d, 0, 7) !== $ym) {
+                    continue;   // Monat liegt vor dem Stand
+                }
+                $paidEarly[$ym] = true;
+                $events[] = ['date' => $d, 'rate_percent' => null, 'balance_cents' => null, 'pay' => (int) $cents];
+            }
+        }
+        foreach ($l['settled'] as $d) {
+            $events[] = ['date' => $d, 'rate_percent' => null, 'balance_cents' => null, 'settle' => true];
+        }
+        $order = fn ($e) => isset($e['settle']) ? 2 : (isset($e['pay']) ? 1 : 0);
+        usort($events, fn ($a, $b) => strcmp($a['date'], $b['date']) ?: $order($a) - $order($b));
         $rate = $l['rate_percent'] / 100;
         $extras = [];
         foreach ($l['extra'] as $x) {
@@ -738,7 +781,8 @@ final class Planning
         }
         $yearStart = $this->today->format('Y') . '-01-01';
         $paidYear = 0;   // Tilgung (Raten-Anteil + Sondertilgungen) seit 1. Januar bis heute
-        for ($i = 0; $i < 1200 && $balance > 0; $i++) {
+        $monthPaid = [];   // je Monat tatsächlich zurückgezahlt (Raten + Ausgleich), für ausgeglichene Monate
+        for ($i = 0; $i < 1200 && ($balance > 0 || $cpIdx < count($events)); $i++) {
             $due = $this->monthDay($date, $day, $i);
             // Sondertilgungen vor dieser Rate
             while ($extraIdx < count($extras) && $extras[$extraIdx]['date'] <= $due) {
@@ -752,8 +796,60 @@ final class Planning
                 }
                 $extraIdx++;
             }
-            while ($cpIdx < count($checkpoints) && $checkpoints[$cpIdx]['date'] <= $due) {
-                $cp = $checkpoints[$cpIdx++];
+            while ($cpIdx < count($events) && $events[$cpIdx]['date'] <= $due) {
+                $cp = $events[$cpIdx++];
+                if (isset($cp['pay'])) {
+                    // Rückzahlung (auch Teilbetrag): Zinsen seit der letzten Buchung dazu, Betrag ab
+                    $from = !$l['capitalize'] && $last['date'] < $graceEnd ? $graceEnd : $last['date'];
+                    $interest = $balance > 0 ? (int) round($balance * $rate * max(0, self::days($from, $cp['date'])) / 365) : 0;
+                    $pay = min($cp['pay'], $balance + $interest);
+                    $principal = $pay - $interest;
+                    $ym = substr($cp['date'], 0, 7);
+                    $monthPaid[$ym] = ($monthPaid[$ym] ?? 0) + $pay;
+                    $balance -= $principal;
+                    $interestPaid += $interest;
+                    $paid += $principal;
+                    if ($cp['date'] <= $todayStr) {
+                        $interestToday += $interest;
+                        $paidToday += $principal;
+                        if ($cp['date'] >= $yearStart) {
+                            $paidYear += $principal;
+                        }
+                    }
+                    $points[] = ['date' => $cp['date'], 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
+                    $last = ['date' => max($cp['date'], $last['date']), 'balance' => $balance, 'event' => true];
+                    if ($cp['date'] <= $todayStr && $cp['date'] >= $lastBeforeToday['date']) {
+                        $lastBeforeToday = ['date' => $cp['date'], 'balance' => $balance];
+                    }
+                    if ($balance <= 0) {
+                        $payoff = $cp['date'];
+                    }
+                    continue;
+                }
+                if (!empty($cp['settle'])) {
+                    // ausgeglichen: Restschuld + Zinsen seit der letzten Rate auf einmal zurück
+                    $from = !$l['capitalize'] && $last['date'] < $graceEnd ? $graceEnd : $last['date'];
+                    $interest = $balance > 0 ? (int) round($balance * $rate * max(0, self::days($from, $cp['date'])) / 365) : 0;
+                    $ym = substr($cp['date'], 0, 7);
+                    $monthPaid[$ym] = ($monthPaid[$ym] ?? 0) + $balance + $interest;
+                    $interestPaid += $interest;
+                    $paid += $balance;
+                    if ($cp['date'] <= $todayStr) {
+                        $interestToday += $interest;
+                        $paidToday += $balance;
+                        if ($cp['date'] >= $yearStart) {
+                            $paidYear += $balance;
+                        }
+                    }
+                    $balance = 0;
+                    $points[] = ['date' => $cp['date'], 'balance_cents' => 0, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
+                    $last = ['date' => max($cp['date'], $last['date']), 'balance' => 0, 'event' => true];
+                    if ($cp['date'] <= $todayStr && $cp['date'] >= $lastBeforeToday['date']) {
+                        $lastBeforeToday = ['date' => $cp['date'], 'balance' => 0];
+                    }
+                    $payoff = $cp['date'];
+                    continue;
+                }
                 if ($cp['rate_percent'] !== null) {
                     $rate = $cp['rate_percent'] / 100;
                 }
@@ -774,15 +870,27 @@ final class Planning
                 }
             }
             if ($balance <= 0) {
+                if ($cpIdx < count($events)) {
+                    continue;   // später gibt es noch einen Stand (z. B. Dispo nach dem Ausgleich wieder genutzt)
+                }
                 break;
             }
-            $interest = (int) round($balance * $rate / 12);
-            $pay = min($l['payments'][substr($due, 0, 7)] ?? $l['payment_cents'], $balance + $interest);
-            if ($pay <= $interest && $balance > 0 && !($revolving && $due <= $todayStr)) {
+            $payoff = null;
+            if ($revolving && !empty($last['event'])) {
+                // seit einer Rückzahlung zwischendurch: Zinsen taggenau
+                $from = !$l['capitalize'] && $last['date'] < $graceEnd ? $graceEnd : $last['date'];
+                $interest = (int) round($balance * $rate * max(0, self::days($from, $due)) / 365);
+            } else {
+                $interest = (int) round($balance * $rate / 12);
+            }
+            // Monat mit eingetragener Rückzahlung (Karte/Dispo, bis heute): die ist schon gebucht, hier nur die Zinsen
+            $pay = isset($paidEarly[substr($due, 0, 7)]) ? 0 : min($l['payments'][substr($due, 0, 7)] ?? $l['payment_cents'], $balance + $interest);
+            if (!isset($paidEarly[substr($due, 0, 7)]) && $pay <= $interest && $balance > 0 && !($revolving && $due <= $todayStr)) {
                 $neverEnds = true;   // Karte/Dispo: Rückzahlung offen; Kredit: Rate deckt die Zinsen nicht
                 break;
             }
             $balance -= $pay - $interest;
+            $monthPaid[substr($due, 0, 7)] = ($monthPaid[substr($due, 0, 7)] ?? 0) + $pay;
             $interestPaid += $interest;
             $paid += $pay - $interest;
             if ($due <= $todayStr) {
@@ -820,9 +928,9 @@ final class Planning
         if ($l['capitalize'] && $todayStr < $graceEnd) {
             // Zinsen laufen seit der Auszahlung auf – oder seit dem letzten Stand laut Bank
             $lastBeforeToday = ['date' => $l['start_date'], 'balance' => $l['principal_cents']];
-            foreach ($checkpoints as $cp) {
-                if ($cp['date'] <= $todayStr && $cp['balance_cents'] !== null) {
-                    $lastBeforeToday = ['date' => $cp['date'], 'balance' => $cp['balance_cents']];
+            foreach ($events as $cp) {
+                if ($cp['date'] <= $todayStr && ($cp['balance_cents'] !== null || !empty($cp['settle']))) {
+                    $lastBeforeToday = ['date' => $cp['date'], 'balance' => $cp['balance_cents'] ?? 0];
                 }
             }
             $todayBalance = $todayStr < $l['start_date'] ? 0 : $lastBeforeToday['balance'];
@@ -832,6 +940,9 @@ final class Planning
         $days = max(0, self::days($from, $todayStr));
         $accrued = $todayBalance > 0 ? (int) round($todayBalance * $rateNow * $days / 365) : 0;
         $start = max(array_column($points, 'balance_cents'));
+        foreach ($l['settled'] as $ym => $_) {
+            $l['settled_cents'][$ym] = $monthPaid[$ym] ?? 0;
+        }
         $l['schedule'] = $this->thin($points);
         $l['today_balance_cents'] = $todayBalance;
         $l['today_with_interest_cents'] = $todayBalance + $accrued;
@@ -1318,6 +1429,40 @@ final class Planning
         }
         unset($this->loanCache[$id]);
         $this->syncLoanItems();
+        return $this->loan($id);
+    }
+
+    /**
+     * Karte/Dispo in einem Monat (JJJJ-MM, höchstens der laufende) als ausgeglichen markieren oder den Haken entfernen.
+     * Laufender Monat: ab heute 0 €; frühere Monate: am Monatsende.
+     */
+    public function saveLoanSettled(int $id, string $ym, bool $on): array
+    {
+        $stmt = $this->pdo->prepare('SELECT kind, settled FROM loans WHERE id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new HttpError(404, 'Kredit nicht gefunden');
+        }
+        if (($row['kind'] ?? 'kredit') === 'kredit') {
+            throw new HttpError(400, 'Ausgleichen geht nur bei Kreditkarte und Dispo');
+        }
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ym)) {
+            throw new HttpError(400, 'Monat bitte als JJJJ-MM');
+        }
+        $now = $this->today->format('Y-m');
+        if ($ym > $now) {
+            throw new HttpError(400, 'Ausgleichen geht nur für diesen oder frühere Monate');
+        }
+        $settled = json_decode((string) ($row['settled'] ?? '{}'), true) ?: [];
+        if ($on) {
+            $settled[$ym] = $ym === $now ? $this->today->format('Y-m-d') : (new DateTimeImmutable($ym . '-01'))->format('Y-m-t');
+        } else {
+            unset($settled[$ym]);
+        }
+        ksort($settled);
+        $this->pdo->prepare('UPDATE loans SET settled = ? WHERE id = ?')->execute([json_encode($settled ?: new \stdClass()), $id]);
+        unset($this->loanCache[$id]);
         return $this->loan($id);
     }
 

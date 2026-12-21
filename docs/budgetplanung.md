@@ -59,6 +59,12 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   nach der letzten fälligen Rate plus die seitdem aufgelaufenen Zinsen (taggenau, Tage / 365). Optional: Stand laut
   Kontoauszug an einem Tag (ab da wird von dort weitergerechnet, z. B. nach Umschuldung) und Sondertilgungen.
   Grafiken: Restschuld aller Kredite über die Zeit mit „heute“, Laufzeiten, Restschuld je Kredit, Mini-Verlauf je Kredit.
+- **Kreditkarte und Dispo ausgeglichen**: Haken „<Monat> ausgeglichen“ direkt auf der Karte (oder unter „Rückzahlung
+  eintragen“ für frühere Monate). Die Restschuld springt sofort auf 0 € (laufender Monat: ab heute, frühere Monate: am
+  Monatsende). Gezahlt gilt Restschuld + Zinsen seit der letzten Rate; das steht im Monat als Schuldentilgung in den
+  Fixkosten und zählt in allen Grafiken und Analysen. Haken weg = alter Stand. Wird Karte/Dispo danach wieder genutzt,
+  unter „Bearbeiten“ einen neuen Stand eintragen; ab dem Tag zählt die Schuld wieder
+  (`PUT /api/planning/loans/{id}/settled/JJJJ-MM` mit `{"settled": true|false}`).
 
 ## Eigene Werte einlesen
 
