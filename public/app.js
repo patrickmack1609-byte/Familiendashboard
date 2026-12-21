@@ -8,6 +8,7 @@ import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkey
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
+import { widgetSettings } from "./widget.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
@@ -295,7 +296,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await passkeySettings(profile), push, await outlookSettings());
+      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

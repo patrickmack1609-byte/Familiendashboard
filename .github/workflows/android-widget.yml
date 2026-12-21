@@ -1,0 +1,43 @@
+name: Android-Widget
+on:
+  push:
+    paths:
+      - "android-widget/**"
+      - ".github/workflows/android-widget.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Signier-Schlüssel (falls als Geheimnis hinterlegt)
+        env:
+          KEYSTORE_B64: ${{ secrets.WIDGET_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/widget.jks"
+            echo "WIDGET_KEYSTORE_FILE=$RUNNER_TEMP/widget.jks" >> "$GITHUB_ENV"
+          fi
+      - name: APK bauen
+        env:
+          WIDGET_KEYSTORE_PASSWORD: ${{ secrets.WIDGET_KEYSTORE_PASSWORD }}
+          WIDGET_VERSION_CODE: ${{ github.run_number }}
+        run: gradle -p android-widget --no-daemon assembleRelease
+      - name: APK als Download (GitHub-Release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android-widget/app/build/outputs/apk/release/app-release.apk familien-widget.apk
+          gh release create "widget-${{ github.run_number }}" familien-widget.apk \
+            --target "${{ github.sha }}" --prerelease \
+            --title "Familien-Widget 1.0.${{ github.run_number }}" \
+            --notes "Android-Widget fürs Handy (Branch ${{ github.ref_name }}). Datei als public/widget/familien-widget.apk auf den Server legen."

@@ -30,6 +30,7 @@ final class Auth
         'pin' => [5, 900],
         'pin-ip' => [20, 900],
         'backup' => [5, 3600],
+        'widget' => [20, 900],
     ];
 
     /** @var list<string> Set-Cookie-Zeilen für die Antwort */
@@ -283,6 +284,29 @@ final class Auth
             throw new HttpError(403, 'Nur für Eltern');
         }
         return $profile;
+    }
+
+    // --- Handy-Widget ------------------------------------------------------------
+
+    /** @return array<string,mixed> Elternteil, mit dessen Schlüssel (Kopfzeile X-Widget-Token) das Widget fragt; sonst 401 */
+    public function widgetProfile(): array
+    {
+        $ip = $this->request->ip;
+        $this->throttle('widget', $ip);
+        $given = $this->request->header('x-widget-token');
+        $row = null;
+        if (preg_match('/^[a-f0-9]{64}$/', $given)) {
+            $stmt = $this->pdo->prepare('SELECT w.id AS widget_id, p.* FROM widget_tokens w JOIN profiles p ON p.id = w.profile_id WHERE w.token_hash = ?');
+            $stmt->execute([hash('sha256', $given)]);
+            $row = $stmt->fetch() ?: null;
+        }
+        if ($row === null || $row['role'] !== 'parent') {
+            $this->fail('widget', $ip);
+            throw new HttpError(401, 'Widget ist nicht (mehr) gekoppelt', 'widget_unpaired');
+        }
+        $this->pdo->prepare('UPDATE widget_tokens SET last_used_at = ? WHERE id = ?')->execute([$this->now, $row['widget_id']]);
+        unset($row['widget_id']);
+        return $row;
     }
 
     // --- Backup-Schlüssel -------------------------------------------------------

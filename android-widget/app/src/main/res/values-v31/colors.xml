@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">@android:color/system_neutral1_50</color>
+    <color name="box">@android:color/system_accent2_100</color>
+    <color name="ink">@android:color/system_neutral1_900</color>
+    <color name="quiet">@android:color/system_neutral2_700</color>
+    <color name="accent">@android:color/system_accent1_600</color>
+    <color name="weekend">@android:color/system_accent3_700</color>
+</resources>

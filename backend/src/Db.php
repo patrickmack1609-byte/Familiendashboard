@@ -378,6 +378,17 @@ final class Db
             PRIMARY KEY (event_id, profile_id)
         );
 
+        -- Handy-Widget (Android-App „Familien-Widget“): je gekoppeltem Gerät ein Schlüssel, nur sein SHA-256.
+        -- Das Widget darf damit nur die Wochenübersicht des Elternteils lesen.
+        CREATE TABLE IF NOT EXISTS widget_tokens (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            token_hash    TEXT NOT NULL UNIQUE,
+            name          TEXT NOT NULL,
+            created_at    INTEGER NOT NULL,
+            last_used_at  INTEGER
+        );
+
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
         CREATE TABLE IF NOT EXISTS auth_failures (
             id    INTEGER PRIMARY KEY,

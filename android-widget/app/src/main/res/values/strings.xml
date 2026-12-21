@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Familien-Widget</string>
+    <string name="widget_name">Familienkalender</string>
+    <string name="widget_description">Die nächsten 7 Tage aus der Familien-App</string>
+    <string name="refresh">Neu laden</string>
+</resources>

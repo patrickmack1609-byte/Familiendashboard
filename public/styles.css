@@ -476,6 +476,9 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-meal-wish { font-size: .75rem; color: #8a5a00; }
 :root[data-theme="dark"] .k-meal-wish { color: #ffd76a; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
+.widget-steps { padding-left: 1.2rem; margin: 8px 0; }
+.widget-steps li { margin-bottom: 4px; }
+.widget-pair { display: grid; gap: 8px; justify-items: start; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .voice-list { display: grid; gap: 6px; margin: 8px 0 12px; }
 .voice-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }

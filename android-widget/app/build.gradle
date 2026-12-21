@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Signatur: in GitHub Actions aus den Geheimnissen WIDGET_KEYSTORE_B64 und WIDGET_KEYSTORE_PASSWORD (siehe docs/handy-widget.md).
+// Ohne sie: Debug-Signatur, dann muss man vor einem Update die alte Version deinstallieren.
+def keystoreFile = file(System.getenv('WIDGET_KEYSTORE_FILE') ?: 'kein-schluessel')
+
+android {
+    namespace 'de.familiendashboard.widget'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'de.familiendashboard.widget'
+        minSdk 26
+        targetSdk 35
+        versionCode((System.getenv('WIDGET_VERSION_CODE') ?: '1') as int)
+        versionName "1.0.${System.getenv('WIDGET_VERSION_CODE') ?: '0'}"
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreFile.exists()) {
+                storeFile keystoreFile
+                storePassword System.getenv('WIDGET_KEYSTORE_PASSWORD')
+                keyAlias 'widget'
+                keyPassword System.getenv('WIDGET_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
