@@ -1270,3 +1270,44 @@ progress { accent-color: var(--accent); }
   .antwort { width: 100px; }
 }
 @media (prefers-reduced-motion: reduce) { .spiel-sterne .neu { animation: none; } }
+
+/* Rätsel */
+.raetsel-reihe { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; min-height: 160px; background: transparent; color: var(--ink); border-radius: 28px; }
+.rk { width: 84px; height: 92px; display: grid; place-items: center; border-radius: 22px; font-size: 50px; font-weight: 700; line-height: 1;
+  background: linear-gradient(160deg, var(--card-hi), var(--card)); border: 2px solid var(--line); }
+.rk.gross { width: 124px; height: 132px; font-size: 80px; }
+.rk.frei { border: 4px dashed var(--accent); color: var(--quiet); }
+.rk.gefunden { border: 4px solid var(--good); animation: pop .6s ease-out; }
+.antwort.korb { width: 200px; border-radius: 28px 28px 60px 60px; padding: 14px 8px; }
+.korb-bilder { font-size: 46px; line-height: 1.15; white-space: nowrap; }
+.fehlerbilder { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
+.fehlerbild { position: relative; aspect-ratio: 1 / 1; max-height: 56vh; width: 100%; container-type: inline-size; overflow: hidden; border-radius: 26px; border: 3px solid var(--line);
+  background: linear-gradient(#a8dcff 0 30%, #8fd46a 30%); }
+.fehlerbild.meer { background: linear-gradient(#c9ecff 0 24%, #3f9be0 24% 76%, #f0d79a 76%); }
+.fehlerbild.zimmer { background: linear-gradient(#ffe7c7 0 62%, #c99866 62%); }
+.fehlerbild.weltall { background: radial-gradient(circle at 60% 40%, #3b2f7a, #12123a); }
+.ding-frei { position: absolute; transform: translate(-50%, -50%); background: transparent; border: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  width: calc(12cqw + 11cqw * var(--gr)); height: calc(12cqw + 11cqw * var(--gr)); font-size: calc(14cqw * var(--gr)); line-height: 1; }
+.ding-frei.andersfarbig { filter: hue-rotate(140deg); }
+.ding-frei.gefunden { outline: 5px solid #16a34a; outline-offset: -5px; background: rgb(255 255 255 / .35); filter: none; }
+.ding-frei.tipp { outline: 5px dashed #ffb000; outline-offset: -5px; }
+.fehler-punkte { display: flex; align-items: center; gap: 12px; }
+.fehler-punkte i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--quiet); }
+.fehler-punkte .an { background: var(--good); border-color: var(--good); }
+.memory { display: grid; grid-template-columns: repeat(3, 170px); justify-content: center; gap: 16px; }
+.memory.viele { grid-template-columns: repeat(4, 150px); }
+.memory-karte { aspect-ratio: 1; border-radius: 26px; font-size: 88px; line-height: 1; display: grid; place-items: center; background: var(--grad); border: 3px solid transparent; }
+.memory-karte:not(.offen)::before { content: "?"; color: #fff; opacity: .7; font-weight: 700; font-size: 56px; }
+.memory-karte.offen { background: var(--card-hi); border-color: var(--line); }
+.memory-karte.gefunden { border-color: var(--good); }
+@media (max-width: 560px) {
+  .rk { width: 52px; height: 60px; font-size: 32px; }
+  .rk.gross { width: 76px; height: 84px; font-size: 48px; }
+  .antwort.korb { width: 150px; }
+  .korb-bilder { font-size: 34px; }
+  .memory { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .memory.viele { grid-template-columns: repeat(3, 1fr); }
+  .memory-karte { font-size: 56px; }
+}
+@media (max-width: 480px) { .fehlerbilder { grid-template-columns: 1fr; } .fehlerbild { max-height: none; } }
+@media (prefers-reduced-motion: reduce) { .rk.gefunden { animation: none; } }

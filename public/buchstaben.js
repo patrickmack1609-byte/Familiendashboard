@@ -54,9 +54,9 @@ export const DIGITS = [..."0123456789"];
 export const ANLAUT = {
   A: ["🍎", "Apfel"], B: ["🍌", "Banane"], C: ["🤡", "Clown"], D: ["🦖", "Dino"], E: ["🐘", "Elefant"], F: ["🐟", "Fisch"],
   G: ["🦒", "Giraffe"], H: ["🐶", "Hund"], I: ["🦔", "Igel"], J: ["🪀", "Jo-Jo"], K: ["🐱", "Katze"], L: ["🦁", "Löwe"],
-  M: ["🐭", "Maus"], N: ["👃", "Nase"], O: ["👵", "Oma"], P: ["🐧", "Pinguin"], Q: ["🪼", "Qualle"], R: ["🚀", "Rakete"],
+  M: ["🐭", "Maus"], N: ["👃", "Nase"], O: ["👵", "Oma"], P: ["🐧", "Pinguin"], Q: ["🟦", "Quadrat"], R: ["🚀", "Rakete"],
   S: ["☀️", "Sonne"], T: ["🍅", "Tomate"], U: ["🦉", "Uhu"], V: ["🐦", "Vogel"], W: ["🐋", "Wal"], X: ["🎶", "Xylofon"],
-  Y: ["🧘", "Yoga"], Z: ["🦓", "Zebra"], "Ä": ["🍏", "Äpfel"], "Ö": ["🫒", "Öl"], "Ü": ["🎁", "Überraschung"],
+  Y: ["🧘", "Yoga"], Z: ["🦓", "Zebra"], "Ä": ["🍏", "Äpfel"], "Ö": ["🛢️", "Öl"], "Ü": ["🎁", "Überraschung"],
 };
 
 /** Kurze Wörter zum Nachschreiben. */

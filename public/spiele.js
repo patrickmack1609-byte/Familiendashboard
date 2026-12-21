@@ -1,10 +1,11 @@
 // Lernspiele der Kinder-Ansicht: Buchstaben, Zahlen und Wörter mit dem Finger nachspuren,
-// Buchstaben finden und Rechnen mit Bildern. Alles wird vorgelesen, nichts muss gelesen werden.
+// Buchstaben finden, Rechnen mit Bildern und Rätsel. Alles wird vorgelesen, nichts muss gelesen werden.
 // Der Lernstand liegt je Kind auf dem Gerät (localStorage), nicht auf dem Server.
 
 import { h, svg, face, speak } from "./ui.js";
 import { VIEWBOX, STROKES, LETTERS, DIGITS, ANLAUT, WORDS } from "./buchstaben.js";
 import { ZAHLWORT, rechenaufgabe, buchstabenaufgabe, naechsterStand, wortSauber, wortSprechen } from "./spiele-aufgaben.js";
+import { RAETSEL, raetselaufgabe } from "./raetsel-aufgaben.js";
 
 const AUFGABEN_JE_RUNDE = 5;
 const LOB = ["Super!", "Richtig!", "Toll gemacht!", "Prima!", "Klasse!"];
@@ -168,7 +169,8 @@ export function spiele(root, { who, profiles = [], onExit }) {
       kachel("📝", "Wörter schreiben", wortWahl, "kind"),
       kachel("🔍", "Buchstaben finden", () => runde("finden"), "kind"),
       kachel("123", "Zahlen schreiben", () => zeichenWahl(DIGITS, "Welche Zahl möchtest du schreiben?"), "kind text"),
-      kachel("🧮", "Rechnen", rechenWahl, "kind")));
+      kachel("🧮", "Rechnen", rechenWahl, "kind"),
+      kachel("🧩", "Rätsel", raetselWahl, "kind")));
     speak("Was möchtest du spielen?");
   };
 
@@ -276,44 +278,68 @@ export function spiele(root, { who, profiles = [], onExit }) {
     speak("Zählen, dazu, weg, gleich viele, oder verteilen?");
   };
 
+  const raetselWahl = () => {
+    zeige(menue, h("div", { class: "wish-grid spiel-menue" },
+      kachel("🖼️", "Fehler im Bild finden", () => runde("fehler"), "kind"),
+      kachel("1 2 ?", "Welche Zahl fehlt?", () => runde("reihe"), "kind text klein"),
+      kachel("🔴🔵🔴", "Muster weiterführen", () => runde("muster"), "kind text klein"),
+      kachel("🐶🦴", "Was gehört zusammen?", () => runde("zusammen"), "kind text klein"),
+      kachel("🥚🐣❓", "Was passiert dann?", () => runde("vorhersage"), "kind text klein"),
+      kachel("🧺", "Richtig einsortieren", () => runde("sortieren"), "kind"),
+      kachel("🃏", "Paare finden", () => runde("memory"), "kind"),
+      kachel("🙈", "Merken: Was fehlt?", () => runde("fehlt"), "kind")));
+    speak("Welches Rätsel möchtest du lösen?");
+  };
+
   const runde = (art) => {
-    const zurueck = art === "finden" ? menue : rechenWahl;
+    const raetsel = art in RAETSEL, lang = art === "fehler" || art === "memory";   // lange Aufgaben: kürzere Runde
+    const zurueck = art === "finden" ? menue : raetsel ? raetselWahl : rechenWahl;
+    const anzahl = lang ? 3 : AUFGABEN_JE_RUNDE;
     let vorige = "";
     const naechste = (nr) => {
-      if (nr >= AUFGABEN_JE_RUNDE) return feier("🏆", "Super gemacht! Du hast alle Sterne geholt!", () => runde(art), zurueck);
+      if (nr >= anzahl) return feier("🏆", "Super gemacht! Du hast alle Sterne geholt!", () => runde(art), zurueck);
       const { level = 1 } = stand.stufen[art] ?? {};
       let a, versuch = 0;
       // nicht zweimal hintereinander dieselbe Aufgabe
-      do a = art === "finden" ? buchstabenaufgabe(level) : rechenaufgabe(art, level);
+      do a = raetsel ? raetselaufgabe(art, level) : art === "finden" ? buchstabenaufgabe(level) : rechenaufgabe(art, level);
       while (`${a.a}/${a.b}/${a.richtig}` === vorige && ++versuch < 20);
       vorige = `${a.a}/${a.b}/${a.richtig}`;
 
       let daneben = false, geloest = false;
-      const sterne = h("div", { class: "spiel-sterne", role: "img", "aria-label": `${nr} von ${AUFGABEN_JE_RUNDE} Sternen` },
-        Array.from({ length: AUFGABEN_JE_RUNDE }, (_, i) => h("span", { class: i < nr ? "an" : "" }, "⭐")));
-      const szene = art === "finden" ? buchstabenSzene(a) : rechenSzene(a);
+      const sterne = h("div", { class: "spiel-sterne", role: "img", "aria-label": `${nr} von ${anzahl} Sternen` },
+        Array.from({ length: anzahl }, (_, i) => h("span", { class: i < nr ? "an" : "" }, "⭐")));
+      const geschafft = (satz) => {
+        if (geloest) return;
+        geloest = true;
+        stand.stufen[art] = naechsterStand(stand.stufen[art], !daneben, lang ? 2 : 5);
+        stand.save();
+        sterne.children[nr].className = "an neu";
+        speak(`${lob()} ${satz}`);
+        // Sätze ausreden lassen, bevor die nächste Aufgabe vorgelesen wird
+        spaeter(() => naechste(nr + 1), Math.max(2600, 1400 + satz.length * 75));
+      };
+      const szene = art === "finden" ? buchstabenSzene(a) : !raetsel ? rechenSzene(a)
+        : art === "fehler" ? fehlerSzene(a, geschafft, () => { daneben = true; })
+        : art === "memory" ? memorySzene(a, geschafft, () => { daneben = true; }) : raetselSzene(a);
       const tipp = (wert, knopf) => {
         if (geloest) return;
         if (wert !== a.richtig) {
           daneben = true;
           knopf.disabled = true;
-          if (art === "finden") speak(`Das ist das ${wert}. ${a.frage}`); else szene.vorzaehlen();
+          if (raetsel) speak(a.falsch(wert));
+          else if (art === "finden") speak(`Das ist das ${wert}. ${a.frage}`);
+          else szene.vorzaehlen();
           return;
         }
-        geloest = true;
-        stand.stufen[art] = naechsterStand(stand.stufen[art], !daneben);
-        stand.save();
         knopf.classList.add("richtig");
-        sterne.children[nr].className = "an neu";
         szene.loesung?.();
-        const satz = art === "finden" ? `${a.richtig} wie ${a.wort}.` : `${wortSprechen(ZAHLWORT[a.richtig])}.`;
-        speak(`${lob()} ${satz}`);
-        spaeter(() => naechste(nr + 1), 2600);
+        geschafft(raetsel ? a.satz : art === "finden" ? `${a.richtig} wie ${a.wort}.` : `${wortSprechen(ZAHLWORT[a.richtig])}.`);
       };
-      const antwort = h("div", { class: "antworten" }, a.auswahl.map((wert) => {
-        const b = h("button", { class: "antwort", "aria-label": String(wert), onclick: () => tipp(wert, b) }, h("strong", {}, wert),
+      const antwort = h("div", { class: "antworten" }, (a.auswahl ?? []).map((wert) => {
+        const b = h("button", { class: `antwort ${a.koerbe ? "korb" : ""}`, "aria-label": a.namen?.[wert] ?? String(wert), onclick: () => tipp(wert, b) },
+          a.koerbe ? [h("span", { class: "korb-bilder", "aria-hidden": "true" }, a.koerbe[wert].join("")), h("span", { class: "wish-label" }, wert)] : h("strong", {}, wert),
           // Anfangs Punkte unter der Zahl, damit das Kind auch abzählen kann
-          art !== "finden" && level === 1 ? h("span", { class: "punkte", "aria-hidden": "true" }, Array.from({ length: wert }, () => h("i"))) : null);
+          !raetsel && art !== "finden" && level === 1 ? h("span", { class: "punkte", "aria-hidden": "true" }, Array.from({ length: wert }, () => h("i"))) : null);
         return b;
       }));
       zeige(zurueck, sterne, szene.el, antwort);
@@ -327,6 +353,94 @@ export function spiele(root, { who, profiles = [], onExit }) {
   const buchstabenSzene = (a) => ({
     el: h("div", { class: "szene" }, h("button", { class: "szene-bild", "aria-label": a.wort, onclick: () => speak(a.frage) }, a.art === "bild" ? a.bild : "👂")),
   });
+
+  // --- Rätsel ---
+
+  /** Bild zu einem Rätsel mit Auswahl-Antworten. */
+  const raetselSzene = (a) => {
+    const karte = (inhalt, cls = "") => h("span", { class: `rk ${cls}` }, inhalt);
+    const reihe = (...k) => h("button", { class: "szene raetsel-reihe", "aria-label": "Nochmal vorlesen", onclick: () => speak(a.frage) }, ...k);
+    const frei = karte("?", "frei");
+    const loesung = () => { frei.textContent = a.richtig; frei.className = "rk gefunden"; };
+    if (a.art === "reihe") return { el: reihe(a.zahlen.map((z, i) => (i === a.luecke ? frei : karte(z)))), loesung };
+    if (a.art === "muster") return { el: reihe(a.folge.map((b) => karte(b)), frei), loesung };
+    if (a.art === "zusammen") return { el: reihe(karte(a.bild, "gross"), h("span", { class: "zeichen-plus" }, "+"), (frei.classList.add("gross"), frei)), loesung: () => { loesung(); frei.classList.add("gross"); } };
+    if (a.art === "vorhersage") return { el: reihe(a.bilder.map((b) => karte(b, "gross")), h("span", { class: "zeichen-plus" }, "➜"), (frei.classList.add("gross"), frei)), loesung: () => { loesung(); frei.classList.add("gross"); } };
+    if (a.art === "sortieren") return { el: h("div", { class: "szene" }, h("button", { class: "szene-bild", "aria-label": a.name, onclick: () => speak(a.frage) }, a.bild)) };
+
+    // Was fehlt? Erst alles zeigen; das Kind sagt selbst, wann es fertig geschaut hat.
+    let bereit = () => {}, versteckt = false;
+    const feld = h("div", { class: "raetsel-reihe" }, a.gezeigt.map((b) => karte(b, "gross")));
+    const weiter = h("button", { class: "spiel-rund", "aria-label": "Fertig geschaut", onclick: () => {
+      versteckt = true;
+      weiter.remove();
+      feld.replaceChildren(...a.gezeigt.map(() => karte("🙈", "gross")));
+      spaeter(() => { feld.replaceChildren(...a.rest.map((b) => karte(b, "gross")), (frei.classList.add("gross"), frei)); bereit(); speak(a.danach); }, 1200);
+    } }, "🙈");
+    return { el: h("div", { class: "szene" }, feld, weiter), loesung: () => { loesung(); frei.classList.add("gross"); },
+      erstDann: (fn) => { bereit = fn; }, frage: () => (versteckt ? a.danach : a.frage) };
+  };
+
+  /** Zwei Bilder nebeneinander; Unterschiede dürfen in beiden angetippt werden. */
+  const fehlerSzene = (a, geschafft, daneben) => {
+    let gefunden = 0, fehltipps = 0;
+    const punkte = h("div", { class: "fehler-punkte", "aria-hidden": "true" }, Array.from({ length: a.anzahl }, () => h("i")));
+    const knoepfe = a.dinge.map(() => []);
+    const treffer = (i) => {
+      if (gefunden === a.anzahl) return;   // fertig: das Lob nicht unterbrechen
+      if (!a.dinge[i].art) {
+        speak("Hier ist alles gleich.");
+        if (++fehltipps === 3) daneben();
+        return;
+      }
+      if (knoepfe[i][0].classList.contains("gefunden")) return;
+      knoepfe[i].forEach((b) => { b.classList.remove("tipp"); b.classList.add("gefunden"); });
+      punkte.children[gefunden++].className = "an";
+      if (gefunden === a.anzahl) geschafft("Du hast alle Unterschiede gefunden!"); else speak(`${ZAHLWORT[gefunden]}!`);
+    };
+    const bild = (seite) => h("div", { class: `fehlerbild ${a.szene}` }, a.dinge.map((d, i) => {
+      const b = h("button", { class: `ding-frei ${seite === "rechts" && d.art === "farbe" ? "andersfarbig" : ""}`, "aria-label": `Stelle ${i + 1}`,
+        style: `left:${d.x}%;top:${d.y}%;--gr:${d.gr}`, onclick: () => treffer(i) }, d[seite]);
+      knoepfe[i].push(b);
+      return b;
+    }));
+    const hilfe = rund("💡", "Tipp", () => {
+      const i = a.dinge.findIndex((d, n) => d.art && !knoepfe[n][0].classList.contains("gefunden"));
+      if (i < 0) return;
+      daneben();
+      knoepfe[i].forEach((b) => b.classList.add("tipp"));
+      speak("Schau mal hier.");
+    });
+    return { el: h("div", { class: "szene" }, h("div", { class: "fehlerbilder" }, bild("bild"), bild("rechts")), h("div", { class: "spiel-knoepfe" }, punkte, hilfe)) };
+  };
+
+  /** Paare finden: zwei Karten aufdecken, gleiche bleiben liegen. */
+  const memorySzene = (a, geschafft, daneben) => {
+    let offen = [], paare = 0, zuege = 0, warten = false;
+    const karten = a.karten.map((bild) => {
+      const k = h("button", { class: "memory-karte", "aria-label": "Karte", onclick: () => {
+        if (warten || k.classList.contains("offen")) return;
+        k.classList.add("offen");
+        k.textContent = bild;
+        offen.push([k, bild]);
+        if (offen.length < 2) return;
+        const zwei = offen;
+        offen = [];
+        if (++zuege > a.paare * 3) daneben();
+        if (zwei[0][1] === zwei[1][1]) {
+          zwei.forEach(([x]) => x.classList.add("gefunden"));
+          if (++paare === a.paare) geschafft("Du hast alle Paare gefunden!"); else speak("Ein Paar!");
+          return;
+        }
+        warten = true;
+        spaeter(() => { zwei.forEach(([x]) => { x.classList.remove("offen"); x.textContent = ""; }); warten = false; }, 1300);
+      } });
+      return k;
+    });
+    return { el: h("div", { class: `memory ${a.paare > 3 ? "viele" : ""}` }, karten) };
+  };
+
+  // --- Bilder zu den Rechenaufgaben ---
 
   /** Bild zur Rechenaufgabe. Dinge lassen sich antippen und zählen dabei laut mit. */
   const rechenSzene = (a) => {

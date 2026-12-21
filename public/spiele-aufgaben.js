@@ -1,7 +1,8 @@
 // Aufgaben der Lernspiele (reine Logik ohne Oberfläche, getestet in tests/js/spiele.test.mjs).
 import { ANLAUT } from "./buchstaben.js";
 
-export const ZAHLWORT = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"];
+export const ZAHLWORT = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
+  "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn", "zwanzig"];
 export const MAX_LEVEL = 2;
 
 // [Bild, Einzahl, Mehrzahl, Geschlecht]
@@ -12,12 +13,12 @@ const DINGE = [
 const EIN = { m: "ein", f: "eine", n: "ein" };
 const EINER = { m: "Einer", f: "Eine", n: "Eins" };
 
-const gross = (s) => s[0].toUpperCase() + s.slice(1);
+export const gross = (s) => s[0].toUpperCase() + s.slice(1);
 /** „ein Apfel“, „drei Äpfel“ */
 export const menge = (n, [, eins, viele, g]) => (n === 1 ? `${EIN[g]} ${eins}` : `${ZAHLWORT[n]} ${viele}`);
 
-const zufall = (rnd, lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
-const waehle = (rnd, list) => list[zufall(rnd, 0, list.length - 1)];
+export const zufall = (rnd, lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+export const waehle = (rnd, list) => list[zufall(rnd, 0, list.length - 1)];
 export function mische(list, rnd = Math.random) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) { const j = zufall(rnd, 0, i); [a[i], a[j]] = [a[j], a[i]]; }
@@ -25,8 +26,8 @@ export function mische(list, rnd = Math.random) {
 }
 
 /** Drei verschiedene Antworten in der Nähe der richtigen, der Größe nach. */
-export function antworten(richtig, rnd = Math.random) {
-  const nah = [-2, -1, 1, 2].map((d) => richtig + d).filter((n) => n >= 0 && n <= 12);
+export function antworten(richtig, rnd = Math.random, max = 12) {
+  const nah = [-2, -1, 1, 2].map((d) => richtig + d).filter((n) => n >= 0 && n <= max);
   return [richtig, ...mische(nah, rnd).slice(0, 2)].sort((a, b) => a - b);
 }
 
@@ -84,10 +85,10 @@ export function buchstabenaufgabe(level = 1, rnd = Math.random) {
     frage: art === "hoeren" ? `Finde das ${richtig}. ${richtig} wie ${wort}.` : `${wort}. Mit welchem Buchstaben fängt ${wort} an?` };
 }
 
-/** Wird von selbst schwerer (5-mal hintereinander gleich richtig) und wieder leichter (3-mal daneben). */
-export function naechsterStand({ level = 1, serie = 0 } = {}, gleichRichtig) {
+/** Wird von selbst schwerer (ziel-mal hintereinander gleich richtig) und wieder leichter (3-mal daneben). */
+export function naechsterStand({ level = 1, serie = 0 } = {}, gleichRichtig, ziel = 5) {
   const s = gleichRichtig ? Math.max(serie, 0) + 1 : Math.min(serie, 0) - 1;
-  if (s >= 5) return { level: Math.min(level + 1, MAX_LEVEL), serie: 0 };
+  if (s >= ziel) return { level: Math.min(level + 1, MAX_LEVEL), serie: 0 };
   if (s <= -3) return { level: Math.max(level - 1, 1), serie: 0 };
   return { level, serie: s };
 }
