@@ -479,6 +479,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .widget-steps { padding-left: 1.2rem; margin: 8px 0; }
 .widget-steps li { margin-bottom: 4px; }
 .widget-pair { display: grid; gap: 8px; justify-items: start; }
+.widget-pair a.btn { text-decoration: none; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .voice-list { display: grid; gap: 6px; margin: 8px 0 12px; }
 .voice-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }

@@ -29,5 +29,5 @@ in GitHub unter *Settings ▸ Secrets and variables ▸ Actions* zwei Geheimniss
 
 ## Bauen
 
-`android-widget/` ist ein reines Gradle-Projekt (Java, ohne AndroidX), mindestens Android 8.
+`android-widget/` ist ein reines Gradle-Projekt (Java, ohne AndroidX), mindestens Android 10.
 Lokal: `gradle -p android-widget assembleRelease` mit installiertem Android-SDK.
