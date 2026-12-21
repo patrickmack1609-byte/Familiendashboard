@@ -42,6 +42,8 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Was wir gern kochen** (aus der Thermomix-/Cookidoo-Historie, nur Hauptgerichte): Lieblingsgerichte mit Foto
   vorne beim Essenswunsch der Kinder und Vorschläge im Essensplan (lange nicht gekocht, passt zur Jahreszeit,
   neu ausprobieren). Einzelheiten und Import: [docs/essens-vorschlaege.md](docs/essens-vorschlaege.md).
+- **KiTa-Speiseplan** (Eltern-App und Küche): Wochenansicht zum Blättern, was jedes Kind mittags in der KiTa isst; steht auch
+  im Essensplan bei jedem Tag. Neue Pläne der Caterer holt die App selbst: [docs/kita-speiseplan.md](docs/kita-speiseplan.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Arbeitstermine aus Outlook**: Einzelnen Termin in Outlook „Als iCalendar weiterleiten“ an das Termin-Postfach der
   Familie; die App übernimmt nur Titel (= Betreff) und Zeit in den Familienkalender (💼, mit Person), löscht die Mail und
@@ -144,6 +146,10 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | POST | `/meals` | Eltern, Küche | Essen eintragen (`day`, `slot` mittag/abend, `title`, `image`, `note`) |
 | PATCH/DELETE | `/meals/{id}` | Eltern, Küche | Essen ändern bzw. löschen |
 | GET | `/recipes/suggestions?from=JJJJ-MM-TT` | Eltern, Küche | Vorschläge für den Essensplan aus dem, was wir gern kochen |
+| GET | `/kita?from=JJJJ-MM-TT&days=7` | Eltern, Küche | KiTa-Speiseplan je Kind und Tag, dazu PDFs, die noch gelesen werden müssen |
+| POST | `/kita/check` | Eltern, Küche | sofort nach neuen Speiseplänen schauen |
+| GET, POST | `/kita/files/{id}`, `/kita/files/{id}/plan` | Eltern, Küche | PDF abholen, gelesene Tage speichern |
+| PUT | `/kita/children/{id}` | Eltern | Link zum Speiseplan eines Kindes |
 | GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
 | POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
 | PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |

@@ -1179,3 +1179,26 @@ progress { accent-color: var(--accent); }
   .statement-line:first-child .statement-title { flex-basis: 100%; order: 3; }
   .statement-kind { display: none; }
 }
+
+/* KiTa-Speiseplan */
+.kita-week { display: grid; gap: 10px; margin: 10px 0; }
+@media (min-width: 900px) { .kita-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.kitchen .kita-week { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; font-size: .88rem; }
+.kitchen .kita-week .meal-day { padding: 8px 10px; }
+.kitchen .kita-dishes { hyphens: auto; }
+.kita-week .meal-day { align-content: start; }
+.kita-meal { display: grid; gap: 4px; padding: 6px 0; min-width: 0; }
+.kita-meal + .kita-meal { border-top: 1px solid var(--line); }
+.kita-who { display: flex; gap: 8px; align-items: center; color: var(--quiet); font-size: .9rem; }
+.kita-dishes { overflow-wrap: anywhere; line-height: 1.35; }
+.kita-dishes .main { font-weight: 600; }
+.kita-note { font-style: italic; }
+.kita-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kita-url { margin-top: 12px; }
+.kita-url input { flex: 1 1 0; min-width: 0; }
+.kita-lines { display: grid; gap: 2px; font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+.kita-line-who { color: var(--quiet); }
+.kita-lines.compact { font-size: .72rem; padding: 0 6px; }
+.kita-lines.compact .kita-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.kita-lines.compact .kita-line-who { font-weight: 600; }
+.k-meal-grid.with-kita .k-day { grid-template-rows: auto auto 1fr; }

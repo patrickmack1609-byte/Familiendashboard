@@ -2,6 +2,7 @@
 // Angenommene Essenswünsche der Kinder landen hier (mit „Wunsch von …“).
 
 import { h, api, speak, dateDe, isoDate, WEEKDAY_NAMES, screenKeyboard, confirmButton, dishPic } from "./ui.js";
+import { loadKita, kitaLines } from "./kita.js";
 
 /** Gerichte als Bildkacheln: für Kinder-Wünsche und als Schnellauswahl beim Eintragen. */
 export const MEAL_CHOICES = [
@@ -36,7 +37,7 @@ export function mealImage(title) {
  */
 export async function mealPlanView(root, { week = new Date(), kitchen = false, onChange } = {}) {
   const monday = mealMonday(week);
-  const plan = await api(`/meals?from=${isoDate(monday)}&days=7`);
+  const [plan, kita] = await Promise.all([api(`/meals?from=${isoDate(monday)}&days=7`), loadKita(isoDate(monday), 7)]);
   const redraw = (w = monday) => { root.replaceChildren(); return mealPlanView(root, { week: w, kitchen, onChange }); };
   const changed = async () => { onChange?.(); await redraw(); };
   const thisWeek = isoDate(monday) === isoDate(mealMonday(new Date()));
@@ -47,6 +48,7 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
     const meals = plan.meals.filter((m) => m.day === key);
     return h("section", { class: `meal-day ${key === plan.today ? "today" : ""} ${key < plan.today ? "past" : ""}` },
       h("div", { class: "meal-dayhead" }, h("strong", {}, WEEKDAY_NAMES[d.getDay()]), h("span", { class: "quiet" }, dateDe(d))),
+      kitaLines(kita, key),
       SLOTS.map(([slot, icon, label]) => {
         const box = h("div", { class: "meal-add-box", hidden: true });
         return h("div", { class: "meal-slot" },
@@ -68,7 +70,7 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
       h("strong", {}, `${dateDe(monday)} – ${dateDe(mealAddDays(monday, 6))}`),
       h("button", { class: "btn secondary small", "aria-label": "Nächste Woche", onclick: () => redraw(mealAddDays(monday, 7)) }, "›"),
       thisWeek ? null : h("button", { class: "btn secondary small", onclick: () => redraw(new Date()) }, "Heute")),
-    suggestionBar(ideas, monday, { kitchen, onChange: changed }),
+    suggestionBar(ideas, monday, { kitchen, onChange: changed }) ?? "",
     h("div", { class: "meal-week" }, Array.from({ length: 7 }, (_, i) => dayCard(i))));
 }
 
@@ -199,11 +201,12 @@ export async function kidMeals() {
  * Küche: Essensplan als Woche, sieben Spalten wie der Kalender, je Tag Mittag und Abend.
  * onSlot(day, slot) zum Eintragen, onMeal(meal) zum Ändern.
  */
-export function kitchenMealGrid(days, meals, today, { onSlot, onMeal, weekdays }) {
-  return h("div", { class: "k-grid k-meal-grid" }, days.map((d, i) => {
+export function kitchenMealGrid(days, meals, today, { onSlot, onMeal, weekdays, kita = null }) {
+  return h("div", { class: `k-grid k-meal-grid ${kita?.days.length ? "with-kita" : ""}` }, days.map((d, i) => {
     const key = isoDate(d);
     return h("section", { class: `k-day ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
       h("div", { class: "k-dayhead" }, h("span", {}, weekdays[i]), h("strong", {}, d.getDate())),
+      kitaLines(kita, key, { compact: true }) ?? h("div"),
       h("div", { class: "k-meal-slots" }, SLOTS.map(([slot, icon, label]) => {
         const list = meals.filter((m) => m.day === key && m.slot === slot);
         return h("div", { class: "k-meal-slot" },

@@ -33,6 +33,8 @@ final class App
     public ?\Closure $payslipInboxFactory = null;
     /** @var callable|null Termin-Postfach öffnen (Tests ersetzen es) */
     private $mailboxFactory = null;
+    /** @var \Closure|null Speisepläne laden (Tests ersetzen es) */
+    public ?\Closure $kitaHttp = null;
 
     public function __construct(
         public readonly Config $config,
@@ -247,6 +249,15 @@ final class App
                 $m->delete((int) $a['id']);
                 return ['deleted' => (int) $a['id']];
             })],
+            // KiTa-Speiseplan
+            ['GET', '#^/kita$#', fn () => $this->kitaPlan($r, $auth)],
+            ['POST', '#^/kita/check$#', fn () => $this->withKita($auth, function (Kita $k) {
+                $k->refresh(true);
+                return ['children' => $k->sources()];
+            })],
+            ['PUT', '#^/kita/children/(?<id>\d+)$#', fn (array $a) => $this->saveKitaUrl($r, $auth, (int) $a['id'])],
+            ['GET', '#^/kita/files/(?<id>\d+)$#', fn (array $a) => $this->kitaFile($auth, (int) $a['id'])],
+            ['POST', '#^/kita/files/(?<id>\d+)/plan$#', fn (array $a) => $this->withKita($auth, fn (Kita $k) => ['days' => $k->savePlan((int) $a['id'], $r->json())])],
             // Wünsche der Kinder
             ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
             ['POST', '#^/wishes$#', fn () => $this->addWish($r, $auth)],
@@ -921,6 +932,7 @@ final class App
      */
     public function backgroundTasks(): void
     {
+        $this->kita()->refresh();   // höchstens alle paar Stunden, sonst sofort fertig
         $cfg = $this->config->appointmentMailbox;
         if (($cfg['benutzer'] ?? '') === '') {
             return;
@@ -1012,6 +1024,53 @@ final class App
     {
         $auth->requireListAccess();
         return Response::json($action($this->meals()));
+    }
+
+    // --- KiTa-Speiseplan (Eltern und Küche) -------------------------------------------------
+
+    private function kita(): Kita
+    {
+        return new Kita($this->pdo, dirname($this->config->dbPath) . '/speiseplan', $this->tz, ($this->clock)(), $this->kitaHttp);
+    }
+
+    private function withKita(Auth $auth, callable $action): Response
+    {
+        $auth->requireListAccess();
+        return Response::json($action($this->kita()));
+    }
+
+    private function kitaPlan(Request $r, Auth $auth): Response
+    {
+        $q = $r->query;
+        foreach (['days', 'parser'] as $key) {
+            if (isset($q[$key]) && (!is_string($q[$key]) || !preg_match('/^\d{1,3}$/', $q[$key]))) {
+                throw new HttpError(400, "$key muss eine Zahl sein");
+            }
+        }
+        return $this->withKita($auth, function (Kita $k) use ($q) {
+            $k->refresh();
+            return $k->range(is_string($q['from'] ?? null) ? $q['from'] : null, (int) ($q['days'] ?? 7), (int) ($q['parser'] ?? 0));
+        });
+    }
+
+    private function saveKitaUrl(Request $r, Auth $auth, int $profileId): Response
+    {
+        $auth->requireParent();
+        $url = $r->json()['url'] ?? '';
+        $kita = $this->kita();
+        $kita->setUrl($profileId, is_string($url) ? $url : '');
+        $kita->refresh();
+        return Response::json(['children' => $kita->sources()]);
+    }
+
+    private function kitaFile(Auth $auth, int $id): Response
+    {
+        $auth->requireListAccess();
+        $response = new Response(200, $this->kita()->file($id));
+        $response->headers['Content-Type'] = 'application/pdf';
+        $response->headers['Content-Disposition'] = 'inline; filename="Speiseplan.pdf"';
+        $response->headers['Cache-Control'] = 'private, max-age=604800';
+        return $response;
     }
 
     private function wishes(): Wishes
