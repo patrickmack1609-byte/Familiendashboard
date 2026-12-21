@@ -62,9 +62,12 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
 - **Kreditkarte und Dispo ausgeglichen**: Haken „<Monat> ausgeglichen“ direkt auf der Karte (oder unter „Rückzahlung
   eintragen“ für frühere Monate). Die Restschuld springt sofort auf 0 € (laufender Monat: ab heute, frühere Monate: am
   Monatsende). Gezahlt gilt Restschuld + Zinsen seit der letzten Rate; das steht im Monat als Schuldentilgung in den
-  Fixkosten und zählt in allen Grafiken und Analysen. Haken weg = alter Stand. Wird Karte/Dispo danach wieder genutzt,
-  unter „Bearbeiten“ einen neuen Stand eintragen; ab dem Tag zählt die Schuld wieder
-  (`PUT /api/planning/loans/{id}/settled/JJJJ-MM` mit `{"settled": true|false}`).
+  Fixkosten und zählt in allen Grafiken und Analysen. Haken weg = alter Stand. Eine eingetragene Rückzahlung, die
+  mindestens die Restschuld deckt, gleicht ebenfalls aus (keine Cent-Reste aus Tageszinsen). Rückzahlungen im laufenden
+  Monat zählen ab dem Tag des Eintrags. Wieder im Minus: Knopf „Neuer Stand“ (Betrag + Tag), ab dem Tag zählt die
+  Schuld wieder (`PUT /api/planning/loans/{id}/settled/JJJJ-MM` mit `{"settled": true|false}`,
+  `POST /api/planning/loans/{id}/balance` mit `{"balance_cents", "date"}`).
+- Nach einem Update holt der Browser App-Dateien immer frisch (`.htaccess`: `Cache-Control: no-cache` für html/js/css).
 
 ## Eigene Werte einlesen
 

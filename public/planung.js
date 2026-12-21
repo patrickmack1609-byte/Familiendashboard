@@ -1003,6 +1003,25 @@ function paymentBox({ data, redraw }, l) {
       .map(([m, d]) => `${monthLabel(m)} (${de(d)}, ${fullEuro(l.settled_cents?.[m] ?? 0)})`).join(" · ")) : null);
 }
 
+/** Neuer Stand laut Konto bei Karte/Dispo (z. B. nach dem Ausgleich wieder ins Minus): ab dem Tag zählt diese Restschuld. */
+function balanceBox({ data, redraw }, l) {
+  const amount = euroInput(null, "Restschuld laut Konto");
+  const day = dateIn(data.today, "Stand am");
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form loan-pay", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(amount.value);
+    if (Number.isNaN(cents) || cents == null) return fail(msg, "Bitte den Betrag prüfen.");
+    if (day.value === "ungültig") return fail(msg, "Bitte das Datum prüfen.");
+    try {
+      await api(`/planning/loans/${l.id}/balance`, { method: "POST", body: { balance_cents: cents, date: day.value || data.today } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Restschuld laut Konto", amount, "€, so viel ist gerade im Minus"), field("Stand am", day), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Stand speichern")));
+}
+
 function loanCard(ctx, l) {
   const { names, data } = ctx;
   const edit = h("div", { hidden: true });
@@ -1016,7 +1035,10 @@ function loanCard(ctx, l) {
   const thisMonth = l.payments?.[ym];
   const settledNow = l.settled?.[ym];
   const settledOn = Object.values(l.settled ?? {}).sort().at(-1);
-  const isSettled = revolving && settledOn && l.today_balance_cents <= 0;
+  // ausgeglichen: per Haken oder weil die Rückzahlung die ganze Restschuld gedeckt hat
+  const lastPaid = Object.keys(l.payments ?? {}).filter((m) => m <= ym).sort().at(-1);
+  const isSettled = revolving && l.today_balance_cents <= 0 && (settledOn || lastPaid);
+  const settledLabel = settledOn ? `am ${de(settledOn)}` : lastPaid ? `im ${monthLabel(lastPaid)}` : "";
   const settleBox = h("input", { type: "checkbox", checked: !!settledNow });
   const settleMsg = errorBox();
   settleBox.addEventListener("change", async () => {
@@ -1051,20 +1073,29 @@ function loanCard(ctx, l) {
       ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
     revolving ? h("label", { class: "check settle" }, settleBox, `${MONTHS[Number(ym.slice(5)) - 1]} ausgeglichen`) : null,
     revolving ? settleMsg : null,
-    isSettled ? h("div", { class: "meta" }, `Ausgeglichen am ${de(settledOn)}: keine Schuld mehr. Wird ${kind === "dispo" ? "der Dispo" : "die Karte"} wieder genutzt, unter „Bearbeiten“ den neuen Stand eintragen.`)
+    isSettled ? h("div", { class: "meta" }, `Ausgeglichen ${settledLabel}: keine Schuld mehr. Wieder ${kind === "dispo" ? "im Dispo" : "mit der Karte im Minus"}? Unter „Neuer Stand“ den Betrag eintragen.`)
     : h("div", { class: "meta" }, l.never_ends
       ? (revolving ? "Mit dem Richtwert wird die Schuld nicht kleiner: Rückzahlungen je Monat eintragen." : "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig.")
       : `${revolving ? "Mit dem Richtwert getilgt" : "Schuldenfrei"} ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
-    h("div", { class: "meta" }, revolving ? `Stand ${fullEuro(l.principal_cents)} am ${de(l.start_date)}` : `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
+    h("div", { class: "meta" }, revolving ? (() => {
+        const st = (l.rate_changes ?? []).filter((c) => c.balance_cents != null && c.date <= data.today && c.date >= l.start_date).at(-1);
+        return st ? `Stand ${fullEuro(st.balance_cents)} am ${de(st.date)}` : `Stand ${fullEuro(l.principal_cents)} am ${de(l.start_date)}`;
+      })() : `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
       (l.rate_changes ?? []).length || l.known_balance_cents != null ? ` · ${(l.rate_changes ?? []).length + (l.known_balance_cents != null ? 1 : 0)} Stand/Zinsänderung(en)` : "",
       l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : "",
       l.capitalize ? ` · Zinsen bis zur ersten Rate zugeschlagen${l.grace_interest_cents ? ` (${fullEuro(l.grace_interest_cents)})` : ""}` : ""),
     l.note ? h("div", { class: "meta" }, l.note) : null,
     h("div", { class: "actions left" },
       revolving ? h("button", { type: "button", class: "btn small", onclick: () => {
-        pay.hidden = !pay.hidden; edit.hidden = true;
-        if (!pay.hidden) pay.replaceChildren(paymentBox(ctx, l));
+        const show = pay.hidden || pay.dataset.box !== "pay";
+        pay.hidden = !show; edit.hidden = true; pay.dataset.box = "pay";
+        if (show) pay.replaceChildren(paymentBox(ctx, l));
       } }, "Rückzahlung eintragen") : null,
+      revolving ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
+        const show = pay.hidden || pay.dataset.box !== "stand";
+        pay.hidden = !show; edit.hidden = true; pay.dataset.box = "stand";
+        if (show) pay.replaceChildren(balanceBox(ctx, l));
+      } }, "Neuer Stand") : null,
       h("button", { type: "button", class: "btn secondary small", onclick: () => {
         edit.hidden = !edit.hidden; pay.hidden = true;
         if (!edit.hidden) edit.replaceChildren(loanForm(ctx, l, () => { edit.hidden = true; }));

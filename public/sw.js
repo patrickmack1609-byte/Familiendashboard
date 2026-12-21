@@ -1,5 +1,5 @@
 // Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v57";
+const CACHE = "familiendashboard-v58";
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/homeoffice.js", "/voice.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/statement.js", "/kontoauszug.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })   // nie die alte Fassung aus dem Browser-Cache nach einem Update
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
