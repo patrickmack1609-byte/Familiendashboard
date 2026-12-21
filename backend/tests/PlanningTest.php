@@ -457,13 +457,23 @@ function test_revolving_settled_jumps_to_zero(): void
     same(0, $s['today_balance_cents']);
     same(150000 + $interest, $s['settled_cents']['2026-12']);
     same(150000 + $interest, plan_month($c, '2026-12')['categories']['Schuldentilgung']);
+    $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => false]);
+    // Rückzahlung = angezeigte Restschuld von gestern (ohne die Zinsen seitdem): trotzdem 0, keine Cent-Reste
+    $p = $c->put('/api/planning/loans/' . $d['id'] . '/payments/2026-12', ['cents' => 150000 + $interest - 41])->data();
+    same([0, 0], [$p['today_balance_cents'], $p['today_with_interest_cents']], 'ganze Restschuld zurück = ausgeglichen');
+    // wieder in den Dispo gerutscht: neuer Stand heute, zählt nach der Rückzahlung von heute
+    $n = $c->post('/api/planning/loans/' . $d['id'] . '/balance', ['balance_cents' => 30000]);
+    same(200, $n->status, $n->body);
+    same(30000, $n->data()['today_balance_cents'], 'neuer Stand zählt');
+    same(30000, $c->get('/api/planning?year=2026')->data()['outlook'][0]['debt_cents']);
+    same(400, $c->post('/api/planning/loans/' . $d['id'] . '/balance', ['balance_cents' => -5])->status);
     $c->put('/api/planning/loans/' . $d['id'] . '/payments/2026-12', ['cents' => null]);
     // Zukunft geht nicht, Kredit geht nicht
     same(400, $c->put('/api/planning/loans/' . $d['id'] . '/settled/2027-01', ['settled' => true])->status);
     $k = $c->post('/api/planning/loans', ['name' => 'K', 'principal_cents' => 100000, 'rate_percent' => 3, 'start_date' => '2026-01-01', 'payment_cents' => 10000])->data();
     same(400, $c->put('/api/planning/loans/' . $k['id'] . '/settled/2026-12', ['settled' => true])->status);
     // Haken wieder weg: alte Restschuld
-    same(150000, $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => false])->data()['today_balance_cents']);
+    same(30000, $c->put('/api/planning/loans/' . $d['id'] . '/settled/2026-12', ['settled' => false])->data()['today_balance_cents'], 'neuer Stand bleibt');
     // Karte: im November ausgeglichen (Monatsende), im Dezember wieder genutzt (neuer Stand laut Bank) → zählt ab da wieder
     $card = $c->post('/api/planning/loans', ['name' => 'Karte', 'kind' => 'karte', 'principal_cents' => 60000, 'rate_percent' => 0,
         'start_date' => '2026-10-15', 'first_payment' => '2026-11-01', 'payment_cents' => 10000,

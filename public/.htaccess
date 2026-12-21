@@ -33,6 +33,11 @@ RewriteRule (^|/)\. - [F]
     <Files "sw.js">
         Header set Cache-Control "no-cache"
     </Files>
+    # App-Dateien immer beim Server nachfragen (kurze Prüfung per ETag), sonst zeigt der Browser
+    # nach einem Update teils noch stundenlang die alte Fassung.
+    <FilesMatch "\.(html|js|css|webmanifest)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
     # Texterkennung: große, unveränderliche Dateien (neue Version = neuer Ordnername nötig)
     <If "%{REQUEST_URI} =~ m#^/vendor/#">
         Header set Cache-Control "public, max-age=2592000"

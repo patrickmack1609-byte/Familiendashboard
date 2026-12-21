@@ -713,6 +713,8 @@ final class Planning
         // frühere Monate am Tag der Rate (ohne Rate in dem Monat: am Monatsende)
         $nowYm = $this->today->format('Y-m');
         $paidEarly = [];
+        $paidOn = json_decode((string) ($l['paid_on'] ?? '{}'), true) ?: [];   // Tag, an dem die Rückzahlung eingetragen wurde
+        unset($l['paid_on']);
         if ($revolving) {
             $first = new DateTimeImmutable($l['first_payment']);
             foreach ($l['payments'] as $ym => $cents) {
@@ -722,7 +724,9 @@ final class Planning
                 }
                 $monthEnd = (new DateTimeImmutable($ym . '-01'))->format('Y-m-t');
                 $offset = ((int) substr($ym, 0, 4) - (int) $first->format('Y')) * 12 + (int) substr($ym, 5) - (int) $first->format('n');
-                $d = $ym === $nowYm ? $this->today->format('Y-m-d') : ($offset >= 0 ? $this->monthDay($first, (int) $first->format('d'), $offset) : $monthEnd);
+                $d = $paidOn[$ym] ?? null;
+                $d = $d !== null && substr($d, 0, 7) === $ym ? $d : null;
+                $d ??= $ym === $nowYm ? $this->today->format('Y-m-d') : ($offset >= 0 ? $this->monthDay($first, (int) $first->format('d'), $offset) : $monthEnd);
                 $d = max($d, $l['start_date']);
                 if (substr($d, 0, 7) !== $ym) {
                     continue;   // Monat liegt vor dem Stand
@@ -734,7 +738,8 @@ final class Planning
         foreach ($l['settled'] as $d) {
             $events[] = ['date' => $d, 'rate_percent' => null, 'balance_cents' => null, 'settle' => true];
         }
-        $order = fn ($e) => isset($e['settle']) ? 2 : (isset($e['pay']) ? 1 : 0);
+        // gleicher Tag: erst Rückzahlung, dann Ausgleich, dann ein neuer Stand (z. B. wieder in den Dispo gerutscht)
+        $order = fn ($e) => isset($e['pay']) ? 0 : (isset($e['settle']) ? 1 : 2);
         usort($events, fn ($a, $b) => strcmp($a['date'], $b['date']) ?: $order($a) - $order($b));
         $rate = $l['rate_percent'] / 100;
         $extras = [];
@@ -803,6 +808,11 @@ final class Planning
                     $from = !$l['capitalize'] && $last['date'] < $graceEnd ? $graceEnd : $last['date'];
                     $interest = $balance > 0 ? (int) round($balance * $rate * max(0, self::days($from, $cp['date'])) / 365) : 0;
                     $pay = min($cp['pay'], $balance + $interest);
+                    if ($balance > 0 && $cp['pay'] >= $balance) {
+                        // mindestens die Restschuld zurückgezahlt: ausgeglichen, die paar Cent Zinsen seitdem sind damit erledigt
+                        $interest = min($interest, $cp['pay'] - $balance);
+                        $pay = $balance + $interest;
+                    }
                     $principal = $pay - $interest;
                     $ym = substr($cp['date'], 0, 7);
                     $monthPaid[$ym] = ($monthPaid[$ym] ?? 0) + $pay;
@@ -856,7 +866,7 @@ final class Planning
                 if ($cp['balance_cents'] !== null) {
                     $balance = $cp['balance_cents'];
                     $points[] = ['date' => $cp['date'], 'balance_cents' => $balance, 'interest_cents' => $interestPaid, 'principal_cents' => $paid];
-                    if ($cp['date'] <= $todayStr && $cp['date'] > $lastBeforeToday['date']) {
+                    if ($cp['date'] <= $todayStr && $cp['date'] >= $lastBeforeToday['date']) {
                         $lastBeforeToday = ['date' => $cp['date'], 'balance' => $balance];
                     }
                     // Stand vor der ersten Rate: die Zinsen bis dahin kommen (wenn angehakt) noch dazu
@@ -1466,12 +1476,39 @@ final class Planning
         return $this->loan($id);
     }
 
+    /** Neuer Stand laut Konto (z. B. nach dem Ausgleich wieder im Dispo): ab dem Tag zählt diese Restschuld. */
+    public function saveLoanBalance(int $id, array $b): array
+    {
+        $stmt = $this->pdo->prepare('SELECT rate_changes FROM loans WHERE id = ?');
+        $stmt->execute([$id]);
+        $raw = $stmt->fetchColumn();
+        if ($raw === false) {
+            throw new HttpError(404, 'Kredit nicht gefunden');
+        }
+        $date = $this->date($b['date'] ?? null) ?? $this->today->format('Y-m-d');
+        $cents = filter_var($b['balance_cents'] ?? null, FILTER_VALIDATE_INT);
+        if ($cents === false || $cents === null || $cents < 0) {
+            throw new HttpError(400, 'Betrag ungültig');
+        }
+        $changes = [];
+        foreach (json_decode((string) $raw, true) ?: [] as $c) {
+            $changes[(string) $c['date']] = $c;
+        }
+        $changes[$date] = ['date' => $date, 'rate_percent' => $changes[$date]['rate_percent'] ?? null, 'balance_cents' => $cents];
+        ksort($changes);
+        $this->pdo->prepare('UPDATE loans SET rate_changes = ? WHERE id = ?')->execute([json_encode(array_values($changes)), $id]);
+        unset($this->loanCache[$id]);
+        return $this->loan($id);
+    }
+
     /** Rückzahlung eines Monats (JJJJ-MM) eintragen; null/leer entfernt sie wieder (dann gilt die Monatsrate). */
     public function saveLoanPayment(int $id, string $ym, mixed $cents): array
     {
-        $row = $this->pdo->prepare('SELECT payments FROM loans WHERE id = ?');
+        $row = $this->pdo->prepare('SELECT payments, paid_on FROM loans WHERE id = ?');
         $row->execute([$id]);
-        $raw = $row->fetchColumn();
+        $found = $row->fetch();
+        $raw = $found ? $found['payments'] : false;
+        $paidOn = $found ? (json_decode((string) ($found['paid_on'] ?? '{}'), true) ?: []) : [];
         if ($raw === false) {
             throw new HttpError(404, 'Kredit nicht gefunden');
         }
@@ -1481,14 +1518,21 @@ final class Planning
         $payments = json_decode((string) ($raw ?? '{}'), true) ?: [];
         $c = filter_var($cents, FILTER_VALIDATE_INT);
         if ($cents === null || $cents === '' ) {
-            unset($payments[$ym]);
+            unset($payments[$ym], $paidOn[$ym]);
         } elseif ($c === false || $c < 0) {
             throw new HttpError(400, 'Betrag ungültig');
         } else {
             $payments[$ym] = $c;
+            // laufender Monat: zählt ab dem Tag des Eintrags (ein späterer neuer Stand kommt danach)
+            if ($ym === $this->today->format('Y-m')) {
+                $paidOn[$ym] = $this->today->format('Y-m-d');
+            } else {
+                unset($paidOn[$ym]);
+            }
         }
         ksort($payments);
-        $this->pdo->prepare('UPDATE loans SET payments = ? WHERE id = ?')->execute([json_encode($payments ?: new \stdClass()), $id]);
+        $this->pdo->prepare('UPDATE loans SET payments = ?, paid_on = ? WHERE id = ?')
+            ->execute([json_encode($payments ?: new \stdClass()), json_encode($paidOn ?: new \stdClass()), $id]);
         unset($this->loanCache[$id]);
         return $this->loan($id);
     }

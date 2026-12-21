@@ -241,7 +241,8 @@ final class Db
             limit_cents           INTEGER,                    -- Kreditrahmen (Karte/Dispo, optional)
             rate_changes          TEXT NOT NULL DEFAULT '[]', -- Zinsänderungen/Stände laut Bank JSON [{date, rate_percent, balance_cents}]
             payments              TEXT NOT NULL DEFAULT '{}', -- eingetragene Rückzahlungen je Monat JSON {JJJJ-MM: cents}
-            settled               TEXT NOT NULL DEFAULT '{}'  -- Karte/Dispo ausgeglichen JSON {JJJJ-MM: JJJJ-MM-TT}
+            settled               TEXT NOT NULL DEFAULT '{}', -- Karte/Dispo ausgeglichen JSON {JJJJ-MM: JJJJ-MM-TT}
+            paid_on               TEXT NOT NULL DEFAULT '{}'  -- Tag des Eintrags einer Rückzahlung im laufenden Monat JSON {JJJJ-MM: JJJJ-MM-TT}
         );
 
         -- Verdienstnachweise der Eltern als PDF (Dateien in data/verdienstnachweise/), nicht automatisch gelöscht
@@ -535,7 +536,7 @@ final class Db
         if (in_array('loans', $tables, true)) {
             $have = array_column($pdo->query('PRAGMA table_info(loans)')->fetchAll(), 'name');
             foreach (['kind' => "TEXT NOT NULL DEFAULT 'kredit'", 'limit_cents' => 'INTEGER', 'rate_changes' => "TEXT NOT NULL DEFAULT '[]'",
-                'payments' => "TEXT NOT NULL DEFAULT '{}'", 'settled' => "TEXT NOT NULL DEFAULT '{}'"] as $col => $type) {
+                'payments' => "TEXT NOT NULL DEFAULT '{}'", 'settled' => "TEXT NOT NULL DEFAULT '{}'", 'paid_on' => "TEXT NOT NULL DEFAULT '{}'"] as $col => $type) {
                 if (!in_array($col, $have, true)) {
                     $pdo->exec("ALTER TABLE loans ADD COLUMN {$col} {$type}");
                 }
