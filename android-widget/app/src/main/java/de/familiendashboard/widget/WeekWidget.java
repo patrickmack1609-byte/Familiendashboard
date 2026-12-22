@@ -56,10 +56,15 @@ public class WeekWidget extends AppWidgetProvider {
             } catch (Exception ignored) {
                 // Meldung steht in Store.error, das Widget zeigt sie klein im Kopf
             } finally {
-                render(app);
-                scheduleMidnight(app);
-                if (result != null) {
-                    result.finish();
+                try {
+                    render(app);
+                    scheduleMidnight(app);
+                } catch (RuntimeException e) {
+                    android.util.Log.e("FamilienWidget", "Zeichnen fehlgeschlagen", e);
+                } finally {
+                    if (result != null) {
+                        result.finish();
+                    }
                 }
             }
         }).start();
@@ -68,10 +73,15 @@ public class WeekWidget extends AppWidgetProvider {
     static void render(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, WeekWidget.class));
-        for (int id : ids) {
-            manager.updateAppWidget(id, views(context, id));
+        try {
+            for (int id : ids) {
+                manager.updateAppWidget(id, views(context, id));
+            }
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.list);
+        } catch (RuntimeException e) {
+            // Nie die ganze App abstürzen lassen: dann bliebe das Widget für immer auf „Wird geladen …“
+            android.util.Log.e("FamilienWidget", "Widget zeichnen fehlgeschlagen", e);
         }
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.list);
     }
 
     private static RemoteViews views(Context context, int id) {
@@ -94,7 +104,7 @@ public class WeekWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.empty, open);
         v.setOnClickPendingIntent(R.id.title, open);
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 2,
-                new Intent(Intent.ACTION_VIEW, calendarUri(context)),
+                new Intent(context, OpenCalendarActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
         v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 3,
                 new Intent(context, WeekWidget.class).setAction(ACTION_REFRESH),
