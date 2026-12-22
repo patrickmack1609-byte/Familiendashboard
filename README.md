@@ -34,6 +34,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
   direkt in der App (Hochladen geht auch). Das Foto kommt ins **Belege-Familiendashboard**: auf dem Server in
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
+  Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver ([docs/backup-pi.md](docs/backup-pi.md#nach-2-jahren-nur-noch-auf-dem-homeserver)).
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
   Haken oder Datum, wird er umsortiert.
 - **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in

@@ -10,7 +10,7 @@ Strato (App)  <── holt nachts ab ──  Raspberry Pi 2 + SSD  ── versch
 - Er holt sie über die App (`/api/admin/backup`) statt per SFTP. Die App erstellt dabei eine
   in sich stimmige Kopie der Datenbank, auch wenn gerade jemand etwas einträgt.
   Außerdem liegt auf dem Pi so nur ein Backup-Schlüssel, nicht das Strato-Passwort.
-  Der Schlüssel erlaubt nur das Abholen des Backups, sonst nichts.
+  Der Schlüssel erlaubt nur das Abholen des Backups und das Auslagern von Dateien, die älter als 2 Jahre sind.
 - Jede Nacht entsteht auf der SSD eine **Version**: ein vollständiger Stand mit Datenbank und
   Belege-Familiendashboard in `versionen/JJJJ-MM-TT/`. `aktuell` zeigt immer auf den neuesten Stand.
 - Aufbewahrt werden die **letzten 30 Tagesstände** und **je Monat der erste Stand für 12 Monate**.
@@ -22,7 +22,7 @@ Strato (App)  <── holt nachts ab ──  Raspberry Pi 2 + SSD  ── versch
   gelöscht werden: Verschwindet ein Beleg vorzeitig vom Server oder ändert sich sein Inhalt, behält
   das Backup die alte Datei in `Belege-Familiendashboard/Vom-Server-entfernt/`, und zwar in jedem
   neuen Stand bis zum Ende der Frist. Im Protokoll steht dann eine WARNUNG mit dem Dateinamen.
-- Datenbank und Belege gehen zusätzlich **verschlüsselt** nach Dropbox (Datenbank 60 Tage aufbewahrt).
+- Datenbank, Belege, Verdienstnachweise und Excel-Abschlüsse gehen zusätzlich **verschlüsselt** nach Dropbox (Datenbank 60 Tage aufbewahrt).
   Der Schlüssel dafür liegt nur auf dem Pi. Dropbox sieht weder Inhalt noch Dateinamen.
 
 ```
@@ -47,6 +47,30 @@ Vor dem Backup ruft der Pi jede Nacht auch das **Lohn-Postfach** der App ab (Ver
 [verdienstnachweise.md](verdienstnachweise.md)), weil Strato Hosting Basic keine Cronjobs hat. Danach lässt er fehlende Monats- und Jahresabschlüsse der Budgetplanung anlegen (Excel, siehe
 [budgetplanung.md](budgetplanung.md)) und sichert sie mit. Klappt das nicht,
 steht ein Hinweis im Protokoll, das Backup läuft trotzdem.
+
+## Nach 2 Jahren nur noch auf dem Homeserver
+
+Belege, Verdienstnachweise und Excel-Abschlüsse bleiben **2 Jahre auf Strato** und lassen sich so lange in der App
+öffnen. Danach löscht die App sie dort, und sie liegen nur noch hier auf der SSD (und verschlüsselt in der Kopie außer
+Haus). Beträge, Daten und Listen bleiben in der Datenbank auf Strato, die Auswertungen ändern sich also nicht.
+
+- Es zählt das Datum des Dokuments: Kaufdatum, Ende des Abrechnungsmonats, Ende des abgeschlossenen Monats oder Jahres.
+  Ein Beleg vom 09.12.2026 wird ab dem 10.12.2028 ausgelagert. Wer einen älteren Beleg hochlädt, findet ihn schon nach
+  der nächsten Nacht nur noch auf dem Homeserver.
+- Gelöscht wird auf Strato erst, wenn der neue Stand fertig ist, die Kopie auf der SSD die richtige Prüfsumme hat
+  **und** die Kopie außer Haus ohne Fehler durchgelaufen ist. Ist keine Kopie außer Haus eingerichtet
+  (`FD_RCLONE_REMOTE` leer), bleibt alles auf Strato; im Protokoll steht ein Hinweis.
+- Noch nicht geprüfte Verdienstnachweise („bitte prüfen“) bleiben auf Strato.
+- Jeder neue Stand enthält die ausgelagerten Dateien weiter. Das Aufräumen nach 30 Tagen und 12 Monaten löscht nur alte
+  Stände, nie die letzte Kopie. Für Belege gilt weiter die Frist von 10 Jahren.
+- In der App steht dann „🏠 Homeserver“ statt des Links. Zu finden sind die Dateien unter demselben Namen in
+  `aktuell/Belege-Familiendashboard/`, `aktuell/Verdienstnachweise/` und `aktuell/Budgetplanung/`, im Heimnetz und über
+  Tailscale auch in der Freigabe **App-Backup** ([familienablage.md](familienablage.md)).
+
+Steht im Protokoll „WARNUNG: ausgelagerte Datei in keinem Stand gefunden“, wurde auf der SSD etwas gelöscht. Bis das
+behoben ist, löscht das Backup keine alten Stände und nichts in der Kopie außer Haus. Die Datei von dort zurückholen und
+unter dem genannten Pfad in `aktuell/` ablegen, zum Beispiel:
+`rclone copyto "aussenkopie:familiendashboard/Belege-Familiendashboard/2026/NAME.pdf" "/mnt/ssd/familiendashboard-backups/aktuell/Belege-Familiendashboard/2026/NAME.pdf"`
 
 ## 1. Pi vorbereiten
 

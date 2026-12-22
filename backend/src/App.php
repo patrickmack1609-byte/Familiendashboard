@@ -281,6 +281,7 @@ final class App
             ['GET', '#^/admin/payslips$#', fn () => $this->backupPayslips($auth)],
             ['GET', '#^/admin/payslips/(?<id>\d+)$#', fn (array $a) => $this->backupPayslipFile($auth, (int) $a['id'])],
             ['GET', '#^/admin/payslip-mail$#', fn () => $this->nightlyPayslipMail($auth)],
+            ['POST', '#^/admin/archive$#', fn () => $this->releaseArchived($r, $auth)],
             ['GET', '#^/admin/plan-exports$#', fn () => $this->backupPlanExports($auth)],
             ['GET', '#^/admin/plan-exports/(?<id>\d+)$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], true)],
         ];
@@ -1399,7 +1400,8 @@ final class App
     private function listExpenses(Request $r, Auth $auth): Response
     {
         $auth->requireParent();
-        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime FROM expenses e
+        $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime,
+             rc.archived_at AS receipt_archived_at FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
              LEFT JOIN receipts rc ON rc.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
@@ -1416,7 +1418,9 @@ final class App
         foreach ($list as &$e) {
             $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
             $e['receipt_name'] = $e['receipt_file'] ? basename($e['receipt_file']) : null;
-            unset($e['receipt_file']);
+            $e['receipt_archived'] = $e['receipt_file'] !== null
+                && Archive::away(['archived_at' => $e['receipt_archived_at'], 'file' => $e['receipt_file']], $this->config->receiptDir());
+            unset($e['receipt_file'], $e['receipt_archived_at']);
         }
         unset($e);
         return Response::json($list);
@@ -1898,6 +1902,15 @@ final class App
         $response = new Response(200, $bytes);
         $response->headers['Content-Type'] = $mime;
         return $response;
+    }
+
+    /** Der Pi meldet geprüfte Kopien; was älter als 2 Jahre ist, wird hier gelöscht (Archive.php). */
+    private function releaseArchived(Request $r, Auth $auth): Response
+    {
+        $auth->requireBackupToken();
+        $archive = new Archive($this->pdo, ['belege' => $this->config->receiptDir(), 'verdienstnachweise' => $this->config->payslipDir(),
+            'budgetplanung' => $this->config->planExportDir()], $this->today());
+        return Response::json($archive->release($r->json()['files'] ?? null));
     }
 
     // --- Backup -----------------------------------------------------------------------

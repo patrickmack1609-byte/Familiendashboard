@@ -19,7 +19,8 @@ use PDO;
  * der Server speichert nur, was bestätigt oder sicher erkannt wurde, und trägt es als Gehalt ein.
  *
  * Ablage: Name/JJJJ/JJJJ-MM_Verdienstnachweis_Name.pdf; noch nicht zugeordnete Mails in Eingang/.
- * Verdienstnachweise werden nicht automatisch gelöscht (Rente, Elterngeld, Kredite).
+ * Verdienstnachweise werden nicht automatisch gelöscht (Rente, Elterngeld, Kredite); nach 2 Jahren
+ * liegt die Datei aber nur noch auf dem Homeserver (Archive.php).
  */
 final class Payslips
 {
@@ -96,7 +97,8 @@ final class Payslips
         $this->pdo->beginTransaction();
         try {
             $file = $r['file'];
-            if ((int) ($r['profile_id'] ?? 0) !== (int) ($profile['id'] ?? 0) || $r['month'] !== $month) {
+            // Ausgelagert: die Datei liegt auf dem Homeserver unter ihrem bisherigen Namen
+            if (!Archive::away($r, $this->dir) && ((int) ($r['profile_id'] ?? 0) !== (int) ($profile['id'] ?? 0) || $r['month'] !== $month)) {
                 $file = $this->move($r['file'], $this->folder($profile, $month), $this->baseName($profile, $month));
             }
             $this->pdo->prepare('UPDATE payslips SET profile_id = ?, month = ?, file = ?, gross_cents = COALESCE(?, gross_cents), net_cents = COALESCE(?, net_cents),
@@ -138,6 +140,9 @@ final class Payslips
     {
         $r = $this->row('SELECT * FROM payslips WHERE id = ?', [$id]);
         $path = $r ? $this->dir . '/' . $r['file'] : '';
+        if ($r !== null && Archive::away($r, $this->dir)) {
+            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+        }
         if ($r === null || !is_file($path)) {
             throw new HttpError(404, 'Verdienstnachweis nicht gefunden');
         }
@@ -160,8 +165,8 @@ final class Payslips
     /** Für das Backup auf dem Pi: alle Dateien mit Prüfsumme. */
     public function manifest(): array
     {
-        return array_map(fn ($r) => ['id' => (int) $r['id'], 'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256']],
-            $this->rows('SELECT * FROM payslips ORDER BY id'));
+        return array_map(fn ($r) => ['id' => (int) $r['id'], 'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256']]
+            + Archive::flags('verdienstnachweise', $r, $this->dir, $this->now), $this->rows('SELECT * FROM payslips ORDER BY id'));
     }
 
     /** Eltern-Profil anhand des Namens (für die Absender-Zuordnung der Mails). */
@@ -288,7 +293,7 @@ final class Payslips
         $this->ensureDir($this->dir . '/' . $folder);
         for ($n = 1; $n < 1000; $n++) {
             $relative = $folder . '/' . $base . ($n > 1 ? "_$n" : '') . '.pdf';
-            $handle = @fopen($this->dir . '/' . $relative, 'x');
+            $handle = $this->nameTaken($relative) ? false : @fopen($this->dir . '/' . $relative, 'x');
             if ($handle !== false) {
                 $written = fwrite($handle, $bytes);
                 fclose($handle);
@@ -310,7 +315,7 @@ final class Payslips
             if ($relative === $from) {
                 return $from;
             }
-            if (!file_exists($this->dir . '/' . $relative)) {
+            if (!file_exists($this->dir . '/' . $relative) && !$this->nameTaken($relative)) {
                 if (!rename($this->dir . '/' . $from, $this->dir . '/' . $relative)) {
                     throw new \RuntimeException('Verdienstnachweis konnte nicht verschoben werden');
                 }
@@ -318,6 +323,12 @@ final class Payslips
             }
         }
         throw new \RuntimeException('Kein freier Dateiname für den Verdienstnachweis');
+    }
+
+    /** Auch die Namen ausgelagerter Dateien sind vergeben. */
+    private function nameTaken(string $relative): bool
+    {
+        return $this->row('SELECT id FROM payslips WHERE file = ?', [$relative]) !== null;
     }
 
     private function ensureDir(string $dir): void
@@ -336,6 +347,7 @@ final class Payslips
             'net_cents' => $r['net_cents'] === null ? null : (int) $r['net_cents'], 'status' => $r['status'], 'source' => $r['source'],
             'from_addr' => $r['from_addr'], 'subject' => $r['subject'], 'created_at' => $r['created_at'], 'bytes' => (int) $r['bytes'],
             'folder' => dirname((string) $r['file']), 'name' => basename((string) $r['file']), 'file' => "/api/planning/payslips/{$r['id']}/file",
+            'archived' => Archive::away($r, $this->dir),
         ];
     }
 

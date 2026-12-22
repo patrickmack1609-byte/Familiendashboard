@@ -8,6 +8,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,23 +42,39 @@ class Server:
         self.files = {}   # id -> (file, bytes, delete_after)
         self.payslips = {}   # id -> (file, bytes)
         self.exports = {}    # id -> (file, bytes)
+        self.due = set()     # (Art, id): älter als 2 Jahre
+        self.archived = {}   # (Art, id) -> Prüfsumme: auf dem Server gelöscht
+        self.posts = 0
+
+    def flags(self, kind, i):
+        away = (kind, i) in self.archived
+        return {"archived": away, "due": (kind, i) in self.due and not away}
 
     def put(self, rid, file, data, delete_after="2036-12-31"):
         self.files[rid] = (file, data, delete_after)
 
-    def fetch(self, path, timeout=0):
+    def fetch(self, path, timeout=0, body=None):
+        if path == "/api/admin/archive":
+            self.posts += 1
+            for f in body["files"]:
+                self.archived[(f["kind"], f["id"])] = f["sha256"]
+            return json.dumps({"released": len(body["files"]), "bytes": 1, "skipped": []}).encode()
+        for kind, prefix in (("belege", "receipts"), ("verdienstnachweise", "payslips"), ("budgetplanung", "plan-exports")):
+            last = path.rsplit("/", 1)[1]
+            if path.startswith(f"/api/admin/{prefix}/") and (kind, int(last)) in self.archived:
+                raise SystemExit("Abholen fehlgeschlagen: HTTP Error 410")
         if path == "/api/admin/backup":
             return self.db
         if path == "/api/admin/receipts":
-            return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest(), "delete_after": a}
+            return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest(), "delete_after": a, **self.flags("belege", i)}
                                for i, (f, d, a) in sorted(self.files.items())]).encode()
         if path == "/api/admin/payslip-mail":
             return json.dumps({"configured": False}).encode()
         if path == "/api/admin/payslips":
-            return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()}
+            return json.dumps([{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest(), **self.flags("verdienstnachweise", i)}
                                for i, (f, d) in sorted(self.payslips.items())]).encode()
         if path == "/api/admin/plan-exports":
-            return json.dumps({"neu": [], "files": [{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest()}
+            return json.dumps({"neu": [], "files": [{"id": i, "file": f, "bytes": len(d), "sha256": hashlib.sha256(d).hexdigest(), **self.flags("budgetplanung", i)}
                                                    for i, (f, d) in sorted(self.exports.items())]}).encode()
         if path.startswith("/api/admin/plan-exports/"):
             return self.exports[int(path.rsplit("/", 1)[1])][1]
@@ -71,9 +88,17 @@ class PiBackupTest(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.server = Server()
 
-    def run_on(self, day):
+    def run_on(self, day, remote="", rclone_ok=True):
         mod = load(self.dir, day)
         mod.fetch = self.server.fetch
+        os.environ["FD_RCLONE_REMOTE"] = remote
+        self.rclone = []
+
+        def run(args, check):
+            self.rclone.append(args)
+            if not rclone_ok:
+                raise RuntimeError("rclone")
+        mod.subprocess = types.SimpleNamespace(run=run)
         mod.backup()
         return mod, os.path.join(self.dir, "versionen", day)
 
@@ -125,6 +150,83 @@ class PiBackupTest(unittest.TestCase):
         # Nach Ablauf der Frist dürfen sie weg
         _, after = self.run_on("2037-01-01")
         self.assertFalse(os.path.exists(os.path.join(after, "Belege-Familiendashboard/Vom-Server-entfernt")))
+
+    def old_files(self):
+        self.server.put(1, "2026/a.pdf", b"beleg")
+        self.server.payslips[1] = ("P/2026/n.pdf", b"nachweis")
+        self.server.exports[1] = ("2026/2026-11_Budgetplanung.xlsx", b"PK nov")
+        self.server.due = {("belege", 1), ("verdienstnachweise", 1), ("budgetplanung", 1)}
+        return {"Belege-Familiendashboard/2026/a.pdf": b"beleg", "Verdienstnachweise/P/2026/n.pdf": b"nachweis",
+                "Budgetplanung/2026/2026-11_Budgetplanung.xlsx": b"PK nov"}
+
+    def assertFiles(self, root, files):
+        for rel, data in files.items():
+            with open(os.path.join(root, rel), "rb") as f:
+                self.assertEqual(f.read(), data, rel)
+
+    def test_old_files_move_to_homeserver_and_survive_rotation(self):
+        files = self.old_files()
+        self.run_on("2028-12-20", remote="x:y")
+        self.assertEqual(len(self.server.archived), 3)
+        synced = [a[3] for a in self.rclone if a[1] == "sync"]
+        self.assertEqual(synced, ["x:y/Belege-Familiendashboard", "x:y/Verdienstnachweise", "x:y/Budgetplanung"], "Kopie außer Haus vollständig")
+        # zweiter Lauf am selben Tag ersetzt den ersten Stand, die Dateien gibt es auf Strato nicht mehr
+        _, again = self.run_on("2028-12-20", remote="x:y")
+        self.assertFiles(again, files)
+        # Jahre später, der Stand von damals ist längst aufgeräumt
+        for day in [f"{y}-{m:02d}-01" for y in (2029, 2030) for m in range(1, 13)] + [f"2031-01-{d:02d}" for d in range(1, 32)]:
+            mod, last = self.run_on(day, remote="x:y")
+        self.assertNotIn("2028-12-20", mod.versions())
+        self.assertFiles(last, files)
+        self.assertEqual(self.server.posts, 1)
+
+    def test_nothing_is_released_without_verified_copies(self):
+        files = self.old_files()
+        self.run_on("2028-12-20")                                 # keine Kopie außer Haus eingerichtet
+        with self.assertRaises(RuntimeError):
+            self.run_on("2028-12-21", remote="x:y", rclone_ok=False)   # Kopie außer Haus fehlgeschlagen
+        self.assertEqual(self.server.archived, {})
+        # Alte Kopie auf der SSD beschädigt: wird vor dem Auslagern neu geholt
+        with open(os.path.join(self.dir, "versionen/2028-12-21/Belege-Familiendashboard/2026/a.pdf"), "wb") as f:
+            f.write(b"kaputt")
+        _, v = self.run_on("2028-12-22", remote="x:y")
+        self.assertEqual(len(self.server.archived), 3)
+        self.assertFiles(v, files)
+
+    def test_damaged_copy_is_not_released(self):
+        self.old_files()
+        mod = load(self.dir, "2028-12-20")
+        with open(os.path.join(self.dir, "a.pdf"), "wb") as f:
+            f.write(b"kaputt")
+        os.environ["FD_RCLONE_REMOTE"] = "x:y"
+        mod.fetch = self.server.fetch
+        mod.release(self.dir, {"": ("belege", [{"id": 1, "file": "a.pdf", "sha256": hashlib.sha256(b"beleg").hexdigest(), "due": True}])})
+        self.assertEqual(self.server.archived, {})
+
+    def test_archived_files_stay_when_server_list_fails(self):
+        files = self.old_files()
+        self.run_on("2028-12-20", remote="x:y")
+        normal = self.server.fetch
+
+        def broken(path, timeout=0, body=None):
+            if path == "/api/admin/plan-exports":
+                raise SystemExit("Abholen fehlgeschlagen: HTTP Error 500")
+            return normal(path, timeout, body)
+        self.server.fetch = broken
+        _, v = self.run_on("2028-12-21", remote="x:y")
+        self.assertFiles(v, files)
+
+    def test_lost_archived_file_stops_rotation(self):
+        self.old_files()
+        self.run_on("2028-12-20", remote="x:y")
+        os.remove(os.path.join(self.dir, "versionen/2028-12-20/Belege-Familiendashboard/2026/a.pdf"))
+        os.environ["FD_KEEP_DAILY"] = os.environ["FD_KEEP_MONTHLY"] = "1"
+        try:
+            mod, _ = self.run_on("2029-02-02", remote="x:y")
+        finally:
+            del os.environ["FD_KEEP_DAILY"], os.environ["FD_KEEP_MONTHLY"]
+        self.assertEqual(mod.versions(), ["2028-12-20", "2029-02-02"])
+        self.assertNotIn("sync", [a[1] for a in self.rclone], "außer Haus wird dann nichts gelöscht")
 
     def test_keep_30_days_and_12_months(self):
         mod = load(self.dir, "2027-06-30")

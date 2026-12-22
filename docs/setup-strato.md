@@ -154,7 +154,8 @@ wird bis zum Ende des Kaufjahres plus 10 Jahre; danach löscht die App den Beleg
 das einmal am Tag beim Öffnen der Belege, ein Cronjob ist nicht nötig). Bei 300 Bons im Jahr sind das
 grob 100 MB pro Jahr. Der Pi holt die Belege beim nächtlichen Backup mit ab (Ordner
 `Belege-Familiendashboard`, nur neue Dateien) und spiegelt sie verschlüsselt in die Dropbox.
-Wird eine Ausgabe gelöscht, bleibt ihr Beleg im Archiv.
+Wird eine Ausgabe gelöscht, bleibt ihr Beleg im Archiv. Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver
+([backup-pi.md](backup-pi.md#nach-2-jahren-nur-noch-auf-dem-homeserver)).
 
 Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familiendashboard/`):
 

@@ -210,7 +210,8 @@ final class Db
             file        TEXT NOT NULL,
             bytes       INTEGER NOT NULL,
             sha256      TEXT NOT NULL,
-            created_at  TEXT NOT NULL
+            created_at  TEXT NOT NULL,
+            archived_at TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
         );
 
         -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
@@ -285,7 +286,8 @@ final class Db
             net_cents     INTEGER,
             from_addr     TEXT NOT NULL DEFAULT '',
             subject       TEXT NOT NULL DEFAULT '',
-            created_at    TEXT NOT NULL
+            created_at    TEXT NOT NULL,
+            archived_at   TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
         );
 
         -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
@@ -304,7 +306,8 @@ final class Db
             tax           INTEGER NOT NULL DEFAULT 0,  -- liegt dann in Steuererklärung/JAHR/
             created_by    TEXT NOT NULL DEFAULT '',
             created_at    TEXT NOT NULL,
-            delete_after  TEXT NOT NULL            -- JJJJ-MM-TT, danach wird gelöscht
+            delete_after  TEXT NOT NULL,           -- JJJJ-MM-TT, danach wird gelöscht
+            archived_at   TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
         );
         CREATE INDEX IF NOT EXISTS idx_receipts_delete ON receipts (delete_after);
 
@@ -549,6 +552,12 @@ final class Db
         if (in_array('receipts', $tables, true)
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
+        }
+        foreach (['receipts', 'payslips', 'plan_exports'] as $t) {
+            if (in_array($t, $tables, true)
+                && !in_array('archived_at', array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name'), true)) {
+                $pdo->exec("ALTER TABLE $t ADD COLUMN archived_at TEXT");
+            }
         }
         if (in_array('wishes', $tables, true)) {
             // Seit Dezember 2026 gibt es Essenswünsche: die Prüfung der Wunschart muss 'meal' kennen.
