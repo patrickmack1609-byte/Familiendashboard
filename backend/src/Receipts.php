@@ -22,6 +22,7 @@ use PDO;
  *   (ohne neue Komprimierung) auf eine Seite in A4-Breite. PNG/WebP werden vorher in JPEG umgewandelt.
  * - Dateiname: Datum_Kategorie_Nummer, z. B. 2026-12-09_Lebensmittel_01.pdf (Datum als JJJJ-MM-TT,
  *   damit der Ordner nach Datum sortiert ist). Ändern sich Datum oder Kategorie, wird umbenannt.
+ * - Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver, der Eintrag bleibt hier (Archive.php).
  * - Wird die Ausgabe gelöscht, bleibt der Beleg im Archiv (ohne Verknüpfung).
  */
 final class Receipts
@@ -68,7 +69,7 @@ final class Receipts
         // Nächste freie Nummer; 'x' legt die Datei nur an, wenn es sie noch nicht gibt (zwei gleichzeitige Uploads).
         for ($n = 1; ; $n++) {
             $relative = $folder . '/' . self::baseName($expense, $n) . '.' . $ext;
-            $handle = @fopen($this->dir . '/' . $relative, 'x');
+            $handle = $this->nameTaken($relative) ? false : @fopen($this->dir . '/' . $relative, 'x');
             if ($handle !== false) {
                 break;
             }
@@ -238,6 +239,9 @@ final class Receipts
     {
         $r = $this->row('SELECT * FROM receipts WHERE id = ?', [$id]);
         $path = $r ? $this->dir . '/' . $r['file'] : '';
+        if ($r !== null && Archive::away($r, $this->dir)) {
+            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+        }
         if ($r === null || !is_file($path)) {
             throw new HttpError(404, 'Beleg nicht gefunden');
         }
@@ -272,7 +276,7 @@ final class Receipts
         $stillFits = dirname($file) === $folder && preg_replace('/_\d+$/', '', $current) === self::prefix($e);
         if (!$stillFits && is_file($this->dir . '/' . $file)) {
             $this->ensureDir($this->dir . '/' . $folder);
-            for ($n = 1; file_exists($this->dir . '/' . ($target = $folder . '/' . self::baseName($e, $n) . '.' . $ext)); $n++) {
+            for ($n = 1; file_exists($this->dir . '/' . ($target = $folder . '/' . self::baseName($e, $n) . '.' . $ext)) || $this->nameTaken($target); $n++) {
             }
             if (!rename($this->dir . '/' . $file, $this->dir . '/' . $target)) {
                 throw new \RuntimeException('Beleg konnte nicht verschoben werden');
@@ -314,8 +318,14 @@ final class Receipts
     public function manifest(): array
     {
         return array_map(fn ($r) => ['id' => (int) $r['id'], 'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256'],
-            'delete_after' => $r['delete_after']],
+            'delete_after' => $r['delete_after']] + Archive::flags('belege', $r, $this->dir, $this->today),
             $this->rows('SELECT * FROM receipts ORDER BY id'));
+    }
+
+    /** Gehört der Name schon einem Beleg? Auch ausgelagerte zählen, sonst gäbe es den Namen auf dem Homeserver doppelt. */
+    private function nameTaken(string $relative): bool
+    {
+        return $this->row('SELECT id FROM receipts WHERE file = ?', [$relative]) !== null;
     }
 
     private function remove(array $r): void
@@ -335,6 +345,7 @@ final class Receipts
             'category' => $r['category'], 'created_by' => $r['created_by'], 'bytes' => (int) $r['bytes'],
             'tax' => (bool) $r['tax'], 'folder' => dirname((string) $r['file']), 'name' => basename((string) $r['file']),
             'delete_after' => $r['delete_after'], 'image' => "/api/receipts/{$r['id']}/image", 'mime' => $r['mime'],
+            'archived' => Archive::away($r, $this->dir),
         ];
     }
 

@@ -265,6 +265,12 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
   return b;
 }
 
+/** Hinweis statt Link: die Datei ist älter als 2 Jahre und liegt nur noch auf dem Homeserver. */
+export function homeOnly(name = "") {
+  return h("span", { class: "home-only", title: "Älter als 2 Jahre: Die Datei liegt nur noch auf dem Homeserver" },
+    h("span", { class: "tag" }, "🏠 Homeserver"), name ? h("span", { class: "receipt-name" }, name) : null);
+}
+
 /**
  * Monatsfeld (Monat und Jahr) als zwei Auswahllisten statt <input type="month">, das je nach
  * Gerätesprache anders aussieht. .value() → "JJJJ-MM" oder "" (kein Monat gewählt).

@@ -1357,3 +1357,10 @@ progress { accent-color: var(--accent); }
 .uhr-tag .lernuhr { width: min(44vh, 360px, 58vw); }
 .antwort strong.zeit { font-size: 44px; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { .uhr-platz { flex-direction: column; } .uhr-seite { display: flex; justify-content: center; width: auto; } .antwort strong.zeit { font-size: 30px; } }
+
+/* Datei älter als 2 Jahre: nur noch auf dem Homeserver, deshalb kein Link */
+.home-only { display: flex; gap: 6px; align-items: center; min-width: 0; font-size: .85rem; color: var(--quiet); }
+.home-only .tag { flex: none; margin: 0; }
+span.pdf-tile { cursor: default; }
+.home-only { flex-wrap: wrap; }
+.home-only .receipt-name { white-space: normal; overflow-wrap: anywhere; }   /* Name ganz zeigen, danach sucht man auf dem Homeserver */

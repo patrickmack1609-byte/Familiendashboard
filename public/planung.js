@@ -2,7 +2,7 @@
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
 // Ausgaben, Schulden (Kredite, Kreditkarten, Dispo) mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews } from "./ui.js";
+import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
@@ -290,7 +290,7 @@ function exportsBox() {
         h("div", { class: "export-line" },
           h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`)),
           h("span", { class: "actions left" },
-            h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
+            e.archived ? homeOnly() : h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
             h("button", { type: "button", class: "btn secondary small", onclick: async (ev) => {
               ev.target.disabled = true;
               try { await api(`/planning/exports/${e.id}`, { method: "POST", body: {} }); await draw(); } catch (err) { fail(msg, err.message); ev.target.disabled = false; }

@@ -56,14 +56,15 @@ final class PlanExport
         return $made;
     }
 
-    /** @return list<array{id:int,period:string,kind:string,file:string,bytes:int,sha256:string,created_at:string}> */
+    /** @return list<array{id:int,period:string,kind:string,file:string,bytes:int,sha256:string,created_at:string,archived:bool,due:bool}> */
     public function list(?int $year = null): array
     {
         $sql = 'SELECT * FROM plan_exports' . ($year ? ' WHERE substr(period, 1, 4) = ?' : '') . ' ORDER BY period DESC';
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($year ? [(string) $year] : []);
         return array_map(fn ($r) => ['id' => (int) $r['id'], 'period' => $r['period'], 'kind' => strlen($r['period']) === 4 ? 'jahr' : 'monat',
-            'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256'], 'created_at' => $r['created_at']], $stmt->fetchAll());
+            'file' => $r['file'], 'bytes' => (int) $r['bytes'], 'sha256' => $r['sha256'], 'created_at' => $r['created_at']]
+            + Archive::flags('budgetplanung', $r, $this->dir, $this->today), $stmt->fetchAll());
     }
 
     /** @return array{0:string,1:string} Inhalt und Dateiname */
@@ -72,6 +73,9 @@ final class PlanExport
         foreach ($this->list() as $e) {
             if ($e['id'] === $id) {
                 $path = $this->dir . '/' . $e['file'];
+                if ($e['archived']) {
+                    throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+                }
                 if (!is_file($path)) {
                     throw new HttpError(404, 'Datei fehlt auf dem Server');
                 }
@@ -405,7 +409,7 @@ final class PlanExport
         $bytes = (int) filesize($path);
         $sha = hash_file('sha256', $path);
         $this->pdo->prepare('INSERT INTO plan_exports (period, file, bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(period) DO UPDATE SET file = excluded.file, bytes = excluded.bytes, sha256 = excluded.sha256, created_at = excluded.created_at')
+            ON CONFLICT(period) DO UPDATE SET file = excluded.file, bytes = excluded.bytes, sha256 = excluded.sha256, created_at = excluded.created_at, archived_at = NULL')
             ->execute([$period, $rel, $bytes, $sha, $this->today->format('Y-m-d H:i:s')]);
         foreach ($this->list() as $e) {
             if ($e['period'] === $period) {

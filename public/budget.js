@@ -1,6 +1,6 @@
 // Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
-import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
+import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
 import { statementBox } from "./kontoauszug.js";
@@ -64,7 +64,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         onChange?.();
         await again({ openCat: c.id });
       }, "btn secondary small"));
-    return h("div", {}, line, receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime), edit);
+    return h("div", {}, line, x.receipt_archived ? homeOnly(x.receipt_name) : receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime), edit);
   };
   const catRow = (c) => {
     const box = h("div", { hidden: c.id !== openCat });
@@ -277,8 +277,8 @@ function expenseEditor(x, categories, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Datum"), date),
     h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
-    h("label", { class: "check tax-check" }, tax, x.receipt_id ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
-    x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
+    h("label", { class: "check tax-check" }, tax, x.receipt_id && !x.receipt_archived ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
+    x.receipt_archived ? homeOnly(x.receipt_name) : x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
@@ -343,16 +343,17 @@ function archiveBox() {
       h("div", { class: "month-nav" },
         h("select", { "aria-label": "Jahr", onchange: (e) => load(e.target.value) }, years.map((y) => h("option", { value: y, selected: String(y) === current }, y))),
         h("span", { class: "quiet" }, `${shown.length} ${shown.length === 1 ? "Beleg" : "Belege"} · ${euro(sum)}`)),
+      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "🏠 Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Homeserver, im selben Ordner und unter demselben Namen.")] : []),
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            r.mime === "application/pdf"
+            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "🏠") : r.mime === "application/pdf"
               ? h("button", { type: "button", class: "pdf-tile", "aria-label": `Rechnung ${r.store} (PDF) ansehen`, onclick: () => showReceipt(r.image, r.name, r.mime) }, "📄", h("small", {}, "PDF"))
               : h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },
               h("strong", {}, r.store || "Kassenzettel", " · ", euro(r.amount_cents)), r.tax ? h("span", { class: "tag tax" }, "Steuer") : null,
               h("div", { class: "meta" }, `${dateDe(new Date(`${r.spent_on}T12:00`))} · ${r.category} · ${r.created_by}`),
-              receiptLink(r.image, r.name, r.mime),
+              r.archived ? homeOnly(r.name) : receiptLink(r.image, r.name, r.mime),
               h("div", { class: "meta" }, `aufbewahrt bis ${dateDe(new Date(`${r.delete_after}T12:00`))}`, r.expense_id ? "" : " · Ausgabe gelöscht")),
             confirmButton("Löschen", "Beleg wirklich löschen?", async () => { await api(`/receipts/${r.id}`, { method: "DELETE" }); await load(current); }, "btn secondary small"))))
         : h("p", { class: "quiet" }, taxOnly ? "Keine Belege für die Steuererklärung in diesem Jahr. Haken „Steuererklärung“ bei der Ausgabe setzen." : "Noch keine Belege. Mit „📷 Kassenzettel fotografieren“ oder „📎 Foto oder PDF hochladen“ landen sie hier."));
