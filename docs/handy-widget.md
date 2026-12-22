@@ -1,0 +1,33 @@
+# Handy-Widget (Android)
+
+Eine kleine Android-App („Familien-Widget“), die auf dem Startbildschirm die nächsten 7 Tage aus dem
+Familienkalender zeigt: Termine wie im Eltern-Kalender, Geburtstage, Arbeitstermine (Outlook/GroupWise) und Homeoffice.
+Antippen öffnet die Familien-App im Kalender, ↻ lädt sofort neu, sonst etwa alle 30 Minuten und kurz nach Mitternacht.
+
+## Einrichten
+
+1. Die APK (`familien-widget.apk`) als `public/widget/familien-widget.apk` auf den Server legen.
+   Gebaut wird sie von GitHub Actions (Workflow „Android-Widget“), zu finden unter *Releases* des Repos.
+2. Am Handy in der Familien-App: Menü ▸ Einstellungen ▸ „📱 Handy-Widget“ ▸ „Widget-App laden“, installieren
+   (Android fragt einmal, ob der Browser Apps installieren darf).
+3. Dort „Widget mit diesem Handy koppeln“ und „In die Widget-App übernehmen“ antippen.
+4. Startbildschirm lange drücken ▸ Widgets ▸ „Familien-Widget“ ▸ „Familienkalender“ hinziehen
+   (oder in der Widget-App „Widget auf den Startbildschirm legen“).
+
+## Sicherheit
+
+Beim Koppeln entsteht ein Zufallsschlüssel je Gerät (auf dem Server nur sein SHA-256, Tabelle `widget_tokens`).
+Er erlaubt nur `GET /api/widget/week` (Kopfzeile `X-Widget-Token`) für den Elternteil, der gekoppelt hat, sonst nichts.
+In den Einstellungen lässt sich jedes Widget wieder entfernen; danach zeigt es „Nicht mehr gekoppelt“.
+
+## Gleiche Signatur für Updates (optional)
+
+Ohne eigenen Schlüssel signiert der Build mit einem Debug-Schlüssel, der jedes Mal neu ist: vor einem Update die
+alte Widget-App deinstallieren und neu koppeln. Mit festem Schlüssel installieren sich Updates einfach darüber:
+in GitHub unter *Settings ▸ Secrets and variables ▸ Actions* zwei Geheimnisse anlegen:
+`WIDGET_KEYSTORE_B64` (Keystore als Base64, Alias `widget`) und `WIDGET_KEYSTORE_PASSWORD`.
+
+## Bauen
+
+`android-widget/` ist ein reines Gradle-Projekt (Java, ohne AndroidX), mindestens Android 10.
+Lokal: `gradle -p android-widget assembleRelease` mit installiertem Android-SDK.

@@ -44,8 +44,8 @@ async function kidDishes() {
   }
 }
 
-/** Leiste in der Kinder-Ansicht: großer Wunsch-Knopf und die eigenen Wünsche mit Stand als Bild. */
-export async function kidWishBar(onWish) {
+/** Leiste in der Kinder-Ansicht: großer Wunsch-Knopf, Lernspiele und die eigenen Wünsche mit Stand als Bild. */
+export async function kidWishBar(onWish, onGames) {
   const wishes = await api("/wishes");
   const tile = (w) => {
     const st = STATUS[w.status];
@@ -56,6 +56,7 @@ export async function kidWishBar(onWish) {
   };
   return h("div", { class: "wish-bar" },
     h("button", { class: "wish-big", "aria-label": "Ich wünsche mir etwas", onclick: onWish }, h("span", { "aria-hidden": "true" }, "⭐")),
+    h("button", { class: "wish-big spiel-start", "aria-label": "Spielen und lernen", onclick: onGames }, h("span", { "aria-hidden": "true" }, "🎮")),
     h("div", { class: "wish-minis" }, wishes.slice(0, 8).map(tile)));
 }
 

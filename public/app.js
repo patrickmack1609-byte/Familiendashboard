@@ -6,9 +6,12 @@ import { eventEditor } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
+import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
+import { widgetSettings } from "./widget.js";
 import { mealPlanView, kidMeals } from "./meals.js";
+import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
 import { renderKitchen, leaveKitchen, weekTimeline, isoWeek, monthCalendar, monthSpan } from "./kitchen.js";
@@ -194,9 +197,10 @@ async function renderKid(profile) {
     send: (body) => api("/wishes", { method: "POST", body }),
     onDone: render, onCancel: render,
   });
+  const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hiddenSwitch)),
-    await kidWishBar(startWish),
+    await kidWishBar(startWish, startGames),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
@@ -209,7 +213,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
@@ -246,7 +250,7 @@ async function showReminder() {
 }
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
-const tabIcons = { kalender: "📅", essen: "🍽️", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcons = { kalender: "📅", essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
 const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
 
 /** Hamburger-Menü: alle Bereiche, Einstellungen, Sperren und Profil wechseln. */
@@ -278,6 +282,7 @@ async function renderParent(profile) {
   const views = {
     kalender: viewCalendar,
     essen: (root) => mealPlanView(root),
+    kita: (root) => kitaView(root),
     listen: (root) => listsView(root),
     wuensche: async (root) => {
       const profiles = await api("/profiles");
@@ -295,7 +300,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await passkeySettings(profile), push, await outlookSettings());
+      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

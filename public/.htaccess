@@ -2,6 +2,9 @@
 # Die Domain zeigt auf diesen Ordner (public/), siehe docs/setup-strato.md.
 
 Options -Indexes
+
+# Widget-App fürs Android-Handy (public/widget/familien-widget.apk)
+AddType application/vnd.android.package-archive .apk
 DirectoryIndex index.html
 
 RewriteEngine On

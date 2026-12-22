@@ -476,6 +476,10 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-meal-wish { font-size: .75rem; color: #8a5a00; }
 :root[data-theme="dark"] .k-meal-wish { color: #ffd76a; }
 .k-meal-add { margin-top: auto; border: 1px dashed var(--line); background: none; color: var(--quiet); border-radius: 10px; font-size: 1.3rem; padding: 4px; cursor: pointer; }
+.widget-steps { padding-left: 1.2rem; margin: 8px 0; }
+.widget-steps li { margin-bottom: 4px; }
+.widget-pair { display: grid; gap: 8px; justify-items: start; }
+.widget-pair a.btn { text-decoration: none; }
 .setting-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .voice-list { display: grid; gap: 6px; margin: 8px 0 12px; }
 .voice-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
@@ -1179,3 +1183,177 @@ progress { accent-color: var(--accent); }
   .statement-line:first-child .statement-title { flex-basis: 100%; order: 3; }
   .statement-kind { display: none; }
 }
+
+/* KiTa-Speiseplan */
+.kita-week { display: grid; gap: 10px; margin: 10px 0; }
+@media (min-width: 900px) { .kita-week { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.kitchen .kita-week { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; font-size: .88rem; }
+.kitchen .kita-week .meal-day { padding: 8px 10px; }
+.kitchen .kita-dishes { hyphens: auto; }
+.kita-week .meal-day { align-content: start; }
+.kita-meal { display: grid; gap: 4px; padding: 6px 0; min-width: 0; }
+.kita-meal + .kita-meal { border-top: 1px solid var(--line); }
+.kita-who { display: flex; gap: 8px; align-items: center; color: var(--quiet); font-size: .9rem; }
+.kita-dishes { overflow-wrap: anywhere; line-height: 1.35; }
+.kita-dishes .main { font-weight: 600; }
+.kita-note { font-style: italic; }
+.kita-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kita-url { margin-top: 12px; }
+.kita-url input { flex: 1 1 0; min-width: 0; }
+.kita-lines { display: grid; gap: 2px; font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+.kita-line-who { color: var(--quiet); }
+.kita-lines.compact { font-size: .72rem; padding: 0 6px; }
+.kita-lines.compact .kita-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.kita-lines.compact .kita-line-who { font-weight: 600; }
+.k-meal-grid.with-kita .k-day { grid-template-rows: auto auto 1fr; }
+
+/* Lernspiele der Kinder */
+.spiel-start { background: linear-gradient(145deg, #34d399, #0ea5a4); box-shadow: 0 8px 24px rgb(14 165 164 / .4); }
+.spiele { user-select: none; -webkit-user-select: none; }
+.spiele button { touch-action: manipulation; }
+.spiele .wish-top { justify-content: flex-start; gap: 12px; }
+.spiele .wish-top .face { margin-left: auto; }
+.spiel-menue { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.wish-tile.text .wish-pic { font-weight: 700; color: var(--accent); font-size: 72px; line-height: 121px; }
+:root[data-theme="dark"] .wish-tile.text .wish-pic, :root[data-theme="dark"] .term { color: #a99bff; }
+.wish-tile.text.klein .wish-pic { font-size: 50px; white-space: nowrap; }
+.spiel-knoepfe { display: flex; justify-content: center; gap: 20px; }
+.spiel-rund { width: 84px; height: 84px; flex: none; border-radius: 50%; font-size: 40px; line-height: 1; padding: 0; display: grid; place-items: center;
+  background: var(--card-hi); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.spiel-rund:active { transform: scale(.94); }
+.spiel-rund:disabled { opacity: .3; }
+.zeichen-wahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px; }
+.zeichen { position: relative; height: 92px; border-radius: 22px; font-size: 52px; font-weight: 600; line-height: 1; color: var(--ink);
+  background: linear-gradient(160deg, var(--card-hi), var(--card)); border: 1px solid var(--line); }
+.zeichen:active { border-color: var(--accent); }
+.zeichen.geschafft::after { content: "⭐"; position: absolute; top: 4px; right: 6px; font-size: 1.1rem; }
+.zeichen-wahl.abc { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.zeichen-wahl.abc .zeichen { height: 76px; font-size: 40px; }
+
+/* Nachspuren */
+.spur-platz { display: flex; justify-content: center; align-items: center; gap: 24px; }
+.spur { height: min(72vh, 720px); max-width: calc(100% - 130px); aspect-ratio: 100 / 134; touch-action: none; cursor: pointer; border-radius: 32px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.wort-feld.klein + .spur-platz .spur { height: min(60vh, 720px); }
+.spur path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.spur .spur-weg { stroke: var(--line); stroke-width: 15; }
+.spur .spur-weg.jetzt { stroke: color-mix(in srgb, var(--accent) 35%, var(--card)); }
+.spur .spur-farbe { stroke: #7c5cff; stroke-width: 15; visibility: hidden; }
+.spur .spur-farbe.an { visibility: visible; }
+.spur .spur-mitte { stroke: var(--card); stroke-width: 1.4; stroke-dasharray: .1 5; opacity: .9; }
+.spur.fertig .spur-farbe { stroke: var(--good); transition: stroke .3s; }
+.spur-start { fill: #22c55e; stroke: #fff; stroke-width: 1.5; }
+.spur .spur-pfeil { fill: #fff; }
+.spur-vormacher { fill: #ffd23f; opacity: .9; }
+.spur-start, .spur .spur-pfeil, .spur .spur-mitte, .spur-vormacher { pointer-events: none; }
+.spur-seite { display: grid; justify-items: center; gap: 16px; width: 106px; flex: none; }
+.spur-bild { font-size: 84px; line-height: 1.1; text-align: center; }
+.spur-bild.menge { font-size: 28px; }
+.wort-feld { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; min-height: 84px; font-size: 60px; font-weight: 700; line-height: 1.1; }
+.wort-feld .cursor { width: 6px; height: 60px; border-radius: 3px; background: var(--accent); }
+.wort-feld.klein { font-size: 46px; min-height: 0; gap: 2px 8px; color: var(--quiet); }
+.wort-feld .jetzt { color: var(--ink); border-bottom: 6px solid var(--accent); }
+.wort-feld .fertig { color: var(--good); }
+.wish-tile.wort strong { font-size: 1.35rem; letter-spacing: .06em; overflow-wrap: anywhere; }
+.wish-tile.wort .wish-pic { min-height: 74px; }
+.wish-tile.wort.neu { border: 3px dashed var(--accent); }
+
+/* Aufgaben */
+.spiel-sterne { display: flex; justify-content: center; gap: 10px; font-size: 34px; }
+.spiel-sterne span { filter: grayscale(1); opacity: .3; }
+.spiel-sterne .an { filter: none; opacity: 1; }
+.spiel-sterne .neu { animation: pop .6s ease-out; }
+.szene { display: grid; justify-items: center; gap: 12px; }
+.szene-bild { background: var(--grad-soft); font-size: 150px; line-height: 1; padding: 30px 40px; border-radius: 40px; }
+.bilder { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 16px; min-height: 200px; }
+.bilder.teilen { flex-direction: column; }
+.gruppe { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 4px; padding: 14px; border-radius: 28px; background: var(--grad-soft); max-width: 480px; }
+.gruppe.teller { width: 190px; min-height: 130px; border-radius: 50% / 46%; border: 3px solid var(--line); background: var(--card); }
+.ding { font-size: 60px; line-height: 1.1; padding: 4px; background: transparent; border-radius: 20px; }
+.teller .ding { font-size: 40px; padding: 2px; }
+.ding.gezaehlt { background: rgb(255 210 63 / .45); }
+.ding.weg { opacity: .28; filter: grayscale(1); position: relative; }
+.ding.weg::after { content: ""; position: absolute; left: 8%; right: 8%; top: 50%; height: 7px; border-radius: 4px; background: var(--warn); transform: rotate(-35deg); }
+.vorrat { max-width: 560px; }
+.tiere { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.tier { display: grid; justify-items: center; font-size: 60px; line-height: 1.1; }
+.zeichen-plus { font-size: 64px; font-weight: 700; }
+.term { font-size: 44px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.antworten { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; }
+.antworten.wartet { visibility: hidden; }
+.antwort { width: 150px; min-height: 130px; border-radius: 32px; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--ink);
+  background: linear-gradient(160deg, var(--card-hi), var(--card)); border: 3px solid var(--line); box-shadow: var(--shadow); }
+.antwort strong { font-size: 68px; line-height: 1; }
+.antwort:active { transform: scale(.95); }
+.antwort:disabled { opacity: .3; }
+.antwort.richtig { border-color: var(--good); background: color-mix(in srgb, var(--good) 25%, var(--card)); }
+.punkte { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; max-width: 80px; }
+.punkte i { width: 11px; height: 11px; border-radius: 50%; background: var(--quiet); }
+@media (max-width: 560px) {
+  .spiel-menue { grid-template-columns: repeat(2, 1fr); }
+  .spiele .wish-thanks { font-size: 80px; }
+  .spur-platz { flex-direction: column; gap: 12px; }
+  .spur { height: 56vh; max-width: 100%; }
+  .spur-seite { display: flex; width: auto; }
+  .antwort { width: 100px; }
+}
+@media (prefers-reduced-motion: reduce) { .spiel-sterne .neu { animation: none; } }
+
+/* Rätsel */
+.raetsel-reihe { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; min-height: 160px; background: transparent; color: var(--ink); border-radius: 28px; }
+.rk { width: 84px; height: 92px; display: grid; place-items: center; border-radius: 22px; font-size: 50px; font-weight: 700; line-height: 1;
+  background: linear-gradient(160deg, var(--card-hi), var(--card)); border: 2px solid var(--line); }
+.rk.gross { width: 124px; height: 132px; font-size: 80px; }
+.rk.frei { border: 4px dashed var(--accent); color: var(--quiet); }
+.rk.gefunden { border: 4px solid var(--good); animation: pop .6s ease-out; }
+.antwort.korb { width: 200px; border-radius: 28px 28px 60px 60px; padding: 14px 8px; }
+.korb-bilder { font-size: 46px; line-height: 1.15; white-space: nowrap; }
+.fehlerbilder { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; }
+.fehlerbild { position: relative; aspect-ratio: 1 / 1; max-height: 56vh; width: 100%; container-type: inline-size; overflow: hidden; border-radius: 26px; border: 3px solid var(--line);
+  background: linear-gradient(#a8dcff 0 30%, #8fd46a 30%); }
+.fehlerbild.meer { background: linear-gradient(#c9ecff 0 24%, #3f9be0 24% 76%, #f0d79a 76%); }
+.fehlerbild.zimmer { background: linear-gradient(#ffe7c7 0 62%, #c99866 62%); }
+.fehlerbild.weltall { background: radial-gradient(circle at 60% 40%, #3b2f7a, #12123a); }
+.ding-frei { position: absolute; transform: translate(-50%, -50%); background: transparent; border: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  width: calc(12cqw + 11cqw * var(--gr)); height: calc(12cqw + 11cqw * var(--gr)); font-size: calc(14cqw * var(--gr)); line-height: 1; }
+.ding-frei.andersfarbig { filter: hue-rotate(140deg); }
+.ding-frei.gefunden { outline: 5px solid #16a34a; outline-offset: -5px; background: rgb(255 255 255 / .35); filter: none; }
+.ding-frei.tipp { outline: 5px dashed #ffb000; outline-offset: -5px; }
+.fehler-punkte { display: flex; align-items: center; gap: 12px; }
+.fehler-punkte i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--quiet); }
+.fehler-punkte .an { background: var(--good); border-color: var(--good); }
+.memory { display: grid; grid-template-columns: repeat(3, 170px); justify-content: center; gap: 16px; }
+.memory.viele { grid-template-columns: repeat(4, 150px); }
+.memory-karte { aspect-ratio: 1; border-radius: 26px; font-size: 88px; line-height: 1; display: grid; place-items: center; background: var(--grad); border: 3px solid transparent; }
+.memory-karte:not(.offen)::before { content: "?"; color: #fff; opacity: .7; font-weight: 700; font-size: 56px; }
+.memory-karte.offen { background: var(--card-hi); border-color: var(--line); }
+.memory-karte.gefunden { border-color: var(--good); }
+@media (max-width: 560px) {
+  .rk { width: 52px; height: 60px; font-size: 32px; }
+  .rk.gross { width: 76px; height: 84px; font-size: 48px; }
+  .antwort.korb { width: 150px; }
+  .korb-bilder { font-size: 34px; }
+  .memory { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .memory.viele { grid-template-columns: repeat(3, 1fr); }
+  .memory-karte { font-size: 56px; }
+}
+@media (max-width: 480px) { .fehlerbilder { grid-template-columns: 1fr; } .fehlerbild { max-height: none; } }
+@media (prefers-reduced-motion: reduce) { .rk.gefunden { animation: none; } }
+
+/* Die Uhr */
+.lernuhr { width: min(56vh, 460px, 100%); aspect-ratio: 1; touch-action: none; }
+.lernuhr.drehbar { cursor: grab; width: min(68vh, 560px, 100%); }
+.uhr-blatt { fill: #fff; stroke: var(--accent); stroke-width: 6; }
+.uhr-strich { stroke: #1d2433; stroke-width: 1.4; stroke-linecap: round; }
+.uhr-zahl { fill: #1d2433; font-size: 20px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.uhr-gross, .uhr-klein { stroke-linecap: round; }
+.uhr-gross { stroke: #2f7de1; stroke-width: 5; }
+.uhr-klein { stroke: #e5383b; stroke-width: 9; }
+.uhr-mitte { fill: #1d2433; }
+.lernuhr.stimmt .uhr-blatt { stroke: var(--good); }
+.uhr-platz { display: flex; justify-content: center; align-items: center; gap: 28px; }
+.uhr-seite { display: grid; justify-items: center; gap: 20px; width: 130px; flex: none; }
+.uhr-tag { grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 28px; }
+.uhr-tag .lernuhr { width: min(44vh, 360px, 58vw); }
+.antwort strong.zeit { font-size: 44px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .uhr-platz { flex-direction: column; } .uhr-seite { display: flex; justify-content: center; width: auto; } .antwort strong.zeit { font-size: 30px; } }

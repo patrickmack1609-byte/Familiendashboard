@@ -12,12 +12,20 @@ Jede Person sieht nach Rolle das Wichtigste:
   und Listen per Touch mit Bildschirm-Tastatur, Ausgaben nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
   Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
+- **Handy-Widget** (Android): die nächsten 7 Tage aus dem Kalender auf dem Startbildschirm, einmal in den
+  Einstellungen koppeln. Einrichtung: [docs/handy-widget.md](docs/handy-widget.md).
 - **Alexa** (eigener privater Skill „Familienplaner“): Termine abfragen und anlegen,
   Essen in den Essensplan eintragen und vorlesen lassen,
   Sachen auf die Einkaufsliste setzen. Einrichtung: [docs/alexa.md](docs/alexa.md).
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
+- **Lernspiele der Kinder** (🎮 neben dem Wunsch-Stern): Buchstaben, Zahlen und Wörter mit dem Finger in der richtigen
+  Strichfolge nachspuren, entdeckte Wörter (Prospekt, Zettel) abtippen, vorlesen lassen und nachschreiben, Buchstaben
+  finden, dazu Zählen, Plus, Minus, Mal und Teilen mit Bildern. Die Uhr: frei drehen, ablesen,
+  selbst stellen (volle, halbe, Viertelstunden) und was man wann macht (`public/uhr-aufgaben.js`). Rätsel: Fehler im Bild, Zahlenreihen, Muster, was gehört
+  zusammen, was passiert dann, einsortieren, Paare finden und „Was fehlt?“ (Inhalte in `public/raetsel-aufgaben.js`). Alles wird vorgelesen; die Aufgaben werden von selbst
+  schwerer oder leichter. Der Lernstand liegt je Kind auf dem Gerät. Code: `public/spiele.js`, Striche in `public/buchstaben.js`.
 - **Kontoauszug einlesen** (Ausgaben): PDF aus dem Online-Banking wählen, die App liest Zeitraum und Buchungen im
   Browser, markiert schon Erfasstes, Fixkosten der Budgetplanung und Bargeld und übernimmt die bestätigten Ausgaben
   ohne Doppelte ([docs/kontoauszug.md](docs/kontoauszug.md)).
@@ -42,6 +50,8 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Was wir gern kochen** (aus der Thermomix-/Cookidoo-Historie, nur Hauptgerichte): Lieblingsgerichte mit Foto
   vorne beim Essenswunsch der Kinder und Vorschläge im Essensplan (lange nicht gekocht, passt zur Jahreszeit,
   neu ausprobieren). Einzelheiten und Import: [docs/essens-vorschlaege.md](docs/essens-vorschlaege.md).
+- **KiTa-Speiseplan** (Eltern-App und Küche): Wochenansicht zum Blättern, was jedes Kind mittags in der KiTa isst; steht auch
+  im Essensplan bei jedem Tag. Neue Pläne der Caterer holt die App selbst: [docs/kita-speiseplan.md](docs/kita-speiseplan.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.
 - **Arbeitstermine aus Outlook**: Einzelnen Termin in Outlook „Als iCalendar weiterleiten“ an das Termin-Postfach der
   Familie; die App übernimmt nur Titel (= Betreff) und Zeit in den Familienkalender (💼, mit Person), löscht die Mail und
@@ -144,6 +154,10 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | POST | `/meals` | Eltern, Küche | Essen eintragen (`day`, `slot` mittag/abend, `title`, `image`, `note`) |
 | PATCH/DELETE | `/meals/{id}` | Eltern, Küche | Essen ändern bzw. löschen |
 | GET | `/recipes/suggestions?from=JJJJ-MM-TT` | Eltern, Küche | Vorschläge für den Essensplan aus dem, was wir gern kochen |
+| GET | `/kita?from=JJJJ-MM-TT&days=7` | Eltern, Küche | KiTa-Speiseplan je Kind und Tag, dazu PDFs, die noch gelesen werden müssen |
+| POST | `/kita/check` | Eltern, Küche | sofort nach neuen Speiseplänen schauen |
+| GET, POST | `/kita/files/{id}`, `/kita/files/{id}/plan` | Eltern, Küche | PDF abholen, gelesene Tage speichern |
+| PUT | `/kita/children/{id}` | Eltern | Link zum Speiseplan eines Kindes |
 | GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
 | POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
 | PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |

@@ -91,6 +91,32 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_meals_day ON meals (day);
 
+        -- KiTa-Speiseplan: Link je Kind, geholte PDFs, gelesene Tage
+        CREATE TABLE IF NOT EXISTS kita_sources (
+            profile_id  INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+            url         TEXT NOT NULL,
+            checked_at  INTEGER,
+            error       TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS kita_files (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            sha256      TEXT NOT NULL,
+            url         TEXT NOT NULL,
+            fetched_at  INTEGER NOT NULL,
+            parser      INTEGER NOT NULL DEFAULT 0,         -- Version des Lesers (public/kita-plan.js), 0 = noch nicht gelesen
+            UNIQUE (profile_id, sha256)
+        );
+        CREATE TABLE IF NOT EXISTS kita_days (
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            day         TEXT NOT NULL,                      -- JJJJ-MM-TT
+            dishes      TEXT NOT NULL DEFAULT '[]',         -- JSON-Liste
+            veggie      TEXT NOT NULL DEFAULT '[]',         -- JSON-Liste, vegetarische Alternative
+            note        TEXT NOT NULL DEFAULT '',           -- z. B. Betriebsferien
+            file_id     INTEGER REFERENCES kita_files(id) ON DELETE SET NULL,
+            PRIMARY KEY (profile_id, day)
+        );
+
         -- Handys der Eltern, die Push-Mitteilungen bekommen
         CREATE TABLE IF NOT EXISTS push_subscriptions (
             id          INTEGER PRIMARY KEY,
@@ -376,6 +402,17 @@ final class Db
             location    TEXT NOT NULL DEFAULT '',
             sent_at     TEXT,                                            -- gesendet für diesen Beginn
             PRIMARY KEY (event_id, profile_id)
+        );
+
+        -- Handy-Widget (Android-App „Familien-Widget“): je gekoppeltem Gerät ein Schlüssel, nur sein SHA-256.
+        -- Das Widget darf damit nur die Wochenübersicht des Elternteils lesen.
+        CREATE TABLE IF NOT EXISTS widget_tokens (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            token_hash    TEXT NOT NULL UNIQUE,
+            name          TEXT NOT NULL,
+            created_at    INTEGER NOT NULL,
+            last_used_at  INTEGER
         );
 
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen

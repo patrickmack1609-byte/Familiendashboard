@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#FF15181F</color>
+    <color name="box">#FF242936</color>
+    <color name="ink">#FFECEFF6</color>
+    <color name="quiet">#FFA7AEBF</color>
+    <color name="accent">#FF9DB6FF</color>
+    <color name="weekend">#FFFFA48F</color>
+</resources>

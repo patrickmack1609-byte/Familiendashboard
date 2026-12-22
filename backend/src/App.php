@@ -33,6 +33,8 @@ final class App
     public ?\Closure $payslipInboxFactory = null;
     /** @var callable|null Termin-Postfach öffnen (Tests ersetzen es) */
     private $mailboxFactory = null;
+    /** @var \Closure|null Speisepläne laden (Tests ersetzen es) */
+    public ?\Closure $kitaHttp = null;
 
     public function __construct(
         public readonly Config $config,
@@ -120,6 +122,11 @@ final class App
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PATCH', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->updateGoogleEvent($r, $auth, $a['id'])],
             ['DELETE', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->deleteGoogleEvent($r, $auth, $a['id'])],
+            // Handy-Widget (Android): koppeln, gekoppelte Geräte, Wochenübersicht
+            ['GET', '#^/widget/tokens$#', fn () => $this->listWidgetTokens($auth)],
+            ['POST', '#^/widget/tokens$#', fn () => $this->addWidgetToken($r, $auth)],
+            ['DELETE', '#^/widget/tokens/(?<id>\d+)$#', fn (array $a) => $this->deleteWidgetToken($auth, (int) $a['id'])],
+            ['GET', '#^/widget/week$#', fn () => $this->widgetWeek($r, $auth)],
             ['GET', '#^/homeoffice$#', fn () => $this->listHomeoffice($r, $auth)],
             ['PUT', '#^/homeoffice$#', fn () => $this->setHomeoffice($r, $auth)],
             ['GET', '#^/birthdays$#', fn () => $this->listBirthdays($auth)],
@@ -247,6 +254,15 @@ final class App
                 $m->delete((int) $a['id']);
                 return ['deleted' => (int) $a['id']];
             })],
+            // KiTa-Speiseplan
+            ['GET', '#^/kita$#', fn () => $this->kitaPlan($r, $auth)],
+            ['POST', '#^/kita/check$#', fn () => $this->withKita($auth, function (Kita $k) {
+                $k->refresh(true);
+                return ['children' => $k->sources()];
+            })],
+            ['PUT', '#^/kita/children/(?<id>\d+)$#', fn (array $a) => $this->saveKitaUrl($r, $auth, (int) $a['id'])],
+            ['GET', '#^/kita/files/(?<id>\d+)$#', fn (array $a) => $this->kitaFile($auth, (int) $a['id'])],
+            ['POST', '#^/kita/files/(?<id>\d+)/plan$#', fn (array $a) => $this->withKita($auth, fn (Kita $k) => ['days' => $k->savePlan((int) $a['id'], $r->json())])],
             // Wünsche der Kinder
             ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
             ['POST', '#^/wishes$#', fn () => $this->addWish($r, $auth)],
@@ -524,6 +540,117 @@ final class App
             dirname($this->config->dbPath) . '/google-cache', $this->tz, $people, $this->googleHttp, $this->clock);
     }
 
+    /** @return list<Event> Geburtstage, Google-/Beispiel- und App-Termine, nach Beginn sortiert */
+    private function allEvents(DateTimeImmutable $from, DateTimeImmutable $to, DateTimeImmutable $today): array
+    {
+        $events = array_merge($this->birthdays()->events($from, $to), $this->calendarSource($today)->events($from, $to));
+        usort($events, fn (Event $a, Event $b) => $a->start <=> $b->start ?: $b->allDay <=> $a->allDay);
+        return $events;
+    }
+
+    // --- Handy-Widget ------------------------------------------------------------
+
+    private function listWidgetTokens(Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json(array_map(fn (array $w) => [
+            'id' => (int) $w['id'], 'name' => $w['name'], 'created_at' => (int) $w['created_at'] * 1000,
+            'last_used_at' => $w['last_used_at'] === null ? null : (int) $w['last_used_at'] * 1000,
+        ], $this->rows('SELECT * FROM widget_tokens WHERE profile_id = ? ORDER BY id', [$profile['id']])));
+    }
+
+    /** Neuer Schlüssel für ein Widget; nur in dieser Antwort im Klartext. */
+    private function addWidgetToken(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $count = (int) $this->rows('SELECT COUNT(*) AS n FROM widget_tokens WHERE profile_id = ?', [$profile['id']])[0]['n'];
+        if ($count >= 10) {
+            throw new HttpError(400, 'Höchstens 10 Widgets je Person. Bitte zuerst ein altes entfernen.');
+        }
+        $name = mb_substr(trim($this->str($r->json()['name'] ?? '')) ?: 'Handy-Widget', 0, 40);
+        $token = bin2hex(random_bytes(32));
+        $now = ($this->clock)();
+        $this->pdo->prepare('INSERT INTO widget_tokens (profile_id, token_hash, name, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$profile['id'], hash('sha256', $token), $name, $now]);
+        return Response::json(['id' => (int) $this->pdo->lastInsertId(), 'name' => $name, 'token' => $token, 'created_at' => $now * 1000], 201);
+    }
+
+    private function deleteWidgetToken(Auth $auth, int $id): Response
+    {
+        $profile = $auth->requireParent();
+        $stmt = $this->pdo->prepare('DELETE FROM widget_tokens WHERE id = ? AND profile_id = ?');
+        $stmt->execute([$id, $profile['id']]);
+        if ($stmt->rowCount() === 0) {
+            throw new HttpError(404, 'Widget nicht gefunden');
+        }
+        return Response::json(['deleted' => $id]);
+    }
+
+    /**
+     * Wochenübersicht fürs Handy-Widget: dieselben Termine wie im Eltern-Kalender,
+     * je Tag mit fertigen deutschen Texten (das Widget rechnet nichts selbst).
+     */
+    private function widgetWeek(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->widgetProfile();
+        $raw = $r->query['days'] ?? '7';
+        $days = is_string($raw) && preg_match('/^\d{1,2}$/', $raw) ? max(1, min(14, (int) $raw)) : 7;
+        $today = $this->today();
+        $to = $today->modify("+$days day");
+        // mehrtägige ganztägige Termine, die schon vor heute begonnen haben, auch zeigen
+        $events = $this->allEvents($today->modify('-14 day'), $to, $today);
+        $names = [];
+        foreach ($this->rows('SELECT id, name FROM profiles ORDER BY id') as $p) {
+            $names[(int) $p['id']] = $p['name'];
+        }
+        $ho = [];
+        foreach ($this->rows('SELECT day, profile_id FROM homeoffice WHERE day >= ? AND day < ? ORDER BY profile_id',
+            [$today->format('Y-m-d'), $to->format('Y-m-d')]) as $x) {
+            $ho[$x['day']][] = $names[(int) $x['profile_id']] ?? '';
+        }
+        $rules = Images::loadRules($this->pdo);
+        $weekdays = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+        $out = [];
+        for ($i = 0; $i < $days; $i++) {
+            $day = $today->modify("+$i day");
+            $key = $day->format('Y-m-d');
+            $items = [];
+            foreach ($events as $e) {
+                $start = $e->start->setTimezone($this->tz);
+                $end = $e->end->setTimezone($this->tz);
+                $first = $start->format('Y-m-d');
+                $covers = $e->allDay
+                    ? $first <= $key && $key < max($end->format('Y-m-d'), $start->modify('+1 day')->format('Y-m-d'))
+                    : $first === $key;
+                if (!$covers) {
+                    continue;
+                }
+                $items[] = [
+                    'title' => $e->title,
+                    'image' => $e->image ?: Images::imageFor($e->title, $rules),
+                    'time' => $e->allDay ? 'ganztags' : $start->format('H:i') . '–' . $end->format('H:i'),
+                    'start' => $e->start->format(DATE_ATOM),
+                    'all_day' => $e->allDay,
+                    'location' => $e->location,
+                    'who' => array_values(array_filter(array_map(fn (int $id) => $names[$id] ?? '', $e->profileIds))),
+                    'calendar' => $e->calendar,
+                    'birthday' => ($e->meta['kind'] ?? '') === 'birthday',
+                ];
+            }
+            $out[] = [
+                'date' => $key,
+                'label' => $i === 0 ? 'Heute' : ($i === 1 ? 'Morgen' : $weekdays[(int) $day->format('w')]),
+                'date_label' => $day->format('d.m.'),
+                'weekend' => (int) $day->format('N') >= 6,
+                'homeoffice' => array_values(array_filter($ho[$key] ?? [])),
+                'events' => $items,
+            ];
+        }
+        return Response::json(['profile' => $profile['name'], 'today' => $today->format('Y-m-d'),
+            'generated_at' => ($this->clock)() * 1000, 'days' => $out]);
+    }
+
+
     private function calendar(Request $r, Auth $auth): Response
     {
         // Küchen-Display: Familienkalender für alle an der Wand, ohne Profil.
@@ -549,8 +676,7 @@ final class App
             $from = $parsed;
         }
         $to = $from->modify("+$days day");
-        $events = array_merge($this->birthdays()->events($from, $to), $this->calendarSource($today)->events($from, $to));
-        usort($events, fn (Event $a, Event $b) => $a->start <=> $b->start ?: $b->allDay <=> $a->allDay);
+        $events = $this->allEvents($from, $to, $today);
         $this->reminders()->refresh($events);
         $rules = Images::loadRules($this->pdo);
 
@@ -921,6 +1047,7 @@ final class App
      */
     public function backgroundTasks(): void
     {
+        $this->kita()->refresh();   // höchstens alle paar Stunden, sonst sofort fertig
         $cfg = $this->config->appointmentMailbox;
         if (($cfg['benutzer'] ?? '') === '') {
             return;
@@ -1012,6 +1139,53 @@ final class App
     {
         $auth->requireListAccess();
         return Response::json($action($this->meals()));
+    }
+
+    // --- KiTa-Speiseplan (Eltern und Küche) -------------------------------------------------
+
+    private function kita(): Kita
+    {
+        return new Kita($this->pdo, dirname($this->config->dbPath) . '/speiseplan', $this->tz, ($this->clock)(), $this->kitaHttp);
+    }
+
+    private function withKita(Auth $auth, callable $action): Response
+    {
+        $auth->requireListAccess();
+        return Response::json($action($this->kita()));
+    }
+
+    private function kitaPlan(Request $r, Auth $auth): Response
+    {
+        $q = $r->query;
+        foreach (['days', 'parser'] as $key) {
+            if (isset($q[$key]) && (!is_string($q[$key]) || !preg_match('/^\d{1,3}$/', $q[$key]))) {
+                throw new HttpError(400, "$key muss eine Zahl sein");
+            }
+        }
+        return $this->withKita($auth, function (Kita $k) use ($q) {
+            $k->refresh();
+            return $k->range(is_string($q['from'] ?? null) ? $q['from'] : null, (int) ($q['days'] ?? 7), (int) ($q['parser'] ?? 0));
+        });
+    }
+
+    private function saveKitaUrl(Request $r, Auth $auth, int $profileId): Response
+    {
+        $auth->requireParent();
+        $url = $r->json()['url'] ?? '';
+        $kita = $this->kita();
+        $kita->setUrl($profileId, is_string($url) ? $url : '');
+        $kita->refresh();
+        return Response::json(['children' => $kita->sources()]);
+    }
+
+    private function kitaFile(Auth $auth, int $id): Response
+    {
+        $auth->requireListAccess();
+        $response = new Response(200, $this->kita()->file($id));
+        $response->headers['Content-Type'] = 'application/pdf';
+        $response->headers['Content-Disposition'] = 'inline; filename="Speiseplan.pdf"';
+        $response->headers['Cache-Control'] = 'private, max-age=604800';
+        return $response;
     }
 
     private function wishes(): Wishes
