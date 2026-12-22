@@ -6,6 +6,7 @@ import { eventEditor } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
+import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
 import { widgetSettings } from "./widget.js";
@@ -196,9 +197,10 @@ async function renderKid(profile) {
     send: (body) => api("/wishes", { method: "POST", body }),
     onDone: render, onCancel: render,
   });
+  const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hiddenSwitch)),
-    await kidWishBar(startWish),
+    await kidWishBar(startWish, startGames),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
