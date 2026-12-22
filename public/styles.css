@@ -59,7 +59,17 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .kid-card.speaking { outline: 4px solid var(--accent); }
 .sleeps { display: flex; gap: 6px; font-size: 32px; flex-wrap: wrap; justify-content: center; }
 .empty-kid { font-size: 80px; text-align: center; padding: 24px; }
-.switch-hidden { background: transparent; color: var(--quiet); font-size: 28px; padding: 8px; }
+.switch-hidden { position: relative; background: transparent; color: var(--quiet); font-size: 28px; padding: 8px; width: 56px; height: 56px;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.switch-hidden .hold-ring { position: absolute; inset: 2px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), transparent 0); opacity: 0;
+  -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%); mask: radial-gradient(circle, transparent 58%, #000 60%); }
+.switch-hidden.holding .hold-ring { opacity: 1; animation: hold-fill var(--hold, 2s) linear forwards; }
+.switch-hidden .gear { position: relative; pointer-events: none; }
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes hold-fill { from { --p: 0; } to { --p: 100; } }
+.kid-header .actions { display: flex; align-items: center; gap: 8px; }
+.switch-hint { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: .9rem; }
 
 /* Eltern-Ansicht */
 .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
