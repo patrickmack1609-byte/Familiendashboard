@@ -7,13 +7,13 @@ const rund = (t) => ((t % RUND) + RUND) % RUND;
 const stunde = (t) => Math.floor(rund(t) / 60) || 12;
 const naechste = (t) => (stunde(t) % 12) + 1;
 
-/** Zum Vorlesen: „drei Uhr“, „Viertel nach drei“, „halb vier“, „Viertel vor vier“. */
+/** Zum Vorlesen: „drei Uhr“, „viertel vier“ (3:15), „halb vier“, „dreiviertel vier“ (3:45), wie in Bayern üblich. */
 export function zeitSagen(t) {
   const m = rund(t) % 60;
   if (m === 0) return `${stunde(t) === 1 ? "ein" : ZAHLWORT[stunde(t)]} Uhr`;
-  if (m === 15) return `Viertel nach ${ZAHLWORT[stunde(t)]}`;
+  if (m === 15) return `viertel ${ZAHLWORT[naechste(t)]}`;
   if (m === 30) return `halb ${ZAHLWORT[naechste(t)]}`;
-  if (m === 45) return `Viertel vor ${ZAHLWORT[naechste(t)]}`;
+  if (m === 45) return `dreiviertel ${ZAHLWORT[naechste(t)]}`;
   throw new Error(`Keine Viertelstunde: ${t}`);
 }
 /** Zum Zeigen: „3:30“ */

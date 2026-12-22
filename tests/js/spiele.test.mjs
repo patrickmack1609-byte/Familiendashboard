@@ -101,7 +101,7 @@ test("Fehlerbild: angegebene Zahl der Unterschiede, Paare eindeutig", () => {
 });
 
 test("Uhrzeiten sagen und zeigen", () => {
-  const soll = { 0: "zwölf Uhr", 60: "ein Uhr", 180: "drei Uhr", 195: "Viertel nach drei", 210: "halb vier", 225: "Viertel vor vier", 690: "halb zwölf", 30: "halb eins", 705: "Viertel vor zwölf", 750: "halb eins" };
+  const soll = { 0: "zwölf Uhr", 60: "ein Uhr", 180: "drei Uhr", 195: "viertel vier", 210: "halb vier", 225: "dreiviertel vier", 690: "halb zwölf", 30: "halb eins", 705: "dreiviertel zwölf", 15: "viertel eins", 750: "halb eins" };
   for (const [t, text] of Object.entries(soll)) assert.equal(zeitSagen(Number(t)), text);
   assert.equal(zeitZiffern(0), "12:00");
   assert.equal(zeitZiffern(210), "3:30");
