@@ -1264,6 +1264,7 @@ progress { accent-color: var(--accent); }
 .punkte i { width: 11px; height: 11px; border-radius: 50%; background: var(--quiet); }
 @media (max-width: 560px) {
   .spiel-menue { grid-template-columns: repeat(2, 1fr); }
+  .spiele .wish-thanks { font-size: 80px; }
   .spur-platz { flex-direction: column; gap: 12px; }
   .spur { height: 56vh; max-width: 100%; }
   .spur-seite { display: flex; width: auto; }
@@ -1311,3 +1312,21 @@ progress { accent-color: var(--accent); }
 }
 @media (max-width: 480px) { .fehlerbilder { grid-template-columns: 1fr; } .fehlerbild { max-height: none; } }
 @media (prefers-reduced-motion: reduce) { .rk.gefunden { animation: none; } }
+
+/* Die Uhr */
+.lernuhr { width: min(56vh, 460px, 100%); aspect-ratio: 1; touch-action: none; }
+.lernuhr.drehbar { cursor: grab; width: min(68vh, 560px, 100%); }
+.uhr-blatt { fill: #fff; stroke: var(--accent); stroke-width: 6; }
+.uhr-strich { stroke: #1d2433; stroke-width: 1.4; stroke-linecap: round; }
+.uhr-zahl { fill: #1d2433; font-size: 20px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.uhr-gross, .uhr-klein { stroke-linecap: round; }
+.uhr-gross { stroke: #2f7de1; stroke-width: 5; }
+.uhr-klein { stroke: #e5383b; stroke-width: 9; }
+.uhr-mitte { fill: #1d2433; }
+.lernuhr.stimmt .uhr-blatt { stroke: var(--good); }
+.uhr-platz { display: flex; justify-content: center; align-items: center; gap: 28px; }
+.uhr-seite { display: grid; justify-items: center; gap: 20px; width: 130px; flex: none; }
+.uhr-tag { grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 28px; }
+.uhr-tag .lernuhr { width: min(44vh, 360px, 58vw); }
+.antwort strong.zeit { font-size: 44px; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .uhr-platz { flex-direction: column; } .uhr-seite { display: flex; justify-content: center; width: auto; } .antwort strong.zeit { font-size: 30px; } }

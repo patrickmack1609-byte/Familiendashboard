@@ -72,7 +72,7 @@ export const GESCHICHTEN = [
   [["🎈", "📌"], "Eine spitze Nadel piekst in den Luftballon. Was passiert?", ["💥", "Peng! Der Luftballon platzt."], ["🎂", "💤", "🌈"]],
   [["🌧️", "☀️"], "Es regnet, und gleichzeitig scheint die Sonne. Was siehst du am Himmel?", ["🌈", "Am Himmel steht ein Regenbogen."], ["⛄", "🔥", "🎁"]],
   [["🌧️", "🚪"], "Draußen regnet es, und du gehst hinaus. Was brauchst du?", ["☂️", "Mit dem Regenschirm bleibst du trocken."], ["🕶️", "🎈", "🛏️"]],
-  [["🌙", "🥱"], "Es ist dunkel, und du bist sehr müde. Wohin gehst du?", ["🛏️", "Du gehst ins Bett. Gute Nacht!"], ["🏊", "🛝", "🎪"]],
+  [["🌙", "🥱"], "Es ist dunkel, und du bist sehr müde. Wohin gehst du?", ["🛏️", "Du gehst ins Bett. Gute Nacht!"], ["🏊", "🎠", "🎪"]],
   [["❄️", "🧤"], "Es hat viel geschneit. Du ziehst Handschuhe an. Was baust du draußen?", ["⛄", "Du baust einen Schneemann."], ["🏖️", "🌻", "🚀"]],
   [["🥚", "🥛", "🍳"], "Eier, Milch und Mehl kommen in die heiße Pfanne. Was wird daraus?", ["🥞", "Daraus werden Pfannkuchen."], ["🍎", "🧦", "🍇"]],
   [["🐶", "💦"], "Der Hund ist in eine Pfütze gesprungen und ganz schmutzig. Was braucht er?", ["🛁", "Der Hund braucht ein Bad."], ["📚", "🎂", "🚲"]],

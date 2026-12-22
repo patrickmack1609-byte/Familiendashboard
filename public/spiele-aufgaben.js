@@ -86,9 +86,9 @@ export function buchstabenaufgabe(level = 1, rnd = Math.random) {
 }
 
 /** Wird von selbst schwerer (ziel-mal hintereinander gleich richtig) und wieder leichter (3-mal daneben). */
-export function naechsterStand({ level = 1, serie = 0 } = {}, gleichRichtig, ziel = 5) {
+export function naechsterStand({ level = 1, serie = 0 } = {}, gleichRichtig, ziel = 5, max = MAX_LEVEL) {
   const s = gleichRichtig ? Math.max(serie, 0) + 1 : Math.min(serie, 0) - 1;
-  if (s >= ziel) return { level: Math.min(level + 1, MAX_LEVEL), serie: 0 };
+  if (s >= ziel) return { level: Math.min(level + 1, max), serie: 0 };
   if (s <= -3) return { level: Math.max(level - 1, 1), serie: 0 };
   return { level, serie: s };
 }

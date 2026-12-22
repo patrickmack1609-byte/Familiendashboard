@@ -5,7 +5,7 @@ set -e
 APP="$1"; HIER="$(cd "$(dirname "$0")" && pwd)"; ZIEL="$HIER/../../../website/demo/app"
 mkdir -p "$ZIEL"
 for f in index.html styles.css app.js budget.js charts.js events.js homeoffice.js kitchen.js kontoauszug.js lists.js meals.js passkey.js statement.js \
-         payslip.js planung.js receipt.js scan.js ui.js verdienst.js voice.js wishes.js spiele.js spiele-aufgaben.js raetsel-aufgaben.js buchstaben.js; do
+         payslip.js planung.js receipt.js scan.js ui.js verdienst.js voice.js wishes.js spiele.js spiele-aufgaben.js raetsel-aufgaben.js uhr-aufgaben.js buchstaben.js; do
   [ -f "$APP/public/$f" ] && cp "$APP/public/$f" "$ZIEL/$f"
 done
 mkdir -p "$ZIEL/icons" "$ZIEL/vendor/fonts"

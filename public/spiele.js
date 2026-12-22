@@ -1,10 +1,11 @@
 // Lernspiele der Kinder-Ansicht: Buchstaben, Zahlen und Wörter mit dem Finger nachspuren,
-// Buchstaben finden, Rechnen mit Bildern und Rätsel. Alles wird vorgelesen, nichts muss gelesen werden.
+// Buchstaben finden, Rechnen mit Bildern, die Uhr lernen und Rätsel. Alles wird vorgelesen, nichts muss gelesen werden.
 // Der Lernstand liegt je Kind auf dem Gerät (localStorage), nicht auf dem Server.
 
 import { h, svg, face, speak } from "./ui.js";
 import { VIEWBOX, STROKES, LETTERS, DIGITS, ANLAUT, WORDS } from "./buchstaben.js";
 import { ZAHLWORT, rechenaufgabe, buchstabenaufgabe, naechsterStand, wortSauber, wortSprechen } from "./spiele-aufgaben.js";
+import { UHR, UHR_STUFEN, uhraufgabe, zeitSagen, zeitZiffern, zeitAusWinkel } from "./uhr-aufgaben.js";
 import { RAETSEL, raetselaufgabe } from "./raetsel-aufgaben.js";
 
 const AUFGABEN_JE_RUNDE = 5;
@@ -132,6 +133,52 @@ function spurTafel(zeichen, onDone) {
   return { board, zeig };
 }
 
+// ---------- Uhr ----------
+
+/**
+ * Lernuhr: kleiner roter Stundenzeiger, langer blauer Minutenzeiger. Mit schritt (Minuten) lässt sie sich drehen;
+ * der Finger führt den kleinen Zeiger, der große läuft wie bei einer echten Uhr mit.
+ */
+function lernuhr(t, { schritt = 0, onDreh, onLos } = {}) {
+  const el = svg("svg", { viewBox: "0 0 200 200", class: `lernuhr ${schritt ? "drehbar" : ""}`, role: "img", "aria-label": schritt ? "Uhr zum Drehen" : "Uhr" });
+  el.append(svg("circle", { cx: 100, cy: 100, r: 95, class: "uhr-blatt" }));
+  for (let m = 0; m < 60; m++) el.append(svg("line", { x1: 100, y1: 8, x2: 100, y2: m % 5 ? 11 : 16, class: "uhr-strich", transform: `rotate(${m * 6} 100 100)` }));
+  for (let n = 1; n <= 12; n++) {
+    const w = n * Math.PI / 6;
+    el.append(svg("text", { x: 100 + 73 * Math.sin(w), y: 100 - 73 * Math.cos(w), class: "uhr-zahl" }, String(n)));
+  }
+  const gross = svg("line", { x1: 100, y1: 100, x2: 100, y2: 42, class: "uhr-gross" });
+  const klein = svg("line", { x1: 100, y1: 100, x2: 100, y2: 62, class: "uhr-klein" });
+  el.append(gross, klein, svg("circle", { cx: 100, cy: 100, r: 6, class: "uhr-mitte" }));
+  const stelle = (neu) => {
+    t = neu;
+    klein.setAttribute("transform", `rotate(${t / 2} 100 100)`);
+    gross.setAttribute("transform", `rotate(${(t % 60) * 6} 100 100)`);
+  };
+  stelle(t);
+  if (schritt) {
+    let finger = null;
+    const dreh = (ev) => {
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(el.getScreenCTM().inverse());
+      if (Math.hypot(p.x - 100, p.y - 100) < 12) return;   // in der Mitte ist die Richtung unklar
+      const neu = zeitAusWinkel((Math.atan2(p.x - 100, 100 - p.y) * 180 / Math.PI + 360) % 360, schritt);
+      if (neu !== t) { stelle(neu); onDreh?.(t); }
+    };
+    el.addEventListener("pointerdown", (ev) => {
+      if (finger !== null) return;
+      ev.preventDefault();
+      finger = ev.pointerId;
+      el.setPointerCapture(finger);
+      dreh(ev);
+    });
+    el.addEventListener("pointermove", (ev) => { if (ev.pointerId === finger) dreh(ev); });
+    const los = (ev) => { if (ev.pointerId === finger) { finger = null; onLos?.(t); } };
+    el.addEventListener("pointerup", los);
+    el.addEventListener("pointercancel", los);
+  }
+  return { el, zeit: () => t };
+}
+
 // ---------- Spiele ----------
 
 /** Startet die Spiele-Auswahl in root. profiles: Namen der Familie als Wörter; onExit: zurück zur Kinder-Ansicht. */
@@ -170,6 +217,7 @@ export function spiele(root, { who, profiles = [], onExit }) {
       kachel("🔍", "Buchstaben finden", () => runde("finden"), "kind"),
       kachel("123", "Zahlen schreiben", () => zeichenWahl(DIGITS, "Welche Zahl möchtest du schreiben?"), "kind text"),
       kachel("🧮", "Rechnen", rechenWahl, "kind"),
+      kachel("🕒", "Die Uhr", uhrWahl, "kind"),
       kachel("🧩", "Rätsel", raetselWahl, "kind")));
     speak("Was möchtest du spielen?");
   };
@@ -278,6 +326,25 @@ export function spiele(root, { who, profiles = [], onExit }) {
     speak("Zählen, dazu, weg, gleich viele, oder verteilen?");
   };
 
+  const uhrWahl = () => {
+    zeige(menue, h("div", { class: "wish-grid spiel-menue" },
+      kachel("👆🕒", "Uhr ausprobieren", uhrProbieren, "kind text klein"),
+      kachel("🕒❓", "Wie spät ist es?", () => runde("uhrlesen"), "kind text klein"),
+      kachel("🎯🕒", "Uhr stellen", () => runde("uhrstellen"), "kind text klein"),
+      kachel("🌅🌙", "Was machen wir wann?", () => runde("uhrtag"), "kind text klein")));
+    speak("Möchtest du die Uhr ausprobieren, ablesen oder selbst stellen?");
+  };
+
+  /** Freies Drehen ohne Aufgabe: beim Loslassen sagt die Uhr, wie spät es ist. */
+  const uhrProbieren = () => {
+    const erklaerung = "Der kleine rote Zeiger zeigt die Stunde. Der große blaue Zeiger zeigt die Minuten. Dreh am kleinen Zeiger, dann sage ich dir, wie spät es ist.";
+    const ziffern = h("div", { class: "term", "aria-hidden": "true" }, zeitZiffern(180));
+    const uhr = lernuhr(180, { schritt: 15, onDreh: (t) => { ziffern.textContent = zeitZiffern(t); }, onLos: (t) => speak(`Es ist ${zeitSagen(t)}.`) });
+    zeige(uhrWahl, h("div", { class: "uhr-platz" }, uhr.el, h("div", { class: "uhr-seite" }, ziffern,
+      rund("🔊", "Vorlesen", () => speak(`Es ist ${zeitSagen(uhr.zeit())}.`)), rund("❓", "Erklären", () => speak(erklaerung)))));
+    speak(erklaerung);
+  };
+
   const raetselWahl = () => {
     zeige(menue, h("div", { class: "wish-grid spiel-menue" },
       kachel("🖼️", "Fehler im Bild finden", () => runde("fehler"), "kind"),
@@ -292,8 +359,8 @@ export function spiele(root, { who, profiles = [], onExit }) {
   };
 
   const runde = (art) => {
-    const raetsel = art in RAETSEL, lang = art === "fehler" || art === "memory";   // lange Aufgaben: kürzere Runde
-    const zurueck = art === "finden" ? menue : raetsel ? raetselWahl : rechenWahl;
+    const uhr = art in UHR, raetsel = uhr || art in RAETSEL, lang = art === "fehler" || art === "memory";   // lange Aufgaben: kürzere Runde
+    const zurueck = art === "finden" ? menue : uhr ? uhrWahl : raetsel ? raetselWahl : rechenWahl;
     const anzahl = lang ? 3 : AUFGABEN_JE_RUNDE;
     let vorige = "";
     const naechste = (nr) => {
@@ -301,7 +368,7 @@ export function spiele(root, { who, profiles = [], onExit }) {
       const { level = 1 } = stand.stufen[art] ?? {};
       let a, versuch = 0;
       // nicht zweimal hintereinander dieselbe Aufgabe
-      do a = raetsel ? raetselaufgabe(art, level) : art === "finden" ? buchstabenaufgabe(level) : rechenaufgabe(art, level);
+      do a = uhr ? uhraufgabe(art, level) : raetsel ? raetselaufgabe(art, level) : art === "finden" ? buchstabenaufgabe(level) : rechenaufgabe(art, level);
       while (`${a.a}/${a.b}/${a.richtig}` === vorige && ++versuch < 20);
       vorige = `${a.a}/${a.b}/${a.richtig}`;
 
@@ -311,7 +378,7 @@ export function spiele(root, { who, profiles = [], onExit }) {
       const geschafft = (satz) => {
         if (geloest) return;
         geloest = true;
-        stand.stufen[art] = naechsterStand(stand.stufen[art], !daneben, lang ? 2 : 5);
+        stand.stufen[art] = naechsterStand(stand.stufen[art], !daneben, lang ? 2 : 5, UHR_STUFEN[art]);
         stand.save();
         sterne.children[nr].className = "an neu";
         speak(`${lob()} ${satz}`);
@@ -319,6 +386,7 @@ export function spiele(root, { who, profiles = [], onExit }) {
         spaeter(() => naechste(nr + 1), Math.max(2600, 1400 + satz.length * 75));
       };
       const szene = art === "finden" ? buchstabenSzene(a) : !raetsel ? rechenSzene(a)
+        : art === "uhrstellen" ? stellSzene(a, geschafft, () => { daneben = true; })
         : art === "fehler" ? fehlerSzene(a, geschafft, () => { daneben = true; })
         : art === "memory" ? memorySzene(a, geschafft, () => { daneben = true; }) : raetselSzene(a);
       const tipp = (wert, knopf) => {
@@ -337,7 +405,7 @@ export function spiele(root, { who, profiles = [], onExit }) {
       };
       const antwort = h("div", { class: "antworten" }, (a.auswahl ?? []).map((wert) => {
         const b = h("button", { class: `antwort ${a.koerbe ? "korb" : ""}`, "aria-label": a.namen?.[wert] ?? String(wert), onclick: () => tipp(wert, b) },
-          a.koerbe ? [h("span", { class: "korb-bilder", "aria-hidden": "true" }, a.koerbe[wert].join("")), h("span", { class: "wish-label" }, wert)] : h("strong", {}, wert),
+          a.koerbe ? [h("span", { class: "korb-bilder", "aria-hidden": "true" }, a.koerbe[wert].join("")), h("span", { class: "wish-label" }, wert)] : h("strong", { class: a.texte ? "zeit" : "" }, a.texte?.[wert] ?? wert),
           // Anfangs Punkte unter der Zahl, damit das Kind auch abzählen kann
           !raetsel && art !== "finden" && level === 1 ? h("span", { class: "punkte", "aria-hidden": "true" }, Array.from({ length: wert }, () => h("i"))) : null);
         return b;
@@ -362,6 +430,8 @@ export function spiele(root, { who, profiles = [], onExit }) {
     const reihe = (...k) => h("button", { class: "szene raetsel-reihe", "aria-label": "Nochmal vorlesen", onclick: () => speak(a.frage) }, ...k);
     const frei = karte("?", "frei");
     const loesung = () => { frei.textContent = a.richtig; frei.className = "rk gefunden"; };
+    if (a.art === "uhrlesen") return { el: h("div", { class: "szene" }, lernuhr(a.zeit).el) };
+    if (a.art === "uhrtag") return { el: h("div", { class: "szene uhr-tag" }, lernuhr(a.zeit).el, h("span", { class: "spur-bild", "aria-hidden": "true" }, a.himmel)) };
     if (a.art === "reihe") return { el: reihe(a.zahlen.map((z, i) => (i === a.luecke ? frei : karte(z)))), loesung };
     if (a.art === "muster") return { el: reihe(a.folge.map((b) => karte(b)), frei), loesung };
     if (a.art === "zusammen") return { el: reihe(karte(a.bild, "gross"), h("span", { class: "zeichen-plus" }, "+"), (frei.classList.add("gross"), frei)), loesung: () => { loesung(); frei.classList.add("gross"); } };
@@ -379,6 +449,19 @@ export function spiele(root, { who, profiles = [], onExit }) {
     } }, "🙈");
     return { el: h("div", { class: "szene" }, feld, weiter), loesung: () => { loesung(); frei.classList.add("gross"); },
       erstDann: (fn) => { bereit = fn; }, frage: () => (versteckt ? a.danach : a.frage) };
+  };
+
+  /** Uhr selbst stellen und mit dem Haken bestätigen. */
+  const stellSzene = (a, geschafft, daneben) => {
+    const uhr = lernuhr(a.start, { schritt: a.schritt });
+    const fertig = rund("✅", "Fertig", () => {
+      if (uhr.zeit() === a.richtig) {
+        fertig.disabled = true;
+        uhr.el.classList.add("stimmt");
+        geschafft(a.satz);
+      } else { daneben(); speak(a.falsch(uhr.zeit())); }
+    });
+    return { el: h("div", { class: "uhr-platz" }, uhr.el, h("div", { class: "uhr-seite" }, h("div", { class: "term", "aria-hidden": "true" }, a.ziel), fertig)) };
   };
 
   /** Zwei Bilder nebeneinander; Unterschiede dürfen in beiden angetippt werden. */

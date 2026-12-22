@@ -20,7 +20,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
 - **Lernspiele der Kinder** (🎮 neben dem Wunsch-Stern): Buchstaben, Zahlen und Wörter mit dem Finger in der richtigen
   Strichfolge nachspuren, entdeckte Wörter (Prospekt, Zettel) abtippen, vorlesen lassen und nachschreiben, Buchstaben
-  finden, dazu Zählen, Plus, Minus, Mal und Teilen mit Bildern. Rätsel: Fehler im Bild, Zahlenreihen, Muster, was gehört
+  finden, dazu Zählen, Plus, Minus, Mal und Teilen mit Bildern. Die Uhr: frei drehen, ablesen,
+  selbst stellen (volle, halbe, Viertelstunden) und was man wann macht (`public/uhr-aufgaben.js`). Rätsel: Fehler im Bild, Zahlenreihen, Muster, was gehört
   zusammen, was passiert dann, einsortieren, Paare finden und „Was fehlt?“ (Inhalte in `public/raetsel-aufgaben.js`). Alles wird vorgelesen; die Aufgaben werden von selbst
   schwerer oder leichter. Der Lernstand liegt je Kind auf dem Gerät. Code: `public/spiele.js`, Striche in `public/buchstaben.js`.
 - **Kontoauszug einlesen** (Ausgaben): PDF aus dem Online-Banking wählen, die App liest Zeitraum und Buchungen im

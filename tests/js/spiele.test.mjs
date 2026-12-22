@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { rechenaufgabe, buchstabenaufgabe, antworten, naechsterStand, wortSauber, wortSprechen, menge } from "../../public/spiele-aufgaben.js";
 import { RAETSEL, raetselaufgabe, PAARE, SZENEN } from "../../public/raetsel-aufgaben.js";
+import { UHR, UHR_STUFEN, uhraufgabe, zeitSagen, zeitZiffern, zeitAusWinkel } from "../../public/uhr-aufgaben.js";
 import { STROKES, LETTERS, DIGITS, ANLAUT, WORDS } from "../../public/buchstaben.js";
 
 test("Rechenaufgaben stimmen und bleiben im Zahlenraum", () => {
@@ -97,4 +98,28 @@ test("Fehlerbild: angegebene Zahl der Unterschiede, Paare eindeutig", () => {
   }
   assert.equal(new Set(PAARE.map((p) => p[2])).size, PAARE.length);
   for (const s of Object.values(SZENEN)) assert.equal(s.length, 10);
+});
+
+test("Uhrzeiten sagen und zeigen", () => {
+  const soll = { 0: "zwölf Uhr", 60: "ein Uhr", 180: "drei Uhr", 195: "Viertel nach drei", 210: "halb vier", 225: "Viertel vor vier", 690: "halb zwölf", 30: "halb eins", 705: "Viertel vor zwölf", 750: "halb eins" };
+  for (const [t, text] of Object.entries(soll)) assert.equal(zeitSagen(Number(t)), text);
+  assert.equal(zeitZiffern(0), "12:00");
+  assert.equal(zeitZiffern(210), "3:30");
+});
+
+test("Zeiger drehen rastet ein, auch über die Zwölf", () => {
+  assert.equal(zeitAusWinkel(92, 60), 180);
+  assert.equal(zeitAusWinkel(104, 30), 210);
+  assert.equal(zeitAusWinkel(358, 60), 0);
+});
+
+test("Uhr-Aufgaben: Raster je Stufe, eindeutige Antworten, Stellen beginnt nie auf der Lösung", () => {
+  for (const art of Object.keys(UHR)) for (let level = 1; level <= UHR_STUFEN[art]; level++) for (let i = 0; i < 500; i++) {
+    const a = uhraufgabe(art, level);
+    assert.ok(!/undefined|NaN/.test(JSON.stringify(a) + a.frage + a.satz), art);
+    if (art !== "uhrtag") assert.equal(a.zeit % [60, 30, 15][level - 1], 0);
+    if (art === "uhrstellen") { assert.notEqual(a.start, a.richtig); assert.equal(a.start % 60, 0); continue; }
+    assert.ok(a.auswahl.length >= 3 && new Set(a.auswahl).size === a.auswahl.length && a.auswahl.includes(a.richtig), art);
+    for (const w of a.auswahl) assert.ok(a.namen[w] && !/undefined/.test(a.falsch(w)));
+  }
 });
