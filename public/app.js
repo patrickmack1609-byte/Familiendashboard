@@ -185,12 +185,30 @@ async function renderKid(profile) {
   ];
 
   // Profil wechseln nur mit langem Drücken (2 s), damit Kinder nicht aus Versehen wechseln.
+  // Auf Android-Tablets bricht der Browser ein langes Drücken sonst ab (Textauswahl,
+  // Kontextmenü, Finger wackelt aus dem Knopf): deshalb Pointer-Capture, kein Kontextmenü,
+  // und ein Ring, der sich beim Halten füllt. Kurzes Tippen zeigt einen Hinweis.
   let timer;
+  const hint = h("span", { class: "switch-hint", hidden: true }, "2 Sekunden gedrückt halten");
   const hiddenSwitch = h("button", {
-    class: "switch-hidden", "aria-label": "Profil wechseln (lange drücken)",
-    onpointerdown: () => { timer = setTimeout(switchProfile, 2000); },
-    onpointerup: () => clearTimeout(timer), onpointerleave: () => clearTimeout(timer),
-  }, "⚙︎");
+    type: "button", class: "switch-hidden", "aria-label": "Profil wechseln (2 Sekunden gedrückt halten)",
+    style: "--hold: 2s",
+    onpointerdown: (e) => {
+      hiddenSwitch.setPointerCapture?.(e.pointerId);
+      hiddenSwitch.classList.add("holding");
+      clearTimeout(timer);
+      timer = setTimeout(() => { hiddenSwitch.classList.remove("holding"); switchProfile(); }, 2000);
+    },
+    onpointerup: () => stopHold(true), onpointercancel: () => stopHold(false),
+    oncontextmenu: (e) => e.preventDefault(),
+  }, h("span", { class: "hold-ring", "aria-hidden": "true" }), h("span", { class: "gear" }, "⚙︎"));
+  let hintTimer;
+  function stopHold(showHint) {
+    if (!hiddenSwitch.classList.contains("holding")) return;
+    clearTimeout(timer);
+    hiddenSwitch.classList.remove("holding");
+    if (showHint) { hint.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 2500); }
+  }
 
   const startWish = () => wishFlow(app, {
     who: profile,
@@ -199,7 +217,7 @@ async function renderKid(profile) {
   });
   const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
-    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hiddenSwitch)),
+    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hint, hiddenSwitch)),
     await kidWishBar(startWish, startGames),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
