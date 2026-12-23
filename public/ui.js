@@ -133,8 +133,11 @@ export function timeField(label = "Uhrzeit", value = "") {
   const [hh, mm] = value ? value.split(":") : ["", ""];
   const hour = h("select", { "aria-label": `${label}, Stunde` }, h("option", { value: "" }, "--"),
     Array.from({ length: 24 }, (_, i) => h("option", { value: pad(i), selected: pad(i) === hh }, pad(i))));
+  // 5-Minuten-Schritte, dazu eine schon vorhandene krumme Minute (z. B. 14:07 aus einer Termin-Datei)
+  const minutes = Array.from({ length: 12 }, (_, i) => pad(i * 5));
+  if (mm && !minutes.includes(mm)) minutes.push(mm);
   const minute = h("select", { "aria-label": `${label}, Minute` },
-    Array.from({ length: 12 }, (_, i) => h("option", { value: pad(i * 5), selected: pad(i * 5) === mm }, pad(i * 5))));
+    minutes.sort().map((m) => h("option", { value: m, selected: m === mm }, m)));
   const el = h("span", { class: "time-field" }, hour, ":", minute, h("span", { class: "quiet" }, "Uhr"));
   el.value = () => (hour.value ? `${hour.value}:${minute.value}` : "");
   return el;

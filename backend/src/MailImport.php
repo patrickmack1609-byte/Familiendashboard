@@ -373,6 +373,9 @@ final class IcsEvent
         public readonly bool $allDay,
         public readonly bool $cancelled,
         public readonly bool $recurring,
+        // Nur für selbst geöffnete Termin-Dateien; der Mail-Abruf übernimmt beides bewusst nicht
+        public readonly string $location = '',
+        public readonly string $description = '',
     ) {
     }
 
@@ -499,7 +502,8 @@ final class IcsEvent
         $summary = self::text($p['SUMMARY'][1] ?? '');
         $cancelled = $method === 'CANCEL' || strtoupper($p['STATUS'][1] ?? '') === 'CANCELLED';
         return new self(trim($p['UID'][1] ?? ''), $summary, $start, $end, $allDay, $cancelled,
-            isset($p['RRULE']) || isset($p['RDATE']));
+            isset($p['RRULE']) || isset($p['RDATE']),
+            self::text($p['LOCATION'][1] ?? ''), self::text($p['DESCRIPTION'][1] ?? ''));
     }
 
     /**

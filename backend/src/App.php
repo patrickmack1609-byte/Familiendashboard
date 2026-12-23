@@ -36,6 +36,9 @@ final class App
     /** @var \Closure|null Speisepläne laden (Tests ersetzen es) */
     public ?\Closure $kitaHttp = null;
 
+    private const MAX_ICS_BYTES = 200_000;
+    private const MAX_ICS_EVENTS = 50;
+
     public function __construct(
         public readonly Config $config,
         ?callable $clock = null,
@@ -118,6 +121,7 @@ final class App
             ['GET', '#^/profiles/(?<id>\d+)/photo$#', fn (array $a) => $this->profilePhoto($auth, (int) $a['id'])],
             ['GET', '#^/calendar$#', fn () => $this->calendar($r, $auth)],
             ['POST', '#^/calendar/events$#', fn () => $this->addEvent($r, $auth)],
+            ['POST', '#^/calendar/ics$#', fn () => $this->readIcs($r, $auth)],
             ['PATCH', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->updateEvent($r, $auth, (int) $a['id'])],
             ['DELETE', '#^/calendar/events/app-(?<id>\d+)$#', fn (array $a) => $this->deleteEvent($auth, (int) $a['id'])],
             ['PATCH', '#^/calendar/events/g-(?<id>[A-Za-z0-9_]{1,1024})$#', fn (array $a) => $this->updateGoogleEvent($r, $auth, $a['id'])],
@@ -818,9 +822,15 @@ final class App
         } else {
             $start = $day->setTime(...array_map('intval', explode(':', $time)));
             $end = $endTime !== '' ? $day->setTime(...array_map('intval', explode(':', $endTime))) : $start->modify('+1 hour');
-            if ($end <= $start) {
-                throw new HttpError(400, 'Das Ende muss nach dem Beginn liegen');
-            }
+        }
+        // Mehrtägig (z. B. aus einer Termin-Datei): extra_days = wie viele Tage nach date der Termin endet
+        $extra = filter_var($b['extra_days'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 366]]);
+        if ($extra === false) {
+            throw new HttpError(400, 'extra_days muss eine Zahl von 0 bis 366 sein');
+        }
+        $end = $end->modify("+$extra day");
+        if ($end <= $start) {
+            throw new HttpError(400, 'Das Ende muss nach dem Beginn liegen');
         }
         $ids = $b['profile_ids'] ?? [];
         $valid = array_map('intval', array_column($this->rows('SELECT id FROM profiles'), 'id'));
@@ -845,6 +855,68 @@ final class App
         return Response::json(['id' => $id, 'title' => $in['title'], 'start' => $in['start']->format(DATE_ATOM),
             'end' => $in['end']->format(DATE_ATOM), 'all_day' => $in['all_day'], 'profile_ids' => $in['ids'],
             'location' => $in['location'], 'description' => $in['description']], $status);
+    }
+
+    /**
+     * Termin-Datei (.ics, z. B. vom Friseur) lesen, ohne etwas zu speichern. Die App zeigt die Termine
+     * ausgefüllt zum Prüfen und legt sie erst beim Speichern über POST /calendar/events an.
+     */
+    private function readIcs(Request $r, Auth $auth): Response
+    {
+        $auth->requireParent();
+        $ics = $r->json()['ics'] ?? null;
+        if (!is_string($ics) || strlen($ics) > self::MAX_ICS_BYTES) {
+            throw new HttpError(400, 'Die Termin-Datei fehlt oder ist zu groß');
+        }
+        $found = [];
+        $series = [];
+        foreach (IcsEvent::parseAll($ics, $this->tz) as $e) {
+            if ($e->uid !== '' && isset($series[$e->uid])) {
+                continue;   // Ausnahme einer Serie, der Haupttermin steht schon da
+            }
+            if ($e->recurring) {
+                $series[$e->uid] = true;
+            }
+            $found[] = $e;
+        }
+        if (!$found) {
+            throw new HttpError(422, 'In dieser Datei steht kein Termin');
+        }
+        usort($found, fn (IcsEvent $a, IcsEvent $b) => $a->start <=> $b->start);
+        $found = array_slice($found, 0, self::MAX_ICS_EVENTS);
+        $known = $this->knownEvents($found[0]->start, $found[count($found) - 1]->start);
+        return Response::json(['events' => array_map(function (IcsEvent $e) use ($known): array {
+            $title = mb_substr($e->summary !== '' ? $e->summary : 'Termin', 0, 120);
+            $lastDay = $e->allDay ? $e->end->modify('-1 day') : $e->end;
+            $note = html_entity_decode(strip_tags(preg_replace('/<br\s*\/?>|<\/p>/i', ' ', $e->description)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            return [
+                'title' => $title, 'date' => $e->start->format('Y-m-d'),
+                'time' => $e->allDay ? '' : $e->start->format('H:i'), 'end_time' => $e->allDay ? '' : $e->end->format('H:i'),
+                'extra_days' => min(366, (int) $e->start->setTime(0, 0)->diff($lastDay->setTime(0, 0))->format('%a')),
+                'location' => mb_substr($e->location, 0, 120),
+                'note' => mb_substr(trim(preg_replace('/\s+/u', ' ', $note) ?? ''), 0, 500),
+                'recurring' => $e->recurring, 'cancelled' => $e->cancelled,
+                'exists' => isset($known[$this->eventKey($title, $e->start)]),
+            ];
+        }, $found)]);
+    }
+
+    /** @return array<string,true> schon eingetragene Termine im Zeitraum (Titel und Beginn), damit nichts doppelt landet */
+    private function knownEvents(DateTimeImmutable $first, DateTimeImmutable $last): array
+    {
+        if ($first->diff($last)->days > 400) {
+            return [];
+        }
+        $known = [];
+        foreach ($this->calendarSource($this->today())->events($first->setTime(0, 0), $last->setTime(0, 0)->modify('+1 day')) as $e) {
+            $known[$this->eventKey($e->title, $e->start)] = true;
+        }
+        return $known;
+    }
+
+    private function eventKey(string $title, DateTimeImmutable $start): string
+    {
+        return mb_strtolower(trim($title)) . '|' . $start->setTimezone($this->tz)->format('Y-m-d H:i');
     }
 
     /** Elternteil legt einen Termin an; der andere Elternteil bekommt eine Mitteilung. */

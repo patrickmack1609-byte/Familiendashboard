@@ -3,6 +3,7 @@
 
 import { h, svg, api, load, preload, swap, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
+import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
@@ -232,12 +233,26 @@ async function renderKid(profile) {
 // ---------- Eltern-Ansicht ----------
 
 const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+takeImportLink();   // Termin-Datei aus der Widget-App (#termin-import=…), vor dem Lesen des Reiters
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
+  if (takeImportLink()) {
+    if (me?.profile?.role === "parent" && me.parent_unlocked) openImport();
+    return;   // sonst nach der PIN, siehe renderParent
+  }
   if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
   if (location.hash.startsWith("#erinnerung=") && me?.profile?.role === "parent" && me.parent_unlocked) showReminder();
 });
+
+/** Termine aus einer .ics-Datei zum Prüfen zeigen; gespeichert wird erst auf Knopfdruck. */
+async function openImport() {
+  try {
+    const profiles = await load("/profiles");
+    await showImport({ profiles, me: me.profile, editor: eventEditor, onDone: () => { activeTab = "kalender"; render(); } });
+  } catch (err) { showError(err); }
+}
+addEventListener("fd-termin-datei", openImport);
 
 /**
  * Nach Antippen einer Termin-Erinnerung (#erinnerung=ID): groß, was mitzunehmen ist, darunter Termin, Zeit und Ort.
@@ -295,6 +310,7 @@ async function renderParent(profile) {
       menu),
     title, content);
   if (location.hash.startsWith("#erinnerung=")) showReminder();
+  if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
@@ -510,6 +526,7 @@ async function render() {
     if (!me) me = await api("/auth/me");
     useAppIcon(me.app_icon_key);
     const profile = me.profile;
+    if (me.kitchen) dropImport();   // an der Küchenwand gibt es keine Termin-Dateien
     if (me.kitchen) return await renderKitchen(app, { me, setMe: (m) => { me = m; }, render });
     if (!profile) return await renderProfilePicker();
     if (profile.role === "parent" && !me.parent_unlocked) return renderPin(profile);
