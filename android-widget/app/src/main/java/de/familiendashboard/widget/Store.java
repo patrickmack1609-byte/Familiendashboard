@@ -24,6 +24,19 @@ final class Store {
     private Store() {
     }
 
+    /** Kein Internet oder Server nicht erreichbar: später von selbst noch einmal. */
+    static final class OfflineException extends IOException {
+        OfflineException(Throwable cause) {
+            super("Offline", cause);
+        }
+    }
+
+    private static boolean offline(IOException e) {
+        return e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
+                || e instanceof java.net.SocketTimeoutException || e instanceof java.net.NoRouteToHostException
+                || e instanceof javax.net.ssl.SSLException;
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("widget", Context.MODE_PRIVATE);
     }
@@ -108,6 +121,10 @@ final class Store {
                     .remove("error").putBoolean("unpaired", false).apply();
             return week;
         } catch (IOException e) {
+            if (offline(e)) {
+                p.edit().putString("error", "Offline").apply();
+                throw new OfflineException(e);
+            }
             p.edit().putString("error", e.getMessage() == null ? "Keine Verbindung" : e.getMessage()).apply();
             throw e;
         } catch (Exception e) {
