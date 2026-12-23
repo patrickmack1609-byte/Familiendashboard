@@ -142,7 +142,7 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
     const decide = async (status) => {
       const body = { status };
       if (status === "accepted" && date) {
-        if (!date.iso()) { msg.textContent = "Bitte ein Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+        if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
         body.date = date.iso();
         if (time?.value()) body.time = time.value();
         if (slot) body.slot = slot.value;

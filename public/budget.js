@@ -210,7 +210,7 @@ function receiptBox(categories, profiles, onSaved) {
       const cents = Math.round(parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) * 100);
       if (!cents || cents < 0) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
       if (!cat.value) { msg.textContent = "Bitte eine Kategorie wählen."; msg.hidden = false; return; }
-      if (!date.iso()) { msg.textContent = "Bitte das Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+      if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
       try {
         const saved = await api("/budget/expenses", { method: "POST", body: {
           category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim() || (pdf ? "Rechnung" : "Kassenzettel"), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
@@ -243,7 +243,7 @@ function receiptBox(categories, profiles, onSaved) {
           h("strong", {}, "Bitte prüfen und ergänzen"),
           h("p", { class: "quiet" }, unsure ? "Gelb markierte Felder konnte ich nicht sicher lesen." : "Alles erkannt. Stimmt es?"))),
       h("label", { class: "field" }, h("span", {}, "Betrag"), amount, h("span", { class: "quiet" }, "€")),
-      h("label", { class: "field" }, h("span", {}, "Datum"), date),
+      h("div", { class: "field" }, h("span", {}, "Datum"), date),
       h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
       who,
@@ -280,7 +280,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     ev.preventDefault();
     const cents = Math.round(parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) * 100);
     if (!cents) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
-    if (!date.iso()) { msg.textContent = "Bitte das Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+    if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
     try {
       await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
       await onSaved(Number(cat.value));
@@ -288,7 +288,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   };
   return h("form", { class: "receipt-review expense-edit", onsubmit: save },
     h("label", { class: "field" }, h("span", {}, "Betrag"), amount, h("span", { class: "quiet" }, "€")),
-    h("label", { class: "field" }, h("span", {}, "Datum"), date),
+    h("div", { class: "field" }, h("span", {}, "Datum"), date),
     h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     who,

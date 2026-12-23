@@ -338,7 +338,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 
 /* Datum TT.MM.JJJJ und Uhrzeit 24 h (eigene Felder, unabhängig von der Gerätesprache) */
 .date-field, .time-field { display: inline-flex; align-items: center; gap: 4px; }
-.date-field input.date-de { width: 7.5em; min-width: 0; flex: 0 0 auto; text-align: center; }
+.date-field input.date-de { width: 9.4em; padding-inline: 6px; cursor: pointer; min-width: 0; flex: 0 0 auto; text-align: center; }
 .date-field .step { min-width: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.2rem; }
 .time-field select { min-height: 40px; padding: 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
 
@@ -1416,3 +1416,48 @@ span.pdf-tile { cursor: default; }
 .event-form .date-field, .event-form .time-field { flex-wrap: wrap; max-width: 100%; }
 .event-form .remind-custom { flex-wrap: wrap; }
 .kind-switch { max-width: 100%; flex-wrap: wrap; }
+
+/* Datum wählen: kleine Monatsansicht (ui.js, pickDate) */
+.event-form .date-field { flex-wrap: nowrap; }
+.event-form .date-field input.date-de { flex: 0 1 9.4em; }
+.date-field .step { flex: none; }
+.date-pick { width: min(400px, calc(100% - 16px)); max-width: none; max-height: calc(100dvh - 16px); margin: auto; padding: 0; overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); font-size: 1rem; box-shadow: 0 10px 40px rgb(0 0 0 / .4); }
+.date-pick::backdrop { background: rgb(4 8 20 / .6); }
+.dp-card { padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.date-pick .dp-now { margin: 0; text-align: center; font-weight: 600; }
+.dp-head { display: flex; align-items: center; gap: 6px; }
+.date-pick .dp-head select { flex: 1 1 auto; width: auto; min-width: 0; min-height: 44px; padding: 6px 8px; font-size: 1rem; font-weight: 600; }
+.dp-nav { flex: none; width: 44px; height: 44px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 1.3rem; }
+.dp-week, .dp-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
+.dp-week { font-size: .9rem; font-weight: 600; color: var(--quiet); }
+.dp-week .weekend, .dp-day.weekend { color: var(--warn); }
+.dp-week .chosen { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+.dp-days { overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.dp-day { min-width: 0; height: clamp(34px, 8.5dvh, 46px); padding: 0; border: 2px solid transparent; border-radius: 12px; background: transparent; color: var(--ink); font-size: 1.05rem; }
+.dp-day.other { opacity: .4; }
+.dp-day.today { border-color: var(--accent); }
+.dp-day.chosen { background: var(--accent); color: #fff; font-weight: 700; opacity: 1; }
+.dp-day:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+.dp-day:active { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.dp-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.dp-foot .btn { flex: 1 1 auto; }
+.dp-grid.next { animation: dp-next .18s ease-out; }
+.dp-grid.prev { animation: dp-prev .18s ease-out; }
+@keyframes dp-next { from { transform: translateX(30%); opacity: 0; } }
+@keyframes dp-prev { from { transform: translateX(-30%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dp-grid.next, .dp-grid.prev { animation: none; } }
+@media (max-width: 300px) {
+  .event-form .date-field input.date-de { font-size: .85rem; padding-inline: 2px; }
+  .dp-nav { width: 34px; }
+  .dp-head { gap: 3px; }
+  .date-pick .dp-head select { padding: 4px 0; font-size: .72rem; }
+}
+/* Handy im Querformat: ganz auf den Bildschirm, ohne zu scrollen */
+@media (max-height: 420px) {
+  .date-pick .dp-now { display: none; }
+  .dp-card { padding: 8px; gap: 5px; }
+  .dp-day { height: 30px; }
+  .dp-nav, .date-pick .dp-head select { height: 38px; min-height: 0; }
+  .dp-foot .btn { min-height: 0; padding: 6px 12px; }
+}

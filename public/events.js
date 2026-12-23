@@ -117,7 +117,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
     try {
       if (isApp) {
         if (!title.value.trim()) return fail("Bitte einen Titel eingeben.");
-        if (!date.iso()) return fail("Bitte ein Datum als TT.MM.JJJJ eingeben.");
+        if (!date.iso()) return fail("Bitte ein Datum wählen.");
         const body = {
           title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
           profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
