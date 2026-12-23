@@ -349,7 +349,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .event-form .hint { margin: -4px 0 0; font-size: .85rem; }
 .k-card .event-form { background: none; border: 0; padding: 0; max-height: 60vh; overflow: auto; }
 .k-card .event-form .osk { position: sticky; bottom: 0; background: var(--card); }
-.expense-list { margin: 6px 0 0; display: grid; gap: 4px; }
+.expense-list { margin: 6px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }   /* nie breiter als die Karte, auch bei langen Belegnamen */
 .expense { display: flex; gap: 10px; align-items: center; font-size: .95rem; }
 .expense .date { color: var(--quiet); min-width: 6.2em; }
 .expense .what { flex: 1; }
@@ -404,6 +404,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .archive { margin-top: 16px; }
 .archive summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .archive-row { display: flex; gap: 12px; align-items: center; }
+.archive-row .main { overflow-wrap: anywhere; }
 .archive-row img { width: 48px; height: 64px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; flex: none; background: var(--bg); }
 .receipt-view { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / .85); display: grid; place-items: center; padding: 16px; }
 .receipt-view img { max-width: 100%; max-height: 85vh; border-radius: 8px; background: #fff; }
@@ -437,7 +438,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .add .tax-check input { flex: none; min-width: 0; width: auto; margin: 0; }
 .add .tax-check { flex: none; }
 .expense { min-width: 0; }
-.expense .what { min-width: 0; overflow-wrap: break-word; }
+.expense .what { min-width: 0; overflow-wrap: anywhere; }
 
 /* Essensplan */
 .meal-week { display: grid; gap: 10px; margin-top: 10px; }
