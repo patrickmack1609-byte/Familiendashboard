@@ -439,6 +439,7 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .add .tax-check { flex: none; }
 .expense { min-width: 0; }
 .expense .what { min-width: 0; overflow-wrap: anywhere; }
+.expense .what .tag.tax { display: inline-block; white-space: nowrap; }
 
 /* Essensplan */
 .meal-week { display: grid; gap: 10px; margin-top: 10px; }
