@@ -17,6 +17,18 @@ und sobald das Handy wieder online ist, lädt das Widget von selbst neu.
 4. Startbildschirm lange drücken ▸ Widgets ▸ „Familien-Widget“ ▸ „Familienkalender“ hinziehen
    (oder in der Widget-App „Widget auf den Startbildschirm legen“).
 
+## Termin-Dateien (.ics) übernehmen
+
+Bietet eine Webseite einen Termin zum Herunterladen an (z. B. der Friseur), danach auf „Öffnen“ bzw. die Datei tippen
+▸ „In Familienkalender“ ▸ „Immer“. Die Familien-App zeigt den Termin ausgefüllt, gespeichert wird erst mit „Termin anlegen“.
+Teilen ▸ „In Familienkalender“ geht auch (z. B. aus einer Mail). Voraussetzung: Widget-App installiert und gekoppelt.
+
+Öffnet sich immer ein anderer Kalender: Einstellungen ▸ Apps ▸ (dieser Kalender) ▸ „Als Standard festlegen“ ▸ Standard löschen,
+danach fragt Android wieder. Ohne Widget-App (Computer, iPhone): Kalender ▸ „＋ Termin“ ▸ „Termin-Datei öffnen (.ics)“.
+
+Von Serien wird nur der erste Termin übernommen. Technik: Die Widget-App (`ImportEventActivity`) öffnet
+`https://<server>/#termin-import=<Datei als Base64>`, `public/termin-import.js` lässt sie über `POST /api/calendar/ics` lesen.
+
 ## Lädt nicht von selbst neu?
 
 Android (besonders Samsung) bremst Apps im Hintergrund, die man selten öffnet. Dann lädt das Widget nur mit ↻,

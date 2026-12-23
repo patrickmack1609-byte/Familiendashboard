@@ -40,6 +40,40 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Heruntergeladene Termin-Datei (.ics) antippen oder teilen: Termin in der Familien-App prüfen und speichern -->
+        <activity
+            android:name=".ImportEventActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/import_name"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:label="@string/import_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="application/ics" />
+                <data android:mimeType="application/calendar" />
+            </intent-filter>
+            <!-- Manche Seiten liefern die Datei ohne Kalender-Typ: dann zählt die Endung -->
+            <intent-filter android:label="@string/import_name">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="application/octet-stream" android:pathPattern=".*\\.ics" />
+            </intent-filter>
+            <intent-filter android:label="@string/import_name">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="application/ics" />
+                <data android:mimeType="application/calendar" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".WeekWidget"
             android:exported="true"

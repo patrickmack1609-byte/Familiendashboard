@@ -1395,3 +1395,14 @@ span.pdf-tile { cursor: default; }
 :root[data-theme="dark"] .tag.who { color: #cbb0ff; }
 .person-box > .check { margin: 4px 0 14px; }
 .person-box > .field { display: flex; align-items: center; gap: 10px; }
+
+/* Termin-Datei (.ics) übernehmen */
+.ics-pick { margin-top: 10px; }
+.import-modal h2 { margin: 0 0 8px; }
+.import-hint { margin: 4px 0; }
+.import-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.import-row:disabled { opacity: .55; cursor: default; }
+.import-modal .list { margin: 8px 0 12px; }
+/* Speichern bleibt unten sichtbar, ohne erst durch alle Felder zu scrollen */
+.import-modal .k-card .event-form { max-height: none; overflow: visible; box-shadow: none; }
+.import-modal .event-form .actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 -4px -16px; padding: 10px 4px 16px; background: var(--card); }

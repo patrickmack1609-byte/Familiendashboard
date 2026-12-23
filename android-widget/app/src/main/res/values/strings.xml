@@ -6,4 +6,5 @@
     <string name="refresh">Neu laden</string>
     <string name="prev_week">Vorige Woche</string>
     <string name="next_week">Nächste Woche</string>
+    <string name="import_name">In Familienkalender</string>
 </resources>
