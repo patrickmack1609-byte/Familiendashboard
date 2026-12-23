@@ -17,6 +17,13 @@ und sobald das Handy wieder online ist, lädt das Widget von selbst neu.
 4. Startbildschirm lange drücken ▸ Widgets ▸ „Familien-Widget“ ▸ „Familienkalender“ hinziehen
    (oder in der Widget-App „Widget auf den Startbildschirm legen“).
 
+## Lädt nicht von selbst neu?
+
+Android (besonders Samsung) bremst Apps im Hintergrund, die man selten öffnet. Dann lädt das Widget nur mit ↻,
+oben steht „Stand … · im Hintergrund gebremst“. Antippen öffnet die Widget-App ▸ „Im Hintergrund aktualisieren erlauben“
+▸ „Zulassen“. Bei Samsung zusätzlich: Einstellungen ▸ Akku ▸ Hintergrundnutzungsbeschränkungen ▸ „Familien-Widget“ darf
+nicht bei „Schlafende Apps“ oder „Apps im Tiefschlaf“ stehen.
+
 ## Sicherheit
 
 Beim Koppeln entsteht ein Zufallsschlüssel je Gerät (auf dem Server nur sein SHA-256, Tabelle `widget_tokens`).

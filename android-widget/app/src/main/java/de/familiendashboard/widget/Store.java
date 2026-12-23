@@ -86,6 +86,11 @@ final class Store {
         return prefs(c).getLong("fetched_at", 0);
     }
 
+    /** Wann zuletzt ein Abruf versucht wurde (auch ohne Erfolg), zur Fehlersuche. */
+    static long triedAt(Context c) {
+        return prefs(c).getLong("try_at", 0);
+    }
+
     static String error(Context c) {
         return prefs(c).getString("error", null);
     }
@@ -153,6 +158,7 @@ final class Store {
         if (token.isEmpty()) {
             throw new IOException("Noch nicht gekoppelt");
         }
+        p.edit().putLong("try_at", System.currentTimeMillis()).commit();
         HttpURLConnection con = null;
         try {
             con = (HttpURLConnection) new URL(server(c) + "/api/widget/week?days=7" + (from == null ? "" : "&from=" + from)).openConnection();
@@ -162,7 +168,7 @@ final class Store {
             con.setRequestProperty("Accept", "application/json");
             int code = con.getResponseCode();
             if (code == 401) {
-                p.edit().putBoolean("unpaired", true).putString("error", "Nicht mehr gekoppelt").apply();
+                p.edit().putBoolean("unpaired", true).putString("error", "Nicht mehr gekoppelt").commit();
                 throw new IOException("Nicht mehr gekoppelt");
             }
             if (code != 200) {
@@ -175,21 +181,21 @@ final class Store {
             }
             if (from == null) {
                 p.edit().putString("week", body).putLong("fetched_at", System.currentTimeMillis())
-                        .remove("error").putBoolean("unpaired", false).apply();
+                        .remove("error").putBoolean("unpaired", false).commit();
             } else {
-                p.edit().putString("week@" + from, body).remove("error").putBoolean("unpaired", false).apply();
+                p.edit().putString("week@" + from, body).remove("error").putBoolean("unpaired", false).commit();
                 forgetOldWeeks(p, from);
             }
             return week;
         } catch (IOException e) {
             if (offline(e)) {
-                p.edit().putString("error", "Offline").apply();
+                p.edit().putString("error", "Offline").commit();
                 throw new OfflineException(e);
             }
-            p.edit().putString("error", e.getMessage() == null ? "Keine Verbindung" : e.getMessage()).apply();
+            p.edit().putString("error", e.getMessage() == null ? "Keine Verbindung" : e.getMessage()).commit();
             throw e;
         } catch (Exception e) {
-            p.edit().putString("error", "Unerwartete Antwort").apply();
+            p.edit().putString("error", "Unerwartete Antwort").commit();
             throw new IOException("Unerwartete Antwort", e);
         } finally {
             if (con != null) {

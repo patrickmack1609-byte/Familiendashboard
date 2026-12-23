@@ -166,6 +166,7 @@ public class WeekWidget extends AppWidgetProvider {
                 : "Noch nicht gekoppelt.\nAntippen zum Einrichten.");
         v.setOnClickPendingIntent(R.id.empty, open);
         v.setOnClickPendingIntent(R.id.title, open);
+        v.setOnClickPendingIntent(R.id.status, openSetup(context));
         v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(context, 2,
                 new Intent(context, OpenCalendarActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
@@ -217,7 +218,9 @@ public class WeekWidget extends AppWidgetProvider {
         }
         String since = at == 0 ? "" : "Stand " + when(at);
         if (error == null) {
-            return since;
+            android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
+            boolean braked = power != null && !power.isIgnoringBatteryOptimizations(context.getPackageName());
+            return braked ? since + " · im Hintergrund gebremst, hier tippen" : since;
         }
         return since.isEmpty() ? error : error + " · " + since;
     }

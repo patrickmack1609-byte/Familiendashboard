@@ -26,6 +26,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView status;
+    private boolean firstResume = true;
     private LinearLayout buttons;
 
     @Override
@@ -55,6 +56,21 @@ public class MainActivity extends Activity {
         scroll.addView(root);
         setContentView(scroll);
         handle(getIntent());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (firstResume) {
+            firstResume = false;   // onCreate hat schon geladen
+            return;
+        }
+        // zurück aus den Akku-Einstellungen: Hinweis neu anzeigen
+        if (getIntent() == null || getIntent().getData() == null) {
+            if (Store.paired(this) && status != null && status.getText().length() > 0) {
+                check();
+            }
+        }
     }
 
     @Override
@@ -117,6 +133,23 @@ public class MainActivity extends Activity {
                 && manager.getAppWidgetIds(new ComponentName(this, WeekWidget.class)).length == 0) {
             addButton("Widget auf den Startbildschirm legen",
                     v -> manager.requestPinAppWidget(new ComponentName(this, WeekWidget.class), null, null));
+        }
+        // Samsung (und Android allgemein) bremst Apps im Hintergrund, die man selten öffnet:
+        // dann lädt das Widget nur noch beim Tippen auf ↻. Ausnahme vom Akku-Sparen erlaubt den Abruf.
+        android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+        if (!power.isIgnoringBatteryOptimizations(getPackageName())) {
+            show(status.getText() + "\n\n⚠️ Android bremst die App im Hintergrund, deshalb lädt das Widget nicht von selbst neu. "
+                    + "Bitte einmal erlauben:");
+            addButton("Im Hintergrund aktualisieren erlauben", v -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            android.net.Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            });
+        } else {
+            show(status.getText() + "\n\n✅ Darf im Hintergrund aktualisieren.");
         }
         addButton("Jetzt neu laden", v -> check());
         addButton("Entkoppeln", v -> {
