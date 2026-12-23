@@ -127,8 +127,8 @@ function field(label, input, hint = null) {
 
 /** Datum TT.MM.JJJJ und Monat als Auswahl (statt type=date/month, die je nach Gerätesprache anders aussehen). .value wie bei einem Eingabefeld. */
 function dateIn(iso, label) {
-  const f = dateField(iso ?? "", label);
-  Object.defineProperty(f, "value", { get: () => { const v = f.iso(); return v === null ? "ungültig" : v; } });
+  const f = dateField(iso ?? "", label, { clearable: true });
+  Object.defineProperty(f, "value", { get: f.iso });
   return f;
 }
 function monthIn(ym, label) {
@@ -803,7 +803,7 @@ function changesBox({ data, redraw }, it, splitSel) {
   const msg = errorBox();
   const add = async () => {
     msg.hidden = true;
-    if (!date.value || date.value === "ungültig") return fail(msg, "Bitte das Datum „Änderung wirksam ab“ als TT.MM.JJJJ eintragen.");
+    if (!date.value) return fail(msg, "Bitte das Datum „Änderung wirksam ab“ wählen.");
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
     const cents = byPerson() ? 0 : parseEuro(amount.value);
@@ -1128,7 +1128,6 @@ function balanceBox({ data, redraw }, l) {
     ev.preventDefault();
     const cents = parseEuro(amount.value);
     if (Number.isNaN(cents) || cents == null) return fail(msg, "Bitte den Betrag prüfen.");
-    if (day.value === "ungültig") return fail(msg, "Bitte das Datum prüfen.");
     try {
       await api(`/planning/loans/${l.id}/balance`, { method: "POST", body: { balance_cents: cents, date: day.value || data.today } });
       await redraw();
@@ -1288,7 +1287,7 @@ function loanForm({ data, redraw }, l, onCancel, newKind = "kredit") {
     ev.preventDefault();
     const rev = kindSel.value !== "kredit";
     const changes = [...changeBox.children].map((r) => r.read()).filter((c) => c.date && (c.rate_percent != null || c.balance_cents != null));
-    if (changes.some((c) => c.date === "ungültig" || Number.isNaN(c.balance_cents))) return fail(msg, "Bitte Datum und Beträge der Zinsänderungen prüfen.");
+    if (changes.some((c) => Number.isNaN(c.balance_cents))) return fail(msg, "Bitte die Beträge der Zinsänderungen prüfen.");
     const body = { kind: kindSel.value, name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
       limit_cents: rev ? parseEuro(limit.value) : null,
       rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: rev ? null : (first.value || null), payment_cents: parseEuro(payment.value) ?? (rev ? 0 : null),

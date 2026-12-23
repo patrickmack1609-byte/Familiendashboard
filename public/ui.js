@@ -97,35 +97,121 @@ export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad
 export const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 export const dayOf = (iso) => { const d = new Date(iso); return `${WEEKDAY_NAMES[d.getDay()]}, ${dateDe(d)}`; };
 
-/** Liest „TT.MM.JJJJ“ (auch „1.2.26“); gibt JJJJ-MM-TT oder null zurück. */
-export function parseDateDe(text) {
-  const m = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?\s*$/.exec(text);
-  if (!m) return null;
-  const year = !m[3] ? new Date().getFullYear() : m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  const d = new Date(year, Number(m[2]) - 1, Number(m[1]));
-  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? isoDate(d) : null;
-}
+const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const noon = (iso) => new Date(`${iso}T12:00`);   // mittags: keine Sprünge durch die Zeitumstellung
+/** „Mi, 23.12.2026“ */
+const dateShort = (d) => `${WEEKDAY_NAMES[d.getDay()].slice(0, 2)}, ${dateDe(d)}`;
 
 /**
- * Datumsfeld im Format TT.MM.JJJJ mit ‹ › für einen Tag zurück/vor (gut per Touch).
+ * Datumsfeld „Mi, 23.12.2026“ mit ‹ › für einen Tag zurück/vor. Antippen öffnet eine kleine Monatsansicht (keine Tastatur).
  * Eigenes Feld statt <input type="date">, weil das je nach Gerätesprache MM/DD/YYYY zeigt.
- * Element mit .iso() → "JJJJ-MM-TT", "" (leer) oder null (ungültig).
+ * Element mit .iso() → "JJJJ-MM-TT" oder "" (leer).
+ * clearable: Datum ist freiwillig, die Monatsansicht bietet „Kein Datum“ an.
  */
-export function dateField(iso = "", label = "Datum") {
-  const input = h("input", { class: "date-de", inputmode: "decimal", placeholder: "TT.MM.JJJJ", "aria-label": `${label} (TT.MM.JJJJ)`,
-    value: iso ? dateDe(new Date(`${iso}T12:00`)) : "", maxlength: 10 });
+export function dateField(iso = "", label = "Datum", { clearable = false } = {}) {
+  let value = iso || "";
+  const input = h("input", { class: "date-de", readonly: true, inputmode: "none", placeholder: "Datum wählen", "aria-label": label, "aria-haspopup": "dialog" });
+  const set = (v) => { value = v; input.value = v ? dateShort(noon(v)) : ""; };
   const step = (n) => {
-    const cur = parseDateDe(input.value);
-    const d = cur ? new Date(`${cur}T12:00`) : new Date();
-    if (cur) d.setDate(d.getDate() + n);
-    input.value = dateDe(d);
+    const d = value ? noon(value) : new Date();
+    if (value) d.setDate(d.getDate() + n);
+    set(isoDate(d));
   };
+  const open = () => pickDate(el, { value, label, clearable, onPick: set });
+  input.addEventListener("click", open);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+  });
   const el = h("span", { class: "date-field" },
     h("button", { type: "button", class: "step", "aria-label": "Einen Tag früher", onclick: () => step(-1) }, "‹"),
     input,
     h("button", { type: "button", class: "step", "aria-label": "Einen Tag später", onclick: () => step(1) }, "›"));
-  el.iso = () => (input.value.trim() ? parseDateDe(input.value) : "");
+  set(value);
+  el.iso = () => value;
   return el;
+}
+
+const SWIPE_PX = 40;
+
+/**
+ * Kleine Monatsansicht zum Antippen eines Tages: Monat wechseln mit ‹ ›, Wischen oder den Listen für Monat und Jahr.
+ * Der Dialog hängt im Datumsfeld selbst: So verschwindet er mit, wenn das Formular geschlossen wird (z. B. Sperre an der Küche).
+ */
+function pickDate(host, { value, label, clearable, onPick }) {
+  if (host.querySelector("dialog")) return;
+  const today = isoDate(new Date());
+  const month = noon(value || today);
+  month.setDate(1);
+
+  const thisYear = new Date().getFullYear();
+  const firstYear = Math.min(thisYear - 40, month.getFullYear());
+  const lastYear = Math.max(thisYear + 40, month.getFullYear());
+  const go = () => { month.setFullYear(Number(yearPick.value), Number(monthPick.value)); paint(); };
+  const monthPick = h("select", { "aria-label": "Monat", onchange: go }, MONTH_NAMES.map((m, i) => h("option", { value: i }, m)));
+  const yearPick = h("select", { "aria-label": "Jahr", onchange: go },
+    Array.from({ length: lastYear - firstYear + 1 }, (_, i) => h("option", { value: firstYear + i }, firstYear + i)));
+  const move = (n) => {
+    const to = new Date(month);
+    to.setMonth(to.getMonth() + n);
+    if (to.getFullYear() < firstYear || to.getFullYear() > lastYear) return;
+    month.setTime(to.getTime());
+    paint(n > 0 ? "next" : "prev");
+  };
+  const arrow = (n, text, name) => h("button", { type: "button", class: "dp-nav", "aria-label": name, onclick: () => move(n) }, text);
+
+  const days = h("div", { class: "dp-days" });
+  const paint = (slide = "") => {
+    monthPick.value = month.getMonth();
+    yearPick.value = month.getFullYear();
+    const d = new Date(month);
+    d.setDate(1 - (d.getDay() + 6) % 7);   // Montag vor dem Monatsersten
+    const cells = [];
+    for (let i = 0; i < 42; i++, d.setDate(d.getDate() + 1)) {   // immer 6 Wochen, damit beim Blättern nichts springt
+      const iso = isoDate(d);
+      const cls = ["dp-day", d.getMonth() !== month.getMonth() && "other", i % 7 > 4 && "weekend", iso === today && "today", iso === value && "chosen"];
+      cells.push(h("button", { type: "button", class: cls.filter(Boolean).join(" "), "aria-label": dayOf(d),
+        "aria-pressed": String(iso === value), "aria-current": iso === today ? "date" : null, onclick: () => done(iso) }, d.getDate()));
+    }
+    const grid = h("div", { class: `dp-grid ${slide}` }, cells);
+    days.replaceChildren(grid);
+  };
+
+  // Wischen: nach links = nächster Monat, nach rechts = voriger
+  let from = null;
+  let swiped = false;
+  days.addEventListener("pointerdown", (ev) => { from = ev.isPrimary ? [ev.clientX, ev.clientY] : null; swiped = false; });
+  days.addEventListener("pointercancel", () => { from = null; });
+  days.addEventListener("pointerup", (ev) => {
+    if (!from) return;
+    const [dx, dy] = [ev.clientX - from[0], ev.clientY - from[1]];
+    from = null;
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
+    swiped = true;
+    move(dx < 0 ? 1 : -1);
+  });
+  days.addEventListener("click", (ev) => { if (swiped) { ev.stopPropagation(); swiped = false; } }, { capture: true });
+
+  const done = (iso) => { onPick(iso); dialog.close(); };
+  const weekday = value ? (noon(value).getDay() + 6) % 7 : -1;
+  const dialog = h("dialog", { class: "date-pick", "aria-label": `${label} wählen` },
+    h("div", { class: "dp-card" },
+      h("p", { class: "dp-now" }, value ? dayOf(noon(value)) : "Noch kein Datum gewählt"),
+      h("div", { class: "dp-head" }, arrow(-1, "‹", "Voriger Monat"), monthPick, yearPick, arrow(1, "›", "Nächster Monat")),
+      h("div", { class: "dp-week", "aria-hidden": "true" }, [1, 2, 3, 4, 5, 6, 0].map((n, i) =>
+        h("span", { class: `${i > 4 ? "weekend" : ""} ${i === weekday ? "chosen" : ""}` }, WEEKDAY_NAMES[n].slice(0, 2)))),
+      days,
+      h("div", { class: "dp-foot" },
+        h("button", { type: "button", class: "btn secondary", onclick: () => done(today) }, "Heute"),
+        clearable ? h("button", { type: "button", class: "btn secondary", onclick: () => done("") }, "Kein Datum") : null,
+        h("button", { type: "button", class: "btn secondary", onclick: () => dialog.close() }, "Abbrechen"))));
+  dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });   // Tipp daneben
+  // Listen im Dialog sollen im Formular darunter nichts auslösen
+  for (const type of ["change", "input"]) dialog.addEventListener(type, (ev) => ev.stopPropagation());
+  dialog.addEventListener("close", () => dialog.remove());
+  paint();
+  host.append(dialog);
+  dialog.showModal();
+  (dialog.querySelector(".dp-day.chosen") || dialog.querySelector(".dp-day.today"))?.focus();
 }
 
 /** Uhrzeit im 24-Stunden-Format (00:00–23:59) mit zwei Auswahllisten. .value() → "HH:MM" oder "". */
