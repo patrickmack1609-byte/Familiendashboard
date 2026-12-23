@@ -4,12 +4,13 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews } from "./ui.js";
+import { h, api, load, preload, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor, birthdayLabel } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
+import { loadKita, kitaView } from "./kita.js";
 import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -51,13 +52,14 @@ export async function renderKitchen(app, ctx) {
   const [from, days] = range === "day" ? [state.day, 1]
     : range === "month" ? [state.month, daysInMonth(state.month)]
     : [state.week, 7];
-  const [events, profiles, lists, openWishes, plan, ho] = await Promise.all([
-    api(`/calendar?from=${iso(from)}&days=${days}`),
-    api("/profiles"),
-    api("/lists"),
-    api("/wishes?status=open"),
-    api(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
+  const [events, profiles, lists, openWishes, plan, ho, kita] = await Promise.all([
+    load(`/calendar?from=${iso(from)}&days=${days}`),
+    load("/profiles"),
+    load("/lists"),
+    load("/wishes?status=open"),
+    load(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
     loadHomeoffice(iso(from), days),
+    state.view === "meals" ? loadKita(iso(from), days) : null,
   ]);
   state.ho = ho;
   state.allProfiles = profiles;
@@ -110,14 +112,14 @@ export async function renderKitchen(app, ctx) {
 
   const grid = state.view === "meals"
     ? kitchenMealGrid(Array.from({ length: 7 }, (_, i) => addDays(state.week, i)), plan.meals, iso(new Date()), {
-        weekdays: WEEKDAYS,
+        weekdays: WEEKDAYS, kita,
         onSlot: (day, slot) => openPanel({ kind: "meal", day, slot }),
         onMeal: (meal) => openPanel({ kind: "meal", meal }),
       })
     : range === "day" ? dayView(events, plan.meals)
     : range === "month" ? monthGrid(events)
     : weekGrid(events, plan.meals);
-  const panel = state.panel ? h("aside", { class: `k-panel ${state.panel.kind in kitchenViews ? "wide" : ""}`, "aria-label": "Seitenleiste" }) : null;
+  const panel = state.panel ? h("aside", { class: `k-panel ${state.panel.kind === "kita" || state.panel.kind in kitchenViews ? "wide" : ""}`, "aria-label": "Seitenleiste" }) : null;
   const scrim = state.panel ? h("div", { class: "k-scrim", onclick: closePanel }) : null;
   app.replaceChildren(h("div", { class: "kitchen" }, header, grid, scrim, panel));
   if (panel) await fillPanel(panel);
@@ -135,6 +137,7 @@ function kitchenMenu(shopping, openWishes, ctx) {
     state.view === "meals"
       ? { icon: "📅", label: "Kalender", class: "k-meals-btn", onClick: () => switchView("calendar") }
       : { icon: "🍽️", label: "Essensplan", class: "k-meals-btn", onClick: () => switchView("meals") },
+    { icon: "🧒", label: "KiTa-Speiseplan", current: state.panel?.kind === "kita", onClick: () => openPanel({ kind: "kita" }) },
     { icon: "⭐", label: "Wünsche", class: "k-wish", badge: openWishes.length, current: state.panel?.kind === "wishes", onClick: () => openPanel({ kind: "wishes" }) },
     "-",
     { icon: "💶", label: "Ausgaben", after: lock, current: state.panel?.kind === "budget", onClick: () => openPanel({ kind: "budget" }) },
@@ -329,7 +332,7 @@ function dayView(events, meals = []) {
         const m = meals.find((x) => x.day === key && x.slot === slot);
         return h("button", { class: "k-dv-meal", onclick: () => openPanel(m ? { kind: "meal", meal: m } : { kind: "meal", day: key, slot }) },
           h("span", { class: "quiet" }, `${icon} ${name}`),
-          m ? h("strong", {}, `${m.image || ""} ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
+          m ? h("strong", {}, dishPic(m.image, "k-meal-mini"), ` ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
       })));
 }
 
@@ -521,6 +524,10 @@ async function fillPanel(panel) {
     body.append(mealForm({ meal: p.meal ?? null, day: p.day, slot: p.slot, kitchen: true, onSaved: closePanel, onCancel: closePanel }), remove ?? "");
     return;
   }
+  if (p.kind === "kita") {
+    panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🧒 KiTa-Speiseplan"), close), body);
+    return kitaView(body, { kitchen: true });
+  }
   if (p.kind === "wishes") {
     panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "⭐ Wünsche"), close), body);
     return wishPanel(body);
@@ -678,7 +685,13 @@ function move(n) {
   if (range === "day") setFocus(addDays(state.day, n));
   else if (range === "month") setFocus(new Date(state.month.getFullYear(), state.month.getMonth() + n, 1));
   else setFocus(addDays(state.week, 7 * n));
-  redraw();
+  // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
+  Promise.resolve(redraw()).then(() => {
+    const next = range === "day" ? addDays(state.day, n)
+      : range === "month" ? new Date(state.month.getFullYear(), state.month.getMonth() + n, 1) : addDays(state.week, 7 * n);
+    const span = `from=${iso(next)}&days=${range === "day" ? 1 : range === "month" ? daysInMonth(next) : 7}`;
+    preload(`/calendar?${span}`, `/meals?${span}`, `/homeoffice?${span}`);
+  });
 }
 
 function redraw() {

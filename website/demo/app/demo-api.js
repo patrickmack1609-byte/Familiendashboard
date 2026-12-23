@@ -304,7 +304,9 @@
     if (Number(b.amount_cents) === 0) fail(400, "Betrag darf nicht 0 sein");
     const spent = text(b.spent_on, 10) || today();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(spent)) fail(400, "spent_on im Format JJJJ-MM-TT");
-    return { category_id: cat.id, category: cat.name, amount_cents: Number(b.amount_cents), description: text(b.description, 200), spent_on: spent, tax: b.tax ? 1 : 0 };
+    const pids = Array.isArray(b.profile_ids) ? b.profile_ids.map(Number).filter((id) => profiles.some((p) => p.id === id)) : undefined;
+    return { category_id: cat.id, category: cat.name, amount_cents: Number(b.amount_cents), description: text(b.description, 200), spent_on: spent, tax: b.tax ? 1 : 0,
+      ...(pids !== undefined ? { profile_ids: pids } : {}) };
   }
 
   // ---------- Router ----------
@@ -464,7 +466,7 @@
   });
   on("POST", /^\/budget\/expenses$/, ({ body }) => {
     const p = requireParent();
-    const e = { id: nextId(), ...expenseInput(body), source: "manual", created_by: p.id, created_at: nowSql(), created_by_name: p.name,
+    const e = { id: nextId(), profile_ids: [], ...expenseInput(body), source: "manual", created_by: p.id, created_at: nowSql(), created_by_name: p.name,
       receipt_id: null, receipt_mime: null, receipt_image: null, receipt_name: null };
     expenses.unshift(e);
     return e;
@@ -523,12 +525,46 @@
     for (const r of body.rows || []) {
       if (imported.has(r.key)) { skipped++; continue; }
       imported.add(r.key);
-      const e = { id: nextId(), ...expenseInput({ category_id: r.category_id, amount_cents: r.amount_cents, description: r.title, spent_on: r.date }),
+      const e = { id: nextId(), profile_ids: [], ...expenseInput({ category_id: r.category_id, amount_cents: r.amount_cents, description: r.title, spent_on: r.date, profile_ids: r.profile_ids }),
         source: "statement", created_by: p.id, created_at: nowSql(), created_by_name: p.name, receipt_id: null, receipt_mime: null, receipt_image: null, receipt_name: null };
       expenses.unshift(e); ids.push(e.id); added++;
     }
     return { added, skipped, ids };
   });
+  // Essens-Vorschläge (in der echten App aus dem, was die Familie oft kocht); hier erfundene Beispiele
+  const IDEAS = [
+    ["Nudel-Schinken-Gratin", "Nudelauflauf", "🧀", "11× gekocht, zuletzt vor 5 Wochen"],
+    ["Erbsen-Risotto", "Risotto", "🍚", "9× gekocht, mögen die Kinder"],
+    ["Brokkoli-Hackfleisch-Auflauf", "Auflauf", "🥦", "8× gekocht, zuletzt vor 6 Wochen"],
+    ["Kartoffelsuppe mit Würstchen", "Suppe", "🥣", "passt zur Jahreszeit"],
+    ["Lachs mit Zitronenreis", "Fisch", "🐟", "7× gekocht, lange nicht mehr"],
+  ];
+  on("GET", /^\/recipes\/suggestions$/, () => {
+    const pick = (list, fav) => list.map(([title, kid_title, emoji, reason], i) => ({ id: `demo-${fav ? "f" : "n"}${i}`, title, kid_title, image: emoji, emoji, reason, kids: true }));
+    return { favorites: pick(IDEAS.slice(0, 3), true), new: pick(IDEAS.slice(3), false) };
+  });
+  on("GET", /^\/recipes\/kid-favorites$/, () => []);
+
+  // KiTa-Speiseplan: aufgenommene Tage (erfundene Gerichte), Abruf beim Caterer gibt es nur in der echten App
+  const kita = clone(D.kita ?? { children: [], days: [] });
+  for (const c of kita.children) { c.checked_at = Math.floor(DemoDate.now() / 1000) - 3600; c.url = "https://speiseplan.beispiel/kita.pdf"; }
+  const kitaOut = (q) => {
+    const from = q.get("from") ?? today(), days = Math.min(62, parseInt(q.get("days") ?? "7", 10) || 7);
+    const to = addDays(from, days - 1);
+    return { today: today(), children: clone(kita.children), days: kita.days.filter((d) => d.day >= from && d.day <= to), pending: [] };
+  };
+  on("GET", /^\/kita$/, ({ q }) => { if (!session.kitchen) currentProfile(); return kitaOut(q); });
+  on("POST", /^\/kita\/check$/, () => { toast("In der echten App holt sie jetzt den neuesten Speiseplan vom Caterer."); return { children: clone(kita.children) }; });
+  on("PUT", /^\/kita\/children\/(\d+)$/, () => { requireParent(); toast("Demo: Den Link zum Speiseplan tragt ihr in der echten App einmal je Kind ein."); return { children: clone(kita.children) }; });
+  on("GET", /^\/kita\/files\//, () => fail(404, "In der Demo gibt es keine Original-PDF."));
+
+  // Handy-Widget, Termin-Dateien, Arbeitstermine: nur in der echten App
+  on("GET", /^\/widget\/tokens$/, () => { requireParent(); return []; });
+  on("POST", /^\/widget\/tokens$/, () => fail(403, "Das Widget für den Startbildschirm lässt sich nur mit der echten App koppeln."));
+  on("POST", /^\/calendar\/ics$/, () => fail(403, "Termin-Dateien (z. B. vom Friseur) übernimmt die echte App direkt vom Smartphone. In der Demo bitte von Hand eintragen."));
+  on("GET", /^\/termin-postfach$/, () => ({ active: true, last: { ok: true, at: Math.floor(DemoDate.now() / 1000) - 1800, imported: 1, updated: 0, deleted: 0 } }));
+  on("POST", /^\/termin-postfach\/abrufen$/, () => { toast("In der echten App holt sie jetzt weitergeleitete Arbeitstermine aus dem Postfach."); return {}; });
+
   on("POST", /^\/budget\/expenses\/\d+\/receipt$/, () => fail(403, "In der Demo werden keine Fotos oder Dateien hochgeladen. Die Ausgabe selbst ist gespeichert."));
   on("GET", /^\/budget\/categories$/, () => {
     requireParent();
@@ -669,6 +705,7 @@
         return json({ error: "Fehler in der Demo" }, 500);
       }
     }
+    console.warn("Demo-API ohne Route:", method, path);
     return json({ error: pathMatched ? "Methode nicht erlaubt" : "In der Demo nicht verfügbar" }, pathMatched ? 405 : 404);
   };
   window.demoToast = toast;

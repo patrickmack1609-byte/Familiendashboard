@@ -129,6 +129,70 @@ export function columns({ title, note, labels, series, signed = false, height = 
 }
 
 /**
+ * Gestapelte Säulen: je Beschriftung (z. B. Person) ein Stapel oder mehrere nebeneinander.
+ * stacks: [[{ name, values (Cent), cls }, …], …]; tops: Text über dem letzten Stapel (z. B. Summe oder Anteil).
+ * rows: Zusatzzeilen für Tabelle und Hinweis [{ name, values (Text) }].
+ */
+export function stackedColumns({ title, note, labels, stacks, tops = [], rows = [], height = 240 }) {
+  const all = stacks.flat();
+  const table = h("div", { class: "table-wrap" }, tableOf(["", ...labels], [
+    ...all.map((x) => [x.name, ...x.values.map(fullEuro)]), ...rows.map((r) => [r.name, ...r.values])]));
+  return frame({ title, note, legend: all.map((x) => ({ name: x.name, cls: x.cls })), table }, (w, tip, plot) => {
+    const pad = { l: 44, r: 6, t: 24, b: 22 };
+    // Erstattungen können eine Kategorie ins Minus bringen: gezeichnet wird ab 0, die Zahl steht in Hinweis und Tabelle
+    const val = (x, i) => Math.max(0, x.values[i] ?? 0);
+    const sum = (st, i) => st.reduce((a, x) => a + val(x, i), 0);
+    const t = ticks(0, Math.max(0, ...stacks.flatMap((st) => labels.map((_, i) => sum(st, i)))));
+    const y = (v) => pad.t + (height - pad.t - pad.b) * (1 - v / t.at(-1));
+    const band = (w - pad.l - pad.r) / labels.length;
+    const gap = 2;
+    const bw = Math.max(6, Math.min(36, (band * 0.72 - gap * (stacks.length - 1)) / stacks.length));
+    const svg = s("svg", { width: w, height, viewBox: `0 0 ${w} ${height}` });
+    const hl = s("rect", { y: pad.t, height: height - pad.t - pad.b, width: band, class: "hover-band", visibility: "hidden" });
+    svg.append(hl);
+    for (const v of t) {
+      svg.append(s("line", { x1: pad.l, x2: w - pad.r, y1: y(v), y2: y(v), class: v === 0 ? "axis" : "grid" }),
+        s("text", { x: pad.l - 6, y: y(v) + 4, class: "tick", "text-anchor": "end" }, shortEuro(v)));
+    }
+    labels.forEach((l, i) => {
+      const cx = pad.l + band * (i + 0.5);
+      const left = cx - (bw * stacks.length + gap * (stacks.length - 1)) / 2;
+      svg.append(s("text", { x: cx, y: height - 6, class: "tick", "text-anchor": "middle" }, l));
+      stacks.forEach((st, k) => {
+        const x = left + k * (bw + gap);
+        const parts = st.filter((p) => val(p, i));
+        let run = 0;
+        parts.forEach((p, n) => {
+          const bottom = y(run) - (n ? gap : 0);   // 2 px Luft zwischen den Teilen
+          run += val(p, i);
+          const top = y(run);
+          const hh = Math.max(1, bottom - top);
+          const r = n === parts.length - 1 ? Math.min(4, bw / 2, hh) : 0;
+          svg.append(s("path", { class: `fill ${p.cls}`,
+            d: `M${x},${top + hh} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${top + hh} Z` }));
+        });
+        if (k === stacks.length - 1 && tops[i]) {
+          svg.append(s("text", { x: x + bw / 2, y: y(sum(st, i)) - 6, class: "tick top-label", "text-anchor": "middle" }, tops[i]));
+        }
+      });
+    });
+    const hit = s("rect", { x: pad.l, y: 0, width: w - pad.l - pad.r, height, fill: "transparent" });
+    const move = (ev) => {
+      const i = Math.max(0, Math.min(labels.length - 1, Math.floor((ev.clientX - svg.getBoundingClientRect().left - pad.l) / band)));
+      hl.setAttribute("x", pad.l + band * i);
+      hl.setAttribute("visibility", "visible");
+      showTip(tip, plot, pad.l + band * (i + 0.5), pad.t + 10, [labels[i],
+        ...all.filter((x) => x.values[i]).map((x) => `${x.name}: ${fullEuro(x.values[i])}`), ...rows.map((r) => `${r.name}: ${r.values[i]}`)]);
+    };
+    hit.addEventListener("pointermove", move);
+    hit.addEventListener("pointerdown", move);
+    hit.addEventListener("pointerleave", () => { tip.hidden = true; hl.setAttribute("visibility", "hidden"); });
+    svg.append(hit);
+    return svg;
+  });
+}
+
+/**
  * Linien über die Zeit. x: Liste von Datumstexten JJJJ-MM-TT (gleich für alle Reihen) oder Zahlen.
  * series: [{ name, values, cls }]; marker: { at: Datum, label } senkrechte Linie (z. B. „heute“).
  * area: Fläche unter der ersten Reihe; step: Treppe (Wert gilt bis zum nächsten Punkt).

@@ -1,11 +1,11 @@
 // Homeoffice: je Tag ein Häkchen pro Elternteil (Handy der Eltern und Küchen-Display).
 
-import { h, api, face } from "./ui.js";
+import { h, api, load, face } from "./ui.js";
 
 /** Homeoffice-Tage laden: Set aus "JJJJ-MM-TT|profilId" */
 export async function loadHomeoffice(from, days) {
   try {
-    const rows = await api(`/homeoffice?from=${from}&days=${days}`);
+    const rows = await load(`/homeoffice?from=${from}&days=${days}`);
     return new Set(rows.map((r) => `${r.day}|${r.profile_id}`));
   } catch {
     return new Set();

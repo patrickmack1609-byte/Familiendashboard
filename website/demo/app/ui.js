@@ -1,4 +1,5 @@
 // Gemeinsame Bausteine für alle Ansichten (Handy, Tablet, Küchen-Display).
+import { utterance } from "./voice.js";
 
 /** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */
 export function h(tag, attrs = {}, ...children) {
@@ -20,13 +21,62 @@ export function svg(tag, attrs = {}, ...children) {
   return el;
 }
 
+/**
+ * Kurzes Gedächtnis fürs Blättern: load() fragt dieselbe Adresse höchstens einmal pro Minute beim Server ab.
+ * Jede Änderung über api() (alles außer GET, auch Sperren und Profilwechsel) leert es sofort.
+ */
+const REMEMBER_MS = 60_000;
+const remembered = new Map();   // Pfad → { at, data (Promise) }
+export function forgetLoaded() { remembered.clear(); }
+export function load(path) {
+  const hit = remembered.get(path);
+  if (hit && Date.now() - hit.at < REMEMBER_MS) return hit.data;
+  const entry = { at: Date.now(), data: api(path) };
+  remembered.set(path, entry);
+  entry.data.catch(() => { if (remembered.get(path) === entry) remembered.delete(path); });   // Fehler nicht merken
+  return entry.data;
+}
+/** Schon einmal holen, was vermutlich als Nächstes angetippt wird (z. B. der Nachbarmonat); Fehler sind hier egal. */
+export function preload(...paths) { for (const p of paths) load(p).catch(() => {}); }
+
+/**
+ * Ansicht wechseln, ohne dass der Bildschirm zwischendurch leer wird: Das Bisherige bleibt (leicht blass) stehen,
+ * bis work() die neue Ansicht mit root.replaceChildren(…) einsetzt. Ist die Sitzung inzwischen gesperrt,
+ * zeigt app.js den passenden Schritt (PIN, Anmeldung).
+ */
+export async function swap(root, work) {
+  root.classList.add("busy");
+  root.setAttribute("aria-busy", "true");
+  try {
+    await work();
+  } catch (err) {
+    if (["pin_required", "login_required", "profile_required"].includes(err.code)) { window.dispatchEvent(new Event("fd-locked")); return; }
+    root.querySelector(":scope > .swap-error")?.remove();
+    root.prepend(h("p", { class: "error swap-error", role: "alert" }, `Laden hat nicht geklappt: ${err.message}`));
+  } finally {
+    root.classList.remove("busy");
+    root.removeAttribute("aria-busy");
+  }
+}
+
 /** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
 export async function api(path, options = {}) {
+  const writes = options.method && options.method !== "GET";
+  if (writes) forgetLoaded();
+  try {
+    return await request(path, options);
+  } finally {
+    if (writes) forgetLoaded();   // auch, was während des Speicherns gelesen wurde
+  }
+}
+
+async function request(path, options) {
   const res = await fetch(`/api${path}`, {
     ...options,
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...options.headers },
-    body: options.body ? JSON.stringify(options.body) : undefined,
+    // Auch ohne Inhalt "{}" mitschicken: manche Server (Strato) lassen sonst bei DELETE den Content-Type weg.
+    body: options.body ? JSON.stringify(options.body) : (options.method && options.method !== "GET" ? "{}" : undefined),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -47,35 +97,121 @@ export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad
 export const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 export const dayOf = (iso) => { const d = new Date(iso); return `${WEEKDAY_NAMES[d.getDay()]}, ${dateDe(d)}`; };
 
-/** Liest „TT.MM.JJJJ“ (auch „1.2.26“); gibt JJJJ-MM-TT oder null zurück. */
-export function parseDateDe(text) {
-  const m = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})?\s*$/.exec(text);
-  if (!m) return null;
-  const year = !m[3] ? new Date().getFullYear() : m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  const d = new Date(year, Number(m[2]) - 1, Number(m[1]));
-  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? isoDate(d) : null;
-}
+const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const noon = (iso) => new Date(`${iso}T12:00`);   // mittags: keine Sprünge durch die Zeitumstellung
+/** „Mi, 23.12.2026“ */
+const dateShort = (d) => `${WEEKDAY_NAMES[d.getDay()].slice(0, 2)}, ${dateDe(d)}`;
 
 /**
- * Datumsfeld im Format TT.MM.JJJJ mit ‹ › für einen Tag zurück/vor (gut per Touch).
+ * Datumsfeld „Mi, 23.12.2026“ mit ‹ › für einen Tag zurück/vor. Antippen öffnet eine kleine Monatsansicht (keine Tastatur).
  * Eigenes Feld statt <input type="date">, weil das je nach Gerätesprache MM/DD/YYYY zeigt.
- * Element mit .iso() → "JJJJ-MM-TT", "" (leer) oder null (ungültig).
+ * Element mit .iso() → "JJJJ-MM-TT" oder "" (leer).
+ * clearable: Datum ist freiwillig, die Monatsansicht bietet „Kein Datum“ an.
  */
-export function dateField(iso = "", label = "Datum") {
-  const input = h("input", { class: "date-de", inputmode: "decimal", placeholder: "TT.MM.JJJJ", "aria-label": `${label} (TT.MM.JJJJ)`,
-    value: iso ? dateDe(new Date(`${iso}T12:00`)) : "", maxlength: 10 });
+export function dateField(iso = "", label = "Datum", { clearable = false } = {}) {
+  let value = iso || "";
+  const input = h("input", { class: "date-de", readonly: true, inputmode: "none", placeholder: "Datum wählen", "aria-label": label, "aria-haspopup": "dialog" });
+  const set = (v) => { value = v; input.value = v ? dateShort(noon(v)) : ""; };
   const step = (n) => {
-    const cur = parseDateDe(input.value);
-    const d = cur ? new Date(`${cur}T12:00`) : new Date();
-    if (cur) d.setDate(d.getDate() + n);
-    input.value = dateDe(d);
+    const d = value ? noon(value) : new Date();
+    if (value) d.setDate(d.getDate() + n);
+    set(isoDate(d));
   };
+  const open = () => pickDate(el, { value, label, clearable, onPick: set });
+  input.addEventListener("click", open);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+  });
   const el = h("span", { class: "date-field" },
     h("button", { type: "button", class: "step", "aria-label": "Einen Tag früher", onclick: () => step(-1) }, "‹"),
     input,
     h("button", { type: "button", class: "step", "aria-label": "Einen Tag später", onclick: () => step(1) }, "›"));
-  el.iso = () => (input.value.trim() ? parseDateDe(input.value) : "");
+  set(value);
+  el.iso = () => value;
   return el;
+}
+
+const SWIPE_PX = 40;
+
+/**
+ * Kleine Monatsansicht zum Antippen eines Tages: Monat wechseln mit ‹ ›, Wischen oder den Listen für Monat und Jahr.
+ * Der Dialog hängt im Datumsfeld selbst: So verschwindet er mit, wenn das Formular geschlossen wird (z. B. Sperre an der Küche).
+ */
+function pickDate(host, { value, label, clearable, onPick }) {
+  if (host.querySelector("dialog")) return;
+  const today = isoDate(new Date());
+  const month = noon(value || today);
+  month.setDate(1);
+
+  const thisYear = new Date().getFullYear();
+  const firstYear = Math.min(thisYear - 40, month.getFullYear());
+  const lastYear = Math.max(thisYear + 40, month.getFullYear());
+  const go = () => { month.setFullYear(Number(yearPick.value), Number(monthPick.value)); paint(); };
+  const monthPick = h("select", { "aria-label": "Monat", onchange: go }, MONTH_NAMES.map((m, i) => h("option", { value: i }, m)));
+  const yearPick = h("select", { "aria-label": "Jahr", onchange: go },
+    Array.from({ length: lastYear - firstYear + 1 }, (_, i) => h("option", { value: firstYear + i }, firstYear + i)));
+  const move = (n) => {
+    const to = new Date(month);
+    to.setMonth(to.getMonth() + n);
+    if (to.getFullYear() < firstYear || to.getFullYear() > lastYear) return;
+    month.setTime(to.getTime());
+    paint(n > 0 ? "next" : "prev");
+  };
+  const arrow = (n, text, name) => h("button", { type: "button", class: "dp-nav", "aria-label": name, onclick: () => move(n) }, text);
+
+  const days = h("div", { class: "dp-days" });
+  const paint = (slide = "") => {
+    monthPick.value = month.getMonth();
+    yearPick.value = month.getFullYear();
+    const d = new Date(month);
+    d.setDate(1 - (d.getDay() + 6) % 7);   // Montag vor dem Monatsersten
+    const cells = [];
+    for (let i = 0; i < 42; i++, d.setDate(d.getDate() + 1)) {   // immer 6 Wochen, damit beim Blättern nichts springt
+      const iso = isoDate(d);
+      const cls = ["dp-day", d.getMonth() !== month.getMonth() && "other", i % 7 > 4 && "weekend", iso === today && "today", iso === value && "chosen"];
+      cells.push(h("button", { type: "button", class: cls.filter(Boolean).join(" "), "aria-label": dayOf(d),
+        "aria-pressed": String(iso === value), "aria-current": iso === today ? "date" : null, onclick: () => done(iso) }, d.getDate()));
+    }
+    const grid = h("div", { class: `dp-grid ${slide}` }, cells);
+    days.replaceChildren(grid);
+  };
+
+  // Wischen: nach links = nächster Monat, nach rechts = voriger
+  let from = null;
+  let swiped = false;
+  days.addEventListener("pointerdown", (ev) => { from = ev.isPrimary ? [ev.clientX, ev.clientY] : null; swiped = false; });
+  days.addEventListener("pointercancel", () => { from = null; });
+  days.addEventListener("pointerup", (ev) => {
+    if (!from) return;
+    const [dx, dy] = [ev.clientX - from[0], ev.clientY - from[1]];
+    from = null;
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
+    swiped = true;
+    move(dx < 0 ? 1 : -1);
+  });
+  days.addEventListener("click", (ev) => { if (swiped) { ev.stopPropagation(); swiped = false; } }, { capture: true });
+
+  const done = (iso) => { onPick(iso); dialog.close(); };
+  const weekday = value ? (noon(value).getDay() + 6) % 7 : -1;
+  const dialog = h("dialog", { class: "date-pick", "aria-label": `${label} wählen` },
+    h("div", { class: "dp-card" },
+      h("p", { class: "dp-now" }, value ? dayOf(noon(value)) : "Noch kein Datum gewählt"),
+      h("div", { class: "dp-head" }, arrow(-1, "‹", "Voriger Monat"), monthPick, yearPick, arrow(1, "›", "Nächster Monat")),
+      h("div", { class: "dp-week", "aria-hidden": "true" }, [1, 2, 3, 4, 5, 6, 0].map((n, i) =>
+        h("span", { class: `${i > 4 ? "weekend" : ""} ${i === weekday ? "chosen" : ""}` }, WEEKDAY_NAMES[n].slice(0, 2)))),
+      days,
+      h("div", { class: "dp-foot" },
+        h("button", { type: "button", class: "btn secondary", onclick: () => done(today) }, "Heute"),
+        clearable ? h("button", { type: "button", class: "btn secondary", onclick: () => done("") }, "Kein Datum") : null,
+        h("button", { type: "button", class: "btn secondary", onclick: () => dialog.close() }, "Abbrechen"))));
+  dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });   // Tipp daneben
+  // Listen im Dialog sollen im Formular darunter nichts auslösen
+  for (const type of ["change", "input"]) dialog.addEventListener(type, (ev) => ev.stopPropagation());
+  dialog.addEventListener("close", () => dialog.remove());
+  paint();
+  host.append(dialog);
+  dialog.showModal();
+  (dialog.querySelector(".dp-day.chosen") || dialog.querySelector(".dp-day.today"))?.focus();
 }
 
 /** Uhrzeit im 24-Stunden-Format (00:00–23:59) mit zwei Auswahllisten. .value() → "HH:MM" oder "". */
@@ -83,8 +219,11 @@ export function timeField(label = "Uhrzeit", value = "") {
   const [hh, mm] = value ? value.split(":") : ["", ""];
   const hour = h("select", { "aria-label": `${label}, Stunde` }, h("option", { value: "" }, "--"),
     Array.from({ length: 24 }, (_, i) => h("option", { value: pad(i), selected: pad(i) === hh }, pad(i))));
+  // 5-Minuten-Schritte, dazu eine schon vorhandene krumme Minute (z. B. 14:07 aus einer Termin-Datei)
+  const minutes = Array.from({ length: 12 }, (_, i) => pad(i * 5));
+  if (mm && !minutes.includes(mm)) minutes.push(mm);
   const minute = h("select", { "aria-label": `${label}, Minute` },
-    Array.from({ length: 12 }, (_, i) => h("option", { value: pad(i * 5), selected: pad(i * 5) === mm }, pad(i * 5))));
+    minutes.sort().map((m) => h("option", { value: m, selected: m === mm }, m)));
   const el = h("span", { class: "time-field" }, hour, ":", minute, h("span", { class: "quiet" }, "Uhr"));
   el.value = () => (hour.value ? `${hour.value}:${minute.value}` : "");
   return el;
@@ -95,19 +234,43 @@ export function picture(image, alt) {
   return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
 }
 
+/**
+ * Bild eines Gerichts oder Wunsches: Emoji oder Foto (z. B. /api/recipes/r781675/photo), nur zur Zierde.
+ * Fehlt das Foto, erscheint ein Teller.
+ */
+export function dishPic(image, cls = "") {
+  if (!isImageUrl(image || "")) return h("span", { class: cls, "aria-hidden": "true" }, image || "🍽️");
+  const box = h("span", { class: `${cls} has-photo`, "aria-hidden": "true" });
+  const img = h("img", { src: image, alt: "", loading: "lazy" });
+  img.onerror = () => { box.classList.remove("has-photo"); box.replaceChildren("🍽️"); };
+  box.append(img);
+  return box;
+}
+
 /** Vorlesen (Kinder können noch nicht lesen). */
 export function speak(text, card) {
   if (!("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "de-DE";
-  u.rate = 0.9;
+  const u = utterance(text);   // Stimme, Tempo, Tonhöhe aus den Einstellungen dieses Geräts
   card?.classList.add("speaking");
-  u.onend = () => card?.classList.remove("speaking");
+  u.onend = u.onerror = () => card?.classList.remove("speaking");
   speechSynthesis.speak(u);
 }
 
 /** Gesicht einer Person: Foto, wenn vorhanden, sonst das Emoji. */
+/**
+ * Kästchen „Für:“ wie beim Termin. .ids() liefert die angehakten Personen; nichts angehakt = ganze Familie.
+ * compact: nur Namen ohne Gesichter (viele Zeilen untereinander, z. B. Kontoauszug).
+ */
+export function whoPick(profiles, selected = [], { compact = false, onChange = null } = {}) {
+  const boxes = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: selected.includes(p.id), onchange: onChange })]);
+  const el = h("div", { class: `who-pick ${compact ? "compact" : ""}`, role: "group", "aria-label": "Für wen?" }, h("span", { class: "quiet" }, "Für:"),
+    boxes.map(([p, c]) => h("label", { class: "check" }, c, compact ? null : face(p, 28), p.name)));
+  el.ids = () => boxes.filter(([, c]) => c.checked).map(([p]) => p.id);
+  el.set = (ids) => { for (const [p, c] of boxes) c.checked = ids.includes(p.id); };
+  return el;
+}
+
 export function face(profile, size = 64) {
   const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);
   if (!profile.photo) return fallback();
@@ -250,6 +413,12 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
     },
   }, label);
   return b;
+}
+
+/** Hinweis statt Link: die Datei ist älter als 2 Jahre und liegt nur noch auf dem Homeserver. */
+export function homeOnly(name = "") {
+  return h("span", { class: "home-only", title: "Älter als 2 Jahre: Die Datei liegt nur noch auf dem Homeserver" },
+    h("span", { class: "tag" }, "🏠 Homeserver"), name ? h("span", { class: "receipt-name" }, name) : null);
 }
 
 /**

@@ -1,6 +1,6 @@
 // Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
-import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate } from "./ui.js";
+import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
 import { statementBox } from "./kontoauszug.js";
@@ -9,23 +9,29 @@ const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "A
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shiftMonth = (ym, n) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
+let turns = 0;   // zählt die Aufrufe, damit eine langsame ältere Antwort die neuere Ansicht nicht überschreibt
+
 export async function budgetView(root, { kitchen = false, onChange, month = null, openCat = null } = {}) {
-  const summary = await api(month ? `/budget?month=${month}` : "/budget");
-  const again = async (opts = {}) => { root.replaceChildren(); await budgetView(root, { kitchen, onChange, month, openCat, ...opts }); };
+  const turn = ++turns;
+  const [summary, profiles] = await Promise.all([load(month ? `/budget?month=${month}` : "/budget"), load("/profiles")]);
+  if (turn !== turns) return;   // inzwischen weitergeblättert: die neuere Ansicht gewinnt
+  const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
+  const again = (opts = {}) => swap(root, () => budgetView(root, { kitchen, onChange, month, openCat, ...opts }));
   const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
   const amount = h("input", { type: kitchen ? "text" : "number", step: "0.01", min: "0", inputmode: kitchen ? "none" : "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", class: "qty" });
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
   const tax = h("input", { type: "checkbox", "aria-label": "Für die Steuererklärung" });
+  const who = whoPick(profiles);
   let target = amount;
   const add = async (ev) => {
     ev.preventDefault();
     const cents = Math.round(parseFloat(amount.value.replace(",", ".")) * 100);
     if (!cents) return;
-    await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked } });
+    await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked, profile_ids: who.ids() } });
     onChange?.();
     await again({ openCat: Number(cat.value) });
   };
-  const form = h("form", { class: "add", onsubmit: add }, cat, amount, desc,
+  const form = h("form", { class: "add", onsubmit: add }, cat, amount, desc, who,
     h("label", { class: "check tax-check" }, tax, "Steuererklärung"), h("button", { class: "btn" }, "Ausgabe erfassen"));
   // Am Touchscreen: eine Tastatur, die in das zuletzt angetippte Feld schreibt
   let keyboard = null;
@@ -52,11 +58,12 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       h("button", { type: "button", class: "expense-tap", disabled: kitchen, "aria-label": kitchen ? null : `${x.description || "Eintrag"} bearbeiten`,
         onclick: () => {
           if (!edit.hidden) { edit.hidden = true; return; }
-          edit.replaceChildren(expenseEditor(x, summary.categories, async (catId) => { onChange?.(); await again({ openCat: catId ?? c.id }); }, () => { edit.hidden = true; }));
+          edit.replaceChildren(expenseEditor(x, summary.categories, profiles, async (catId) => { onChange?.(); await again({ openCat: catId ?? c.id }); }, () => { edit.hidden = true; }));
           edit.hidden = false;
         } },
         h("span", { class: "date" }, dateDe(new Date(`${x.spent_on}T12:00`))),
         h("span", { class: "what" }, x.description || "—", Number(x.tax) ? h("span", { class: "tag tax" }, "Steuer") : null,
+          x.profile_ids.length ? h("span", { class: "tag who" }, x.profile_ids.map((id) => names[id]).filter(Boolean).join(", ")) : null,
           x.created_by_name ? h("span", { class: "quiet" }, ` · ${x.created_by_name}`) : null),
         h("strong", { class: "amt" }, euro(x.amount_cents))),
       confirmButton("✕", "Löschen?", async () => {
@@ -64,7 +71,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         onChange?.();
         await again({ openCat: c.id });
       }, "btn secondary small"));
-    return h("div", {}, line, receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime), edit);
+    return h("div", {}, line, x.receipt_archived ? homeOnly(x.receipt_name) : receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime), edit);
   };
   const catRow = (c) => {
     const box = h("div", { hidden: c.id !== openCat });
@@ -88,14 +95,15 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const note = pendingNote ? h("p", { class: "error" }, pendingNote) : pendingInfo ? h("p", { class: "notice", role: "status" }, pendingInfo) : null;
   pendingNote = "";
   pendingInfo = "";
-  root.append(...[
+  root.replaceChildren(...[
     note,
     h("div", { class: "month-nav" },
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat zurück", onclick: () => again({ month: shiftMonth(summary.month, -1), openCat: null }) }, "‹"),
       h("p", {}, h("strong", {}, euro(summary.total_spent_cents)), summary.total_limit_cents ? ` von ${euro(summary.total_limit_cents)}` : "", ` im ${monthName(summary.month)}`),
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat vor", onclick: () => again({ month: shiftMonth(summary.month, 1), openCat: null }) }, "›")),
+    thisMonth ? h("p", { class: "quiet who-hint" }, "„Für“: Personen anhaken, für die die Ausgabe ist. Mehrere teilen sie sich gleich, ohne Haken gilt sie für die ganze Familie.") : null,
     thisMonth ? form : h("p", { class: "quiet" }, "Neue Ausgaben werden im aktuellen Monat erfasst."),
-    kitchen ? null : receiptBox(summary.categories, async (saved) => {
+    kitchen ? null : receiptBox(summary.categories, profiles, async (saved) => {
       onChange?.();
       await again({ month: saved.spent_on.slice(0, 7) === summary.month ? month : saved.spent_on.slice(0, 7), openCat: saved.category_id });
     }),
@@ -104,19 +112,22 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         + (skipped ? ` (${skipped} waren schon übernommen)` : "") + ".";
       onChange?.();
       await again({ month: m, openCat: null });
-    }, { demo: () => window.demoStatement() }),
+    }, { profiles, demo: () => window.demoStatement() }),
     thisMonth ? keyboard : null,
     h("p", { class: "quiet" }, kitchen ? "Kategorie antippen für alle Einträge." : "Kategorie antippen für alle Einträge, Eintrag antippen zum Ändern."),
     h("div", { class: "list" }, summary.categories.map(catRow)),
     kitchen ? null : archiveBox(),
   ].filter(Boolean));
+  // Nachbarmonate schon holen, damit das Blättern sofort geht
+  preload(`/budget?month=${shiftMonth(summary.month, -1)}`);
+  if (!thisMonth) preload(`/budget?month=${shiftMonth(summary.month, 1)}`);
 }
 
 /**
  * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Handy → vorbefülltes Formular.
  * Gespeichert wird erst nach „Speichern“; unsichere Felder sind markiert.
  */
-function receiptBox(categories, onSaved) {
+function receiptBox(categories, profiles, onSaved) {
   const box = h("div", { class: "receipt" });
   const file = h("input", { type: "file", accept: "image/*,application/pdf,.pdf", hidden: true, "aria-label": "Foto vom Kassenzettel oder Rechnung als PDF" });
   const camMsg = h("p", { class: "quiet", hidden: true });
@@ -191,6 +202,7 @@ function receiptBox(categories, onSaved) {
     const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür? (Geschäft)", value: guess.store || "" });
     const date = dateField(guess.spent_on || isoDate(new Date()), "Kaufdatum");
     const tax = h("input", { type: "checkbox" });
+    const who = whoPick(profiles);
     if (!guess.sure.date) date.classList.add("unsure");
     const msg = h("p", { class: "error", hidden: true });
     const save = async (ev) => {
@@ -198,10 +210,10 @@ function receiptBox(categories, onSaved) {
       const cents = Math.round(parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) * 100);
       if (!cents || cents < 0) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
       if (!cat.value) { msg.textContent = "Bitte eine Kategorie wählen."; msg.hidden = false; return; }
-      if (!date.iso()) { msg.textContent = "Bitte das Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+      if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
       try {
         const saved = await api("/budget/expenses", { method: "POST", body: {
-          category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim() || (pdf ? "Rechnung" : "Kassenzettel"), spent_on: date.iso(), tax: tax.checked } });
+          category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim() || (pdf ? "Rechnung" : "Kassenzettel"), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
         // Foto ins Belege-Familiendashboard (10 Jahre). Klappt das nicht, bleibt die Ausgabe trotzdem gespeichert.
         msg.hidden = true;
         try {
@@ -231,9 +243,10 @@ function receiptBox(categories, onSaved) {
           h("strong", {}, "Bitte prüfen und ergänzen"),
           h("p", { class: "quiet" }, unsure ? "Gelb markierte Felder konnte ich nicht sicher lesen." : "Alles erkannt. Stimmt es?"))),
       h("label", { class: "field" }, h("span", {}, "Betrag"), amount, h("span", { class: "quiet" }, "€")),
-      h("label", { class: "field" }, h("span", {}, "Datum"), date),
+      h("div", { class: "field" }, h("span", {}, "Datum"), date),
       h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
+      who,
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
         : "🧾 Das Foto wird als PDF im Belege-Familiendashboard 10 Jahre aufbewahrt."),
@@ -255,30 +268,32 @@ let pendingInfo = "";
 function alertLater(text) { pendingNote = text; }
 
 /** Eine Ausgabe nachträglich ändern. */
-function expenseEditor(x, categories, onSaved, onCancel) {
+function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const cat = h("select", { "aria-label": "Kategorie" }, categories.map((c) => h("option", { value: c.id, selected: c.id === Number(x.category_id) }, c.name)));
   const amount = h("input", { inputmode: "decimal", "aria-label": "Betrag in Euro", class: "qty", value: (x.amount_cents / 100).toFixed(2).replace(".", ",") });
   const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür?", value: x.description || "" });
   const date = dateField(x.spent_on, "Datum");
   const tax = h("input", { type: "checkbox", checked: !!Number(x.tax) });
+  const who = whoPick(profiles, x.profile_ids);
   const msg = h("p", { class: "error", hidden: true });
   const save = async (ev) => {
     ev.preventDefault();
     const cents = Math.round(parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) * 100);
     if (!cents) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
-    if (!date.iso()) { msg.textContent = "Bitte das Datum als TT.MM.JJJJ eingeben."; msg.hidden = false; return; }
+    if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
     try {
-      await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked } });
+      await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
       await onSaved(Number(cat.value));
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   };
   return h("form", { class: "receipt-review expense-edit", onsubmit: save },
     h("label", { class: "field" }, h("span", {}, "Betrag"), amount, h("span", { class: "quiet" }, "€")),
-    h("label", { class: "field" }, h("span", {}, "Datum"), date),
+    h("div", { class: "field" }, h("span", {}, "Datum"), date),
     h("label", { class: "field" }, h("span", {}, "Kategorie"), cat),
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
-    h("label", { class: "check tax-check" }, tax, x.receipt_id ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
-    x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
+    who,
+    h("label", { class: "check tax-check" }, tax, x.receipt_id && !x.receipt_archived ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
+    x.receipt_archived ? homeOnly(x.receipt_name) : x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
@@ -343,16 +358,17 @@ function archiveBox() {
       h("div", { class: "month-nav" },
         h("select", { "aria-label": "Jahr", onchange: (e) => load(e.target.value) }, years.map((y) => h("option", { value: y, selected: String(y) === current }, y))),
         h("span", { class: "quiet" }, `${shown.length} ${shown.length === 1 ? "Beleg" : "Belege"} · ${euro(sum)}`)),
+      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "🏠 Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Homeserver, im selben Ordner und unter demselben Namen.")] : []),
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            r.mime === "application/pdf"
+            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "🏠") : r.mime === "application/pdf"
               ? h("button", { type: "button", class: "pdf-tile", "aria-label": `Rechnung ${r.store} (PDF) ansehen`, onclick: () => showReceipt(r.image, r.name, r.mime) }, "📄", h("small", {}, "PDF"))
               : h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },
               h("strong", {}, r.store || "Kassenzettel", " · ", euro(r.amount_cents)), r.tax ? h("span", { class: "tag tax" }, "Steuer") : null,
               h("div", { class: "meta" }, `${dateDe(new Date(`${r.spent_on}T12:00`))} · ${r.category} · ${r.created_by}`),
-              receiptLink(r.image, r.name, r.mime),
+              r.archived ? homeOnly(r.name) : receiptLink(r.image, r.name, r.mime),
               h("div", { class: "meta" }, `aufbewahrt bis ${dateDe(new Date(`${r.delete_after}T12:00`))}`, r.expense_id ? "" : " · Ausgabe gelöscht")),
             confirmButton("Löschen", "Beleg wirklich löschen?", async () => { await api(`/receipts/${r.id}`, { method: "DELETE" }); await load(current); }, "btn secondary small"))))
         : h("p", { class: "quiet" }, taxOnly ? "Keine Belege für die Steuererklärung in diesem Jahr. Haken „Steuererklärung“ bei der Ausgabe setzen." : "Noch keine Belege. Mit „📷 Kassenzettel fotografieren“ oder „📎 Foto oder PDF hochladen“ landen sie hier."));

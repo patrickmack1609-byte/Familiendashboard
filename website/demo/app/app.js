@@ -1,13 +1,18 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
+import { h, svg, api, load, preload, swap, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
+import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
+import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
+import { voiceSettings } from "./voice.js";
+import { widgetSettings } from "./widget.js";
 import { mealPlanView, kidMeals } from "./meals.js";
+import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
 import { renderKitchen, leaveKitchen, weekTimeline, isoWeek, monthCalendar, monthSpan } from "./kitchen.js";
@@ -181,21 +186,40 @@ async function renderKid(profile) {
   ];
 
   // Profil wechseln nur mit langem Drücken (2 s), damit Kinder nicht aus Versehen wechseln.
+  // Auf Android-Tablets bricht der Browser ein langes Drücken sonst ab (Textauswahl,
+  // Kontextmenü, Finger wackelt aus dem Knopf): deshalb Pointer-Capture, kein Kontextmenü,
+  // und ein Ring, der sich beim Halten füllt. Kurzes Tippen zeigt einen Hinweis.
   let timer;
+  const hint = h("span", { class: "switch-hint", hidden: true }, "2 Sekunden gedrückt halten");
   const hiddenSwitch = h("button", {
-    class: "switch-hidden", "aria-label": "Profil wechseln (lange drücken)",
-    onpointerdown: () => { timer = setTimeout(switchProfile, 2000); },
-    onpointerup: () => clearTimeout(timer), onpointerleave: () => clearTimeout(timer),
-  }, "⚙︎");
+    type: "button", class: "switch-hidden", "aria-label": "Profil wechseln (2 Sekunden gedrückt halten)",
+    style: "--hold: 2s",
+    onpointerdown: (e) => {
+      hiddenSwitch.setPointerCapture?.(e.pointerId);
+      hiddenSwitch.classList.add("holding");
+      clearTimeout(timer);
+      timer = setTimeout(() => { hiddenSwitch.classList.remove("holding"); switchProfile(); }, 2000);
+    },
+    onpointerup: () => stopHold(true), onpointercancel: () => stopHold(false),
+    oncontextmenu: (e) => e.preventDefault(),
+  }, h("span", { class: "hold-ring", "aria-hidden": "true" }), h("span", { class: "gear" }, "⚙︎"));
+  let hintTimer;
+  function stopHold(showHint) {
+    if (!hiddenSwitch.classList.contains("holding")) return;
+    clearTimeout(timer);
+    hiddenSwitch.classList.remove("holding");
+    if (showHint) { hint.hidden = false; clearTimeout(hintTimer); hintTimer = setTimeout(() => { hint.hidden = true; }, 2500); }
+  }
 
   const startWish = () => wishFlow(app, {
     who: profile,
     send: (body) => api("/wishes", { method: "POST", body }),
     onDone: render, onCancel: render,
   });
+  const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
-    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hiddenSwitch)),
-    await kidWishBar(startWish),
+    h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hint, hiddenSwitch)),
+    await kidWishBar(startWish, startGames),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
@@ -208,13 +232,27 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", essen: "Essen", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+takeImportLink();   // Termin-Datei aus der Widget-App (#termin-import=…), vor dem Lesen des Reiters
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
 addEventListener("hashchange", () => {
+  if (takeImportLink()) {
+    if (me?.profile?.role === "parent" && me.parent_unlocked) openImport();
+    return;   // sonst nach der PIN, siehe renderParent
+  }
   if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
   if (location.hash.startsWith("#erinnerung=") && me?.profile?.role === "parent" && me.parent_unlocked) showReminder();
 });
+
+/** Termine aus einer .ics-Datei zum Prüfen zeigen; gespeichert wird erst auf Knopfdruck. */
+async function openImport() {
+  try {
+    const profiles = await load("/profiles");
+    await showImport({ profiles, me: me.profile, editor: eventEditor, onDone: () => { activeTab = "kalender"; render(); } });
+  } catch (err) { showError(err); }
+}
+addEventListener("fd-termin-datei", openImport);
 
 /**
  * Nach Antippen einer Termin-Erinnerung (#erinnerung=ID): groß, was mitzunehmen ist, darunter Termin, Zeit und Ort.
@@ -245,7 +283,7 @@ async function showReminder() {
 }
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
-const tabIcons = { kalender: "📅", essen: "🍽️", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcons = { kalender: "📅", essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
 const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
 
 /** Hamburger-Menü: alle Bereiche, Einstellungen, Sperren und Profil wechseln. */
@@ -272,11 +310,13 @@ async function renderParent(profile) {
       menu),
     title, content);
   if (location.hash.startsWith("#erinnerung=")) showReminder();
+  if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
     kalender: viewCalendar,
     essen: (root) => mealPlanView(root),
+    kita: (root) => kitaView(root),
     listen: (root) => listsView(root),
     wuensche: async (root) => {
       const profiles = await api("/profiles");
@@ -294,11 +334,43 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, await categorySettings(), await expenseCategorySettings(), await passkeySettings(profile), push);
+      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };
   await views[activeTab](content);
+}
+
+/** Arbeitstermine aus Outlook: Adresse des Termin-Postfachs, letzter Abruf, „Jetzt abrufen“. */
+async function outlookSettings() {
+  const box = h("div", { class: "settings-box" });
+  const two = (n) => String(n).padStart(2, "0");
+  const stamp = (sec) => { const d = new Date(sec * 1000); return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())} Uhr`; };
+  const paint = async () => {
+    const s = await api("/termin-postfach");
+    const head = h("h2", {}, "💼 Arbeitstermine aus Outlook");
+    if (!s.active) {
+      box.replaceChildren(head, h("p", { class: "quiet" }, "Noch nicht eingerichtet (Termin-Postfach in config.php, siehe Anleitung docs/outlook-termine.md)."));
+      return;
+    }
+    const last = s.last;
+    const result = !last ? "Noch nicht abgerufen."
+      : last.ok ? `Zuletzt abgerufen: ${stamp(last.at)}` + (last.imported || last.updated || last.deleted
+          ? ` · ${last.imported} neu, ${last.updated} geändert, ${last.deleted} entfernt` : "")
+      : `Abruf am ${stamp(last.at)} fehlgeschlagen: ${last.error}`;
+    box.replaceChildren(head,
+      h("p", {}, "In Outlook den Termin öffnen, ", h("strong", {}, "Weiterleiten ▸ Als iCalendar weiterleiten"),
+        " und an ", h("strong", {}, s.address), " schicken. Übernommen werden nur Titel und Uhrzeit (Titel = Betreff der Mail, ",
+        "also vorher bei Bedarf ändern). Mit „Abgesagt:“ vor dem Betreff wird er wieder entfernt."),
+      h("p", { class: last && !last.ok ? "error" : "quiet" }, result),
+      h("button", { class: "btn", onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await api("/termin-postfach/abrufen", { method: "POST", body: {} }); } catch { /* steht dann im Status */ }
+        await paint();
+      } }, "Jetzt abrufen"));
+  };
+  await paint().catch(() => box.replaceChildren());
+  return box;
 }
 
 async function updateWishBadge() {
@@ -318,6 +390,7 @@ function newEventForm(profiles) {
 const landscape = matchMedia("(orientation: landscape)");
 landscape.addEventListener("change", () => { if (me?.profile?.role === "parent" && activeTab === "kalender") render(); });
 let calWeek = null;   // Montag der Woche, die im Querformat gezeigt wird
+let calTurns = 0;     // eine langsame ältere Antwort überschreibt nicht die neuere Ansicht
 let calMonth = null;  // erster Tag des Monats in der Monatsansicht
 let calRange = localStorage.getItem("calRange") === "month" ? "month" : "week";   // Querformat: Woche oder Monat, merkt sich das Gerät
 
@@ -325,7 +398,7 @@ async function viewCalendar(root) {
   if (landscape.matches) return viewCalendarWeek(root);
   const today = new Date();
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const [events, profiles, ho] = await Promise.all([api("/calendar?days=7"), api("/profiles"), loadHomeoffice(ymd(today), 7)]);
+  const [events, profiles, ho] = await Promise.all([load("/calendar?days=7"), load("/profiles"), loadHomeoffice(ymd(today), 7)]);
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
   const parents = profiles.filter((p) => p.role === "parent");
   root.append(newEventForm(profiles));
@@ -351,7 +424,9 @@ async function viewCalendarWeek(root) {
   const month = calRange === "month";
   const span = month ? monthSpan(calMonth) : { start: calWeek, days: 7 };
   const from = ymd(span.start);
-  const [events, profiles, ho] = await Promise.all([api(`/calendar?from=${from}&days=${span.days}`), api("/profiles"), loadHomeoffice(from, span.days)]);
+  const turn = ++calTurns;
+  const [events, profiles, ho] = await Promise.all([load(`/calendar?from=${from}&days=${span.days}`), load("/profiles"), loadHomeoffice(from, span.days)]);
+  if (turn !== calTurns) return;   // inzwischen weitergeblättert
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const parents = profiles.filter((p) => p.role === "parent");
   const close = () => document.querySelector(".wk-modal")?.remove();
@@ -360,14 +435,20 @@ async function viewCalendarWeek(root) {
     document.body.append(h("div", { class: "k-modal wk-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) close(); } },
       h("div", { class: "k-card" }, eventEditor({ ...opts, profiles, onDone: () => { close(); render(); }, onCancel: close }))));
   };
-  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); render(); };
+  const redraw = () => swap(root, () => viewCalendarWeek(root));   // nur den Kalender, nicht die ganze Seite
+  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); redraw(); };
   const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
   const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
   const current = month ? ymd(calMonth) === ymd(thisMonth) : ymd(calWeek) === ymd(thisWeek);
   const move = (n) => {
     if (month) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
     else calWeek = plusDays(calWeek, 7 * n);
-    render();
+    // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
+    redraw().then(() => {
+      const next = month ? monthSpan(new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1)) : { start: plusDays(calWeek, 7 * n), days: 7 };
+      const q = `from=${ymd(next.start)}&days=${next.days}`;
+      preload(`/calendar?${q}`, `/homeoffice?${q}`);
+    });
   };
   const label = month
     ? [h("strong", {}, MONTHS[calMonth.getMonth()]), h("span", {}, String(calMonth.getFullYear()))]
@@ -376,7 +457,7 @@ async function viewCalendarWeek(root) {
     h("button", { class: "k-btn wk-nav", "aria-label": month ? "Voriger Monat" : "Vorige Woche", onclick: () => move(-1) }, "‹"),
     h("div", { class: "wk-label" }, label),
     h("button", { class: "k-btn wk-nav", "aria-label": month ? "Nächster Monat" : "Nächste Woche", onclick: () => move(1) }, "›"),
-    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; render(); } }, "Heute"),
+    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; redraw(); } }, "Heute"),
     h("div", { class: "k-range wk-range", role: "group", "aria-label": "Ansicht" },
       [["week", "Woche"], ["month", "Monat"]].map(([r, text]) =>
         h("button", { class: `k-range-btn ${r === calRange ? "active" : ""}`, "aria-pressed": String(r === calRange), onclick: () => setRange(r) }, text))),
@@ -387,7 +468,7 @@ async function viewCalendarWeek(root) {
         onDay: (d) => { calWeek = mondayOf(d); setRange("week"); } })
     : weekTimeline({ week: calWeek, events, parents, ho, profiles: byId,
         onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }) });
-  root.append(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
+  root.replaceChildren(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
   // Die Ansicht soll den ganzen Bildschirm nutzen
   requestAnimationFrame(() => bar.scrollIntoView({ block: "start" }));
 }
@@ -433,10 +514,19 @@ function eventRow(e, names, profiles) {
 
 // ---------- Start ----------
 
+/** Eigenes App-Symbol (z. B. Familienfoto) nur für angemeldete Geräte. Das Manifest (/api/app-manifest) regelt das selbst, hier nur das iPhone-Symbol. */
+function useAppIcon(key) {
+  if (!key) return;
+  const k = encodeURIComponent(key);
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute("href", `/api/app-icon/180?k=${k}`);
+}
+
 async function render() {
   try {
     if (!me) me = await api("/auth/me");
+    useAppIcon(me.app_icon_key);
     const profile = me.profile;
+    if (me.kitchen) dropImport();   // an der Küchenwand gibt es keine Termin-Dateien
     if (me.kitchen) return await renderKitchen(app, { me, setMe: (m) => { me = m; }, render });
     if (!profile) return await renderProfilePicker();
     if (profile.role === "parent" && !me.parent_unlocked) return renderPin(profile);
@@ -450,6 +540,14 @@ async function render() {
   }
 }
 
+addEventListener("fd-locked", render);   // beim Blättern gemerkt: Sitzung gesperrt oder abgemeldet
 applyTheme();
-
+if (false) {   // Demo: kein Service Worker
+  const updating = !!navigator.serviceWorker.controller;   // beim allerersten Besuch gibt es nichts zu erneuern
+  let touched = false;
+  addEventListener("pointerdown", () => { touched = true; }, { once: true, capture: true });
+  // Neue Version der App ist da: gleich neu laden, solange noch niemand etwas angetippt hat, sonst gilt sie ab dem nächsten Start
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (updating && !touched) location.reload(); });
+  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+}
 render();

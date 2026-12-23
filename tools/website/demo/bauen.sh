@@ -1,20 +1,23 @@
 #!/bin/sh
-# Baut die Klick-Demo nach website/demo/app aus der App-Oberfläche (public/ von Branch 3nyifu).
+# Baut die Klick-Demo nach website/demo/app aus der App-Oberfläche (public/ aus main).
 # Aufruf: sh bauen.sh /pfad/zur/app  (Demodaten vorher mit aufnehmen.py aufnehmen)
 set -e
 APP="$1"; HIER="$(cd "$(dirname "$0")" && pwd)"; ZIEL="$HIER/../../../website/demo/app"
 mkdir -p "$ZIEL"
-for f in index.html styles.css app.js budget.js charts.js events.js homeoffice.js kitchen.js kontoauszug.js lists.js meals.js passkey.js statement.js \
-         payslip.js planung.js receipt.js scan.js ui.js verdienst.js voice.js wishes.js spiele.js spiele-aufgaben.js raetsel-aufgaben.js uhr-aufgaben.js buchstaben.js kita.js kita-plan.js; do
-  [ -f "$APP/public/$f" ] && cp "$APP/public/$f" "$ZIEL/$f"
+# Alle Oberflächen-Dateien außer dem Service Worker
+rm -f "$ZIEL"/*.js.tmp
+for f in "$APP"/public/*.js "$APP/public/index.html" "$APP/public/styles.css"; do
+  case "$(basename "$f")" in sw.js) continue ;; esac
+  cp "$f" "$ZIEL/$(basename "$f")"
 done
 mkdir -p "$ZIEL/icons" "$ZIEL/vendor/fonts"
 cp "$APP/public/icons/icon.svg" "$ZIEL/icons/"
 cp "$APP/public/vendor/fonts/"* "$ZIEL/vendor/fonts/"
 cp "$HIER/demo-api.js" "$ZIEL/"
 # Kein Service Worker, kein Manifest (die Demo ist keine installierbare App)
-sed -i 's#^if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");$##' "$ZIEL/app.js"
-grep -q 'serviceWorker' "$ZIEL/app.js" && { echo "Service-Worker-Zeile nicht entfernt"; exit 1; }
+sed -i 's#^if ("serviceWorker" in navigator) {$#if (false) {   // Demo: kein Service Worker#' "$ZIEL/app.js"
+grep -q '^if ("serviceWorker" in navigator)' "$ZIEL/app.js" && { echo "Service-Worker-Zeile nicht entfernt"; exit 1; }
+grep -q '^if (false) {   // Demo: kein Service Worker' "$ZIEL/app.js" || { echo "Service-Worker-Block nicht gefunden"; exit 1; }
 sed -i 's#  <link rel="manifest" href="manifest.webmanifest">\n##; /rel="manifest"/d; /apple-touch-icon/d' "$ZIEL/index.html"
 sed -i 's#<title>Familiendashboard</title>#<title>Familiendashboard · Demo</title>\n  <meta name="robots" content="noindex">#' "$ZIEL/index.html"
 sed -i 's#  <script type="module" src="app.js"></script>#  <script src="demo-daten.js"></script>\n  <script src="demo-api.js"></script>\n  <script type="module" src="app.js"></script>#' "$ZIEL/index.html"
@@ -30,10 +33,14 @@ sed -i "s#onclick: () => file.click() }, \"📄 PDF hochladen\"#onclick: $MSG },
 python3 - "$ZIEL/budget.js" <<'PY' || { echo "Kontoauszug-Demo nicht eingebaut"; exit 1; }
 import sys, re
 p = sys.argv[1]; t = open(p, encoding="utf-8").read()
-s = t.index("statementBox(summary.categories,")
-e = t.index("\n    }),", s) + len("\n    }")
 assert t.count("statementBox(summary.categories,") == 1
-t = t[:e] + ", { demo: () => window.demoStatement() }" + t[e:]
+s = t.index("statementBox(summary.categories,")
+e = t.index("\n    }", s)
+if t.startswith("\n    }, { profiles })", e):   # Optionen gibt es schon: demo dazu
+    t = t[:e] + "\n    }, { profiles, demo: () => window.demoStatement() })" + t[e + len("\n    }, { profiles })"):]
+else:
+    e += len("\n    }")
+    t = t[:e] + ", { demo: () => window.demoStatement() }" + t[e:]
 open(p, "w", encoding="utf-8").write(t)
 PY
 grep -q "demo: () => window.demoStatement()" "$ZIEL/budget.js" || { echo "Kontoauszug-Demo fehlt"; exit 1; }

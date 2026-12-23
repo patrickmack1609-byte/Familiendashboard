@@ -2,6 +2,7 @@
 // Termine aus der App („app-…“) und aus dem Google-Kalender „Familie“ („g-…“) sind ganz änderbar
 // und löschbar; andere (z. B. Beispieltermine) nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
 
+import { icsButton } from "./termin-import.js";
 import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton } from "./ui.js";
 
 /**
@@ -12,17 +13,19 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
  * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
  * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
+ * @param prefill   neuer Termin mit ausgefüllten Feldern (aus einer Termin-Datei, siehe termin-import.js)
  */
 export function eventEditor(opts) {
   if (opts.e?.birthday) return birthdayEditor(opts);
-  if (opts.e) return termEditor(opts);
+  if (opts.e || opts.prefill) return termEditor(opts);
   // Neu: oben wählen, ob Termin oder Geburtstag
   const box = h("div", { class: "event-new" });
   const show = (kind) => box.replaceChildren(
     h("div", { class: "kind-switch", role: "group", "aria-label": "Art" },
       [["term", "📅 Termin"], ["birthday", "🎂 Geburtstag"]].map(([k, text]) =>
         h("button", { type: "button", class: `kind-btn ${k === kind ? "active" : ""}`, "aria-pressed": String(k === kind), onclick: () => show(k) }, text))),
-    kind === "birthday" ? birthdayEditor(opts) : termEditor(opts));
+    kind === "birthday" ? birthdayEditor(opts) : termEditor(opts),
+    kind === "term" && !opts.kitchen ? icsButton(opts.onCancel) : "");
   show("term");
   return box;
 }
@@ -87,22 +90,23 @@ export function birthdayLabel(e) {
   return `🎂 ${b.name}${b.age ? ` · ${b.age}` : ""}`;
 }
 
-function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "" }) {
+function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = false, day = null, at = "", prefill = null }) {
   const isApp = !e || !!e.editable || String(e.id).startsWith("app-");
   const series = !!e?.recurring;
   const msg = h("p", { class: "error", hidden: true });
   const fail = (text) => { msg.textContent = text; msg.hidden = false; };
   const text = (value, placeholder) => h("input", { value: value || "", placeholder, "aria-label": placeholder, inputmode: kitchen ? "none" : null });
 
-  const title = text(e?.title, "Was?");
-  const date = dateField(e ? isoDate(new Date(e.start)) : (day || isoDate(new Date())));
-  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : at);
-  const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : "");
-  const place = text(e?.location, "Ort");
-  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: !!e?.profile_ids?.includes(p.id) })]);
+  const from = e || prefill;   // woraus die Textfelder gefüllt werden
+  const title = text(from?.title, "Was?");
+  const date = dateField(e ? isoDate(new Date(e.start)) : (prefill?.date || day || isoDate(new Date())));
+  const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : (prefill?.time || at));
+  const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : (prefill?.end_time || ""));
+  const place = text(from?.location, "Ort");
+  const who = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: !!from?.profile_ids?.includes(p.id) })]);
   const bring = text(e?.bring, "Mitnehmen");
   const pickup = text(e?.pickup, "Wer bringt/holt?");
-  const note = text(e?.note, "Notiz");
+  const note = text(from?.note, "Notiz");
   const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
   // Erinnerung aufs eigene Handy (nur Eltern-App; an der Küche gibt es kein „eigenes“ Handy)
   const remind = kitchen ? null : reminderField(e?.reminder ?? null);
@@ -113,10 +117,11 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
     try {
       if (isApp) {
         if (!title.value.trim()) return fail("Bitte einen Titel eingeben.");
-        if (!date.iso()) return fail("Bitte ein Datum als TT.MM.JJJJ eingeben.");
+        if (!date.iso()) return fail("Bitte ein Datum wählen.");
         const body = {
           title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
           profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
+          ...(!e && prefill?.extra_days ? { extra_days: prefill.extra_days } : {}),
         };
         const saved = e
           ? await api(`/calendar/events/${e.id}`, { method: "PATCH", body })
