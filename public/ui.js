@@ -121,6 +121,19 @@ export function speak(text, card) {
 }
 
 /** Gesicht einer Person: Foto, wenn vorhanden, sonst das Emoji. */
+/**
+ * Kästchen „Für:“ wie beim Termin. .ids() liefert die angehakten Personen; nichts angehakt = ganze Familie.
+ * compact: nur Namen ohne Gesichter (viele Zeilen untereinander, z. B. Kontoauszug).
+ */
+export function whoPick(profiles, selected = [], { compact = false, onChange = null } = {}) {
+  const boxes = profiles.map((p) => [p, h("input", { type: "checkbox", value: p.id, checked: selected.includes(p.id), onchange: onChange })]);
+  const el = h("div", { class: `who-pick ${compact ? "compact" : ""}`, role: "group", "aria-label": "Für wen?" }, h("span", { class: "quiet" }, "Für:"),
+    boxes.map(([p, c]) => h("label", { class: "check" }, c, compact ? null : face(p, 28), p.name)));
+  el.ids = () => boxes.filter(([, c]) => c.checked).map(([p]) => p.id);
+  el.set = (ids) => { for (const [p, c] of boxes) c.checked = ids.includes(p.id); };
+  return el;
+}
+
 export function face(profile, size = 64) {
   const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);
   if (!profile.photo) return fallback();

@@ -40,7 +40,8 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
   `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
   werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
-- **Ausgaben** lassen sich nachträglich ändern (Eintrag antippen) und löschen.
+- **Ausgaben** lassen sich nachträglich ändern (Eintrag antippen) und löschen. Kästchen „Für:“ halten fest, für wen eine
+  Ausgabe ist; die Budgetplanung wertet das unter „Analysen“ je Person aus.
 - **Budgetplanung** (nur Eltern-App): feste Einnahmen und Ausgaben mit Aufteilung auf die Personen (gleich auf alle,
   nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
   Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.

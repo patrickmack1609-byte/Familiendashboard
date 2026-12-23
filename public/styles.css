@@ -760,9 +760,9 @@ progress { accent-color: var(--accent); }
 /* ---------- Budgetplanung und Grafiken ---------- */
 
 /* Farben der Grafiken (geprüfte Reihenfolge blau, orange, türkis; dunkel eigene Stufen) */
-:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --pos: #257de0; --neg: #ec4647;
+:root { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; --s0: #8a8f9c; --pos: #257de0; --neg: #ec4647;
   --grid: #e7e7e7; --axis: #c2c2c2; --good-ink: #006c10; --bad-ink: #c0392b; }
-:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --pos: #338ced; --neg: #eb6263;
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; --s0: #7d8596; --pos: #338ced; --neg: #eb6263;
   --grid: #2a3350; --axis: #47506b; --good-ink: #53c556; --bad-ink: #ff8a80; }
 
 .plan-tabs { margin: 10px 0 14px; }
@@ -798,6 +798,13 @@ progress { accent-color: var(--accent); }
 .s1.fill, .s1.area, .dot.s1, .sw.s1, .hbar-fill.s1 { fill: var(--s1); background: var(--s1); }
 .s2.fill, .s2.area, .dot.s2, .sw.s2, .hbar-fill.s2 { fill: var(--s2); background: var(--s2); }
 .s3.fill, .s3.area, .dot.s3, .sw.s3, .hbar-fill.s3 { fill: var(--s3); background: var(--s3); }
+.s4.fill, .sw.s4 { fill: var(--s4); background: var(--s4); }
+.s5.fill, .sw.s5 { fill: var(--s5); background: var(--s5); }
+.s6.fill, .sw.s6 { fill: var(--s6); background: var(--s6); }
+.s7.fill, .sw.s7 { fill: var(--s7); background: var(--s7); }
+.s8.fill, .sw.s8 { fill: var(--s8); background: var(--s8); }
+.s0.fill, .sw.s0 { fill: var(--s0); background: var(--s0); }
+.chart .top-label { fill: var(--ink); font-weight: 600; }
 .line.s1 { stroke: var(--s1); } .line.s2 { stroke: var(--s2); } .line.s3 { stroke: var(--s3); }
 .fill.pos { fill: var(--pos); } .fill.neg { fill: var(--neg); }
 .chart-tip { position: absolute; pointer-events: none; background: var(--card-hi, var(--card)); color: var(--ink); border: 1px solid var(--line);
@@ -1374,3 +1381,13 @@ progress { accent-color: var(--accent); }
 span.pdf-tile { cursor: default; }
 .home-only { flex-wrap: wrap; }
 .home-only .receipt-name { white-space: normal; overflow-wrap: anywhere; }   /* Name ganz zeigen, danach sucht man auf dem Homeserver */
+
+/* „Für:“ bei den Ausgaben und Auswertung je Person */
+.add .who-pick { flex: 1 1 100%; }
+.add .who-pick input { flex: none; min-width: 0; width: auto; margin: 0; }
+.who-pick.compact { gap: 4px 12px; font-size: .85rem; }
+.who-hint { margin: 0 0 6px; font-size: .85rem; }
+.tag.who { display: inline-block; margin-left: 0; background: rgb(155 93 229 / .16); color: #7a3fd0; }
+:root[data-theme="dark"] .tag.who { color: #cbb0ff; }
+.person-box > .check { margin: 4px 0 14px; }
+.person-box > .field { display: flex; align-items: center; gap: 10px; }

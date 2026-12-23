@@ -1,7 +1,7 @@
 // Ausgaben: Kontoauszug als PDF einlesen → Buchungen prüfen → als Ausgaben übernehmen.
 // Die PDF wird nur im Browser gelesen (statement.js) und nicht gespeichert; zum Server gehen nur die Buchungen.
 
-import { h, api, euro, dateDe } from "./ui.js";
+import { h, api, euro, dateDe, whoPick } from "./ui.js";
 import { isPdf, openPdf, renderPdfPage, recognize, knownStore, MAX_PDF_BYTES } from "./receipt.js";
 import { readStatement } from "./statement.js";
 
@@ -39,9 +39,10 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
  * Bereich „🏦 Kontoauszug einlesen“ in den Ausgaben.
  * @param categories  Kategorien der Ausgaben
  * @param onImported  ({added, skipped, month}) nach dem Übernehmen
+ * @param profiles    Personen für die Kästchen „Für:“
  * @param demo        nur Webseiten-Demo: liefert statt einer PDF einen fertig gelesenen Beispiel-Auszug
  */
-export function statementBox(categories, onImported, { demo = null } = {}) {
+export function statementBox(categories, onImported, { demo = null, profiles = [] } = {}) {
   const box = h("div", { class: "statement" });
   const file = h("input", { type: "file", accept: "application/pdf,.pdf", hidden: true, "aria-label": "Kontoauszug als PDF" });
   const msg = h("p", { class: "error", hidden: true });
@@ -106,6 +107,8 @@ export function statementBox(categories, onImported, { demo = null } = {}) {
       for (const l of lines) if (!l.select.value && bulk.value) { l.select.value = bulk.value; l.select.classList.remove("unsure"); }
       update();
     } }, h("option", { value: "" }, "wählen …"), categories.map((cat) => h("option", { value: cat.id }, cat.name)));
+    // „Für:“ oben gilt für alle Zeilen, danach je Zeile änderbar
+    const bulkWho = profiles.length ? whoPick(profiles, [], { onChange: () => { for (const l of lines) l.who.set(bulkWho.ids()); } }) : null;
     const sum = h("strong");
     const count = h("span", { class: "quiet" });
     const go = h("button", { class: "btn" }, "Übernehmen");
@@ -128,12 +131,14 @@ export function statementBox(categories, onImported, { demo = null } = {}) {
       l.title = h("input", { value: l.t.title, "aria-label": "Wofür?", maxlength: 200, class: "statement-title" });
       l.select = h("select", { "aria-label": `Kategorie für ${l.t.title}`, class: l.catId || l.why ? "" : "unsure", onchange: () => l.select.classList.toggle("unsure", !l.select.value) },
         h("option", { value: "" }, "Kategorie …"), categories.map((cat) => h("option", { value: cat.id, selected: cat.id === l.catId }, cat.name)));
+      l.who = whoPick(profiles, [], { compact: true });
       l.row = h("div", { class: `statement-row ${l.why ? "statement-skip" : ""}` },
         l.box,
         h("div", { class: "statement-main" },
           h("div", { class: "statement-line" }, h("span", { class: "quiet statement-date" }, shortDe(l.t.date)), l.title, h("strong", { class: "amt" }, euro(l.t.amount_cents))),
           h("div", { class: "statement-line" }, l.select,
             h("span", { class: "quiet statement-kind", title: l.t.text }, l.t.kind || "Buchung")),
+          profiles.length ? l.who : null,
           l.why ? h("p", { class: `statement-why ${l.why}` }, NOTE[l.why](l)) : null));
     }
     const fresh = lines.filter((l) => !l.why);
@@ -153,7 +158,7 @@ export function statementBox(categories, onImported, { demo = null } = {}) {
       go.disabled = true;
       try {
         const res = await api("/budget/statement/import", { method: "POST", body: { rows: chosen.map((l) => ({
-          ...payload(l.t), title: l.title.value.trim() || l.t.title, category_id: Number(l.select.value) })) } });
+          ...payload(l.t), title: l.title.value.trim() || l.t.title, category_id: Number(l.select.value), profile_ids: l.who.ids() })) } });
         // Monat mit den meisten übernommenen Ausgaben zeigen
         const months = {};
         for (const l of chosen) months[l.t.date.slice(0, 7)] = (months[l.t.date.slice(0, 7)] || 0) + 1;
@@ -176,6 +181,7 @@ export function statementBox(categories, onImported, { demo = null } = {}) {
             + (read.truncated ? ` Nur die ersten Seiten von ${read.pages} gelesen.` : "")))),
       debits.length ? (fresh.length ? null : h("p", {}, "Keine neuen Ausgaben: alles schon erfasst, Fixkosten oder Bargeld.")) : h("p", {}, "Keine Ausgaben in diesem Auszug."),
       missing ? h("label", { class: "field" }, h("span", {}, "Ohne Vorschlag"), bulk) : null,
+      bulkWho ? h("div", {}, bulkWho, h("p", { class: "quiet" }, "Oben anhaken gilt für alle Buchungen, darunter je Buchung änderbar. Ohne Haken: ganze Familie.")) : null,
       fresh.length ? h("p", { class: "quiet" }, "Name und Kategorie lassen sich vor dem Übernehmen ändern.") : null,
       fresh.length ? h("div", { class: "statement-list" }, fresh.map((l) => l.row)) : null,
       skipped.length ? h("details", { class: "statement-skipped", open: !fresh.length },

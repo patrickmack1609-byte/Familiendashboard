@@ -158,6 +158,7 @@ final class Db
             created_by    INTEGER REFERENCES profiles(id),
             created_at    TEXT NOT NULL DEFAULT (datetime('now')),
             tax           INTEGER NOT NULL DEFAULT 0, -- 1 = für die Steuererklärung
+            profile_ids   TEXT NOT NULL DEFAULT '[]', -- JSON, für wen die Ausgabe ist; leer = ganze Familie
             import_key    TEXT                        -- Buchung aus dem Kontoauszug (verhindert doppeltes Übernehmen)
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
@@ -548,6 +549,10 @@ final class Db
         if (in_array('expenses', $tables, true)
             && !in_array('import_key', array_column($pdo->query('PRAGMA table_info(expenses)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE expenses ADD COLUMN import_key TEXT');
+        }
+        if (in_array('expenses', $tables, true)
+            && !in_array('profile_ids', array_column($pdo->query('PRAGMA table_info(expenses)')->fetchAll(), 'name'), true)) {
+            $pdo->exec("ALTER TABLE expenses ADD COLUMN profile_ids TEXT NOT NULL DEFAULT '[]'");
         }
         if (in_array('receipts', $tables, true)
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
