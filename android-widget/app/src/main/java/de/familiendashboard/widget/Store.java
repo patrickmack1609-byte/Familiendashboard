@@ -90,8 +90,64 @@ final class Store {
         return prefs(c).getString("error", null);
     }
 
-    /** Woche vom Server holen und merken. Nicht im Haupt-Thread aufrufen. */
+    // --- Blättern: Seite 0 = ab heute, Seite n = Kalenderwoche n Wochen später (Montag bis Sonntag) ---
+
+    static final int MAX_PAGE = 12;
+
+    static int page(Context c, int widgetId) {
+        return Math.max(0, Math.min(MAX_PAGE, prefs(c).getInt("page_" + widgetId, 0)));
+    }
+
+    static void setPage(Context c, int widgetId, int page) {
+        prefs(c).edit().putInt("page_" + widgetId, Math.max(0, Math.min(MAX_PAGE, page))).apply();
+    }
+
+    static void resetPages(Context c) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        for (String key : prefs(c).getAll().keySet()) {
+            if (key.startsWith("page_")) {
+                e.remove(key);
+            }
+        }
+        e.apply();
+    }
+
+    /** Montag der Woche einer Seite (JJJJ-MM-TT), null für Seite 0 (ab heute). */
+    static String fromForPage(int page) {
+        if (page <= 0) {
+            return null;
+        }
+        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.Locale.GERMANY);
+        cal.setFirstDayOfWeek(java.util.Calendar.MONDAY);
+        cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY);
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 7 * page);
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.GERMANY).format(cal.getTime());
+    }
+
+    /** Gemerkte Woche einer Seite (null = noch nicht geladen). */
+    static String week(Context c, String from) {
+        return from == null ? week(c) : prefs(c).getString("week@" + from, null);
+    }
+
+    /** Alte Wochen vergessen, damit sich nichts ansammelt. */
+    private static void forgetOldWeeks(SharedPreferences p, String keep) {
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.GERMANY).format(new java.util.Date());
+        SharedPreferences.Editor e = p.edit();
+        for (String key : p.getAll().keySet()) {
+            if (key.startsWith("week@") && !key.equals("week@" + keep) && key.substring(5).compareTo(today) < 0) {
+                e.remove(key);
+            }
+        }
+        e.apply();
+    }
+
+    /** Woche ab heute vom Server holen und merken. Nicht im Haupt-Thread aufrufen. */
     static JSONObject fetch(Context c) throws IOException {
+        return fetch(c, null);
+    }
+
+    /** Woche ab heute (from = null) oder ab einem Montag holen und merken. Nicht im Haupt-Thread aufrufen. */
+    static JSONObject fetch(Context c, String from) throws IOException {
         SharedPreferences p = prefs(c);
         String token = p.getString("token", "");
         if (token.isEmpty()) {
@@ -99,7 +155,7 @@ final class Store {
         }
         HttpURLConnection con = null;
         try {
-            con = (HttpURLConnection) new URL(server(c) + "/api/widget/week?days=7").openConnection();
+            con = (HttpURLConnection) new URL(server(c) + "/api/widget/week?days=7" + (from == null ? "" : "&from=" + from)).openConnection();
             con.setConnectTimeout(8000);
             con.setReadTimeout(8000);
             con.setRequestProperty("X-Widget-Token", token);
@@ -117,8 +173,13 @@ final class Store {
             if (week.optJSONArray("days") == null) {
                 throw new IOException("Unerwartete Antwort");
             }
-            p.edit().putString("week", body).putLong("fetched_at", System.currentTimeMillis())
-                    .remove("error").putBoolean("unpaired", false).apply();
+            if (from == null) {
+                p.edit().putString("week", body).putLong("fetched_at", System.currentTimeMillis())
+                        .remove("error").putBoolean("unpaired", false).apply();
+            } else {
+                p.edit().putString("week@" + from, body).remove("error").putBoolean("unpaired", false).apply();
+                forgetOldWeeks(p, from);
+            }
             return week;
         } catch (IOException e) {
             if (offline(e)) {
