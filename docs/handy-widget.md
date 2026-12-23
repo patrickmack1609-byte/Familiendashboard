@@ -2,6 +2,7 @@
 
 Eine kleine Android-App („Familien-Widget“), die auf dem Startbildschirm die nächsten 7 Tage aus dem
 Familienkalender zeigt: Termine wie im Eltern-Kalender, Geburtstage, Arbeitstermine (Outlook/GroupWise) und Homeoffice.
+Mit ‹ › oben blättert man durch die Kalenderwochen (bis 12 Wochen voraus, nach 10 Minuten zurück auf „ab heute“).
 Antippen öffnet die Familien-App im Kalender, ↻ lädt sofort neu, sonst etwa alle 30 Minuten (nur mit Internet) und kurz nach Mitternacht.
 Ohne Internet bleibt der letzte Stand mit „Offline · Stand gestern 21:40“ im Kopf, „Heute“ rückt trotzdem nach der Uhr des Handys weiter,
 und sobald das Handy wieder online ist, lädt das Widget von selbst neu.
@@ -15,6 +16,13 @@ und sobald das Handy wieder online ist, lädt das Widget von selbst neu.
 3. Dort „Widget mit diesem Handy koppeln“ und „In die Widget-App übernehmen“ antippen.
 4. Startbildschirm lange drücken ▸ Widgets ▸ „Familien-Widget“ ▸ „Familienkalender“ hinziehen
    (oder in der Widget-App „Widget auf den Startbildschirm legen“).
+
+## Lädt nicht von selbst neu?
+
+Android (besonders Samsung) bremst Apps im Hintergrund, die man selten öffnet. Dann lädt das Widget nur mit ↻,
+oben steht „Stand … · im Hintergrund gebremst“. Antippen öffnet die Widget-App ▸ „Im Hintergrund aktualisieren erlauben“
+▸ „Zulassen“. Bei Samsung zusätzlich: Einstellungen ▸ Akku ▸ Hintergrundnutzungsbeschränkungen ▸ „Familien-Widget“ darf
+nicht bei „Schlafende Apps“ oder „Apps im Tiefschlaf“ stehen.
 
 ## Sicherheit
 
@@ -33,3 +41,10 @@ in GitHub unter *Settings ▸ Secrets and variables ▸ Actions* zwei Geheimniss
 
 `android-widget/` ist ein reines Gradle-Projekt (Java, ohne AndroidX), mindestens Android 10.
 Lokal: `gradle -p android-widget assembleRelease` mit installiertem Android-SDK.
+
+## Außendisplay Galaxy Z Flip
+
+Die App bringt ein zweites Widget fürs Außendisplay (FlexWindow) mit, nach Samsungs Vorgabe
+(`com.samsung.android.appwidget.provider` mit `display="sub_screen"`, Kategorie `keyguard`).
+Einschalten am Handy: Einstellungen ▸ Außendisplay ▸ Widgets ▸ „Familien-Widget“. Gebaut nach Samsungs
+Anleitung fürs Z Flip 5; auf neueren Modellen noch nicht ausprobiert.

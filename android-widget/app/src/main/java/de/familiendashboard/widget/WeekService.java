@@ -19,7 +19,8 @@ import java.util.Locale;
 public class WeekService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext());
+        return new Factory(getApplicationContext(),
+                intent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0));
     }
 
     private static final class Row {
@@ -36,8 +37,11 @@ public class WeekService extends RemoteViewsService {
         private final Context context;
         private final List<Row> rows = new ArrayList<>();
 
-        Factory(Context context) {
+        private final int widgetId;
+
+        Factory(Context context, int widgetId) {
             this.context = context;
+            this.widgetId = widgetId;
         }
 
         @Override
@@ -47,7 +51,7 @@ public class WeekService extends RemoteViewsService {
         @Override
         public void onDataSetChanged() {
             rows.clear();
-            String json = Store.paired(context) ? Store.week(context) : null;
+            String json = Store.paired(context) ? Store.week(context, Store.fromForPage(Store.page(context, widgetId))) : null;
             if (json == null) {
                 return;
             }

@@ -45,6 +45,14 @@ function test_widget_pairing_and_week(): void
     check($c->get('/api/widget/tokens')->data()[0]['last_used_at'] !== null, 'zuletzt benutzt');
     same(401, $w->get('/api/calendar?days=7')->status, 'Schlüssel öffnet sonst nichts');
 
+    // Andere Woche (Pfeile im Widget): Montag, 14.12. bis Sonntag, 20.12.
+    $next = $w->get('/api/widget/week?from=2026-12-14', ['X-Widget-Token' => $token])->data();
+    same('2026-12-14', $next['from']);
+    same(['Montag', '14.12.'], [$next['days'][0]['label'], $next['days'][0]['date_label']]);
+    check(in_array('Elternabend', array_column($next['days'][0]['events'], 'title'), true), 'Elternabend am Montag');
+    same(400, $w->get('/api/widget/week?from=14.12.2026', ['X-Widget-Token' => $token])->status);
+    same(400, $w->get('/api/widget/week?from=2029-01-01', ['X-Widget-Token' => $token])->status, 'zu weit weg');
+
     // Kinder dürfen nicht koppeln, Entfernen sperrt das Widget aus
     same(403, client($app)->asChild()->post('/api/widget/tokens', [])->status);
     same(200, $c->delete('/api/widget/tokens/' . $pair->data()['id'])->status);

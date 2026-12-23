@@ -597,24 +597,35 @@ final class App
         $raw = $r->query['days'] ?? '7';
         $days = is_string($raw) && preg_match('/^\d{1,2}$/', $raw) ? max(1, min(14, (int) $raw)) : 7;
         $today = $this->today();
-        $to = $today->modify("+$days day");
-        // mehrtägige ganztägige Termine, die schon vor heute begonnen haben, auch zeigen
-        $events = $this->allEvents($today->modify('-14 day'), $to, $today);
+        // from=JJJJ-MM-TT: andere Woche (Pfeile im Widget), sonst ab heute
+        $from = $today;
+        if (isset($r->query['from']) && $r->query['from'] !== '') {
+            $raw = $r->query['from'];
+            $parsed = is_string($raw) ? DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $this->tz) : false;
+            if ($parsed === false || $parsed->format('Y-m-d') !== $raw || abs((int) $today->diff($parsed)->format('%r%a')) > 400) {
+                throw new HttpError(400, 'from im Format JJJJ-MM-TT, höchstens 400 Tage entfernt');
+            }
+            $from = $parsed;
+        }
+        $to = $from->modify("+$days day");
+        // mehrtägige ganztägige Termine, die schon vorher begonnen haben, auch zeigen
+        $events = $this->allEvents($from->modify('-14 day'), $to, $today);
         $names = [];
         foreach ($this->rows('SELECT id, name FROM profiles ORDER BY id') as $p) {
             $names[(int) $p['id']] = $p['name'];
         }
         $ho = [];
         foreach ($this->rows('SELECT day, profile_id FROM homeoffice WHERE day >= ? AND day < ? ORDER BY profile_id',
-            [$today->format('Y-m-d'), $to->format('Y-m-d')]) as $x) {
+            [$from->format('Y-m-d'), $to->format('Y-m-d')]) as $x) {
             $ho[$x['day']][] = $names[(int) $x['profile_id']] ?? '';
         }
         $rules = Images::loadRules($this->pdo);
         $weekdays = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
         $out = [];
         for ($i = 0; $i < $days; $i++) {
-            $day = $today->modify("+$i day");
+            $day = $from->modify("+$i day");
             $key = $day->format('Y-m-d');
+            $ahead = (int) $today->diff($day)->format('%r%a');
             $items = [];
             foreach ($events as $e) {
                 $start = $e->start->setTimezone($this->tz);
@@ -640,14 +651,14 @@ final class App
             }
             $out[] = [
                 'date' => $key,
-                'label' => $i === 0 ? 'Heute' : ($i === 1 ? 'Morgen' : $weekdays[(int) $day->format('w')]),
+                'label' => $ahead === 0 ? 'Heute' : ($ahead === 1 ? 'Morgen' : $weekdays[(int) $day->format('w')]),
                 'date_label' => $day->format('d.m.'),
                 'weekend' => (int) $day->format('N') >= 6,
                 'homeoffice' => array_values(array_filter($ho[$key] ?? [])),
                 'events' => $items,
             ];
         }
-        return Response::json(['profile' => $profile['name'], 'today' => $today->format('Y-m-d'),
+        return Response::json(['profile' => $profile['name'], 'today' => $today->format('Y-m-d'), 'from' => $from->format('Y-m-d'),
             'generated_at' => ($this->clock)() * 1000, 'days' => $out]);
     }
 
