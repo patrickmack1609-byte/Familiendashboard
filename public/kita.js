@@ -2,7 +2,7 @@
 // dazu kurze Zeilen im Essensplan. Der Server holt die PDFs der Caterer; gelesen werden sie hier
 // im Browser (kita-plan.js), das Ergebnis speichert der Server für alle Geräte.
 
-import { h, api, face, dateDe, isoDate, WEEKDAY_NAMES } from "./ui.js";
+import { h, api, load, preload, face, dateDe, isoDate, WEEKDAY_NAMES } from "./ui.js";
 import { openPdf } from "./receipt.js";
 import { readKitaPlan, KITA_PARSER } from "./kita-plan.js";
 
@@ -33,7 +33,8 @@ async function readPending(ids) {
   }
 }
 
-const fetchKita = (from, days) => api(`/kita?from=${from}&days=${days}&parser=${KITA_PARSER}`);
+const fetchKita = (from, days) => load(kitaPath(from, days));
+export const kitaPath = (from, days) => `/kita?from=${from}&days=${days}&parser=${KITA_PARSER}`;
 
 /** Speiseplan im Zeitraum, neue PDFs sind dann schon gelesen. */
 async function kitaRange(from, days) {
@@ -63,16 +64,17 @@ export function kitaLines(plan, day, { compact = false } = {}) {
 }
 
 /** Wochenansicht: Montag bis Freitag, je Tag beide Kinder. */
-export async function kitaView(root, { week = null, kitchen = false } = {}) {
+export async function kitaView(root, { week = null, kitchen = false, step = 0 } = {}) {
   const now = new Date();
   // Am Wochenende gleich die kommende Woche zeigen
   const current = mondayOf(now.getDay() % 6 === 0 ? addDays(now, 2) : now);
   const monday = mondayOf(week ?? current);
   const box = h("div", { class: `kita ${kitchen ? "kitchen" : ""}` }, h("p", { class: "quiet" }, "Speiseplan wird geladen …"));
   root.replaceChildren(box);
-  const [plan, profiles] = await Promise.all([kitaRange(isoDate(monday), 7), api("/profiles")]);
+  const [plan, profiles] = await Promise.all([kitaRange(isoDate(monday), 7), load("/profiles")]);
   if (!box.isConnected) return;   // inzwischen weitergeblättert
-  const go = (w) => kitaView(root, { week: w, kitchen });
+  const go = (w) => kitaView(root, { week: w, kitchen, step: w ? Math.sign(w - monday) : 0 });
+  if (step) preload(kitaPath(isoDate(addDays(monday, 7 * step)), 7));   // in dieselbe Richtung vorausladen
   const children = plan.children.filter((c) => c.url || plan.days.some((d) => d.profile_id === c.profile_id));
   const nav = h("div", { class: "month-nav meal-nav" },
     h("button", { class: "btn secondary small", "aria-label": "Vorige Woche", onclick: () => go(addDays(monday, -7)) }, "‹"),

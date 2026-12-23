@@ -1,6 +1,6 @@
 // Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
-import { h, api, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick } from "./ui.js";
+import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
 import { statementBox } from "./kontoauszug.js";
@@ -9,10 +9,14 @@ const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "A
 const monthName = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shiftMonth = (ym, n) => { const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
+let turns = 0;   // zählt die Aufrufe, damit eine langsame ältere Antwort die neuere Ansicht nicht überschreibt
+
 export async function budgetView(root, { kitchen = false, onChange, month = null, openCat = null } = {}) {
-  const [summary, profiles] = await Promise.all([api(month ? `/budget?month=${month}` : "/budget"), api("/profiles")]);
+  const turn = ++turns;
+  const [summary, profiles] = await Promise.all([load(month ? `/budget?month=${month}` : "/budget"), load("/profiles")]);
+  if (turn !== turns) return;   // inzwischen weitergeblättert: die neuere Ansicht gewinnt
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
-  const again = async (opts = {}) => { root.replaceChildren(); await budgetView(root, { kitchen, onChange, month, openCat, ...opts }); };
+  const again = (opts = {}) => swap(root, () => budgetView(root, { kitchen, onChange, month, openCat, ...opts }));
   const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
   const amount = h("input", { type: kitchen ? "text" : "number", step: "0.01", min: "0", inputmode: kitchen ? "none" : "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", class: "qty" });
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
@@ -91,7 +95,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const note = pendingNote ? h("p", { class: "error" }, pendingNote) : pendingInfo ? h("p", { class: "notice", role: "status" }, pendingInfo) : null;
   pendingNote = "";
   pendingInfo = "";
-  root.append(...[
+  root.replaceChildren(...[
     note,
     h("div", { class: "month-nav" },
       h("button", { type: "button", class: "btn secondary small", "aria-label": "Monat zurück", onclick: () => again({ month: shiftMonth(summary.month, -1), openCat: null }) }, "‹"),
@@ -114,6 +118,9 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
     h("div", { class: "list" }, summary.categories.map(catRow)),
     kitchen ? null : archiveBox(),
   ].filter(Boolean));
+  // Nachbarmonate schon holen, damit das Blättern sofort geht
+  preload(`/budget?month=${shiftMonth(summary.month, -1)}`);
+  if (!thisMonth) preload(`/budget?month=${shiftMonth(summary.month, 1)}`);
 }
 
 /**

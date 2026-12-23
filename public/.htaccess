@@ -47,6 +47,13 @@ RewriteRule (^|/)\. - [F]
     </If>
 </IfModule>
 
+# Texte gepackt ausliefern (etwa ein Viertel der Größe). Antworten der API packt PHP selbst.
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/manifest+json image/svg+xml
+    </IfModule>
+</IfModule>
+
 <IfModule mod_mime.c>
     AddType font/woff2 .woff2
     AddType text/javascript .mjs

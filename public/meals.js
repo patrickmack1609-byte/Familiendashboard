@@ -1,8 +1,8 @@
 // Essensplan: je Tag Mittag- und Abendessen. Eltern und Küche tragen ein, Kinder sehen die Bilder.
 // Angenommene Essenswünsche der Kinder landen hier (mit „Wunsch von …“).
 
-import { h, api, speak, dateDe, isoDate, WEEKDAY_NAMES, screenKeyboard, confirmButton, dishPic } from "./ui.js";
-import { loadKita, kitaLines } from "./kita.js";
+import { h, api, load, preload, swap, speak, dateDe, isoDate, WEEKDAY_NAMES, screenKeyboard, confirmButton, dishPic } from "./ui.js";
+import { loadKita, kitaLines, kitaPath } from "./kita.js";
 
 /** Gerichte als Bildkacheln: für Kinder-Wünsche und als Schnellauswahl beim Eintragen. */
 export const MEAL_CHOICES = [
@@ -15,7 +15,7 @@ export const SLOTS = [["mittag", "☀️", "Mittag"], ["abend", "🌙", "Abend"]
 /** Vorschläge aus dem, was wir gern kochen (Cookidoo), für die Woche ab Montag; ohne Rezepte leer. */
 export async function mealSuggestions(monday) {
   try {
-    return await api(`/recipes/suggestions?from=${isoDate(monday)}`);
+    return await load(`/recipes/suggestions?from=${isoDate(monday)}`);
   } catch {
     return { favorites: [], new: [] };
   }
@@ -31,14 +31,18 @@ export function mealImage(title) {
   return (MEAL_CHOICES.find(([, name]) => t.includes(name.toLowerCase())) || ["🍽️"])[0];
 }
 
+let turns = 0;
+
 /**
  * Wochenplan zum Pflegen (Eltern-App und Küche).
  * week: ein Tag der gewünschten Woche. kitchen: Bildschirm-Tastatur. onChange: nach jeder Änderung.
  */
-export async function mealPlanView(root, { week = new Date(), kitchen = false, onChange } = {}) {
+export async function mealPlanView(root, { week = new Date(), kitchen = false, onChange, step = 0 } = {}) {
+  const turn = ++turns;
   const monday = mealMonday(week);
-  const [plan, kita] = await Promise.all([api(`/meals?from=${isoDate(monday)}&days=7`), loadKita(isoDate(monday), 7)]);
-  const redraw = (w = monday) => { root.replaceChildren(); return mealPlanView(root, { week: w, kitchen, onChange }); };
+  const [plan, kita, ideas] = await Promise.all([load(`/meals?from=${isoDate(monday)}&days=7`), loadKita(isoDate(monday), 7), mealSuggestions(monday)]);
+  if (turn !== turns) return;   // inzwischen weitergeblättert
+  const redraw = (w = monday) => swap(root, () => mealPlanView(root, { week: w, kitchen, onChange, step: Math.sign(w - monday) }));
   const changed = async () => { onChange?.(); await redraw(); };
   const thisWeek = isoDate(monday) === isoDate(mealMonday(new Date()));
 
@@ -63,8 +67,7 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
       }));
   };
 
-  const ideas = await mealSuggestions(monday);
-  root.append(
+  root.replaceChildren(
     h("div", { class: "month-nav meal-nav" },
       h("button", { class: "btn secondary small", "aria-label": "Vorige Woche", onclick: () => redraw(mealAddDays(monday, -7)) }, "‹"),
       h("strong", {}, `${dateDe(monday)} – ${dateDe(mealAddDays(monday, 6))}`),
@@ -72,6 +75,10 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
       thisWeek ? null : h("button", { class: "btn secondary small", onclick: () => redraw(new Date()) }, "Heute")),
     suggestionBar(ideas, monday, { kitchen, onChange: changed }) ?? "",
     h("div", { class: "meal-week" }, Array.from({ length: 7 }, (_, i) => dayCard(i))));
+  if (step) {   // in dieselbe Richtung vorausladen
+    const next = isoDate(mealAddDays(monday, 7 * step));
+    preload(`/meals?from=${next}&days=7`, kitaPath(next, 7), `/recipes/suggestions?from=${next}`);
+  }
 }
 
 /**

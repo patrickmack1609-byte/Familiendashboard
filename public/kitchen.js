@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic } from "./ui.js";
+import { h, api, load, preload, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -53,11 +53,11 @@ export async function renderKitchen(app, ctx) {
     : range === "month" ? [state.month, daysInMonth(state.month)]
     : [state.week, 7];
   const [events, profiles, lists, openWishes, plan, ho, kita] = await Promise.all([
-    api(`/calendar?from=${iso(from)}&days=${days}`),
-    api("/profiles"),
-    api("/lists"),
-    api("/wishes?status=open"),
-    api(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
+    load(`/calendar?from=${iso(from)}&days=${days}`),
+    load("/profiles"),
+    load("/lists"),
+    load("/wishes?status=open"),
+    load(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
     loadHomeoffice(iso(from), days),
     state.view === "meals" ? loadKita(iso(from), days) : null,
   ]);
@@ -685,7 +685,13 @@ function move(n) {
   if (range === "day") setFocus(addDays(state.day, n));
   else if (range === "month") setFocus(new Date(state.month.getFullYear(), state.month.getMonth() + n, 1));
   else setFocus(addDays(state.week, 7 * n));
-  redraw();
+  // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
+  Promise.resolve(redraw()).then(() => {
+    const next = range === "day" ? addDays(state.day, n)
+      : range === "month" ? new Date(state.month.getFullYear(), state.month.getMonth() + n, 1) : addDays(state.week, 7 * n);
+    const span = `from=${iso(next)}&days=${range === "day" ? 1 : range === "month" ? daysInMonth(next) : 7}`;
+    preload(`/calendar?${span}`, `/meals?${span}`, `/homeoffice?${span}`);
+  });
 }
 
 function redraw() {

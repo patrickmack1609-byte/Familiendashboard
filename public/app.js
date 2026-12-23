@@ -1,7 +1,7 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
+import { h, svg, api, load, preload, swap, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
@@ -374,6 +374,7 @@ function newEventForm(profiles) {
 const landscape = matchMedia("(orientation: landscape)");
 landscape.addEventListener("change", () => { if (me?.profile?.role === "parent" && activeTab === "kalender") render(); });
 let calWeek = null;   // Montag der Woche, die im Querformat gezeigt wird
+let calTurns = 0;     // eine langsame ältere Antwort überschreibt nicht die neuere Ansicht
 let calMonth = null;  // erster Tag des Monats in der Monatsansicht
 let calRange = localStorage.getItem("calRange") === "month" ? "month" : "week";   // Querformat: Woche oder Monat, merkt sich das Gerät
 
@@ -381,7 +382,7 @@ async function viewCalendar(root) {
   if (landscape.matches) return viewCalendarWeek(root);
   const today = new Date();
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const [events, profiles, ho] = await Promise.all([api("/calendar?days=7"), api("/profiles"), loadHomeoffice(ymd(today), 7)]);
+  const [events, profiles, ho] = await Promise.all([load("/calendar?days=7"), load("/profiles"), loadHomeoffice(ymd(today), 7)]);
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
   const parents = profiles.filter((p) => p.role === "parent");
   root.append(newEventForm(profiles));
@@ -407,7 +408,9 @@ async function viewCalendarWeek(root) {
   const month = calRange === "month";
   const span = month ? monthSpan(calMonth) : { start: calWeek, days: 7 };
   const from = ymd(span.start);
-  const [events, profiles, ho] = await Promise.all([api(`/calendar?from=${from}&days=${span.days}`), api("/profiles"), loadHomeoffice(from, span.days)]);
+  const turn = ++calTurns;
+  const [events, profiles, ho] = await Promise.all([load(`/calendar?from=${from}&days=${span.days}`), load("/profiles"), loadHomeoffice(from, span.days)]);
+  if (turn !== calTurns) return;   // inzwischen weitergeblättert
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const parents = profiles.filter((p) => p.role === "parent");
   const close = () => document.querySelector(".wk-modal")?.remove();
@@ -416,14 +419,20 @@ async function viewCalendarWeek(root) {
     document.body.append(h("div", { class: "k-modal wk-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) close(); } },
       h("div", { class: "k-card" }, eventEditor({ ...opts, profiles, onDone: () => { close(); render(); }, onCancel: close }))));
   };
-  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); render(); };
+  const redraw = () => swap(root, () => viewCalendarWeek(root));   // nur den Kalender, nicht die ganze Seite
+  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); redraw(); };
   const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
   const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
   const current = month ? ymd(calMonth) === ymd(thisMonth) : ymd(calWeek) === ymd(thisWeek);
   const move = (n) => {
     if (month) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
     else calWeek = plusDays(calWeek, 7 * n);
-    render();
+    // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
+    redraw().then(() => {
+      const next = month ? monthSpan(new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1)) : { start: plusDays(calWeek, 7 * n), days: 7 };
+      const q = `from=${ymd(next.start)}&days=${next.days}`;
+      preload(`/calendar?${q}`, `/homeoffice?${q}`);
+    });
   };
   const label = month
     ? [h("strong", {}, MONTHS[calMonth.getMonth()]), h("span", {}, String(calMonth.getFullYear()))]
@@ -432,7 +441,7 @@ async function viewCalendarWeek(root) {
     h("button", { class: "k-btn wk-nav", "aria-label": month ? "Voriger Monat" : "Vorige Woche", onclick: () => move(-1) }, "‹"),
     h("div", { class: "wk-label" }, label),
     h("button", { class: "k-btn wk-nav", "aria-label": month ? "Nächster Monat" : "Nächste Woche", onclick: () => move(1) }, "›"),
-    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; render(); } }, "Heute"),
+    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; redraw(); } }, "Heute"),
     h("div", { class: "k-range wk-range", role: "group", "aria-label": "Ansicht" },
       [["week", "Woche"], ["month", "Monat"]].map(([r, text]) =>
         h("button", { class: `k-range-btn ${r === calRange ? "active" : ""}`, "aria-pressed": String(r === calRange), onclick: () => setRange(r) }, text))),
@@ -443,7 +452,7 @@ async function viewCalendarWeek(root) {
         onDay: (d) => { calWeek = mondayOf(d); setRange("week"); } })
     : weekTimeline({ week: calWeek, events, parents, ho, profiles: byId,
         onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }) });
-  root.append(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
+  root.replaceChildren(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
   // Die Ansicht soll den ganzen Bildschirm nutzen
   requestAnimationFrame(() => bar.scrollIntoView({ block: "start" }));
 }
@@ -514,6 +523,14 @@ async function render() {
   }
 }
 
+addEventListener("fd-locked", render);   // beim Blättern gemerkt: Sitzung gesperrt oder abgemeldet
 applyTheme();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");
+if ("serviceWorker" in navigator) {
+  const updating = !!navigator.serviceWorker.controller;   // beim allerersten Besuch gibt es nichts zu erneuern
+  let touched = false;
+  addEventListener("pointerdown", () => { touched = true; }, { once: true, capture: true });
+  // Neue Version der App ist da: gleich neu laden, solange noch niemand etwas angetippt hat, sonst gilt sie ab dem nächsten Start
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (updating && !touched) location.reload(); });
+  navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+}
 render();

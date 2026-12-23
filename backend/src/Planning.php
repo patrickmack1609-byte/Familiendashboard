@@ -34,12 +34,24 @@ final class Planning
     private array $expenseCache = [];
     /** @var array<string,array<string,array<string,int>>> Ausgaben je Monat, Person und Kategorie */
     private array $personCache = [];
+    /** @var array<int,array<string,array<string,mixed>>>|null erfasste Gehälter je Person und Monat */
+    private ?array $salaryCache = null;
+    /** @var list<array<string,mixed>>|null */
+    private ?array $scenarioCache = null;
+    /** @var array<string,list<array<string,mixed>>>|null Sondereinnahmen je Monat */
+    private ?array $extraCache = null;
 
     /** true = Abbuchungsdaten übergehen und alle Beträge gleichmäßig auf die Monate umlegen (Schalter „monatlich umgelegt“) */
     public bool $spread = false;
 
     public function __construct(private readonly PDO $pdo, private readonly DateTimeImmutable $today)
     {
+    }
+
+    /** Nach dem Schreiben: gemerkte Gehälter, Simulationen und Sondereinnahmen neu lesen. */
+    private function forget(): void
+    {
+        $this->salaryCache = $this->scenarioCache = $this->extraCache = null;
     }
 
     // --- Lesen ---------------------------------------------------------------------
@@ -272,9 +284,7 @@ final class Planning
         }
         // Sondereinnahmen des Monats
         $extras = [];
-        $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE substr(received_on, 1, 7) = ? ORDER BY received_on, id');
-        $stmt->execute([$ym]);
-        foreach ($stmt->fetchAll() as $x) {
+        foreach ($this->extrasIn($ym) as $x) {
             $x = $this->extraOut($x);
             $x['persons'] = $x['profile_id'] !== null ? [(string) $x['profile_id'] => $x['amount_cents']]
                 : self::equal($x['amount_cents'], array_map(fn ($p) => (int) $p['id'], $this->parents()));
@@ -497,10 +507,8 @@ final class Planning
             return $this->personCache[$ym];
         }
         $known = array_map(fn ($p) => (int) $p['id'], $this->profiles());
-        $stmt = $this->pdo->prepare('SELECT category_id, profile_ids, SUM(amount_cents) AS s FROM expenses WHERE substr(spent_on, 1, 7) = ? GROUP BY category_id, profile_ids');
-        $stmt->execute([$ym]);
         $out = [];
-        foreach ($stmt->fetchAll() as $r) {
+        foreach ($this->expenseRows($ym) as $r) {
             $ids = array_values(array_intersect(array_map('intval', json_decode((string) $r['profile_ids'], true) ?: []), $known));
             foreach ($ids ? self::equal((int) $r['s'], $ids) : ['family' => (int) $r['s']] as $pid => $cents) {
                 $out[$pid][(string) $r['category_id']] = ($out[$pid][(string) $r['category_id']] ?? 0) + $cents;
@@ -521,14 +529,31 @@ final class Planning
         return $out;
     }
 
-    /** Summe der Ausgaben eines Monats in diesen Kategorien. */
+    /** @var array<string,list<array<string,mixed>>>|null */
+    private ?array $expenseRows = null;
+
+    /** Summen je Kategorie und „für wen“; alle Monate mit einer einzigen Abfrage. @return list<array<string,mixed>> */
+    private function expenseRows(string $ym): array
+    {
+        if ($this->expenseRows === null) {
+            $this->expenseRows = [];
+            foreach ($this->pdo->query('SELECT substr(spent_on, 1, 7) AS ym, category_id, profile_ids, SUM(amount_cents) AS s FROM expenses
+                GROUP BY 1, 2, 3 ORDER BY 1, 2, 3')->fetchAll() as $r) {
+                $this->expenseRows[$r['ym']][] = $r;
+            }
+        }
+        return $this->expenseRows[$ym] ?? [];
+    }
+
     /** Summe der erfassten Ausgaben im Monat; ohne Kategorien = alle. */
     public function expenses(string $ym, ?array $categoryIds = null): int
     {
         if (!isset($this->expenseCache[$ym])) {
-            $stmt = $this->pdo->prepare('SELECT category_id, SUM(amount_cents) AS s FROM expenses WHERE substr(spent_on, 1, 7) = ? GROUP BY category_id');
-            $stmt->execute([$ym]);
-            $this->expenseCache[$ym] = array_map('intval', array_column($stmt->fetchAll(), 's', 'category_id'));
+            $sums = [];
+            foreach ($this->expenseRows($ym) as $r) {
+                $sums[(int) $r['category_id']] = ($sums[(int) $r['category_id']] ?? 0) + (int) $r['s'];
+            }
+            $this->expenseCache[$ym] = $sums;
         }
         if ($categoryIds === null) {
             return array_sum($this->expenseCache[$ym]);
@@ -548,6 +573,18 @@ final class Planning
         $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE substr(received_on, 1, 4) = ? ORDER BY received_on DESC, id DESC');
         $stmt->execute([sprintf('%04d', $year)]);
         return array_map(fn ($x) => $this->extraOut($x), $stmt->fetchAll());
+    }
+
+    /** Sondereinnahmen eines Monats (Zeilen aus der Datenbank). @return list<array<string,mixed>> */
+    private function extrasIn(string $ym): array
+    {
+        if ($this->extraCache === null) {
+            $this->extraCache = [];
+            foreach ($this->pdo->query('SELECT * FROM extra_income ORDER BY received_on, id')->fetchAll() as $x) {
+                $this->extraCache[substr($x['received_on'], 0, 7)][] = $x;
+            }
+        }
+        return $this->extraCache[$ym] ?? [];
     }
 
     private function extraOut(array $x): array
@@ -579,6 +616,7 @@ final class Planning
             $this->pdo->prepare('UPDATE extra_income SET received_on = ?, amount_cents = ?, description = ?, profile_id = ? WHERE id = ?')
                 ->execute([$date, $amount, $description, $profile, $id]);
         }
+        $this->forget();
         $stmt = $this->pdo->prepare('SELECT * FROM extra_income WHERE id = ?');
         $stmt->execute([$id]);
         return $this->extraOut($stmt->fetch());
@@ -589,9 +627,13 @@ final class Planning
     /** Gehalt eines Monats: erfasst, sonst aus der Simulation (Netto über die Netto-Quote geschätzt). */
     public function salary(int $profileId, string $ym): array
     {
-        $stmt = $this->pdo->prepare('SELECT gross_cents, net_cents, note FROM salaries WHERE profile_id = ? AND month = ?');
-        $stmt->execute([$profileId, $ym]);
-        $row = $stmt->fetch();
+        if ($this->salaryCache === null) {
+            $this->salaryCache = [];
+            foreach ($this->pdo->query('SELECT * FROM salaries')->fetchAll() as $r) {
+                $this->salaryCache[(int) $r['profile_id']][$r['month']] = $r;
+            }
+        }
+        $row = $this->salaryCache[$profileId][$ym] ?? null;
         if ($row) {
             return ['month' => $ym, 'gross_cents' => (int) $row['gross_cents'], 'net_cents' => (int) $row['net_cents'],
                 'note' => $row['note'], 'source' => 'erfasst'];
@@ -622,6 +664,12 @@ final class Planning
 
     /** @return list<array<string,mixed>> */
     public function scenarios(): array
+    {
+        return $this->scenarioCache ??= $this->readScenarios();
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function readScenarios(): array
     {
         $rows = $this->pdo->query('SELECT * FROM salary_scenarios ORDER BY profile_id, from_month, id')->fetchAll();
         return array_map(function ($s) {
@@ -705,7 +753,7 @@ final class Planning
             return;
         }
         $items = [];
-        foreach ($this->pdo->query('SELECT id, loan_id, category FROM plan_items WHERE loan_id IS NOT NULL ORDER BY id')->fetchAll() as $row) {
+        foreach ($this->pdo->query('SELECT * FROM plan_items WHERE loan_id IS NOT NULL ORDER BY id')->fetchAll() as $row) {
             $items[(int) $row['loan_id']] ??= $row;
         }
         $category = null;
@@ -717,6 +765,12 @@ final class Planning
             $name = mb_substr('Rate ' . $l['name'], 0, 120);
             $have = $items[(int) $l['id']] ?? null;
             if ($have !== null) {
+                // Nur schreiben, wenn sich etwas geändert hat: jeder Schreibvorgang wartet auf die Festplatte des Servers
+                if ($have['name'] === $name && $have['kind'] === 'expense' && $have['split'] === $split && $have['interval'] === 'monat'
+                    && (int) $have['amount_cents'] === $amount && $have['amounts'] === $amounts && $have['persons'] === '[]'
+                    && $have['expense_categories'] === '[]' && $have['from_month'] === null && $have['to_month'] === null) {
+                    continue;
+                }
                 $this->pdo->prepare("UPDATE plan_items SET name = ?, kind = 'expense', split = ?, interval = 'monat', amount_cents = ?, amounts = ?,
                     persons = '[]', expense_categories = '[]', from_month = NULL, to_month = NULL WHERE id = ?")
                     ->execute([$name, $split, $amount, $amounts, (int) $have['id']]);
@@ -1400,12 +1454,14 @@ final class Planning
         $this->pdo->prepare('INSERT INTO salaries (profile_id, month, gross_cents, net_cents, note) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (profile_id, month) DO UPDATE SET gross_cents = excluded.gross_cents, net_cents = excluded.net_cents, note = excluded.note')
             ->execute([$profileId, $month, $gross, $net, mb_substr(trim((string) ($b['note'] ?? '')), 0, 200)]);
+        $this->forget();
         return $this->salary($profileId, $month);
     }
 
     public function deleteSalary(int $profileId, string $ym): void
     {
         $this->pdo->prepare('DELETE FROM salaries WHERE profile_id = ? AND month = ?')->execute([$profileId, $ym]);
+        $this->forget();
     }
 
     public function saveScenario(array $b, ?int $id = null): array
@@ -1432,6 +1488,7 @@ final class Planning
             $this->pdo->prepare('UPDATE salary_scenarios SET profile_id = ?, name = ?, base_cents = ?, points = ?, percent_per_point = ?, hours = ?,
                 standard_hours = ?, from_month = ?, use_in_plan = ?, net_ratio = ? WHERE id = ?')->execute([...$values, $id]);
         }
+        $this->forget();
         foreach ($this->scenarios() as $s) {
             if ($s['id'] === $id) {
                 return $s;
@@ -1633,6 +1690,7 @@ final class Planning
         }
         $stmt = $this->pdo->prepare("DELETE FROM $table WHERE id = ?");
         $stmt->execute([$id]);
+        $this->forget();
         if (!$stmt->rowCount()) {
             throw new HttpError(404, 'Nicht gefunden');
         }
