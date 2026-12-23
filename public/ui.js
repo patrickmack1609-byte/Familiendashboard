@@ -21,8 +21,56 @@ export function svg(tag, attrs = {}, ...children) {
   return el;
 }
 
+/**
+ * Kurzes Gedächtnis fürs Blättern: load() fragt dieselbe Adresse höchstens einmal pro Minute beim Server ab.
+ * Jede Änderung über api() (alles außer GET, auch Sperren und Profilwechsel) leert es sofort.
+ */
+const REMEMBER_MS = 60_000;
+const remembered = new Map();   // Pfad → { at, data (Promise) }
+export function forgetLoaded() { remembered.clear(); }
+export function load(path) {
+  const hit = remembered.get(path);
+  if (hit && Date.now() - hit.at < REMEMBER_MS) return hit.data;
+  const entry = { at: Date.now(), data: api(path) };
+  remembered.set(path, entry);
+  entry.data.catch(() => { if (remembered.get(path) === entry) remembered.delete(path); });   // Fehler nicht merken
+  return entry.data;
+}
+/** Schon einmal holen, was vermutlich als Nächstes angetippt wird (z. B. der Nachbarmonat); Fehler sind hier egal. */
+export function preload(...paths) { for (const p of paths) load(p).catch(() => {}); }
+
+/**
+ * Ansicht wechseln, ohne dass der Bildschirm zwischendurch leer wird: Das Bisherige bleibt (leicht blass) stehen,
+ * bis work() die neue Ansicht mit root.replaceChildren(…) einsetzt. Ist die Sitzung inzwischen gesperrt,
+ * zeigt app.js den passenden Schritt (PIN, Anmeldung).
+ */
+export async function swap(root, work) {
+  root.classList.add("busy");
+  root.setAttribute("aria-busy", "true");
+  try {
+    await work();
+  } catch (err) {
+    if (["pin_required", "login_required", "profile_required"].includes(err.code)) { window.dispatchEvent(new Event("fd-locked")); return; }
+    root.querySelector(":scope > .swap-error")?.remove();
+    root.prepend(h("p", { class: "error swap-error", role: "alert" }, `Laden hat nicht geklappt: ${err.message}`));
+  } finally {
+    root.classList.remove("busy");
+    root.removeAttribute("aria-busy");
+  }
+}
+
 /** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
 export async function api(path, options = {}) {
+  const writes = options.method && options.method !== "GET";
+  if (writes) forgetLoaded();
+  try {
+    return await request(path, options);
+  } finally {
+    if (writes) forgetLoaded();   // auch, was während des Speicherns gelesen wurde
+  }
+}
+
+async function request(path, options) {
   const res = await fetch(`/api${path}`, {
     ...options,
     credentials: "same-origin",

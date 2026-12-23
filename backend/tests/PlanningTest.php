@@ -572,3 +572,31 @@ function test_expense_persons_editable(): void
     // ohne Posten „alle erfassten Ausgaben“ erscheinen die Ausgaben trotzdem in den Kosten je Person
     same(350, plan_month($c, '2026-11')['cost_persons'][(string) $ids['parents'][0]]['variable_cents']);
 }
+
+function test_overview_does_not_write_when_nothing_changed(): void
+{
+    // Jeder Schreibvorgang wartet auf die Festplatte des Servers: reines Ansehen darf nichts schreiben
+    $app = new_app();
+    $c = client($app)->asParent();
+    $c->post('/api/planning/loans', ['name' => 'Auto', 'principal_cents' => 1200000, 'rate_percent' => 0, 'start_date' => '2026-01-01', 'payment_cents' => 10000]);
+    $c->post('/api/planning/loans', ['name' => 'Bad', 'principal_cents' => 500000, 'rate_percent' => 3, 'start_date' => '2026-01-01', 'payment_cents' => 7000,
+        'profile_id' => (int) $c->get('/api/profiles')->data()[0]['id']]);
+    $planning = new Planning($app->pdo, new DateTimeImmutable('2026-12-10'));
+    $first = $planning->overview(2026);
+    $changes = fn () => (int) $app->pdo->query('SELECT total_changes()')->fetchColumn();
+    $before = $changes();
+    same($first, (new Planning($app->pdo, new DateTimeImmutable('2026-12-10')))->overview(2026));
+    same($before, $changes());
+}
+
+function test_json_is_compressed_when_browser_accepts(): void
+{
+    $data = ['text' => str_repeat('Budget ', 1000)];
+    $zipped = Familie\Response::json($data)->compress('gzip, deflate, br');
+    same('gzip', $zipped->headers['Content-Encoding']);
+    same($data, json_decode((string) gzdecode($zipped->body), true));
+    foreach (['', 'br', 'gzip;q=0'] as $accept) {
+        same($data, Familie\Response::json($data)->compress($accept)->data());
+    }
+    same(false, isset(Familie\Response::json(['ok' => true])->compress('gzip')->headers['Content-Encoding']));
+}

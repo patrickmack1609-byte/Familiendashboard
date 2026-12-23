@@ -99,6 +99,24 @@ final class Response
         return json_decode($this->body, true);
     }
 
+    /**
+     * JSON gepackt schicken, wenn der Browser das kann (die Budgetplanung schrumpft von 200 auf 30 KB).
+     * Packt PHP schon selbst (zlib.output_compression), bleibt die Antwort, wie sie ist.
+     */
+    public function compress(string $acceptEncoding): self
+    {
+        if (strlen($this->body) < 1000 || isset($this->headers['Content-Encoding']) || !function_exists('gzencode')
+            || !preg_match('/\bgzip\b(?!\s*;\s*q=0(?:\.0*)?\s*(?:,|$))/i', $acceptEncoding)
+            || !str_starts_with($this->headers['Content-Type'] ?? '', 'application/json')
+            || filter_var(ini_get('zlib.output_compression'), FILTER_VALIDATE_BOOL) || (int) ini_get('zlib.output_compression') > 0) {
+            return $this;
+        }
+        $this->body = (string) gzencode($this->body, 5);
+        $this->headers['Content-Encoding'] = 'gzip';
+        $this->headers['Vary'] = 'Accept-Encoding';
+        return $this;
+    }
+
     public function send(): void
     {
         http_response_code($this->status);

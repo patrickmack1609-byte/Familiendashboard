@@ -1,9 +1,10 @@
-// Service Worker: App-Gerüst offline verfügbar, Daten immer frisch vom Server.
-const CACHE = "familiendashboard-v69";
+// Service Worker: App-Gerüst sofort aus dem Cache (auch offline), Daten immer vom Server.
+const CACHE = "familiendashboard-v70";
+const REFRESH_AFTER_MS = 5000;
 const SHELL = ["/", "/index.html", "/styles.css", "/app.js", "/ui.js", "/lists.js", "/budget.js", "/kitchen.js", "/wishes.js", "/events.js", "/passkey.js", "/receipt.js", "/meals.js", "/kita.js", "/kita-plan.js", "/homeoffice.js", "/voice.js", "/spiele.js", "/spiele-aufgaben.js", "/raetsel-aufgaben.js", "/uhr-aufgaben.js", "/buchstaben.js", "/planung.js", "/charts.js", "/verdienst.js", "/payslip.js", "/scan.js", "/statement.js", "/kontoauszug.js", "/widget.js", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((p) => new Request(p, { cache: "no-cache" })))));
   self.skipWaiting();
 });
 
@@ -21,15 +22,17 @@ self.addEventListener("fetch", (e) => {
       || fetch(e.request).then((res) => { if (res.ok) c.put(e.request, res.clone()); return res; }))));
     return;
   }
-  e.respondWith(
-    fetch(e.request, { cache: "no-cache" })   // nie die alte Fassung aus dem Browser-Cache nach einem Update
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request).then((hit) => hit || caches.match("/index.html")))
-  );
+  // Sofort aus dem Cache, damit die App ohne Warten startet. Erst danach beim Server nachfragen und den Cache auffrischen:
+  // gleichzeitig würden die rund 30 Dateien die eigentlichen Daten ausbremsen.
+  // Eine neue Version (CACHE oben hochzählen) lädt app.js beim Start gleich selbst nach.
+  const fromServer = async () => {
+    const res = await fetch(e.request, { cache: "no-cache" });
+    if (res.ok && await caches.has(CACHE)) await (await caches.open(CACHE)).put(e.request, res.clone());
+    return res;
+  };
+  const cached = caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: e.request.mode === "navigate" }));
+  e.waitUntil(cached.then((hit) => hit && new Promise((r) => setTimeout(r, REFRESH_AFTER_MS)).then(fromServer)).catch(() => {}));
+  e.respondWith(cached.then((hit) => hit || fromServer()).catch(() => caches.match("/index.html")));
 });
 
 // Push-Mitteilungen (neuer Wunsch der Kinder, neuer Termin vom anderen Elternteil)

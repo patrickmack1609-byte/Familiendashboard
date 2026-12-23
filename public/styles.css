@@ -30,6 +30,8 @@ input, select { font: inherit; padding: 10px 12px; border-radius: 10px; border: 
 h1 { font-size: 1.4rem; margin: 8px 0 16px; }
 h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .quiet { color: var(--quiet); }
+/* Neue Ansicht lädt: das Bisherige bleibt stehen und wird erst blass, wenn es spürbar dauert */
+.busy { opacity: .55; transition: opacity .2s .15s; }
 
 /* Profilwahl */
 .profiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }

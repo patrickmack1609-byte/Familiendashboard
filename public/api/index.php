@@ -9,7 +9,7 @@ require dirname(__DIR__, 2) . '/backend/bootstrap.php';
 try {
     $app = new Familie\App(familie_config());
     $request = Familie\Request::fromGlobals();
-    $app->handle($request)->send();
+    $app->handle($request)->compress($request->header('accept-encoding'))->send();
     // Danach (ohne die Antwort aufzuhalten, wo der Server das kann): Termin-Postfach abholen.
     // Nur bei Kalender-Abrufen, die das Küchen-Display ohnehin regelmäßig macht.
     if ($request->method === 'GET' && str_starts_with($request->path, '/calendar')) {

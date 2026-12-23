@@ -2,7 +2,7 @@
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
 // Ausgaben, Schulden (Kredite, Kreditkarten, Dispo) mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
+import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
@@ -49,23 +49,53 @@ export async function planningView(root) {
   ui.year ??= today.getFullYear();
   ui.month ??= ymOf(today);
   if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
-  const data = await api(`/planning?year=${ui.year}${ui.spread ? "&spread=1" : ""}`);
-  const redraw = async () => { root.replaceChildren(); await planningView(root); };
-  const ctx = { data, redraw, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
+  const path = planningPath(ui.year);
+  const turn = ++turns;
+  const data = await load(path);
+  if (turn !== turns) return;   // inzwischen weitergeblättert: die neuere Ansicht gewinnt
+  drawPlanning(root, path, data);
+}
+
+const planningPath = (year) => `/planning?year=${year}${ui.spread ? "&spread=1" : ""}`;
+let turns = 0;   // zählt die Aufrufe, damit eine langsame ältere Antwort die neuere Ansicht nicht überschreibt
+
+function drawPlanning(root, path, data) {
+  // Nach dem Speichern: neu vom Server
+  const redraw = () => swap(root, () => planningView(root));
+  // Blättern und Reiter wechseln: Die Antwort enthält das ganze Jahr, also sofort zeichnen. Ist sie älter als eine
+  // Minute (load), im Hintergrund nachfragen und nur bei Änderungen neu zeichnen, aber niemandem ins Tippen.
+  const go = async () => {
+    if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
+    if (planningPath(ui.year) !== path) return redraw();
+    drawPlanning(root, path, data);
+    const turn = ++turns;
+    try {
+      const fresh = await load(path);
+      if (fresh === data || turn !== turns || !root.isConnected) return;
+      const typing = root.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
+      if (!typing && JSON.stringify(fresh) !== JSON.stringify(data)) drawPlanning(root, path, fresh);
+    } catch (err) {
+      if (err.code) window.dispatchEvent(new Event("fd-locked"));   // sonst (kein Netz): der gezeigte Stand bleibt
+    }
+  };
+  const ctx = { data, redraw, go, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
   const nav = h("div", { class: "chips plan-tabs", role: "tablist" }, Object.entries(TABS).map(([k, label]) =>
     h("button", { type: "button", class: `chip ${ui.tab === k ? "on" : ""}`, role: "tab", "aria-selected": String(ui.tab === k),
-      onclick: () => { ui.tab = k; redraw(); } }, label)));
+      onclick: () => { ui.tab = k; go(); } }, label)));
   const yearNav = h("div", { class: "month-nav" },
-    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; redraw(); } }, "‹"),
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; go(); } }, "‹"),
     h("strong", {}, String(ui.year)),
-    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"),
-    spreadSwitch(redraw));
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; go(); } }, "›"),
+    spreadSwitch(go));
   const body = h("div", { class: "plan" });
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
-  root.append(yearNav, nav, notice ?? "", body);
+  root.replaceChildren(yearNav, nav, notice ?? "", body);
   const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
   views[ui.tab](body, ctx);
+  // Dezember/Januar: das Nachbarjahr schon holen, damit auch der Jahreswechsel sofort da ist
+  if (ui.tab === "monat" && ui.month.endsWith("-12")) preload(planningPath(ui.year + 1));
+  if (ui.tab === "monat" && ui.month.endsWith("-01")) preload(planningPath(ui.year - 1));
   // Verdienstnachweise per Mail: einmal beim Öffnen abrufen und sicher Erkanntes eintragen (im Hintergrund)
   if (!ui.mailChecked) {
     ui.mailChecked = true;
@@ -184,14 +214,14 @@ function fail(msg, text) { msg.textContent = text; msg.hidden = false; }
 
 // ---------- Monat ----------
 
-function monthView(root, { data, redraw, names }) {
+function monthView(root, { data, go, names }) {
   const m = data.months.find((x) => x.month === ui.month) ?? data.months[0];
   const shift = (n) => {
     const [y, mo] = ui.month.split("-").map(Number);
     const d = new Date(y, mo - 1 + n, 1);
     ui.month = ymOf(d);
     ui.year = d.getFullYear();
-    redraw();
+    go();
   };
   const persons = data.profiles;
   const income = m.income_cents || 1;
@@ -658,7 +688,7 @@ function itemRow(ctx, it) {
         ? h("div", { class: "receipt-review" },
           h("p", {}, `Diese Rate kommt automatisch aus dem Kredit „${loan?.name ?? "?"}“: Monatsrate, Person und Laufzeit änderst du im Reiter „Schulden“. Sie zählt bis zur letzten Rate${loan && loan.kind !== "kredit" ? "; eingetragene Rückzahlungen eines Monats ersetzen dort die Monatsrate" : ""}.`),
           h("div", { class: "actions left" },
-            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.redraw(); } }, "🏦 Zu den Schulden"),
+            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.go(); } }, "🏦 Zu den Schulden"),
             h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Schließen")))
         : itemForm(ctx, it, () => { edit.hidden = true; }));
     } },
