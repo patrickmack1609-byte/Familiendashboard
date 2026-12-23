@@ -511,3 +511,64 @@ function test_loan_known_balance_before_first_payment(): void
     same((int) round(720000 * 0.04 * 9 / 365), $l['accrued_interest_cents']);
     check($l['interest_total_cents'] > 0, 'Zinsen bis zur ersten Rate kommen im Plan dazu');
 }
+
+function test_expenses_per_person(): void
+{
+    [$c, $ids] = planning_setup();   // heute: 10.12.2026
+    [$a, $b] = $ids['parents'];
+    [$k1, $k2] = $ids['children'];
+    $cats = array_column($c->get('/api/budget')->data()['categories'], 'id');
+    $add = fn (array $x) => $c->post('/api/budget/expenses', $x + ['category_id' => $cats[0]]);
+    $plan = [(string) $a => 30000, (string) $b => 10000];
+    $c->post('/api/planning/items', ['name' => 'Ausgaben', 'category' => 'Konsum', 'split' => 'ausgaben', 'amounts' => $plan]);
+    $c->post('/api/planning/items', ['name' => 'Miete', 'category' => 'Wohnen', 'split' => 'alle', 'amount_cents' => 100000]);
+    $r = $add(['amount_cents' => 1001, 'spent_on' => '2026-11-03', 'profile_ids' => [$a, $k1]]);
+    same(201, $r->status, $r->body);
+    same([$a, $k1], $r->data()['profile_ids']);
+    $add(['amount_cents' => 5000, 'spent_on' => '2026-11-04', 'category_id' => $cats[1], 'profile_ids' => [$k2]]);
+    $add(['amount_cents' => -301, 'spent_on' => '2026-11-05', 'category_id' => $cats[1], 'profile_ids' => [$a, $b]]);   // Erstattung
+    $add(['amount_cents' => 4000, 'spent_on' => '2026-11-06']);   // ohne Haken = ganze Familie
+    same(400, $add(['amount_cents' => 100, 'profile_ids' => [999]])->status);
+    same(400, $add(['amount_cents' => 100, 'profile_ids' => 'alle'])->status);
+
+    $m = plan_month($c, '2026-11');
+    same(501, $m['expense_persons'][(string) $a][(string) $cats[0]]);
+    same(500, $m['expense_persons'][(string) $k1][(string) $cats[0]]);
+    same(5000, $m['expense_persons'][(string) $k2][(string) $cats[1]]);
+    same(4000, $m['expense_persons']['family'][(string) $cats[0]]);
+    same(9700, array_sum(array_map('array_sum', $m['expense_persons'])), 'jeder Cent genau einmal, auch bei Erstattungen');
+    // Kosten: Fixkosten + erfasste Ausgaben; ohne Haken im Verhältnis des Plans (3:1)
+    same(['fixed_cents' => 25000, 'variable_cents' => 501 - 151 + 3000], $m['cost_persons'][(string) $a]);
+    same(['fixed_cents' => 25000, 'variable_cents' => -150 + 1000], $m['cost_persons'][(string) $b]);
+    same(['fixed_cents' => 25000, 'variable_cents' => 5000], $m['cost_persons'][(string) $k2]);
+    same(109700, $m['expense_cents']);
+    same(30000, $m['persons'][(string) $k2]['expense_cents'], 'Monatstabelle rechnet mit derselben Zuordnung');
+
+    // laufender Monat: Tabelle mindestens Plan, die Kosten in den Analysen nur Erfasstes
+    $add(['amount_cents' => 20000, 'spent_on' => '2026-12-02', 'profile_ids' => [$a]]);
+    $dec = plan_month($c, '2026-12');
+    same(['fixed_cents' => 25000, 'variable_cents' => 20000], $dec['cost_persons'][(string) $a]);
+    same(0, $dec['cost_persons'][(string) $b]['variable_cents']);
+    same(140000, $dec['expense_cents']);
+    same(55000, $dec['persons'][(string) $a]['expense_cents'], 'auf den Plan aufgefüllt, nicht obendrauf');
+    // Zukunft: Plan
+    same(30000, plan_month($c, '2027-03')['cost_persons'][(string) $a]['variable_cents']);
+}
+
+function test_expense_persons_editable(): void
+{
+    [$c, $ids] = planning_setup();
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $e = $c->post('/api/budget/expenses', ['category_id' => $cat, 'amount_cents' => 100, 'spent_on' => '2026-11-03', 'profile_ids' => $ids['children']])->data();
+    // ohne profile_ids (alte App-Fassung im Browser) bleibt die Zuordnung stehen
+    $r = $c->patch('/api/budget/expenses/' . $e['id'], ['category_id' => $cat, 'amount_cents' => 200, 'spent_on' => '2026-11-03']);
+    same($ids['children'], $r->data()['profile_ids']);
+    $c->patch('/api/budget/expenses/' . $e['id'], ['category_id' => $cat, 'amount_cents' => 200, 'spent_on' => '2026-11-03', 'profile_ids' => []]);
+    same([], $c->get('/api/budget/expenses?month=2026-11')->data()[0]['profile_ids']);
+    // Kontoauszug
+    $row = ['date' => '2026-11-03', 'amount_cents' => 300, 'title' => 'X', 'key' => 'k1', 'category_id' => $cat, 'profile_ids' => [$ids['parents'][0]]];
+    same(201, $c->post('/api/budget/statement/import', ['rows' => [$row]])->status);
+    same([$ids['parents'][0]], $c->get('/api/budget/expenses?month=2026-11')->data()[0]['profile_ids']);
+    // ohne Posten „alle erfassten Ausgaben“ erscheinen die Ausgaben trotzdem in den Kosten je Person
+    same(350, plan_month($c, '2026-11')['cost_persons'][(string) $ids['parents'][0]]['variable_cents']);
+}

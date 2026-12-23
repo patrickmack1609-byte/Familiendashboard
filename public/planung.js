@@ -3,7 +3,7 @@
 // Ausgaben, Schulden (Kredite, Kreditkarten, Dispo) mit tagesaktuellem Restwert und viele Auswertungen.
 
 import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
-import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
+import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -15,8 +15,9 @@ const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12, jahr3: 36 };
 const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden" };
 
 const SPREAD_KEY = "planung-umgelegt";
-const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread(), trendYear: null };
-function readSpread() { try { return localStorage.getItem(SPREAD_KEY) === "1"; } catch { return false; } }
+const KIDS_KEY = "planung-kinder-auf-eltern";
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readFlag(SPREAD_KEY), kidsToParents: readFlag(KIDS_KEY), personPeriod: null, trendYear: null };
+function readFlag(key) { try { return localStorage.getItem(key) === "1"; } catch { return false; } }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -423,12 +424,97 @@ function analysisView(root, { data }) {
     columns({ title: "Je Person im Jahr", labels: persons.map((p) => p.name),
       series: [{ name: "Einnahmen", values: persons.map((p) => personYear(p.id, "income_cents")), cls: "s1" },
         { name: "Ausgaben", values: persons.map((p) => personYear(p.id, "expense_cents")), cls: "s2" }] }),
+    personBox(data),
     ...fromExpenses.map((it) => columns({ title: `${it.name}: Plan und Ist`, note: "Ist aus den Ausgaben, Zukunft = Plan", labels, tipLabels,
       series: [{ name: "Plan", values: ms.map((m) => m.items[it.id]?.plan_cents ?? m.items[it.id]?.total_cents ?? 0), cls: "s1" },
         { name: "Ist", values: ms.map((m) => m.items[it.id]?.actual_cents ?? 0), cls: "s3" }] })),
     bars({ title: "Größte Posten", note: "Durchschnitt je Monat", rows: itemYear }),
     outlookCharts(data));
 }
+
+/**
+ * Farbe je Kategorie: fest nach Anlage-Reihenfolge, damit sie im Jahr und in jedem Monat gleich bleibt.
+ * Mehr als acht Kategorien: die sieben größten des Jahres einzeln, der Rest als „Übrige“.
+ */
+function categorySeries(data) {
+  const year = {};
+  for (const m of data.months) for (const [k, v] of Object.entries(m.expenses ?? {})) year[k] = (year[k] ?? 0) + v;
+  const byId = [...data.expense_categories].sort((a, b) => a.id - b.id);
+  const top = byId.length <= 8 ? byId : [...byId].sort((a, b) => (year[b.id] ?? 0) - (year[a.id] ?? 0)).slice(0, 7).sort((a, b) => a.id - b.id);
+  const out = top.map((c, i) => ({ name: c.name, ids: [c.id], cls: `s${i + 1}` }));
+  const rest = byId.filter((c) => !top.includes(c));
+  if (rest.length) out.push({ name: "Übrige", ids: rest.map((c) => c.id), cls: "s0" });
+  return out;
+}
+
+/**
+ * Je Person: erfasste Ausgaben als gestapelte Säule nach Kategorien („Für:“ bei der Ausgabe) und die gesamten Kosten
+ * (Fixkosten + erfasste Ausgaben) neben dem Einkommen. Zeitraum: Jahr (laufendes Jahr bis heute) oder ein Monat.
+ */
+function personBox(data) {
+  const box = h("div", { class: "person-box" });
+  const current = data.today.slice(0, 7);
+  const future = `${ui.year}-01` > current;
+  const months = future ? data.months : data.months.filter((m) => m.month <= current);
+  const yearLabel = future ? `${ui.year} (Plan)` : `${ui.year}-12` >= current ? `${ui.year} bis heute` : `Ganzes Jahr ${ui.year}`;
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const kids = data.profiles.filter((p) => p.role !== "parent");
+  const draw = () => {
+    const picked = months.find((m) => m.month === ui.personPeriod);
+    const ms = picked ? [picked] : months;
+    const label = picked ? monthLabel(picked.month) : yearLabel;
+    const sum = (fn) => ms.reduce((s, m) => s + (fn(m) ?? 0), 0);
+
+    // 1. Wer hat welche Ausgaben?
+    const spentBy = (key, ids) => ids.reduce((s, id) => s + sum((m) => m.expense_persons?.[key]?.[id]), 0);
+    const cats = categorySeries(data);
+    const keys = data.profiles.map((p) => [p.id, p.name]);
+    if (ms.some((m) => m.expense_persons?.family)) keys.push(["family", "Familie"]);
+    const series = cats.map((c) => ({ name: c.name, cls: c.cls, values: keys.map(([k]) => spentBy(k, c.ids)) })).filter((x) => x.values.some(Boolean));
+    const totals = keys.map((_, i) => series.reduce((s, x) => s + x.values[i], 0));
+
+    // 2. Kosten im Verhältnis zum Einkommen
+    let people = data.profiles.map((p) => ({ id: p.id, name: p.name, income: sum((m) => m.persons[p.id]?.income_cents),
+      fixed: sum((m) => m.cost_persons?.[p.id]?.fixed_cents), variable: sum((m) => m.cost_persons?.[p.id]?.variable_cents) }));
+    if (ui.kidsToParents && parents.length) {
+      const isKid = (x) => kids.some((k) => k.id === x.id);
+      const part = (k) => people.filter(isKid).reduce((s, x) => s + x[k], 0) / parents.length;
+      const add = { income: part("income"), fixed: part("fixed"), variable: part("variable") };
+      people = people.filter((x) => !isKid(x)).map((x) => ({ ...x, income: Math.round(x.income + add.income), fixed: Math.round(x.fixed + add.fixed), variable: Math.round(x.variable + add.variable) }));
+    }
+    const all = { name: "Zusammen", income: 0, fixed: 0, variable: 0 };
+    for (const x of people) for (const k of ["income", "fixed", "variable"]) all[k] += x[k];
+    const cost = (x) => x.fixed + x.variable;
+    const ratio = (x) => (x.income > 0 ? `${Math.round((cost(x) / x.income) * 100)} %` : "ohne Eink.");
+
+    box.replaceChildren(
+      h("h2", {}, "Ausgaben und Kosten je Person"),
+      h("label", { class: "field" }, h("span", {}, "Zeitraum"),
+        h("select", { "aria-label": "Zeitraum", onchange: (e) => { ui.personPeriod = e.target.value || null; draw(); } },
+          h("option", { value: "" }, yearLabel),
+          [...months].reverse().map((m) => h("option", { value: m.month, selected: m === picked }, monthLabel(m.month))))),
+      series.length
+        ? stackedColumns({ title: "Wer hat welche Ausgaben?", note: `${label} · nur erfasste Ausgaben${keys.length > data.profiles.length ? "; Familie = ohne Haken bei „Für“" : ""}`,
+          labels: keys.map(([, n]) => n), stacks: [series], tops: totals.map((t) => (t ? shortSum(t) : "")), rows: [{ name: "Summe", values: totals.map(fullEuro) }] })
+        : h("p", { class: "quiet" }, `Wer hat welche Ausgaben? Keine erfassten Ausgaben (${label}).`),
+      stackedColumns({ title: "Kosten im Verhältnis zum Einkommen", note: `${label} · Säule antippen für die Beträge`,
+        labels: people.map((x) => x.name),
+        stacks: [[{ name: "Einkommen", cls: "s1", values: people.map((x) => x.income) }],
+          [{ name: "Fixkosten", cls: "s2", values: people.map((x) => x.fixed) }, { name: "Ausgaben", cls: "s3", values: people.map((x) => x.variable) }]],
+        rows: [{ name: "Kosten gesamt", values: people.map((x) => fullEuro(cost(x))) }] }),
+      h("p", { class: "quiet" }, `Zusammen: ${fullEuro(cost(all))} Kosten bei ${fullEuro(all.income)} Einkommen (${ratio(all)}). `
+        + "Ausgaben ohne Haken verteilt die App wie den Posten der erfassten Ausgaben in den Fixkosten. Monate vor der ersten erfassten Ausgabe zählen mit dem Plan."),
+      kids.length ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: ui.kidsToParents, onchange: (e) => {
+        ui.kidsToParents = e.target.checked;
+        try { localStorage.setItem(KIDS_KEY, ui.kidsToParents ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
+        draw();
+      } }), "Kosten und Einkommen der Kinder gleich auf die Eltern umlegen") : "");
+  };
+  draw();
+  return box;
+}
+
+const shortSum = (cents) => `${Math.round(cents / 100).toLocaleString("de-DE")} €`;
 
 /** Ausblick: wie sich das freie Geld entwickelt, wenn Kredite auslaufen. */
 /**

@@ -90,7 +90,7 @@ final class Statements
     }
 
     /**
-     * @param array<string,mixed> $body rows: [{date, amount_cents, title, key, category_id, tax?}]
+     * @param array<string,mixed> $body rows: [{date, amount_cents, title, key, category_id, tax?, profile_ids?}]
      * @return array{added:int, skipped:int, ids: list<int>}
      */
     public function import(array $body, int $profileId): array
@@ -105,14 +105,14 @@ final class Statements
                 throw new HttpError(400, 'Unbekannte Kategorie bei „' . $r['title'] . '“');
             }
         }
-        $insert = $this->pdo->prepare("INSERT OR IGNORE INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, tax, import_key)
-            VALUES (?, ?, ?, ?, 'csv', ?, ?, ?)");
+        $insert = $this->pdo->prepare("INSERT OR IGNORE INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, tax, import_key, profile_ids)
+            VALUES (?, ?, ?, ?, 'csv', ?, ?, ?, ?)");
         $added = 0;
         $ids = [];
         $this->pdo->beginTransaction();
         try {
             foreach ($rows as $r) {
-                $insert->execute([$r['category_id'], $r['amount_cents'], $r['title'], $r['date'], $profileId, (int) $r['tax'], self::hash($r['key'])]);
+                $insert->execute([$r['category_id'], $r['amount_cents'], $r['title'], $r['date'], $profileId, (int) $r['tax'], self::hash($r['key']), json_encode($r['profile_ids'])]);
                 if ($insert->rowCount()) {
                     $added++;
                     $ids[] = (int) $this->pdo->lastInsertId();
@@ -159,7 +159,8 @@ final class Statements
                 }
             }
             $out[] = ['date' => $date, 'amount_cents' => $amount, 'title' => self::text($r['title'] ?? '', 200) ?: 'Kontoumsatz',
-                'text' => self::text($r['text'] ?? '', 600), 'key' => $key, 'category_id' => $category, 'tax' => !empty($r['tax'])];
+                'text' => self::text($r['text'] ?? '', 600), 'key' => $key, 'category_id' => $category, 'tax' => !empty($r['tax']),
+                'profile_ids' => $withCategory ? Planning::profileIds($this->pdo, $r['profile_ids'] ?? []) : []];
         }
         return $out;
     }

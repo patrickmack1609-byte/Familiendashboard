@@ -16,6 +16,13 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   Ab dem laufenden Monat gestrichelt hochgerechnet: Laufzeiten, Kredit-Enden und Betragsänderungen der Posten, die
   Ausgaben als Mittelwert der abgeschlossenen Monate. Reicht bis Ende nächsten Jahres bzw. bis zur letzten Kreditrate;
   abgelaufene Kalenderjahre lassen sich einzeln anzeigen (Daten: `trend` in GET /planning).
+  **Ausgaben und Kosten je Person** (Zeitraum Jahr bis heute oder ein Monat):
+  *Wer hat welche Ausgaben?* zeigt die erfassten Ausgaben je Person als gestapelte Säule nach Kategorien, nach den Kästchen
+  „Für:“ bei der Ausgabe. Mehrere angehakte Personen teilen sich eine Ausgabe gleich; ohne Haken steht sie unter „Familie“.
+  *Kosten im Verhältnis zum Einkommen* stellt je Person das Einkommen neben Fixkosten + erfasste Ausgaben; die Beträge
+  erscheinen beim Antippen. Ausgaben ohne Haken verteilen sich hier im Verhältnis der Plan-Beträge. Im laufenden Monat zählt nur, was schon
+  erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
+  Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
@@ -35,7 +42,8 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     vor der ersten Änderung; die Liste zeigt den heute gültigen Betrag und die nächste Änderung.
     Import-Feld: `"aenderungen": [{"ab": "01.03.2027", "betrag": 25.5}]` (oder `"je_person"`).
   - *alle erfassten Ausgaben*: ein einziger Posten (z. B. „Ausgaben“) nimmt je Monat alles, was im Reiter „Ausgaben“
-    erfasst ist, egal welche Kategorie; verteilt im Verhältnis der Plan-Beträge je Person. Die Aufteilung nach
+    erfasst ist, egal welche Kategorie; verteilt auf die bei der Ausgabe angehakten Personen („Für:“), ohne Haken im
+    Verhältnis der Plan-Beträge je Person. Die Aufteilung nach
     Kategorien zeigt die Übersicht „Erfasste Ausgaben“. Ältere getrennte Posten (Lebensmittel, Konsum) legt die App
     beim Öffnen zu einem Posten „Ausgaben“ zusammen (Plan-Beträge addiert). Laufender Monat: mindestens der Plan, bis er vorbei ist. Zukunft und Monate
     vor der ersten erfassten Ausgabe: der Plan.

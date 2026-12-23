@@ -1416,6 +1416,7 @@ final class App
         }
         $list = $this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params);
         foreach ($list as &$e) {
+            $e['profile_ids'] = self::ids($e['profile_ids']);
             $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
             $e['receipt_name'] = $e['receipt_file'] ? basename($e['receipt_file']) : null;
             $e['receipt_archived'] = $e['receipt_file'] !== null
@@ -1438,7 +1439,20 @@ final class App
         return Response::json(['deleted' => $id]);
     }
 
-    /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string} */
+    /** @return list<int> */
+    private static function ids(string $json): array
+    {
+        return array_map('intval', json_decode($json, true) ?: []);
+    }
+
+    private function expense(int $id): array
+    {
+        $e = $this->rows('SELECT * FROM expenses WHERE id = ?', [$id])[0];
+        $e['profile_ids'] = self::ids($e['profile_ids']);
+        return $e;
+    }
+
+    /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string,4:bool,5:?string} zuletzt „für wen“ als JSON (null = nicht mitgeschickt) */
     private function expenseInput(array $body): array
     {
         $category = $body['category_id'] ?? null;
@@ -1459,16 +1473,17 @@ final class App
         if ($parsed === false || $parsed->format('Y-m-d') !== $spentOn) {
             throw new HttpError(400, 'spent_on im Format JJJJ-MM-TT');
         }
-        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, !empty($body['tax'])];
+        $persons = array_key_exists('profile_ids', $body) ? json_encode(Planning::profileIds($this->pdo, $body['profile_ids'])) : null;
+        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, !empty($body['tax']), $persons];
     }
 
     private function addExpense(Request $r, Auth $auth): Response
     {
         $profile = $auth->requireParent();
-        [$categoryId, $amountCents, $description, $spentOn, $tax] = $this->expenseInput($r->json());
-        $this->pdo->prepare('INSERT INTO expenses (category_id, amount_cents, description, spent_on, created_by, tax) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$categoryId, $amountCents, $description, $spentOn, $profile['id'], (int) $tax]);
-        return Response::json($this->rows('SELECT * FROM expenses WHERE id = ?', [(int) $this->pdo->lastInsertId()])[0], 201);
+        [$categoryId, $amountCents, $description, $spentOn, $tax, $persons] = $this->expenseInput($r->json());
+        $this->pdo->prepare('INSERT INTO expenses (category_id, amount_cents, description, spent_on, created_by, tax, profile_ids) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$categoryId, $amountCents, $description, $spentOn, $profile['id'], (int) $tax, $persons ?? '[]']);
+        return Response::json($this->expense((int) $this->pdo->lastInsertId()), 201);
     }
 
     /** Ausgabe nachträglich ändern (alle Felder wie beim Erfassen); ein Beleg dazu wird mitgeführt. */
@@ -1478,11 +1493,11 @@ final class App
         if (!$this->rows('SELECT 1 FROM expenses WHERE id = ?', [$id])) {
             throw new HttpError(404, 'Ausgabe nicht gefunden');
         }
-        [$categoryId, $amountCents, $description, $spentOn, $tax] = $this->expenseInput($r->json());
-        $this->pdo->prepare('UPDATE expenses SET category_id = ?, amount_cents = ?, description = ?, spent_on = ?, tax = ? WHERE id = ?')
-            ->execute([$categoryId, $amountCents, $description, $spentOn, (int) $tax, $id]);
+        [$categoryId, $amountCents, $description, $spentOn, $tax, $persons] = $this->expenseInput($r->json());
+        $this->pdo->prepare('UPDATE expenses SET category_id = ?, amount_cents = ?, description = ?, spent_on = ?, tax = ?, profile_ids = COALESCE(?, profile_ids) WHERE id = ?')
+            ->execute([$categoryId, $amountCents, $description, $spentOn, (int) $tax, $persons, $id]);
         $this->receipts()->sync($id);
-        return Response::json($this->rows('SELECT * FROM expenses WHERE id = ?', [$id])[0]);
+        return Response::json($this->expense($id));
     }
 
     private function addCategory(Request $r, Auth $auth): Response

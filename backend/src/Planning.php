@@ -32,6 +32,8 @@ final class Planning
     private array $loanCache = [];
     /** @var array<string,array<int,int>> Ausgaben je Monat und Kategorie */
     private array $expenseCache = [];
+    /** @var array<string,array<string,array<string,int>>> Ausgaben je Monat, Person und Kategorie */
+    private array $personCache = [];
 
     /** true = Abbuchungsdaten übergehen und alle Beträge gleichmäßig auf die Monate umlegen (Schalter „monatlich umgelegt“) */
     public bool $spread = false;
@@ -280,6 +282,9 @@ final class Planning
             $extras[] = $x;
         }
         $current = $this->today->format('Y-m');
+        // Kosten je Person für die Analysen: Fixkosten und erfasste Ausgaben (hier auch im laufenden Monat nur das Erfasste, nicht der Plan)
+        $costs = array_map(fn () => ['fixed_cents' => 0, 'variable_cents' => 0], $persons);
+        $hasVariable = false;
         foreach ($items as $item) {
             $item = self::effective($item, $ym);
             if ($item['loan_id'] !== null) {
@@ -288,21 +293,43 @@ final class Planning
             if (!$this->active($item, $ym)) {
                 continue;
             }
-            $actual = null;
+            $actual = $spent = null;
             $plan = $this->distribute($item);
             // Ist-Werte gibt es ab dem ersten Monat mit erfassten Ausgaben; davor zählt der Plan.
             if ($item['split'] === 'ausgaben' && $ym <= $current && $ym >= $this->firstExpenseMonth()) {
                 $actual = $this->expenses($ym);   // alle in „Ausgaben“ erfassten Beträge, ohne Kategorien zu trennen
-                $planTotal = array_sum($plan);
-                // laufender Monat: mindestens der Plan, bis der Monat vorbei ist
-                $used = $ym === $current ? max($actual, $planTotal) : $actual;
-                $perPerson = $this->shareLike($used, $plan);
+                $perPerson = $spent = $this->expensesByPerson($ym, $plan);
+                // laufender Monat: mindestens der Plan, bis der Monat vorbei ist; der Rest geht an die, die ihren Plan noch nicht erreicht haben
+                $rest = $ym === $current ? array_sum($plan) - $actual : 0;
+                if ($rest > 0) {
+                    $open = [];
+                    foreach ($plan as $pid => $cents) {
+                        $open[$pid] = max(0, $cents - ($spent[$pid] ?? 0));
+                    }
+                    foreach ($this->shareLike($rest, $open) as $pid => $cents) {
+                        $perPerson[$pid] = ($perPerson[$pid] ?? 0) + $cents;
+                    }
+                }
             } else {
                 $perPerson = $plan;
             }
             $total = $book($item['kind'], $item['category'], $perPerson);
+            if ($item['kind'] === 'expense') {
+                $isVariable = $item['split'] === 'ausgaben';
+                foreach ($isVariable ? $spent ?? $perPerson : $perPerson as $pid => $cents) {
+                    if (isset($costs[(string) $pid])) {
+                        $costs[(string) $pid][$isVariable ? 'variable_cents' : 'fixed_cents'] += $cents;
+                    }
+                }
+                $hasVariable = $hasVariable || $isVariable;
+            }
             $values[(string) $item['id']] = ['total_cents' => $total, 'persons' => $perPerson]
                 + ($actual !== null ? ['actual_cents' => $actual, 'plan_cents' => array_sum($plan)] : []);
+        }
+        if (!$hasVariable) {   // kein Posten nimmt die erfassten Ausgaben: hier trotzdem zeigen
+            foreach ($this->expensesByPerson($ym, []) as $pid => $cents) {
+                $costs[(string) $pid]['variable_cents'] = $cents;
+            }
         }
         $income = array_sum(array_column($persons, 'income_cents'));
         $expense = array_sum(array_column($persons, 'expense_cents'));
@@ -320,6 +347,9 @@ final class Planning
             'extras' => $extras,
             // erfasste Ausgaben je Kategorie aus „Ausgaben“ (Ist, auch wenn kein Posten sie nutzt)
             'expenses' => $this->expenseMap($ym),
+            // dasselbe je Person („für wen“): Person => Kategorie => Cent; 'family' = nichts angehakt
+            'expense_persons' => $this->expensePersons($ym),
+            'cost_persons' => $costs,
         ];
     }
 
@@ -395,6 +425,9 @@ final class Planning
         if (!$ids) {
             return [];
         }
+        if ($cents < 0) {   // Erstattung
+            return array_map(fn ($c) => -$c, self::equal(-$cents, $ids));
+        }
         $n = count($ids);
         $base = intdiv($cents, $n);
         $rest = $cents - $base * $n;
@@ -438,6 +471,52 @@ final class Planning
         $out = [];
         foreach ($this->expenseCache[$ym] as $id => $cents) {
             $out[(string) $id] = (int) $cents;
+        }
+        return $out;
+    }
+
+    /** „Für wen“ prüfen: Liste bekannter Personen. @return list<int> */
+    public static function profileIds(PDO $pdo, mixed $ids): array
+    {
+        $valid = array_map('intval', $pdo->query('SELECT id FROM profiles')->fetchAll(PDO::FETCH_COLUMN));
+        $ids = is_array($ids) ? array_values(array_unique(array_map(fn ($i) => (int) filter_var($i, FILTER_VALIDATE_INT), $ids))) : null;
+        if ($ids === null || array_diff($ids, $valid)) {
+            throw new HttpError(400, 'Unbekannte Person in profile_ids');
+        }
+        return $ids;
+    }
+
+    /**
+     * Erfasste Ausgaben eines Monats je Person und Kategorie. Mehrere angehakte Personen teilen sich eine Ausgabe
+     * gleichmäßig; ohne Haken steht sie unter 'family'.
+     * @return array<string,array<string,int>>
+     */
+    private function expensePersons(string $ym): array
+    {
+        if (isset($this->personCache[$ym])) {
+            return $this->personCache[$ym];
+        }
+        $known = array_map(fn ($p) => (int) $p['id'], $this->profiles());
+        $stmt = $this->pdo->prepare('SELECT category_id, profile_ids, SUM(amount_cents) AS s FROM expenses WHERE substr(spent_on, 1, 7) = ? GROUP BY category_id, profile_ids');
+        $stmt->execute([$ym]);
+        $out = [];
+        foreach ($stmt->fetchAll() as $r) {
+            $ids = array_values(array_intersect(array_map('intval', json_decode((string) $r['profile_ids'], true) ?: []), $known));
+            foreach ($ids ? self::equal((int) $r['s'], $ids) : ['family' => (int) $r['s']] as $pid => $cents) {
+                $out[$pid][(string) $r['category_id']] = ($out[$pid][(string) $r['category_id']] ?? 0) + $cents;
+            }
+        }
+        return $this->personCache[$ym] = $out;
+    }
+
+    /** Erfasste Ausgaben je Person; Ausgaben ohne Haken verteilen sich im Verhältnis des Plans. @return array<string,int> */
+    private function expensesByPerson(string $ym, array $plan): array
+    {
+        $sums = array_map('array_sum', $this->expensePersons($ym));
+        $out = $this->shareLike($sums['family'] ?? 0, $plan);
+        unset($sums['family']);
+        foreach ($sums as $pid => $cents) {
+            $out[$pid] = ($out[$pid] ?? 0) + $cents;
         }
         return $out;
     }
