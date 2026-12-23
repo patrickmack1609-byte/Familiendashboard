@@ -19,8 +19,8 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   **Ausgaben und Kosten je Person** (Zeitraum Jahr bis heute oder ein Monat):
   *Wer hat welche Ausgaben?* zeigt die erfassten Ausgaben je Person als gestapelte Säule nach Kategorien, nach den Kästchen
   „Für:“ bei der Ausgabe. Mehrere angehakte Personen teilen sich eine Ausgabe gleich; ohne Haken steht sie unter „Familie“.
-  *Kosten im Verhältnis zum Einkommen* stellt je Person das Einkommen neben Fixkosten + erfasste Ausgaben, mit dem Anteil
-  in Prozent. Ausgaben ohne Haken verteilen sich hier im Verhältnis der Plan-Beträge. Im laufenden Monat zählt nur, was schon
+  *Kosten im Verhältnis zum Einkommen* stellt je Person das Einkommen neben Fixkosten + erfasste Ausgaben; die Beträge
+  erscheinen beim Antippen. Ausgaben ohne Haken verteilen sich hier im Verhältnis der Plan-Beträge. Im laufenden Monat zählt nur, was schon
   erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
   Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**

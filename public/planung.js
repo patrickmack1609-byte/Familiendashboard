@@ -497,12 +497,11 @@ function personBox(data) {
         ? stackedColumns({ title: "Wer hat welche Ausgaben?", note: `${label} · nur erfasste Ausgaben${keys.length > data.profiles.length ? "; Familie = ohne Haken bei „Für“" : ""}`,
           labels: keys.map(([, n]) => n), stacks: [series], tops: totals.map((t) => (t ? shortSum(t) : "")), rows: [{ name: "Summe", values: totals.map(fullEuro) }] })
         : h("p", { class: "quiet" }, `Wer hat welche Ausgaben? Keine erfassten Ausgaben (${label}).`),
-      stackedColumns({ title: "Kosten im Verhältnis zum Einkommen", note: `${label} · Prozent = Anteil der Kosten am Einkommen`,
+      stackedColumns({ title: "Kosten im Verhältnis zum Einkommen", note: `${label} · Säule antippen für die Beträge`,
         labels: people.map((x) => x.name),
         stacks: [[{ name: "Einkommen", cls: "s1", values: people.map((x) => x.income) }],
           [{ name: "Fixkosten", cls: "s2", values: people.map((x) => x.fixed) }, { name: "Ausgaben", cls: "s3", values: people.map((x) => x.variable) }]],
-        tops: people.map((x) => (cost(x) || x.income ? ratio(x) : "")),
-        rows: [{ name: "Kosten gesamt", values: people.map((x) => fullEuro(cost(x))) }, { name: "Anteil am Einkommen", values: people.map(ratio) }] }),
+        rows: [{ name: "Kosten gesamt", values: people.map((x) => fullEuro(cost(x))) }] }),
       h("p", { class: "quiet" }, `Zusammen: ${fullEuro(cost(all))} Kosten bei ${fullEuro(all.income)} Einkommen (${ratio(all)}). `
         + "Ausgaben ohne Haken verteilt die App wie den Posten der erfassten Ausgaben in den Fixkosten. Monate vor der ersten erfassten Ausgabe zählen mit dem Plan."),
       kids.length ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: ui.kidsToParents, onchange: (e) => {
