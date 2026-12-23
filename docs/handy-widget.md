@@ -33,3 +33,10 @@ in GitHub unter *Settings ▸ Secrets and variables ▸ Actions* zwei Geheimniss
 
 `android-widget/` ist ein reines Gradle-Projekt (Java, ohne AndroidX), mindestens Android 10.
 Lokal: `gradle -p android-widget assembleRelease` mit installiertem Android-SDK.
+
+## Außendisplay Galaxy Z Flip
+
+Die App bringt ein zweites Widget fürs Außendisplay (FlexWindow) mit, nach Samsungs Vorgabe
+(`com.samsung.android.appwidget.provider` mit `display="sub_screen"`, Kategorie `keyguard`).
+Einschalten am Handy: Einstellungen ▸ Außendisplay ▸ Widgets ▸ „Familien-Widget“. Gebaut nach Samsungs
+Anleitung fürs Z Flip 5; auf neueren Modellen noch nicht ausprobiert.

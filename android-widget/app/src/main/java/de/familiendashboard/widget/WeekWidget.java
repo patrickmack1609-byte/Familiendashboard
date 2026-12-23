@@ -44,8 +44,21 @@ public class WeekWidget extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context context) {
+        if (allIds(context).length > 0) {
+            return;   // das andere Widget (Startbildschirm oder Außendisplay) braucht die Aufträge noch
+        }
         alarms(context).cancel(refreshIntent(context));
         WidgetJob.cancelAll(context);
+    }
+
+    /** Alle Widgets der App: Startbildschirm (WeekWidget) und Außendisplay des Galaxy Z Flip (CoverWidget). */
+    static int[] allIds(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        int[] home = manager.getAppWidgetIds(new ComponentName(context, WeekWidget.class));
+        int[] cover = manager.getAppWidgetIds(new ComponentName(context, CoverWidget.class));
+        int[] all = java.util.Arrays.copyOf(home, home.length + cover.length);
+        System.arraycopy(cover, 0, all, home.length, cover.length);
+        return all;
     }
 
     /** Im Hintergrund neu laden, danach neu zeichnen (auch bei Fehlern: dann bleibt der letzte Stand). */
@@ -86,7 +99,7 @@ public class WeekWidget extends AppWidgetProvider {
 
     static void render(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        int[] ids = manager.getAppWidgetIds(new ComponentName(context, WeekWidget.class));
+        int[] ids = allIds(context);
         try {
             for (int id : ids) {
                 manager.updateAppWidget(id, views(context, id));
