@@ -1403,3 +1403,6 @@ span.pdf-tile { cursor: default; }
 .import-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .import-row:disabled { opacity: .55; cursor: default; }
 .import-modal .list { margin: 8px 0 12px; }
+/* Speichern bleibt unten sichtbar, ohne erst durch alle Felder zu scrollen */
+.import-modal .k-card .event-form { max-height: none; overflow: visible; box-shadow: none; }
+.import-modal .event-form .actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 -4px -16px; padding: 10px 4px 16px; background: var(--card); }
