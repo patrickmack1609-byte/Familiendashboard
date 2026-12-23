@@ -1406,3 +1406,13 @@ span.pdf-tile { cursor: default; }
 /* Speichern bleibt unten sichtbar, ohne erst durch alle Felder zu scrollen */
 .import-modal .k-card .event-form { max-height: none; overflow: visible; box-shadow: none; }
 .import-modal .event-form .actions { position: sticky; bottom: -16px; z-index: 1; margin: 0 -4px -16px; padding: 10px 4px 16px; background: var(--card); }
+
+/* Termine am Handy: nichts breiter als der Bildschirm (kein seitliches Scrollen), auch mit langen Titeln, Links und großer Schrift */
+.wk-modal { grid-template-columns: minmax(0, 1fr); }
+.wk-modal .k-card { width: min(640px, 100%); justify-self: center; }   /* 100 % = Fenster ohne Rand; 96vw war auf Handys breiter */
+.row .main, .event-tap .main, .import-modal p { min-width: 0; overflow-wrap: anywhere; }
+.event-form, .remind-pick { grid-template-columns: minmax(0, 1fr); }
+.event-form > input, .event-form select { min-width: 0; max-width: 100%; }
+.event-form .date-field, .event-form .time-field { flex-wrap: wrap; max-width: 100%; }
+.event-form .remind-custom { flex-wrap: wrap; }
+.kind-switch { max-width: 100%; flex-wrap: wrap; }
