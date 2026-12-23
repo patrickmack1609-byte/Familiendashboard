@@ -23,6 +23,7 @@ public class WeekWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         render(context);
+        WidgetJob.schedulePeriodic(context);
         refresh(context, goAsync());
     }
 
@@ -38,11 +39,13 @@ public class WeekWidget extends AppWidgetProvider {
     @Override
     public void onEnabled(Context context) {
         scheduleMidnight(context);
+        WidgetJob.schedulePeriodic(context);
     }
 
     @Override
     public void onDisabled(Context context) {
         alarms(context).cancel(refreshIntent(context));
+        WidgetJob.cancelAll(context);
     }
 
     /** Im Hintergrund neu laden, danach neu zeichnen (auch bei Fehlern: dann bleibt der letzte Stand). */
@@ -50,24 +53,35 @@ public class WeekWidget extends AppWidgetProvider {
         Context app = context.getApplicationContext();
         new Thread(() -> {
             try {
-                if (Store.paired(app)) {
-                    Store.fetch(app);
-                }
-            } catch (Exception ignored) {
-                // Meldung steht in Store.error, das Widget zeigt sie klein im Kopf
+                load(app);
             } finally {
-                try {
-                    render(app);
-                    scheduleMidnight(app);
-                } catch (RuntimeException e) {
-                    android.util.Log.e("FamilienWidget", "Zeichnen fehlgeschlagen", e);
-                } finally {
-                    if (result != null) {
-                        result.finish();
-                    }
+                if (result != null) {
+                    result.finish();
                 }
             }
         }).start();
+    }
+
+    /**
+     * Woche holen und neu zeichnen; nicht im Haupt-Thread. Ohne Internet bleibt der letzte Stand,
+     * und Android lädt von selbst nach, sobald das Handy wieder online ist.
+     */
+    static void load(Context app) {
+        try {
+            if (Store.paired(app)) {
+                Store.fetch(app);
+            }
+        } catch (Store.OfflineException e) {
+            WidgetJob.scheduleWhenOnline(app);
+        } catch (Exception ignored) {
+            // Meldung steht in Store.error, das Widget zeigt sie klein im Kopf
+        }
+        try {
+            render(app);
+            scheduleMidnight(app);
+        } catch (RuntimeException e) {
+            android.util.Log.e("FamilienWidget", "Zeichnen fehlgeschlagen", e);
+        }
     }
 
     static void render(Context context) {
@@ -99,7 +113,8 @@ public class WeekWidget extends AppWidgetProvider {
 
         PendingIntent open = paired ? openCalendar(context) : openSetup(context);
         v.setTextViewText(R.id.empty, paired
-                ? (Store.week(context) == null ? "Wird geladen …" : "Keine Termine")
+                ? (Store.error(context) != null ? "Keine aktuellen Daten.\nLädt neu, sobald Internet da ist."
+                        : Store.week(context) == null ? "Wird geladen …" : "Keine Termine")
                 : "Noch nicht gekoppelt.\nAntippen zum Einrichten.");
         v.setOnClickPendingIntent(R.id.empty, open);
         v.setOnClickPendingIntent(R.id.title, open);
@@ -112,22 +127,40 @@ public class WeekWidget extends AppWidgetProvider {
         return v;
     }
 
-    /** Leer, solange alles frisch ist; sonst der Grund oder das Alter des Stands. */
+    /** Leer, solange alles frisch ist; sonst „Offline“ oder der Fehler und wie alt der Stand ist. */
     private static String status(Context context, boolean paired) {
         if (!paired) {
             return "";
         }
         long at = Store.fetchedAt(context);
         String error = Store.error(context);
-        boolean old = at > 0 && System.currentTimeMillis() - at > 90 * 60_000L;
+        boolean old = at > 0 && (System.currentTimeMillis() - at > 90 * 60_000L || !sameDay(at, System.currentTimeMillis()));
         if (error == null && !old) {
             return "";
         }
-        String time = at == 0 ? "" : "Stand " + new SimpleDateFormat("dd.MM. HH:mm", Locale.GERMANY).format(new Date(at));
-        if (error != null) {
-            return time.isEmpty() ? error : error + " · " + time;
+        String since = at == 0 ? "" : "Stand " + when(at);
+        if (error == null) {
+            return since;
         }
-        return time;
+        return since.isEmpty() ? error : error + " · " + since;
+    }
+
+    /** „heute 21:40“, „gestern 21:40“ oder „20.12. 21:40“ */
+    static String when(long at) {
+        long now = System.currentTimeMillis();
+        String time = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date(at));
+        if (sameDay(at, now)) {
+            return "heute " + time;
+        }
+        if (sameDay(at, now - 86_400_000L)) {
+            return "gestern " + time;
+        }
+        return new SimpleDateFormat("dd.MM.", Locale.GERMANY).format(new Date(at)) + " " + time;
+    }
+
+    private static boolean sameDay(long a, long b) {
+        SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.GERMANY);
+        return day.format(new Date(a)).equals(day.format(new Date(b)));
     }
 
     static Uri calendarUri(Context context) {

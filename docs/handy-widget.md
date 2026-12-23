@@ -2,7 +2,9 @@
 
 Eine kleine Android-App („Familien-Widget“), die auf dem Startbildschirm die nächsten 7 Tage aus dem
 Familienkalender zeigt: Termine wie im Eltern-Kalender, Geburtstage, Arbeitstermine (Outlook/GroupWise) und Homeoffice.
-Antippen öffnet die Familien-App im Kalender, ↻ lädt sofort neu, sonst etwa alle 30 Minuten und kurz nach Mitternacht.
+Antippen öffnet die Familien-App im Kalender, ↻ lädt sofort neu, sonst etwa alle 30 Minuten (nur mit Internet) und kurz nach Mitternacht.
+Ohne Internet bleibt der letzte Stand mit „Offline · Stand gestern 21:40“ im Kopf, „Heute“ rückt trotzdem nach der Uhr des Handys weiter,
+und sobald das Handy wieder online ist, lädt das Widget von selbst neu.
 
 ## Einrichten
 
