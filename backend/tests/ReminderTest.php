@@ -65,6 +65,7 @@ function test_reminder_resent_when_event_moves(): void
     $clock = new Clock(strtotime('2026-12-15 08:00:00 Europe/Berlin'));
     $app = new_app($clock);
     $c = client($app)->asParent();
+    fake_phone($c, 'https://push.example/turnen');
     $c->post('/api/calendar/events', ['title' => 'Turnen', 'date' => '2026-12-15', 'time' => '09:00']);
     $e = reminder_event($c, 'Turnen');
     $c->put("/api/calendar/{$e['id']}/reminder", ['minutes' => 120, 'start' => $e['start'], 'all_day' => false, 'title' => 'Turnen']);
@@ -81,6 +82,7 @@ function test_reminder_all_day_from_seven(): void
     $clock = new Clock(strtotime('2026-12-15 06:00:00 Europe/Berlin'));
     $app = new_app($clock);
     $c = client($app)->asParent();
+    fake_phone($c, 'https://push.example/wandertag');
     $c->post('/api/calendar/events', ['title' => 'Wandertag', 'date' => '2026-12-16']);
     $e = reminder_event($c, 'Wandertag');
     $c->put("/api/calendar/{$e['id']}/reminder", ['minutes' => 1440, 'start' => $e['start'], 'all_day' => true, 'title' => 'Wandertag']);
@@ -97,4 +99,25 @@ function test_reminder_deleted_with_event(): void
     $c->put("/api/calendar/{$e['id']}/reminder", ['minutes' => 15, 'start' => $e['start'], 'all_day' => false, 'title' => 'x']);
     $c->delete('/api/calendar/events/' . $e['id']);
     same(404, $c->get('/api/reminders/' . rawurlencode($e['id']))->status);
+}
+
+function test_reminder_retried_until_a_phone_got_it(): void
+{
+    $clock = new Clock(strtotime('2026-12-15 08:00:00 Europe/Berlin'));
+    $app = new_app($clock);
+    $c = client($app)->asParent();
+    $c->post('/api/calendar/events', ['title' => 'Zahnarzt', 'date' => '2026-12-15', 'time' => '09:00']);
+    $e = reminder_event($c, 'Zahnarzt');
+    $c->put("/api/calendar/{$e['id']}/reminder", ['minutes' => 60, 'start' => $e['start'], 'all_day' => false, 'title' => 'Zahnarzt']);
+    same(0, $c->get('/api/reminders/tick')->data()['sent'], 'noch kein Handy angemeldet');
+
+    fake_phone($c, 'https://push.example/zahnarzt');
+    $GLOBALS['push_status'] = 503;
+    try {
+        same(0, $c->get('/api/reminders/tick')->data()['sent'], 'Push-Dienst gestört');
+    } finally {
+        unset($GLOBALS['push_status']);
+    }
+    same(1, $c->get('/api/reminders/tick')->data()['sent'], 'danach zugestellt');
+    same(0, $c->get('/api/reminders/tick')->data()['sent'], 'nur einmal');
 }

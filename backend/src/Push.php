@@ -88,6 +88,8 @@ final class Push
                 $this->unsubscribe($sub['endpoint']);   // Handy hat das Abo beendet
             } elseif ($status >= 200 && $status < 300) {
                 $sent++;
+            } else {
+                error_log('Push abgelehnt: HTTP ' . $status . ' von ' . parse_url($sub['endpoint'], PHP_URL_HOST));
             }
         }
         return $sent;
