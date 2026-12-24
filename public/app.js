@@ -6,7 +6,7 @@ import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
-import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls } from "./wishes.js";
+import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls, pushOffer } from "./wishes.js";
 import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
@@ -313,6 +313,8 @@ async function renderParent(profile) {
   if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
+  // Mitteilungen erneuern, falls das Handy sie verloren hat; sind sie aus, zum Einschalten auffordern
+  pushOffer().then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
     kalender: viewCalendar,
     essen: (root) => mealPlanView(root),

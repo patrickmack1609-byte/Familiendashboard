@@ -86,8 +86,10 @@ final class Reminders
 
     /**
      * Fällige Erinnerungen senden. Verpasste (z. B. weil niemand die App offen hatte) werden noch bis zum
-     * Beginn nachgeholt, danach nicht mehr.
-     * @param callable(array $payload, int $profileId): int $send
+     * Beginn nachgeholt, danach nicht mehr. Kommt eine Erinnerung auf keinem Handy an (Push-Dienst gestört,
+     * Mitteilungen aus), bleibt sie offen und wird bei der nächsten Prüfung erneut versucht.
+     * @param callable(array $payload, int $profileId): int $send Anzahl erreichter Handys
+     * @return int Anzahl zugestellter Erinnerungen
      */
     public function sendDue(DateTimeImmutable $now, callable $send): int
     {
@@ -102,8 +104,12 @@ final class Reminders
                 continue;
             }
             $mark->execute([$now->format(DATE_ATOM), $row['event_id'], $row['profile_id']]);
-            $send(self::payload($row, $now, $this->tz), (int) $row['profile_id']);
-            $sent++;
+            // Erst vormerken, dann senden: so schickt eine gleichzeitige Anfrage nicht doppelt
+            if ($send(self::payload($row, $now, $this->tz), (int) $row['profile_id']) > 0) {
+                $sent++;
+            } else {
+                $mark->execute([null, $row['event_id'], $row['profile_id']]);
+            }
         }
         return $sent;
     }

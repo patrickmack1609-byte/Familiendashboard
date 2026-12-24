@@ -107,6 +107,12 @@ Nach dem Austauschen die App auf dem Handy vom Startbildschirm entfernen und neu
 - Termin-Erinnerung: Termin antippen, „⏰ Erinnerung aufs Handy“ wählen (z. B. 30 Min vorher oder eigene Zeit).
   Was unter „Mitnehmen“ steht, zeigt die Mitteilung groß; Antippen öffnet eine große Anzeige. Verschickt wird,
   sobald die App oder das Küchen-Display läuft (siehe docs/backup-pi.md für pünktliche Erinnerungen über den Pi).
+  Damit Erinnerungen auch ohne offene App pünktlich kommen, muss etwas jede Minute
+  `https://<deine-domain>/api/reminders/tick` aufrufen: das Küchen-Display, der Pi oder ein kostenloser Dienst wie
+  cron-job.org (dort nur diese Adresse eintragen, „jede Minute“; die Antwort enthält nur eine Zahl, keine Termine).
+- Mitteilungen kommen nicht an: Nach dem Neuinstallieren der App verwirft Android die Anmeldung oft. Die Eltern-App
+  erneuert sie beim Öffnen selbst oder zeigt „Mitteilungen sind auf diesem Handy aus“ mit „Einschalten“.
+  Lehnt der Push-Dienst eine Mitteilung ab, steht der Grund im PHP-Fehlerprotokoll („Push abgelehnt: HTTP …“).
 
 ## So funktioniert die Anmeldung
 

@@ -191,6 +191,71 @@ const b64ToBytes = (s) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 
+const OFF = "fd-push-aus";   // auf diesem Gerät bewusst ausgeschaltet oder Hinweis weggetippt
+
+/** Service Worker für Mitteilungen; null, wenn dieser Browser keine empfangen kann. */
+async function pushWorker() {
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) return null;
+  return await navigator.serviceWorker.getRegistration().catch(() => null) ?? null;
+}
+
+const isRegistered = async (sub) => (await api("/push/status", { method: "POST", body: { endpoint: sub.endpoint } })).subscribed;
+
+/** Gehört das Abo noch zum Schlüssel des Servers? Sonst lehnt der Push-Dienst jede Mitteilung ab. */
+function sameKey(sub, key) {
+  const used = sub.options?.applicationServerKey;
+  if (!used) return true;   // Browser verrät es nicht
+  const a = new Uint8Array(used), b = b64ToBytes(key);
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** Dieses Gerät für Mitteilungen anmelden (Erlaubnis muss schon erteilt sein). */
+async function subscribePush(reg) {
+  const { public_key } = await api("/push/key");
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && !sameKey(sub, public_key)) { await sub.unsubscribe(); sub = null; }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(public_key) });
+  await api("/push/subscribe", { method: "POST", body: sub.toJSON() });
+  localStorage.removeItem(OFF);
+  return sub;
+}
+
+/**
+ * Beim Öffnen der Eltern-App: Android verwirft die Anmeldung für Mitteilungen z. B., wenn die App neu installiert wird.
+ * Ist die Erlaubnis noch da, still erneuern; sonst einen Hinweis zum Einschalten zurückgeben (null = alles in Ordnung).
+ */
+export async function pushOffer() {
+  if (localStorage.getItem(OFF)) return null;
+  const reg = await pushWorker();
+  if (!reg) return null;
+  if (Notification.permission === "granted") {
+    const sub = await reg.pushManager.getSubscription();
+    const { public_key } = await api("/push/key");
+    if (!sub || !sameKey(sub, public_key) || !(await isRegistered(sub))) await subscribePush(reg);
+    return null;
+  }
+  const msg = h("p", { class: "error", hidden: true });
+  const say = (text) => { msg.textContent = text; msg.hidden = false; };
+  const blocked = "Mitteilungen sind für diese App blockiert. Bitte in den Android- bzw. Browser-Einstellungen der App erlauben.";
+  const box = h("div", { class: "passkey-offer push-offer" },
+    h("span", { class: "big-icon", "aria-hidden": "true" }, "🔕"),
+    h("div", { class: "main" },
+      h("strong", {}, "Mitteilungen sind auf diesem Handy aus"),
+      h("p", { class: "quiet" }, "Wünsche der Kinder, neue Termine und Erinnerungen kommen hier nicht an."),
+      msg,
+      h("div", { class: "actions left" },
+        h("button", { class: "btn", onclick: async () => {
+          try {
+            if ((await Notification.requestPermission()) !== "granted") return say(blocked);
+            await subscribePush(reg);
+            box.replaceChildren(h("p", {}, "✅ Mitteilungen sind an."));
+          } catch (err) { say(`Hat nicht geklappt: ${err.message}`); }
+        } }, "Einschalten"),
+        h("button", { class: "btn secondary", onclick: () => { localStorage.setItem(OFF, "1"); box.remove(); } }, "Auf diesem Gerät nicht"))));
+  if (Notification.permission === "denied") say(blocked);
+  return box;
+}
+
 /** Bereich "Mitteilungen auf diesem Handy" für die Eltern-App. */
 export async function pushControls() {
   const box = h("div", { class: "push-box" });
@@ -210,7 +275,7 @@ export async function pushControls() {
   let sub = await reg.pushManager.getSubscription();
   let on = false;
   if (sub) {
-    try { on = (await api("/push/status", { method: "POST", body: { endpoint: sub.endpoint } })).subscribed; } catch { on = false; }
+    try { on = await isRegistered(sub); } catch { on = false; }
   }
   const status = h("span", { class: "quiet" });
   const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Mitteilungen auf diesem Handy" },
@@ -229,11 +294,10 @@ export async function pushControls() {
           await sub.unsubscribe();
         }
         sub = null; on = false;
+        localStorage.setItem(OFF, "1");
       } else {
         if ((await Notification.requestPermission()) !== "granted") { paint(); return; }
-        const { public_key } = await api("/push/key");
-        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(public_key) });
-        await api("/push/subscribe", { method: "POST", body: sub.toJSON() });
+        sub = await subscribePush(reg);
         on = true;
       }
     } catch (err) {
