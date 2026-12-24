@@ -59,6 +59,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   Familie; die App übernimmt nur Titel (= Betreff) und Zeit in den Familienkalender (💼, mit Person), löscht die Mail und
   schickt eine Push-Mitteilung. Nochmal weiterleiten ändert, „Abgesagt:“ im Betreff entfernt. Ohne Admin-Rechte in der Firma.
   Anleitung: [docs/outlook-termine.md](docs/outlook-termine.md).
+- **Kalenderansichten am Smartphone** (Eltern, hoch und quer, `public/calendar.js`): Tage untereinander, Tag mit Stunden, mehrere Tage
+  mit Stunden (2–7), Woche, Monat, Monat mit Tag darunter, Monat kompakt, Geburtstagskalender. Der Stern in der Auswahl macht eine
+  Ansicht zur Grundansicht dieses Geräts (auch in den Einstellungen). Blättern mit ‹ › oder Wischen.
 - **Datum wählen**: Tipp auf ein Datum öffnet überall eine kleine Monatsansicht (‹ ›, Wischen, Monat/Jahr als Liste), der Wochentag steht im Feld.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.
