@@ -18,7 +18,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download widget-21 -R ${{ github.repository }} -p familien-widget.apk
+          gh release download widget-22 -R ${{ github.repository }} -p familien-widget.apk
           gh release download widget-19 -R ${{ github.repository }} -p familien-widget.apk -O alt.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -38,6 +38,8 @@ jobs:
             sleep 30
             adb logcat -d -b crash > crash.txt || true
             adb logcat -d | grep -iE "AndroidRuntime|FATAL|de.familiendashboard" | tail -150 > log.txt || true
+            adb shell dumpsys jobscheduler | grep -A3 "de.familiendashboard" | head -20 || true
+            adb shell dumpsys alarm | grep -B1 -A3 "de.familiendashboard" | head -20 || true
             echo ==== CRASH; cat crash.txt; echo ==== LOG; cat log.txt
       - uses: actions/upload-artifact@v4
         if: always()
