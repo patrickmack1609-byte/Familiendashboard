@@ -112,6 +112,9 @@ public class MainActivity extends Activity {
                 ok = Store.paired(this);
             }
             WeekWidget.render(getApplicationContext());
+            // Beim Öffnen der App immer neu planen (nach Installation oder Update ruft Android sonst lange nichts auf)
+            WeekWidget.scheduleNext(getApplicationContext());
+            WidgetJob.schedulePeriodic(getApplicationContext());
             String text = result;
             boolean paired = ok;
             main.post(() -> {
@@ -177,7 +180,9 @@ public class MainActivity extends Activity {
         d.append("• Wecker: ").append(stamp(Store.markedAt(this, "ran_alarm")))
                 .append(" · Auftrag: ").append(stamp(Store.markedAt(this, "ran_job")))
                 .append(" · Android: ").append(stamp(Store.markedAt(this, "ran_update")))
-                .append(" · ↻: ").append(stamp(Store.markedAt(this, "ran_tap"))).append('\n');
+                .append(" · ↻: ").append(stamp(Store.markedAt(this, "ran_tap")))
+                .append(" · Start/Update: ").append(stamp(Store.markedAt(this, "ran_start"))).append('\n');
+        d.append("• Nächster Wecker: ").append(stamp(Store.markedAt(this, "next_alarm"))).append('\n');
         android.app.usage.UsageStatsManager usage = getSystemService(android.app.usage.UsageStatsManager.class);
         int bucket = usage == null ? 0 : usage.getAppStandbyBucket();
         String name = bucket <= 5 ? "ausgenommen" : bucket <= 10 ? "aktiv" : bucket <= 20 ? "oft genutzt"

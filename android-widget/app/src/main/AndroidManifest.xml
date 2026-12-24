@@ -86,6 +86,16 @@
                 android:resource="@xml/week_widget_info" />
         </receiver>
 
+        <!-- Nach Neustart und App-Update: Wecker und Auftrag neu planen -->
+        <receiver
+            android:name=".StartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Dasselbe Widget fürs Außendisplay des Galaxy Z Flip -->
         <receiver
             android:name=".CoverWidget"

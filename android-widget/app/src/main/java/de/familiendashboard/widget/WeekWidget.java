@@ -309,5 +309,6 @@ public class WeekWidget extends AppWidgetProvider {
         alarms(context).cancel(refreshIntent(context));   // Mitternachts-Wecker älterer Versionen
         long next = Math.min(System.currentTimeMillis() + 30 * 60_000L, midnight.getTimeInMillis());
         alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(context));
+        context.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().putLong("next_alarm", next).commit();
     }
 }
