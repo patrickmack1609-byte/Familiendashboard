@@ -5,6 +5,10 @@ on:
 jobs:
   emulator:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
     steps:
       - name: KVM
         run: |
@@ -13,25 +17,30 @@ jobs:
       - name: APK holen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download widget-21 -R ${{ github.repository }} -p familien-widget.apk
+        run: |
+          gh release download widget-21 -R ${{ github.repository }} -p familien-widget.apk
+          gh release download widget-19 -R ${{ github.repository }} -p familien-widget.apk -O alt.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           disable-animations: true
           script: |
-            adb install familien-widget.apk || true
-            sleep 5
-            adb install -r familien-widget.apk || true
-            sleep 10
-            adb shell am start -n de.familiendashboard.widget/.MainActivity || true
+            adb install alt.apk
+            adb shell am start -a android.intent.action.VIEW -d "familienwidget://pair?server=https://beispiel.invalid\&token=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" || true
             sleep 15
+            adb shell am force-stop de.familiendashboard.widget
+            adb logcat -c || true
+            adb install -r familien-widget.apk
+            sleep 30
+            adb shell am start -n de.familiendashboard.widget/.MainActivity || true
+            sleep 30
             adb logcat -d -b crash > crash.txt || true
-            adb logcat -d | grep -iE "AndroidRuntime|familiendashboard|FATAL" | tail -200 > log.txt || true
-            cat crash.txt; echo ----; cat log.txt
+            adb logcat -d | grep -iE "AndroidRuntime|FATAL|de.familiendashboard" | tail -150 > log.txt || true
+            echo ==== CRASH; cat crash.txt; echo ==== LOG; cat log.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: logs
+          name: logs-${{ matrix.api }}
           path: "*.txt"
