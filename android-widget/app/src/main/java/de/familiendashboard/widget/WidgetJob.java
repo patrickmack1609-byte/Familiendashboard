@@ -47,6 +47,7 @@ public class WidgetJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        Store.mark(this, "ran_job");
         new Thread(() -> {
             WeekWidget.load(getApplicationContext());
             jobFinished(params, false);

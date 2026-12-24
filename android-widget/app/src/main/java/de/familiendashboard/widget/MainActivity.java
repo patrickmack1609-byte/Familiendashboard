@@ -151,12 +151,43 @@ public class MainActivity extends Activity {
         } else {
             show(status.getText() + "\n\n✅ Darf im Hintergrund aktualisieren.");
         }
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        if (am != null && am.isBackgroundRestricted()) {
+            show(status.getText() + "\n\n⚠️ Der Akku der App steht auf „Eingeschränkt“: Android blockiert dann jeden Abruf im Hintergrund. "
+                    + "Bitte unter App-Info ▸ Akku auf „Nicht eingeschränkt“ stellen.");
+        }
+        addButton("App-Info öffnen (Akku)", v -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + getPackageName()))));
+        show(status.getText() + "\n\n" + diagnosis());
         addButton("Jetzt neu laden", v -> check());
         addButton("Entkoppeln", v -> {
             Store.unpair(this);
             WeekWidget.render(getApplicationContext());
             showUnpaired("Entkoppelt. Den Schlüssel in der Familien-App unter Einstellungen ▸ Handy-Widget auch entfernen.");
         });
+    }
+
+    /** Kleine Diagnose: wann Android das Widget zuletzt angestoßen hat und wie es die App einstuft. */
+    private String diagnosis() {
+        StringBuilder d = new StringBuilder("Diagnose (für Rückfragen):\n");
+        d.append("• Zuletzt geladen: ").append(stamp(Store.fetchedAt(this))).append('\n');
+        d.append("• Zuletzt versucht: ").append(stamp(Store.triedAt(this)));
+        String error = Store.error(this);
+        d.append(error == null ? "" : " (" + error + ")").append('\n');
+        d.append("• Wecker: ").append(stamp(Store.markedAt(this, "ran_alarm")))
+                .append(" · Auftrag: ").append(stamp(Store.markedAt(this, "ran_job")))
+                .append(" · Android: ").append(stamp(Store.markedAt(this, "ran_update")))
+                .append(" · ↻: ").append(stamp(Store.markedAt(this, "ran_tap"))).append('\n');
+        android.app.usage.UsageStatsManager usage = getSystemService(android.app.usage.UsageStatsManager.class);
+        int bucket = usage == null ? 0 : usage.getAppStandbyBucket();
+        String name = bucket <= 5 ? "ausgenommen" : bucket <= 10 ? "aktiv" : bucket <= 20 ? "oft genutzt"
+                : bucket <= 30 ? "häufig" : bucket <= 40 ? "selten" : "eingeschränkt";
+        d.append("• Android-Einstufung: ").append(name).append(" (").append(bucket).append(')');
+        return d.toString();
+    }
+
+    private static String stamp(long at) {
+        return at == 0 ? "nie" : WeekWidget.when(at);
     }
 
     private void showUnpaired(String note) {

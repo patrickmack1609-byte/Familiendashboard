@@ -86,6 +86,19 @@ final class Store {
         return prefs(c).getLong("fetched_at", 0);
     }
 
+    /** Zeitpunkt merken, z. B. wann der Wecker oder Android das Widget zuletzt angestoßen hat (Diagnose). */
+    static void mark(Context c, String key) {
+        prefs(c).edit().putLong(key, System.currentTimeMillis()).commit();
+    }
+
+    static long markedAt(Context c, String key) {
+        return prefs(c).getLong(key, 0);
+    }
+
+    static void setError(Context c, String error) {
+        prefs(c).edit().putString("error", error).commit();
+    }
+
     /** Wann zuletzt ein Abruf versucht wurde (auch ohne Erfolg), zur Fehlersuche. */
     static long triedAt(Context c) {
         return prefs(c).getLong("try_at", 0);
