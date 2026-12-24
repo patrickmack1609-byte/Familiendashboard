@@ -90,6 +90,7 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .btn.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
 .add { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .add input { flex: 1; min-width: 120px; }
+.add select { min-width: 0; max-width: 100%; }
 .done .main { color: var(--quiet); }
 .row.item.moving { transition: opacity .35s ease, transform .35s ease; opacity: .55; transform: translateY(6px); }
 .done .main s { text-decoration: line-through; -webkit-text-decoration-line: line-through; text-decoration-thickness: 2px; text-decoration-color: currentColor; }
@@ -314,9 +315,11 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .wish-row .wish-pic { font-size: 40px; }
 .wish-row.declined, .wish-row.accepted { opacity: .75; }
 .wish-row { flex-wrap: wrap; }
-.wish-actions { display: flex; gap: 6px; flex-basis: 100%; justify-content: flex-end; }
-.wish-date { margin: 8px 0 0; align-items: center; }
-.wish-date input { flex: 0 1 auto; min-width: 0; }
+.wish-actions { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; justify-content: flex-end; }
+/* Datum und Uhrzeit unter Gesicht und Bild in voller Breite, sonst ragen sie am Handy über den Rand */
+.wish-date { flex: 1 1 100%; min-width: 0; margin: 0; align-items: center; }
+.wish-date select { max-width: 100%; }
+.wish-row > .error { flex-basis: 100%; margin: 0; }
 .wish-kids { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
 .wish-kids .wish-pic { font-size: 56px; }
 .wish-kid { background: transparent; padding: 0; border-radius: 50%; }
@@ -337,8 +340,8 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .kitchen .wish-tile.kind .wish-pic { font-size: 84px; }
 
 /* Datum TT.MM.JJJJ und Uhrzeit 24 h (eigene Felder, unabhängig von der Gerätesprache) */
-.date-field, .time-field { display: inline-flex; align-items: center; gap: 4px; }
-.date-field input.date-de { width: 9.4em; padding-inline: 6px; cursor: pointer; min-width: 0; flex: 0 0 auto; text-align: center; }
+.date-field, .time-field { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }   /* nie breiter als der Platz im Formular */
+.date-field input.date-de { width: 9.4em; padding-inline: 6px; cursor: pointer; min-width: 0; flex: 0 1 9.4em; text-align: center; }
 .date-field .step { min-width: 40px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 1.2rem; }
 .time-field select { min-height: 40px; padding: 4px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; }
 
@@ -504,10 +507,10 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .voice-name { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .voice-play { flex: none; }
 .voice-play.speaking { outline: 3px solid var(--accent); }
-.voice-slider { display: grid; grid-template-columns: 5.5rem 1fr 4.5rem; align-items: center; gap: 10px; margin: 6px 0; }
+.voice-slider { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem; align-items: center; gap: 10px; margin: 6px 0; }
 .voice-slider input { width: 100%; accent-color: var(--accent); }
 .voice-slider output { color: var(--quiet); }
-.voice-help { margin-top: 10px; }
+.voice-help { margin-top: 10px; overflow-wrap: anywhere; }
 .voice-help summary { cursor: pointer; font-weight: 600; }
 .voice-help li { margin: 4px 0; }
 
