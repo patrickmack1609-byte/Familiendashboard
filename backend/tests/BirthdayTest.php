@@ -51,6 +51,12 @@ function test_birthday_yearly_for_whole_family(): void
     $found = array_values(array_filter($kid, fn ($x) => ($x['birthday']['name'] ?? '') === 'Oma Gerda'));
     same('🎂', $found[0]['image'] ?? null, 'Kinder sehen den Geburtstag');
 
+    // Geburtstagskalender an der Küche: lesen ohne PIN, ändern nur Eltern
+    $kitchen = client($app)->asKitchen();
+    same(2, count($kitchen->get('/api/birthdays')->data()));
+    same(401, $kitchen->post('/api/birthdays', ['name' => 'X', 'day' => 1, 'month' => 1])->status);
+    same(403, client($app)->asChild()->get('/api/birthdays')->status);
+
     // ändern und löschen
     same('Oma Gerda M.', $c->patch("/api/birthdays/$id", ['name' => 'Oma Gerda M.', 'day' => 16, 'month' => 12, 'year' => 1956])->data()['name']);
     same('2026-12-16', substr(bday_find($c->get('/api/calendar?from=2026-12-14&days=7')->data(), 'Oma Gerda M.')['start'], 0, 10));

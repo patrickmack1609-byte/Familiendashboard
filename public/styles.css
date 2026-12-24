@@ -205,10 +205,6 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-wt-more.up { top: 3px; }
 .k-wt-more.down { bottom: 3px; }
 .k-wt-more[hidden] { display: none; }
-/* Umschalter Tag | Woche | Monat */
-.k-range { display: flex; background: var(--card-hi, var(--bg)); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
-.k-range-btn { border: 0; background: none; color: var(--quiet); font: inherit; font-weight: 600; font-size: 1rem; padding: 0 16px; height: 48px; border-radius: 999px; }
-.k-range-btn.active { background: var(--grad); color: #fff; }
 /* Tagesansicht */
 .k-dayview { display: grid; grid-template-columns: 1fr 260px; gap: 8px; padding: 8px; min-height: 0; }
 .k-timeline { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--card); border-radius: 20px; overflow: hidden; }
@@ -234,20 +230,6 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-dv-meals { background: var(--card); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .k-dv-meals h3 { margin: 0; font-size: 1.05rem; }
 .k-dv-meal { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font: inherit; }
-/* Monatsansicht */
-.k-month { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto repeat(var(--weeks), 1fr); gap: 4px; padding: 6px 8px 8px; min-height: 0; }
-.k-mhead { text-align: center; color: var(--quiet); font-weight: 600; font-size: .85rem; }
-.k-mcell { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-height: 0; overflow: hidden; text-align: left; padding: 4px 6px;
-  border-radius: 12px; border: 0; background: var(--card); color: var(--ink); font: inherit; font-size: .8rem; }
-.k-mcell.weekend { background: color-mix(in srgb, var(--card) 88%, #a23dff 12%); }
-.k-mcell.out { opacity: .3; }
-.k-mcell.past:not(.out) { opacity: .6; }
-.k-mcell.today { box-shadow: inset 0 0 0 2px var(--accent); }
-.k-mnum { font-weight: 700; font-size: 1rem; }
-.k-mcell.today .k-mnum { color: #8b74ff; }
-.k-mchip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 3px solid var(--c); padding-left: 4px; line-height: 1.25; flex: none; }
-.k-mtime { color: var(--quiet); font-size: .9em; }
-.k-mmore { align-self: flex-start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: #6a4cff; color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.4; }
 .k-day-add { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card-hi, var(--bg)); color: var(--ink); font-size: 1.3rem; line-height: 1; padding: 0; }
 .k-event { text-align: left; background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 5px solid var(--c);
   border-radius: 10px; padding: 6px 8px; color: var(--ink); display: grid; gap: 3px; }
@@ -701,8 +683,6 @@ progress { accent-color: var(--accent); }
   .k-wt-label { font-size: .56rem; left: 2px; }
   .k-btn .lbl { display: none; }
   .k-btn.text:has(.lbl) { padding: 0; min-width: 44px; font-size: 1.2rem; }
-  .k-range { padding: 2px; }
-  .k-range-btn { height: 38px; padding: 0 10px; font-size: .85rem; }
   .k-dayview { grid-template-columns: 1fr 200px; gap: 6px; padding: 6px; }
   .k-dv-meals { padding: 8px; border-radius: 14px; }
   .k-timeline { border-radius: 14px; }
@@ -715,10 +695,6 @@ progress { accent-color: var(--accent); }
   .k-tl-time, .k-tl-info { font-size: .75rem; }
   .k-tl-who .face { --size: 20px !important; }
   .k-tl-chip { padding: 4px 8px; font-size: .85rem; }
-  .k-month { gap: 3px; padding: 3px 4px 4px; }
-  .k-mhead { font-size: .72rem; }
-  .k-mcell { padding: 2px 4px; border-radius: 8px; font-size: .7rem; gap: 1px; }
-  .k-mnum { font-size: .85rem; }
   .k-meals { font-size: .75rem; padding: 3px 5px; }
   .k-meal-slots { gap: 4px; padding: 2px 4px 4px; }
   .k-meal-slot { padding: 4px; gap: 4px; border-radius: 8px; }
@@ -738,7 +714,6 @@ progress { accent-color: var(--accent); }
 }
 /* 800×480: Wochenbereich nur als KW, Knöpfe nur mit Bild */
 @media (max-width: 880px) {
-  .k-range-btn { padding: 0 8px; font-size: .8rem; }
   .k-head { gap: 6px; }
   .k-weeknav .k-btn.text { padding: 0 6px; font-size: .78rem; }
   .k-btn.text:has(.lbl) { min-width: 40px; }
@@ -751,8 +726,7 @@ progress { accent-color: var(--accent); }
 
 
 /* Geburtstage: golden hervorgehoben, ohne Farbverlauf */
-.k-tl-chip.bday, .k-mchip.bday { background: #ffc145; color: #2a1800; font-weight: 700; }
-.k-mchip.bday { border-left: 0; border-radius: 6px; padding: 0 5px; }
+.k-tl-chip.bday { background: #ffc145; color: #2a1800; font-weight: 700; }
 .k-tl-chip.bday { box-shadow: 0 0 0 2px #ffe19a inset; }
 .event-row.bday { border-left: 4px solid #ffc145; background: color-mix(in srgb, #ffc145 14%, var(--card)); }
 .bday-line { color: #ffc145; font-weight: 700; }
@@ -922,7 +896,6 @@ progress { accent-color: var(--accent); }
 .ho-row { display: flex; gap: 3px; flex-wrap: wrap; }
 .ho-day { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
 .k-dv-meals .ho-toggle { width: 100%; justify-content: flex-start; padding: 6px 12px 6px 6px; }
-.k-mho { display: inline-flex; align-items: center; margin-left: 4px; font-size: .7rem; vertical-align: middle; }
 .free-day { margin: 0 0 8px; }
 .month-nav .plan-spread { margin-left: auto; font-size: .9rem; color: var(--quiet); }
 .month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }
@@ -1644,3 +1617,46 @@ span.pdf-tile { cursor: default; }
   .cal-bmonth { scroll-margin-top: 62px; }
 }
 @media (max-width: 380px) { .cal-count { padding-inline: 4px; } .cal-extra .btn { padding: 8px 10px; } }
+
+/* ---------- Küchen-Display: dieselben Kalenderansichten, für 7 Zoll (1024×600, 800×480) ---------- */
+.k-views { display: flex; align-items: center; gap: 6px; }
+.k-head .cal-view-btn { min-height: 48px; border-radius: 18px; }
+.k-head .cal-menu { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); }
+.k-head .cal-menu-item { min-height: 52px; padding-right: 18px; font-size: 1.05rem; white-space: nowrap; }
+.k-head .cal-star { width: 54px; height: 54px; font-size: 1.7rem; }
+.kitchen > .cal-pane { --cal-height: 100%; height: 100%; min-height: 0; padding: 4px 8px 8px; overflow-y: auto; scrollbar-width: none; }
+.kitchen .cal-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; align-items: start; }
+.kitchen .cal-list h2 { margin: 8px 0 6px; font-size: 1.05rem; }
+.kitchen .cal-list .row { padding: 8px 12px; }
+.kitchen .cal-list .list { gap: 6px; }
+.kitchen .cal-hscroll { --hour: 46px; }
+.kitchen .cal-hhead strong { font-size: 1.15rem; }
+.kitchen .cal-hgrid .k-wt-event { font-size: .9rem; }
+.kitchen .cal-hgrid .k-wt-time { font-size: .78rem; }
+.kitchen .cal-hgrid.tight .k-wt-event { font-size: .8rem; }
+.kitchen .cal-allday .k-tl-chip { font-size: .85rem; }
+.kitchen .cal-line { font-size: .92rem; }
+.kitchen .cal-whead strong { font-size: 1.05rem; }
+.kitchen .cal-wday .cal-add { width: 44px; height: 44px; font-size: 1.5rem; }
+.kitchen .cal-mtext { font-size: .78rem; }
+.kitchen .cal-mmore { font-size: .74rem; }
+.kitchen .cal-mnum strong { font-size: 1rem; }
+.kitchen .cal-mnum small { font-size: .72rem; }
+.kitchen .cal-sheet.dots .cal-mnum strong { font-size: 1.3rem; }
+.kitchen .cal-dots { gap: 4px; }
+.kitchen .cal-dots .cal-dot { width: 10px; height: 10px; }
+.kitchen .cal-below-head .cal-add { width: 48px; height: 48px; font-size: 1.6rem; }
+.kitchen .cal-below-head { white-space: nowrap; }
+.kitchen .cal-birthdays { grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; }
+.kitchen .cal-brow { min-height: 48px; }
+@media (max-width: 880px) {
+  .k-head .cal-view-btn { min-height: 44px; padding: 3px 8px; gap: 5px; font-size: .88rem; border-radius: 12px; }
+  .k-head .cal-count { padding: 4px; font-size: .88rem; }
+  .k-head .cal-menu { top: 54px; }
+  .k-head .cal-menu-item { min-height: 46px; font-size: .98rem; }
+  .k-head .cal-star { width: 48px; height: 48px; }
+  .kitchen .cal-below-head { font-size: .92rem; }
+  .kitchen .cal-line { font-size: .8rem; }
+  .kitchen .cal-wday .cal-add { width: 36px; height: 38px; }
+  .kitchen .cal-hscroll { --hour: 40px; }
+}
