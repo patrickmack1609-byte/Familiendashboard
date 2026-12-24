@@ -22,11 +22,15 @@ public class WeekWidget extends AppWidgetProvider {
     static final String ACTION_PREV = "de.familiendashboard.widget.PREV";
     static final String ACTION_NEXT = "de.familiendashboard.widget.NEXT";
     static final String ACTION_HOME = "de.familiendashboard.widget.HOME";
+    private static final String EXTRA_ALARM = "alarm";
+    /** Spätestens so lange wartet ein Abruf, dann gilt er als fehlgeschlagen (statt still hängen zu bleiben). */
+    private static final long FETCH_LIMIT = 25_000L;
     /** Nach dem Blättern springt das Widget von selbst zurück auf „ab heute“. */
     private static final long BACK_HOME_AFTER = 10 * 60_000L;
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
+        Store.mark(context, "ran_update");
         render(context);
         WidgetJob.schedulePeriodic(context);
         refresh(context, goAsync());
@@ -36,6 +40,7 @@ public class WeekWidget extends AppWidgetProvider {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (ACTION_REFRESH.equals(action)) {
+            Store.mark(context, intent.getBooleanExtra(EXTRA_ALARM, false) ? "ran_alarm" : "ran_tap");
             refresh(context, goAsync());
             return;
         }
@@ -59,7 +64,7 @@ public class WeekWidget extends AppWidgetProvider {
 
     @Override
     public void onEnabled(Context context) {
-        scheduleMidnight(context);
+        scheduleNext(context);
         WidgetJob.schedulePeriodic(context);
     }
 
@@ -68,7 +73,7 @@ public class WeekWidget extends AppWidgetProvider {
         if (allIds(context).length > 0) {
             return;   // das andere Widget (Startbildschirm oder Außendisplay) braucht die Aufträge noch
         }
-        alarms(context).cancel(refreshIntent(context));
+        alarms(context).cancel(alarmIntent(context));
         WidgetJob.cancelAll(context);
     }
 
@@ -101,6 +106,28 @@ public class WeekWidget extends AppWidgetProvider {
      * und Android lädt von selbst nach, sobald das Handy wieder online ist.
      */
     static void load(Context app) {
+        // Abruf in eigenem Faden mit Zeitlimit: friert Android die App mitten im Abruf ein oder hängt die
+        // Namensauflösung, steht danach „Keine Antwort“ im Widget statt eines stillen alten Stands.
+        Thread worker = new Thread(() -> fetchAll(app));
+        worker.start();
+        try {
+            worker.join(FETCH_LIMIT);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        if (worker.isAlive()) {
+            Store.setError(app, "Keine Antwort vom Server");
+            WidgetJob.scheduleWhenOnline(app);
+        }
+        try {
+            render(app);
+        } catch (RuntimeException e) {
+            android.util.Log.e("FamilienWidget", "Zeichnen fehlgeschlagen", e);
+        }
+        scheduleNext(app);
+    }
+
+    private static void fetchAll(Context app) {
         try {
             if (Store.paired(app)) {
                 Store.fetch(app);
@@ -117,12 +144,6 @@ public class WeekWidget extends AppWidgetProvider {
             WidgetJob.scheduleWhenOnline(app);
         } catch (Exception ignored) {
             // Meldung steht in Store.error, das Widget zeigt sie klein im Kopf
-        }
-        try {
-            render(app);
-            scheduleMidnight(app);
-        } catch (RuntimeException e) {
-            android.util.Log.e("FamilienWidget", "Zeichnen fehlgeschlagen", e);
         }
     }
 
@@ -268,13 +289,25 @@ public class WeekWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Kurz nach Mitternacht neu laden, damit „Heute“ stimmt (ungefähr, spart Akku). */
-    private static void scheduleMidnight(Context context) {
-        Calendar next = Calendar.getInstance();
-        next.add(Calendar.DAY_OF_YEAR, 1);
-        next.set(Calendar.HOUR_OF_DAY, 0);
-        next.set(Calendar.MINUTE, 2);
-        next.set(Calendar.SECOND, 0);
-        alarms(context).set(AlarmManager.RTC, next.getTimeInMillis(), refreshIntent(context));
+    private static PendingIntent alarmIntent(Context context) {
+        return PendingIntent.getBroadcast(context, 7,
+                new Intent(context, WeekWidget.class).setAction(ACTION_REFRESH).putExtra(EXTRA_ALARM, true),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * Wecker fürs nächste Neu-Laden: in 30 Minuten, kurz nach Mitternacht schon früher (damit „Heute“ stimmt).
+     * setAndAllowWhileIdle weckt das Handy auch im Ruhezustand (Doze), ohne Sonderrecht für exakte Wecker.
+     * Läuft zusätzlich zum JobScheduler, den Samsung bei wenig genutzten Apps oft gar nicht startet.
+     */
+    static void scheduleNext(Context context) {
+        Calendar midnight = Calendar.getInstance();
+        midnight.add(Calendar.DAY_OF_YEAR, 1);
+        midnight.set(Calendar.HOUR_OF_DAY, 0);
+        midnight.set(Calendar.MINUTE, 2);
+        midnight.set(Calendar.SECOND, 0);
+        alarms(context).cancel(refreshIntent(context));   // Mitternachts-Wecker älterer Versionen
+        long next = Math.min(System.currentTimeMillis() + 30 * 60_000L, midnight.getTimeInMillis());
+        alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(context));
     }
 }
