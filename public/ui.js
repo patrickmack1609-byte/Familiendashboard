@@ -234,6 +234,23 @@ export function picture(image, alt) {
   return isImageUrl(image) ? h("img", { src: image, alt }) : h("span", { role: "img", "aria-label": alt }, image);
 }
 
+const CALENDAR_EMOJI = "📅";   // zeigt auf jedem Gerät fest den 17. Juli, deshalb hier ein eigenes Blatt
+/** Kleines Kalenderblatt mit Monat und Tag („DEZ 24“), so groß wie ein Emoji. */
+export function dateIcon(date = new Date()) {
+  const d = new Date(date);
+  const label = (y, size, fill, text) => svg("text", { x: 16, y, "font-size": size, fill, "text-anchor": "middle", "font-weight": 700 }, text);
+  return svg("svg", { class: "date-icon", viewBox: "0 0 32 32", "aria-hidden": "true" },
+    svg("rect", { x: 1, y: 2, width: 30, height: 29, rx: 6, fill: "#fff" }),
+    svg("path", { d: "M1 12V8a6 6 0 0 1 6-6h18a6 6 0 0 1 6 6v4z", fill: "#e5484d" }),
+    label(10.2, 8.5, "#fff", MONTH_NAMES[d.getMonth()].slice(0, 3).toUpperCase()),
+    label(27.5, 16.5, "#1d2433", String(d.getDate())));
+}
+/** Bild eines Termins; ohne eigenes Bild das Kalenderblatt mit seinem Datum. */
+export function eventPic(e, alt = "") {
+  if (e.image !== CALENDAR_EMOJI) return e.image ? picture(e.image, alt) : "";
+  return alt ? h("span", { role: "img", "aria-label": alt }, dateIcon(e.start)) : dateIcon(e.start);
+}
+
 /**
  * Bild eines Gerichts oder Wunsches: Emoji oder Foto (z. B. /api/recipes/r781675/photo), nur zur Zierde.
  * Fehlt das Foto, erscheint ein Teller.

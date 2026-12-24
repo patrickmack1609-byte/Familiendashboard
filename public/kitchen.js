@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, load, preload, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic } from "./ui.js";
+import { h, api, load, preload, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -135,7 +135,7 @@ function kitchenMenu(shopping, openWishes, ctx) {
       onClick: () => openPanel({ kind: "shopping", listId: shopping?.id }) },
     { icon: "📋", label: "Listen", current: state.panel?.kind === "lists", onClick: () => openPanel({ kind: "lists" }) },
     state.view === "meals"
-      ? { icon: "📅", label: "Kalender", class: "k-meals-btn", onClick: () => switchView("calendar") }
+      ? { icon: dateIcon(), label: "Kalender", class: "k-meals-btn", onClick: () => switchView("calendar") }
       : { icon: "🍽️", label: "Essensplan", class: "k-meals-btn", onClick: () => switchView("meals") },
     { icon: "🧒", label: "KiTa-Speiseplan", current: state.panel?.kind === "kita", onClick: () => openPanel({ kind: "kita" }) },
     { icon: "⭐", label: "Wünsche", class: "k-wish", badge: openWishes.length, current: state.panel?.kind === "wishes", onClick: () => openPanel({ kind: "wishes" }) },
@@ -158,7 +158,7 @@ const isLocked = (kind) => kind === "budget" || kind in kitchenViews;
 const WEEK_FROM = 7, WEEK_TO = 19;
 
 /** Termine eines Tages: ganztägige und zeitliche (mit Minuten ab Mitternacht und Spalten bei Überschneidung). */
-function splitDay(events, day) {
+export function splitDay(events, day) {
   const dayStart = startOfDay(day);
   const dayEnd = addDays(dayStart, 1);
   const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
@@ -173,13 +173,13 @@ function splitDay(events, day) {
 }
 
 /** Geburtstage zuerst, dann ganztägige, dann nach Uhrzeit */
-const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
+export const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
 
 /** Ganztägiger Termin als Leiste; Geburtstage besonders hervorgehoben */
 function allDayChip(e, onEvent = showEvent, who = people(e)) {
   if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => onEvent(e) }, birthdayLabel(e));
   return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => onEvent(e) },
-    e.image ? `${e.image} ` : "", e.title);
+    eventPic(e), " ", e.title);
 }
 
 const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -195,7 +195,7 @@ function weekGrid(events, meals = []) {
 let refitWeek = null;   // die zuletzt gezeichnete Wochen-Zeitleiste passt sich bei Größenänderung an
 
 /**
- * Woche als Zeitleiste (Küche und Eltern-Handy im Querformat): 07:00–19:00 passt genau,
+ * Woche als Zeitleiste (Küche und Eltern-Smartphone quer): 07:00–19:00 passt genau,
  * jeder Tag lässt sich einzeln scrollen.
  * @param opts { week (Montag), events, meals (null = ohne Essenszeile), parents, ho, profiles (id → Profil),
  *               onEvent(e), onNew(day, at), onMeals(), onPaintNow(fn) }
@@ -224,7 +224,7 @@ export function weekTimeline({ week, events, meals = null, parents = [], ho = nu
         style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${len / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 2px)`,
         onclick: () => showEvent(e),
       },
-        h("span", { class: "k-wt-title" }, e.image ? h("span", { class: "k-pic", "aria-hidden": "true" }, e.image) : null, e.title),
+        h("span", { class: "k-wt-title" }, e.image ? h("span", { class: "k-pic", "aria-hidden": "true" }, eventPic(e)) : null, e.title),
         h("span", { class: "k-wt-time" }, timeOf(e.start)),
         len >= 90 ? h("span", { class: "k-who" }, who.length ? who.map((p) => face(p, 22)) : h("span", { class: "k-all" }, "Alle")) : null);
     });
@@ -304,7 +304,7 @@ function dayView(events, meals = []) {
       style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${(end - s) / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 4px)`,
       onclick: () => showEvent(e),
     },
-      h("span", { class: "k-tl-title" }, h("span", { "aria-hidden": "true" }, e.image ? `${e.image} ` : ""), e.title),
+      h("span", { class: "k-tl-title" }, h("span", { "aria-hidden": "true" }, eventPic(e), " "), e.title),
       h("span", { class: "k-tl-time" }, `${timeOf(e.start)}–${timeOf(e.end)}`, e.location ? ` · ${e.location}` : ""),
       !roomy ? null : h("span", { class: "k-tl-who" }, who.length ? who.map((p) => face(p, 26)) : h("span", { class: "k-all" }, "Alle")),
       roomy && e.bring ? h("span", { class: "k-tl-info" }, `🎒 ${e.bring}`) : null);
@@ -322,7 +322,7 @@ function dayView(events, meals = []) {
     h("section", { class: "k-timeline" },
       allDay.length
         ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
-            h("div", { class: "k-tl-allday-items" }, allDay.map(allDayChip)))
+            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e))))
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
@@ -373,10 +373,10 @@ export function monthSpan(month) {
 }
 
 /**
- * Monatsansicht (Küche und Eltern-Handy im Querformat): je Tag der erste Termin und „+x“.
+ * Monatsansicht: je Tag der erste Termin und „+x“.
  * @param opts { month (erster Tag), events, parents, ho, profiles (id → Profil), onDay(d) }
  */
-export function monthCalendar({ month, events, parents = [], ho = null, profiles = {}, onDay }) {
+function monthCalendar({ month, events, parents = [], ho = null, profiles = {}, onDay }) {
   const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
   const first = monthOf(month);
   const start = mondayOf(first);
@@ -430,7 +430,7 @@ function showEvent(e) {
   const who = people(e);
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } },
     h("div", { class: "k-card" },
-      h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, e.title)),
+      h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, eventPic(e)), h("h2", {}, e.title)),
       h("p", {}, dayOf(e.start),
         e.all_day ? " · ganztägig" : ` · ${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
       e.birthday ? h("p", { class: "bday-line" }, `🎂 Geburtstag${e.birthday.age ? ` · wird ${e.birthday.age}` : ""} · jedes Jahr`) : null,
@@ -467,8 +467,8 @@ function editEvent(e, cardBody, day = null, at = "") {
     redraw();
   };
   const show = () => cardBody.replaceChildren(
-    e ? h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, e.image), h("h2", {}, `${e.title} bearbeiten`))
-      : h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, "📅"), h("h2", {}, "Neuer Termin")),
+    e ? h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, eventPic(e)), h("h2", {}, `${e.title} bearbeiten`))
+      : h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, dateIcon(day ? `${day}T12:00` : undefined)), h("h2", {}, "Neuer Termin")),
     eventEditor({ e, day, at, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
   if (state.ctx.me.parent_unlocked) return show();
   const gate = h("div");

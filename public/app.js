@@ -1,10 +1,10 @@
 // Familiendashboard – Oberfläche (ohne Build-Schritt, reines JavaScript).
 // Eine App für beide Rollen: Kinder sehen große Bildkarten, Eltern alle Details.
 
-import { h, svg, api, load, preload, swap, timeOf, dayOf, picture, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
+import { h, svg, api, load, timeOf, dayOf, eventPic, dateIcon, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
-import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
+import { calendarView, calendarSettings, onCalendarChange } from "./calendar.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls, pushOffer } from "./wishes.js";
 import { spiele } from "./spiele.js";
@@ -15,7 +15,7 @@ import { mealPlanView, kidMeals } from "./meals.js";
 import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
-import { renderKitchen, leaveKitchen, weekTimeline, isoWeek, monthCalendar, monthSpan } from "./kitchen.js";
+import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
 
@@ -169,7 +169,7 @@ function kidCard(e) {
   const when = e.sleeps === 0 ? "Heute" : e.sleeps === 1 ? "Morgen" : `In ${e.sleeps} Tagen`;
   const sentence = e.all_day ? `${when}: ${e.title}` : `${when} um ${timeOf(e.start)} Uhr: ${e.title}`;
   const card = h("button", { class: "kid-card", onclick: () => speak(sentence, card), "aria-label": sentence },
-    h("div", { class: "pic" }, picture(e.image, e.title)),
+    h("div", { class: "pic" }, eventPic(e, e.title)),
     h("div", { class: "title" }, e.title),
     e.all_day ? null : clockFace(e.start),
     e.sleeps >= 2 ? h("div", { class: "sleeps", "aria-label": `noch ${e.sleeps} Mal schlafen` }, "🌙".repeat(e.sleeps)) : null,
@@ -283,7 +283,8 @@ async function showReminder() {
 }
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
-const tabIcons = { kalender: "📅", essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcons = { essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcon = (key) => (key === "kalender" ? dateIcon() : tabIcons[key]);   // Kalender: Blatt mit dem heutigen Datum
 const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
 
 /** Hamburger-Menü: alle Bereiche, Einstellungen, Sperren und Profil wechseln. */
@@ -291,7 +292,7 @@ function parentMenu() {
   const go = (key) => () => { activeTab = key; render(); };
   return hamburgerMenu([
     ...Object.keys(parentTabs).filter((k) => k !== "einstellungen").map((key) =>
-      ({ icon: tabIcons[key] ?? "•", label: tabName(key), onClick: go(key), current: key === activeTab, class: `tab-${key}` })),
+      ({ icon: tabIcon(key) ?? "•", label: tabName(key), onClick: go(key), current: key === activeTab, class: `tab-${key}` })),
     "-",
     { icon: "⚙️", label: "Einstellungen", onClick: go("einstellungen"), current: activeTab === "einstellungen" },
     { icon: "🔒", label: "Sperren", onClick: lockParent },
@@ -303,7 +304,8 @@ async function renderParent(profile) {
   const content = h("section");
   const menu = parentMenu();
   openWishCount().then((n) => menu.setBadge("tab-wuensche", n));
-  const title = h("h2", { class: "section-title" }, h("span", { "aria-hidden": "true" }, tabIcons[activeTab] ?? ""), " ", tabName(activeTab));
+  // Im Kalender steht statt der Überschrift gleich die Auswahl der Ansicht
+  const title = h("h2", { class: "section-title", hidden: activeTab === "kalender" }, h("span", { "aria-hidden": "true" }, tabIcon(activeTab) ?? ""), " ", tabName(activeTab));
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
@@ -316,7 +318,7 @@ async function renderParent(profile) {
   // Mitteilungen erneuern, falls das Handy sie verloren hat; sind sie aus, zum Einschalten auffordern
   pushOffer().then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
-    kalender: viewCalendar,
+    kalender: calendarView,
     essen: (root) => mealPlanView(root),
     kita: (root) => kitaView(root),
     listen: (root) => listsView(root),
@@ -336,7 +338,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
+      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };
@@ -381,138 +383,8 @@ async function updateWishBadge() {
   if (b) { b.textContent = n; b.hidden = !n; }
 }
 
-/** Neuer Termin; der andere Elternteil bekommt eine Mitteilung aufs Handy. */
-function newEventForm(profiles) {
-  return h("details", { class: "new-event" },
-    h("summary", { class: "btn" }, "＋ Termin oder Geburtstag"),
-    eventEditor({ profiles, onDone: render }));
-}
-
-// Querformat: Kalender als Wochen-Zeitleiste wie an der Küche; beim Drehen neu zeichnen
-const landscape = matchMedia("(orientation: landscape)");
-landscape.addEventListener("change", () => { if (me?.profile?.role === "parent" && activeTab === "kalender") render(); });
-let calWeek = null;   // Montag der Woche, die im Querformat gezeigt wird
-let calTurns = 0;     // eine langsame ältere Antwort überschreibt nicht die neuere Ansicht
-let calMonth = null;  // erster Tag des Monats in der Monatsansicht
-let calRange = localStorage.getItem("calRange") === "month" ? "month" : "week";   // Querformat: Woche oder Monat, merkt sich das Gerät
-
-async function viewCalendar(root) {
-  if (landscape.matches) return viewCalendarWeek(root);
-  const today = new Date();
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const [events, profiles, ho] = await Promise.all([load("/calendar?days=7"), load("/profiles"), loadHomeoffice(ymd(today), 7)]);
-  const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
-  const parents = profiles.filter((p) => p.role === "parent");
-  root.append(newEventForm(profiles));
-  // Alle sieben Tage zeigen (auch freie), damit sich Homeoffice überall setzen lässt
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
-    const key = ymd(d);
-    const items = events.filter((e) => ymd(new Date(e.start)) === key);
-    root.append(h("h2", {}, dayOf(d)),
-      ...(isWorkday(key) ? [h("div", { class: "ho-day" }, h("span", { class: "ho-label" }, "Homeoffice:"), parents.map((p) => homeofficeToggle(ho, key, p)))] : []),
-      items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
-  }
-}
-
-async function viewCalendarWeek(root) {
-  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-  const mondayOf = (d) => plusDays(d, -((d.getDay() + 6) % 7));
-  const now = new Date();
-  const thisWeek = mondayOf(now), thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  calWeek ??= thisWeek;
-  calMonth ??= thisMonth;
-  const month = calRange === "month";
-  const span = month ? monthSpan(calMonth) : { start: calWeek, days: 7 };
-  const from = ymd(span.start);
-  const turn = ++calTurns;
-  const [events, profiles, ho] = await Promise.all([load(`/calendar?from=${from}&days=${span.days}`), load("/profiles"), loadHomeoffice(from, span.days)]);
-  if (turn !== calTurns) return;   // inzwischen weitergeblättert
-  const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
-  const parents = profiles.filter((p) => p.role === "parent");
-  const close = () => document.querySelector(".wk-modal")?.remove();
-  const edit = (opts) => {
-    close();
-    document.body.append(h("div", { class: "k-modal wk-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) close(); } },
-      h("div", { class: "k-card" }, eventEditor({ ...opts, profiles, onDone: () => { close(); render(); }, onCancel: close }))));
-  };
-  const redraw = () => swap(root, () => viewCalendarWeek(root));   // nur den Kalender, nicht die ganze Seite
-  const setRange = (r) => { calRange = r; localStorage.setItem("calRange", r); redraw(); };
-  const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
-  const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-  const current = month ? ymd(calMonth) === ymd(thisMonth) : ymd(calWeek) === ymd(thisWeek);
-  const move = (n) => {
-    if (month) calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
-    else calWeek = plusDays(calWeek, 7 * n);
-    // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
-    redraw().then(() => {
-      const next = month ? monthSpan(new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1)) : { start: plusDays(calWeek, 7 * n), days: 7 };
-      const q = `from=${ymd(next.start)}&days=${next.days}`;
-      preload(`/calendar?${q}`, `/homeoffice?${q}`);
-    });
-  };
-  const label = month
-    ? [h("strong", {}, MONTHS[calMonth.getMonth()]), h("span", {}, String(calMonth.getFullYear()))]
-    : [h("strong", {}, `KW ${isoWeek(calWeek)}`), h("span", {}, `${dateShort(calWeek)} – ${dateShort(plusDays(calWeek, 6))}${calWeek.getFullYear()}`)];
-  const bar = h("div", { class: "wk-bar" },
-    h("button", { class: "k-btn wk-nav", "aria-label": month ? "Voriger Monat" : "Vorige Woche", onclick: () => move(-1) }, "‹"),
-    h("div", { class: "wk-label" }, label),
-    h("button", { class: "k-btn wk-nav", "aria-label": month ? "Nächster Monat" : "Nächste Woche", onclick: () => move(1) }, "›"),
-    current ? null : h("button", { class: "btn secondary", onclick: () => { calWeek = thisWeek; calMonth = thisMonth; redraw(); } }, "Heute"),
-    h("div", { class: "k-range wk-range", role: "group", "aria-label": "Ansicht" },
-      [["week", "Woche"], ["month", "Monat"]].map(([r, text]) =>
-        h("button", { class: `k-range-btn ${r === calRange ? "active" : ""}`, "aria-pressed": String(r === calRange), onclick: () => setRange(r) }, text))),
-    h("button", { class: "btn wk-new", onclick: () => edit({ day: current ? ymd(now) : from }) }, "＋ Termin"));
-  const view = month
-    ? monthCalendar({ month: calMonth, events, parents, ho, profiles: byId,
-        // Tag antippen: dessen Woche als Zeitleiste
-        onDay: (d) => { calWeek = mondayOf(d); setRange("week"); } })
-    : weekTimeline({ week: calWeek, events, parents, ho, profiles: byId,
-        onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }) });
-  root.replaceChildren(bar, h("div", { class: `wk-phone ${month ? "month" : ""}` }, view));
-  // Die Ansicht soll den ganzen Bildschirm nutzen
-  requestAnimationFrame(() => bar.scrollIntoView({ block: "start" }));
-}
-
-function groupBy(list, keyFn) {
-  const m = new Map();
-  for (const x of list) { const k = keyFn(x); m.set(k, [...(m.get(k) || []), x]); }
-  return m;
-}
-
-/** Ein Termin; Antippen öffnet das Bearbeiten direkt darunter. */
-function eventRow(e, names, profiles) {
-  const who = e.profile_ids.length ? e.profile_ids.map((id) => names[id]).join(", ") : "Ganze Familie";
-  const editBox = h("div", { class: "event-edit", hidden: true });
-  const toggle = () => {
-    if (!editBox.hidden) { editBox.hidden = true; editBox.replaceChildren(); return; }
-    editBox.replaceChildren(eventEditor({ e, profiles, onDone: render, onCancel: toggle }));
-    editBox.hidden = false;
-  };
-  if (e.birthday) {
-    return h("div", { class: "row event-row bday" },
-      h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
-        h("div", { class: "pic" }, picture("🎂", "")),
-        h("div", { class: "main" },
-          h("strong", {}, e.birthday.name),
-          h("div", { class: "meta" }, "Geburtstag", e.birthday.age ? ` · wird ${e.birthday.age}` : "", " · ganze Familie")),
-        h("span", { class: "edit-hint", "aria-hidden": "true" }, "✏️")),
-      editBox);
-  }
-  return h("div", { class: `row event-row ${e.calendar === "privat" ? "private" : ""}` },
-    h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
-      h("div", { class: "pic" }, picture(e.image, "")),
-      h("div", { class: "main" },
-        h("strong", {}, e.title),
-        h("div", { class: "meta" }, e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)} Uhr`, e.location ? ` · ${e.location}` : "", ` · ${who}`),
-        e.description ? h("div", { class: "meta" }, e.description) : null,
-        e.bring ? h("div", {}, `🎒 ${e.bring}`) : null,
-        e.pickup ? h("div", {}, `🚗 ${e.pickup}`) : null,
-        e.note ? h("div", {}, `📝 ${e.note}`) : null),
-      h("span", { class: "edit-hint", "aria-hidden": "true" }, "✏️")),
-    editBox);
-}
+// Kalender nach dem Drehen des Smartphones oder nach längerer Pause neu zeichnen
+onCalendarChange(() => { if (me?.profile?.role === "parent" && me.parent_unlocked && activeTab === "kalender") render(); });
 
 // ---------- Start ----------
 

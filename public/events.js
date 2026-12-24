@@ -3,7 +3,7 @@
 // und löschbar; andere (z. B. Beispieltermine) nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
 
 import { icsButton } from "./termin-import.js";
-import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton } from "./ui.js";
+import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton, dateIcon } from "./ui.js";
 
 /**
  * @param e         Termin aus /api/calendar oder null für einen neuen Termin
@@ -13,6 +13,7 @@ import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, co
  * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
  * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
  * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
+ * @param kind      "birthday": bei einem neuen Eintrag gleich mit dem Geburtstag beginnen
  * @param prefill   neuer Termin mit ausgefüllten Feldern (aus einer Termin-Datei, siehe termin-import.js)
  */
 export function eventEditor(opts) {
@@ -22,11 +23,11 @@ export function eventEditor(opts) {
   const box = h("div", { class: "event-new" });
   const show = (kind) => box.replaceChildren(
     h("div", { class: "kind-switch", role: "group", "aria-label": "Art" },
-      [["term", "📅 Termin"], ["birthday", "🎂 Geburtstag"]].map(([k, text]) =>
+      [["term", [dateIcon(opts.day ? `${opts.day}T12:00` : undefined), " Termin"]], ["birthday", "🎂 Geburtstag"]].map(([k, text]) =>
         h("button", { type: "button", class: `kind-btn ${k === kind ? "active" : ""}`, "aria-pressed": String(k === kind), onclick: () => show(k) }, text))),
     kind === "birthday" ? birthdayEditor(opts) : termEditor(opts),
     kind === "term" && !opts.kitchen ? icsButton(opts.onCancel) : "");
-  show("term");
+  show(opts.kind || "term");
   return box;
 }
 
