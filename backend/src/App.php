@@ -1060,9 +1060,12 @@ final class App
         return new Birthdays($this->pdo, $this->tz);
     }
 
+    /** Lesen: Eltern und das Küchen-Display (Geburtstagskalender). Ändern nur Eltern. */
     private function listBirthdays(Auth $auth): Response
     {
-        $auth->requireParent();
+        if (!$auth->isKitchen()) {
+            $auth->requireParent();
+        }
         return Response::json($this->birthdays()->all());
     }
 

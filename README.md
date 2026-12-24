@@ -8,7 +8,8 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
   Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), **Ausgaben** je Kategorie mit Warnung ab 80 %
   und die **Budgetplanung** (siehe unten).
-- **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender als Wochenansicht, Einkaufsliste
+- **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender mit denselben Ansichten
+  wie am Smartphone (Standardansicht wählbar, sonst Woche mit Stunden), Einkaufsliste
   und Listen per Touch mit Bildschirm-Tastatur, Ausgaben nur nach Eltern-PIN (sperrt nach 2 Minuten von selbst).
 - **Essensplan**: je Tag Mittag- und Abendessen, Eintragen per Bild-Schnellauswahl oder Text (Eltern-App „Essen“ und
   Küchen-Display: unten in jedem Tag des Kalenders, „🍽️ Essen“ zeigt den Plan als eigene Wochenansicht). Kinder sehen heute und morgen als Bilder, die vorgelesen werden.
@@ -59,9 +60,10 @@ Jede Person sieht nach Rolle das Wichtigste:
   Familie; die App übernimmt nur Titel (= Betreff) und Zeit in den Familienkalender (💼, mit Person), löscht die Mail und
   schickt eine Push-Mitteilung. Nochmal weiterleiten ändert, „Abgesagt:“ im Betreff entfernt. Ohne Admin-Rechte in der Firma.
   Anleitung: [docs/outlook-termine.md](docs/outlook-termine.md).
-- **Kalenderansichten am Smartphone** (Eltern, hoch und quer, `public/calendar.js`): Tage untereinander, Tag mit Stunden, mehrere Tage
+- **Kalenderansichten** (Eltern-Smartphone hoch und quer, Küchen-Display; `public/calendar.js`): Tage untereinander, Tag mit Stunden, mehrere Tage
   mit Stunden (2–7), Woche mit Stunden (quer wie an der Küche), Woche, Monat, Monat mit Tag darunter, Monat kompakt, Geburtstagskalender. Der Stern in der Auswahl macht eine
   Ansicht zur Grundansicht dieses Geräts (auch in den Einstellungen). Blättern mit ‹ › oder Wischen.
+  Das Küchen-Display kehrt nach 90 Sekunden ohne Berührung zu seiner Standardansicht und zum heutigen Tag zurück.
 - **Datum wählen**: Tipp auf ein Datum öffnet überall eine kleine Monatsansicht (‹ ›, Wischen, Monat/Jahr als Liste), der Wochentag steht im Feld.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
 - **Profilfotos**: Gesichter statt Emojis in der Profilwahl, im Kalender und in der Kinder-Ansicht.

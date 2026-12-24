@@ -395,7 +395,7 @@
     return { day: body.day, profile_id: pid, on: !!body.on };
   });
 
-  on("GET", /^\/birthdays$/, () => { requireParent(); return birthdays.slice().sort((a, b) => a.month - b.month || a.day - b.day || a.name.localeCompare(b.name)); });
+  on("GET", /^\/birthdays$/, () => { if (!session.kitchen) requireParent(); return birthdays.slice().sort((a, b) => a.month - b.month || a.day - b.day || a.name.localeCompare(b.name)); });
   const bdayInput = (b) => {
     const name = text(b.name, 80);
     if (!name) fail(400, "Bitte einen Namen eingeben (höchstens 80 Zeichen).");

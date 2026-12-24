@@ -1,36 +1,36 @@
-// Küchen-Display: 10,1"-Touchscreen im Querformat (Pi 3 B+ im Kiosk-Browser).
-// Grundansicht ist der Familienkalender als Wochenansicht. Listen und Ausgaben öffnen
+// Küchen-Display: 7-Zoll-Touchscreen im Querformat (Pi 3 B+ im Kiosk-Browser).
+// Grundansicht ist der Familienkalender, ohne eigene Wahl (Stern) die Woche mit Stunden. Listen und Ausgaben öffnen
 // sich als Seitenleiste und schließen nach kurzer Zeit ohne Berührung von selbst,
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, load, preload, timeOf, dayOf, dateDe, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
+import { h, api, load, preload, timeOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
-import { eventEditor, birthdayLabel } from "./events.js";
-import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
+import { eventEditor } from "./events.js";
+import { homeofficeToggle, isWorkday } from "./homeoffice.js";
+import { calendarPane, viewPicker, countPicker, swipe, resetScroll, loadRange, loadBirthdays, pieces, spanOf, stepped, labelOf, showsToday, SHORT, isView,
+  splitDay, allDayChip, weekTimeline, startOfDay, plusDays as addDays } from "./calendar.js";
 import { loadKita, kitaView } from "./kita.js";
-import { mealForm, mealLine, kitchenMealGrid, SLOTS } from "./meals.js";
+import { mealForm, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-const WEEKDAYS_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
-const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-const RANGES = [["day", "Tag"], ["week", "Woche"], ["month", "Monat"]];
+const VIEW_KEY = "fd-kueche-ansicht";    // Standardansicht dieses Displays
+const COUNT_KEY = "fd-kueche-tage";      // Anzahl Tage in „Mehrere Tage“
+
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+let favourite = isView(read(VIEW_KEY)) ? read(VIEW_KEY) : null;
+let count = [2, 3, 4, 5, 6, 7].find((n) => n === Number(read(COUNT_KEY))) ?? 4;
+const standardView = () => favourite ?? "weekhours";
+/** Merkt sich eine Wahl für dieses Display (ohne Speicher gilt sie bis zum Neuladen). */
+function remember(key, value) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch { /* siehe oben */ }
+}
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const mondayOf = (d) => { const x = startOfDay(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const monthOf = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
-const daysInMonth = (m) => new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-export function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
-  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
-}
 
 let state = null;   // bleibt zwischen Neuzeichnungen erhalten
 
@@ -40,27 +40,25 @@ let state = null;   // bleibt zwischen Neuzeichnungen erhalten
  */
 export async function renderKitchen(app, ctx) {
   if (!state) {
-    state = { week: mondayOf(new Date()), day: startOfDay(new Date()), month: monthOf(new Date()), range: "week", panel: null, timers: [], view: "calendar" };
+    state = { day: startOfDay(new Date()), cal: standardView(), backTo: null, panel: null, timers: [], view: "calendar" };
     startTimers(ctx);
   }
   state.ctx = ctx;
   state.lastRefresh = Date.now();
   document.body.classList.add("kitchen-mode");
 
-  // Zeitraum der Kalenderansicht: Tag, Woche (Grundansicht) oder Monat; der Essensplan ist immer eine Woche
-  const range = state.view === "meals" ? "week" : state.range;
-  const [from, days] = range === "day" ? [state.day, 1]
-    : range === "month" ? [state.month, daysInMonth(state.month)]
-    : [state.week, 7];
-  const [events, profiles, lists, openWishes, plan, ho, kita] = await Promise.all([
-    load(`/calendar?from=${iso(from)}&days=${days}`),
-    load("/profiles"),
+  // Der Essensplan ist immer eine Woche, sonst gilt der Zeitraum der gewählten Kalenderansicht
+  const cal = shownView();
+  const [from, days] = spanOf(cal, state.day, count);
+  const withMeals = state.view === "meals" || cal === "weekhours" || cal === "day";
+  const [data, lists, openWishes, plan, kita] = await Promise.all([
+    cal === "birthdays" ? loadBirthdays() : loadRange(from, days),
     load("/lists"),
     load("/wishes?status=open"),
-    load(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })),
-    loadHomeoffice(iso(from), days),
+    withMeals ? load(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })) : { meals: [] },
     state.view === "meals" ? loadKita(iso(from), days) : null,
   ]);
+  const { profiles, events = [], ho = new Set() } = data;
   state.ho = ho;
   state.allProfiles = profiles;
   state.children = profiles.filter((p) => p.role === "child");
@@ -79,29 +77,25 @@ export async function renderKitchen(app, ctx) {
   state.paintClock = paintClock;
 
   const today = new Date();
-  const thisWeek = iso(state.week) === iso(mondayOf(today));
-  const current = range === "day" ? iso(state.day) === iso(today)
-    : range === "month" ? iso(state.month) === iso(monthOf(today))
-    : thisWeek;
-  const label = range === "day"
-    ? [h("strong", {}, `${WEEKDAYS[(state.day.getDay() + 6) % 7]} ${dateDe(state.day).slice(0, 6)}`), h("span", {}, WEEKDAYS_LONG[(state.day.getDay() + 6) % 7])]
-    : range === "month"
-      ? [h("strong", {}, MONTH_NAMES[state.month.getMonth()]), h("span", {}, String(state.month.getFullYear()))]
-      : [h("strong", {}, `KW ${isoWeek(state.week)}`), h("span", {}, `${dateDe(state.week)} – ${dateDe(addDays(state.week, 6))}`)];
-  const unit = { day: "Tag", week: "Woche", month: "Monat" }[range];
-  // Vorschlag für „＋ Termin“: heute, wenn der angezeigte Zeitraum heute enthält, sonst sein erster Tag
-  const newDay = range === "day" ? iso(state.day) : current ? iso(today) : iso(range === "month" ? state.month : state.week);
+  const current = showsToday(cal, state.day, count);
+  const [big, small] = labelOf(cal, state.day, count);
+  // Vorschlag für „＋ Termin“: der gewählte Tag, sonst heute, wenn sichtbar, sonst der erste gezeigte Tag
+  const newDay = iso(["day", "monthday", "compact"].includes(cal) || cal === "month" && !current ? state.day : current ? today : from);
+  const back = cal === "day" ? state.backTo : null;
 
   const header = h("header", { class: "k-head" },
     clock,
     h("div", { class: "k-weeknav" },
-      h("button", { class: "k-btn", "aria-label": `Vorige(r) ${unit}`, onclick: () => move(-1) }, "‹"),
-      h("div", { class: "k-week" }, label),
-      h("button", { class: "k-btn", "aria-label": `Nächste(r) ${unit}`, onclick: () => move(1) }, "›"),
-      current ? null : h("button", { class: "k-btn text", onclick: () => goTo(new Date()) }, "Heute")),
+      h("button", { class: "k-btn", "aria-label": "Zurück", onclick: () => move(-1) }, "‹"),
+      h("div", { class: "k-week" }, h("strong", {}, big), small ? h("span", {}, small) : null),
+      h("button", { class: "k-btn", "aria-label": "Weiter", onclick: () => move(1) }, "›"),
+      back ? h("button", { class: "k-btn text", onclick: () => switchCal(back) }, `‹ ${SHORT[back]}`)
+        : current ? null : h("button", { class: "k-btn text", onclick: () => goTo(new Date()) }, "Heute")),
     state.view === "calendar"
-      ? h("div", { class: "k-range", role: "group", "aria-label": "Ansicht" },
-          RANGES.map(([r, text]) => h("button", { class: `k-range-btn ${r === range ? "active" : ""}`, "aria-pressed": String(r === range), onclick: () => switchRange(r) }, text)))
+      ? h("div", { class: "k-views" },
+          viewPicker({ view: cal, onPick: (v) => switchCal(v), favourite: standardView,
+            setFavourite: (v) => { favourite = v; remember(VIEW_KEY, v); } }),
+          cal === "days" ? countPicker(count, (n) => { count = n; remember(COUNT_KEY, n); redraw(); }) : null)
       : null,
     h("nav", { class: "k-actions" },
       state.view === "calendar"
@@ -111,14 +105,18 @@ export async function renderKitchen(app, ctx) {
   );
 
   const grid = state.view === "meals"
-    ? kitchenMealGrid(Array.from({ length: 7 }, (_, i) => addDays(state.week, i)), plan.meals, iso(new Date()), {
+    ? kitchenMealGrid(Array.from({ length: 7 }, (_, i) => addDays(from, i)), plan.meals, iso(new Date()), {
         weekdays: WEEKDAYS, kita,
         onSlot: (day, slot) => openPanel({ kind: "meal", day, slot }),
         onMeal: (meal) => openPanel({ kind: "meal", meal }),
       })
-    : range === "day" ? dayView(events, plan.meals)
-    : range === "month" ? monthGrid(events)
-    : weekGrid(events, plan.meals);
+    : cal === "day" ? dayView(events, plan.meals)
+    : cal === "weekhours" ? weekGrid(from, events, plan.meals)
+    : h("div", { class: `cal-pane cal-${cal}` }, calendarPane({ ...data, view: cal, day: state.day, from, days, inline: false, limit: monthLimit(days / 7),
+        edit: ({ e, day, at, kind }) => (e ? showEvent(e) : newEvent(day, at, kind)),
+        select: (d) => goTo(d),
+        openDay: (d) => { state.backTo = cal; state.day = d; state.cal = "day"; touch(); redraw(); } }));
+  if (state.view === "calendar") swipe(grid, move);
   const panel = state.panel ? h("aside", { class: `k-panel ${state.panel.kind === "kita" || state.panel.kind in kitchenViews ? "wide" : ""}`, "aria-label": "Seitenleiste" }) : null;
   const scrim = state.panel ? h("div", { class: "k-scrim", onclick: closePanel }) : null;
   app.replaceChildren(h("div", { class: "kitchen" }, header, grid, scrim, panel));
@@ -152,126 +150,20 @@ function kitchenMenu(shopping, openWishes, ctx) {
 /** Bereiche, die nur nach der Eltern-PIN aufgehen und nach 2 Minuten wieder sperren. */
 const isLocked = (kind) => kind === "budget" || kind in kitchenViews;
 
+/** Ansicht, nach der sich Zeitraum und Beschriftung richten. */
+const shownView = () => (state.view === "meals" ? "week" : state.cal);
+
+/** So viele Titel passen im Monatsblatt in einen Tag, ohne dass der Bildschirm scrollt. */
+const monthLimit = (weeks) => Math.max(2, Math.floor(((innerHeight - 78) / weeks - 28) / 17));
+
 // ---------- Wochenansicht ----------
 
-// Wochenansicht als Zeitleiste: jede Tagesspalte zeigt 07:00–19:00 und lässt sich einzeln scrollen
-const WEEK_FROM = 7, WEEK_TO = 19;
-
-/** Termine eines Tages: ganztägige und zeitliche (mit Minuten ab Mitternacht und Spalten bei Überschneidung). */
-export function splitDay(events, day) {
-  const dayStart = startOfDay(day);
-  const dayEnd = addDays(dayStart, 1);
-  const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
-  const allDay = mine.filter((e) => e.all_day).sort((a, b) => !!b.birthday - !!a.birthday || a.title.localeCompare(b.title));
-  const timed = mine.filter((e) => !e.all_day).map((e) => {
-    const s = Math.max(0, (new Date(e.start) - dayStart) / 60000);
-    const end = Math.min(1440, (new Date(e.end || e.start) - dayStart) / 60000);
-    return { e, s, end: Math.max(end, s + 30) };   // kurze Termine mindestens eine halbe Stunde hoch
-  }).sort((a, b) => a.s - b.s || b.end - a.end);
-  layoutColumns(timed);
-  return { allDay, timed };
-}
-
-/** Geburtstage zuerst, dann ganztägige, dann nach Uhrzeit */
-export const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
-
-/** Ganztägiger Termin als Leiste; Geburtstage besonders hervorgehoben */
-function allDayChip(e, onEvent = showEvent, who = people(e)) {
-  if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => onEvent(e) }, birthdayLabel(e));
-  return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => onEvent(e) },
-    eventPic(e), " ", e.title);
-}
-
-const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-
-function weekGrid(events, meals = []) {
+function weekGrid(week, events, meals = []) {
   return weekTimeline({
-    week: state.week, events, meals, parents: state.parents, ho: state.ho, profiles: state.profiles,
+    week, events, meals, parents: state.parents, ho: state.ho, profiles: state.profiles,
     onEvent: showEvent, onNew: newEvent, onMeals: () => switchView("meals"),
     onPaintNow: (paint) => { state.paintNow = paint; },
   });
-}
-
-let refitWeek = null;   // die zuletzt gezeichnete Wochen-Zeitleiste passt sich bei Größenänderung an
-
-/**
- * Woche als Zeitleiste (Küche und Eltern-Smartphone quer): 07:00–19:00 passt genau,
- * jeder Tag lässt sich einzeln scrollen.
- * @param opts { week (Montag), events, meals (null = ohne Essenszeile), parents, ho, profiles (id → Profil),
- *               onEvent(e), onNew(day, at), onMeals(), onPaintNow(fn) }
- */
-export function weekTimeline({ week, events, meals = null, parents = [], ho = null, profiles = {}, onEvent, onNew, onMeals = null, onPaintNow = null }) {
-  const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
-  const showEvent = onEvent, newEvent = onNew;
-  const today = iso(new Date());
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
-  const scrollers = [];
-  let now = null;
-  const columns = days.map((d, i) => {
-    const key = iso(d);
-    const past = key < today;
-    const { allDay, timed } = splitDay(events, d);
-    const hours = Array.from({ length: 24 }, (_, hr) => h("div", { class: "k-wt-hour", style: `top: calc(var(--hour) * ${hr})` },
-      hr ? h("span", { class: "k-wt-label" }, String(hr).padStart(2, "0")) : null,
-      h("button", { class: "k-wt-slot", tabindex: "-1", "aria-label": `Termin am ${dateDe(d)} um ${hr} Uhr anlegen`, disabled: past,
-        onclick: () => newEvent(key, `${String(hr).padStart(2, "0")}:00`) })));
-    const blocks = timed.map(({ e, s, end, col, cols }) => {
-      const who = people(e);
-      const color = who.length === 1 ? who[0].color : "var(--accent)";
-      const len = end - s;
-      return h("button", {
-        class: `k-wt-event ${len < 50 ? "short" : ""}`,
-        style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${len / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 2px)`,
-        onclick: () => showEvent(e),
-      },
-        h("span", { class: "k-wt-title" }, e.image ? h("span", { class: "k-pic", "aria-hidden": "true" }, eventPic(e)) : null, e.title),
-        h("span", { class: "k-wt-time" }, timeOf(e.start)),
-        len >= 90 ? h("span", { class: "k-who" }, who.length ? who.map((p) => face(p, 22)) : h("span", { class: "k-all" }, "Alle")) : null);
-    });
-    const early = timed.filter((t) => t.end <= WEEK_FROM * 60);
-    const late = timed.filter((t) => t.s >= WEEK_TO * 60);
-    const body = h("div", { class: "k-wt-body" }, hours, h("div", { class: "k-wt-events" }, blocks));
-    if (key === today) { now = h("div", { class: "k-tl-now k-wt-now", "aria-hidden": "true" }); body.append(now); }
-    const scroller = h("div", { class: "k-wt-scroll" }, body);
-    const hourPx = () => parseFloat(scroller.style.getPropertyValue("--hour")) || 40;
-    const jump = (hour) => scroller.scrollTo({ top: hour * hourPx(), behavior: "smooth" });
-    const span = WEEK_TO - WEEK_FROM;
-    const up = early.length ? h("button", { class: "k-wt-more up", onclick: () => jump(Math.max(0, early[0].s / 60 - 0.25)) }, `▲ ${early.length} früher`) : null;
-    const down = late.length ? h("button", { class: "k-wt-more down", onclick: () => jump(Math.min(24 - span, Math.max(...late.map((t) => t.end)) / 60 - span + 0.25)) }, `▼ ${late.length} später`) : null;
-    // Hinweise nur, solange die Termine außerhalb des sichtbaren Bereichs liegen
-    const marks = () => {
-      const top = scroller.scrollTop / hourPx(), bottom = top + scroller.clientHeight / hourPx();
-      if (up) up.hidden = early.every((t) => t.s / 60 >= top - 0.01);
-      if (down) down.hidden = late.every((t) => t.end / 60 <= bottom + 0.01);
-    };
-    scroller.addEventListener("scroll", marks, { passive: true });
-    scrollers.push([scroller, marks]);
-    return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
-      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
-        past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
-      h("div", { class: "k-wt-allday" },
-        ho && isWorkday(key) ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
-        allDay.map((e) => allDayChip(e, showEvent, people(e)))),
-      h("div", { class: "k-wt-wrap" }, scroller, up, down),
-      meals ? mealLine(meals.filter((m) => m.day === key), onMeals) : null);
-  });
-  const paintNow = () => { if (now) now.style.top = `calc(var(--hour) * ${nowMinutes() / 60})`; };
-  paintNow();
-  onPaintNow?.(paintNow);
-  // Stundenhöhe so, dass 07:00–19:00 genau in die Spalte passt; dann auf 07:00 scrollen
-  const fit = () => {
-    for (const [sc, marks] of scrollers) {
-      if (!sc.isConnected) continue;
-      const hour = Math.max(24, sc.clientHeight / (WEEK_TO - WEEK_FROM));
-      sc.style.setProperty("--hour", `${hour}px`);
-      sc.scrollTop = WEEK_FROM * hour;
-      marks();
-    }
-  };
-  requestAnimationFrame(fit);
-  if (!refitWeek) window.addEventListener("resize", () => refitWeek?.());
-  refitWeek = fit;
-  return h("div", { class: "k-grid k-wgrid" }, columns);
 }
 
 // ---------- Tagesansicht: Zeitleiste wie im Google-Kalender, daneben das Essen ----------
@@ -322,7 +214,7 @@ function dayView(events, meals = []) {
     h("section", { class: "k-timeline" },
       allDay.length
         ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
-            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e))))
+            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e, showEvent, people(e)))))
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
@@ -334,86 +226,6 @@ function dayView(events, meals = []) {
           h("span", { class: "quiet" }, `${icon} ${name}`),
           m ? h("strong", {}, dishPic(m.image, "k-meal-mini"), ` ${m.title}`) : h("span", { class: "quiet" }, "＋ eintragen"));
       })));
-}
-
-/** Überlappende Termine nebeneinander: jede Gruppe von Überschneidungen teilt sich die Breite. */
-function layoutColumns(items) {
-  let group = [], groupEnd = -1;
-  const flush = () => {
-    const cols = Math.max(1, ...group.map((x) => x.col + 1));
-    for (const x of group) x.cols = cols;
-    group = [];
-  };
-  for (const it of items) {
-    if (it.s >= groupEnd && group.length) flush();
-    const used = new Set(group.filter((x) => x.end > it.s).map((x) => x.col));
-    let c = 0;
-    while (used.has(c)) c++;
-    it.col = c;
-    group.push(it);
-    groupEnd = Math.max(groupEnd, it.end);
-  }
-  if (group.length) flush();
-}
-
-// ---------- Monatsansicht: Kalenderblatt, Tag antippen = Tagesansicht ----------
-
-function monthGrid(events) {
-  return monthCalendar({
-    month: state.month, events, parents: state.parents, ho: state.ho, profiles: state.profiles,
-    onDay: (d) => { touch(); state.range = "day"; setFocus(d); redraw(); },
-  });
-}
-
-/** Erster und letzter Tag, die die Monatsansicht zeigt (ganze Wochen ab Montag). */
-export function monthSpan(month) {
-  const first = monthOf(month);
-  const weeks = Math.ceil((((first.getDay() + 6) % 7) + daysInMonth(first)) / 7);
-  return { start: mondayOf(first), days: weeks * 7 };
-}
-
-/**
- * Monatsansicht: je Tag der erste Termin und „+x“.
- * @param opts { month (erster Tag), events, parents, ho, profiles (id → Profil), onDay(d) }
- */
-function monthCalendar({ month, events, parents = [], ho = null, profiles = {}, onDay }) {
-  const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
-  const first = monthOf(month);
-  const start = mondayOf(first);
-  const last = addDays(first, daysInMonth(first) - 1);
-  const weeks = Math.ceil((((first.getDay() + 6) % 7) + daysInMonth(first)) / 7);
-  const today = iso(new Date());
-  const byDay = new Map();
-  for (const e of events) {
-    const k = iso(new Date(e.start));
-    if (!byDay.has(k)) byDay.set(k, []);
-    byDay.get(k).push(e);
-  }
-  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
-    const d = addDays(start, i);
-    const key = iso(d);
-    const inMonth = d >= first && d <= last;
-    const items = inMonth ? (byDay.get(key) || []).sort(byBirthdayFirst) : [];
-    return h("button", {
-      class: `k-mcell ${inMonth ? "" : "out"} ${key === today ? "today" : ""} ${key < today ? "past" : ""} ${i % 7 >= 5 ? "weekend" : ""}`,
-      "aria-label": `${dayOf(d)}: ${items.length ? items.map((e) => e.title).join(", ") : "frei"}`,
-      onclick: () => onDay(d),
-    },
-      h("span", { class: "k-mnum" }, d.getDate(),
-        inMonth && ho ? parents.filter((p) => ho.has(`${key}|${p.id}`)).map((p) =>
-          h("span", { class: "k-mho", title: `${p.name} Homeoffice` }, "🏠", face(p, 14))) : null),
-      items.length ? (() => {
-        const e = items[0];
-        const who = people(e);
-        if (e.birthday) return h("span", { class: "k-mchip bday" }, birthdayLabel(e));
-        return h("span", { class: "k-mchip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}` },
-          e.all_day ? null : h("span", { class: "k-mtime" }, timeOf(e.start)), ` ${e.title}`);
-      })() : null,
-      items.length > 1 ? h("span", { class: "k-mmore", "aria-hidden": "true" }, `+${items.length - 1}`) : null);
-  });
-  return h("div", { class: "k-month", style: `--weeks:${weeks}` },
-    WEEKDAYS.map((w, i) => h("div", { class: `k-mhead ${i >= 5 ? "weekend" : ""}` }, w)),
-    cells);
 }
 
 function people(e) {
@@ -447,17 +259,17 @@ function showEvent(e) {
 }
 
 /** Neuer Termin an der Küchenwand (geht in den Google-Kalender „Familie“, wenn eingerichtet). */
-function newEvent(day, at = "") {
+function newEvent(day, at = "", kind = undefined) {
   touch();
   closeEvent();
   const body = h("div", { class: "k-card" });
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } }, body);
   document.querySelector(".kitchen")?.append(card);
-  editEvent(null, body, day, at);
+  editEvent(null, body, day, at, kind);
 }
 
 /** Anlegen/Bearbeiten an der Küchenwand: erst Eltern-PIN, nach dem Speichern sofort wieder sperren. */
-function editEvent(e, cardBody, day = null, at = "") {
+function editEvent(e, cardBody, day = null, at = "", kind = undefined) {
   touch();
   const done = async () => {
     closeEvent();
@@ -469,7 +281,7 @@ function editEvent(e, cardBody, day = null, at = "") {
   const show = () => cardBody.replaceChildren(
     e ? h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, eventPic(e)), h("h2", {}, `${e.title} bearbeiten`))
       : h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, dateIcon(day ? `${day}T12:00` : undefined)), h("h2", {}, "Neuer Termin")),
-    eventEditor({ e, day, at, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
+    eventEditor({ e, day, at, kind, profiles: state.allProfiles, kitchen: true, onDone: done, onCancel: done }));
   if (state.ctx.me.parent_unlocked) return show();
   const gate = h("div");
   cardBody.replaceChildren(h("h2", {}, e ? "🔒 Termin bearbeiten" : "🔒 Neuer Termin"), gate);
@@ -650,47 +462,30 @@ async function refreshBadges() {
   document.querySelector(".k-head .menu")?.setBadge("k-shop", shopping?.open_count ?? 0);
 }
 
-/** Alle drei Ansichten auf einen Tag ausrichten (Tag, seine Woche, sein Monat). */
-function setFocus(d) {
-  state.day = startOfDay(d);
-  state.week = mondayOf(d);
-  state.month = monthOf(d);
-}
-
-/** Der Tag, auf den die aktuelle Ansicht zeigt: heute, wenn er darin liegt, sonst ihr erster Tag. */
-function focusDay() {
-  const today = startOfDay(new Date());
-  if (state.range === "day") return state.day;
-  if (state.range === "month") return iso(monthOf(today)) === iso(state.month) ? today : state.month;
-  return iso(mondayOf(today)) === iso(state.week) ? today : state.week;
-}
-
-function switchRange(r) {
+function switchCal(view) {
   touch();
   closeEvent();
-  setFocus(focusDay());
-  state.range = r;
+  state.cal = view;
+  state.backTo = null;
   redraw();
 }
 
 function goTo(d) {
   touch();
-  setFocus(d);
+  state.day = startOfDay(d);
   redraw();
 }
 
 function move(n) {
   touch();
-  const range = state.view === "meals" ? "week" : state.range;
-  if (range === "day") setFocus(addDays(state.day, n));
-  else if (range === "month") setFocus(new Date(state.month.getFullYear(), state.month.getMonth() + n, 1));
-  else setFocus(addDays(state.week, 7 * n));
+  const cal = shownView();
+  state.day = stepped(cal, state.day, n, count);
   // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
   Promise.resolve(redraw()).then(() => {
-    const next = range === "day" ? addDays(state.day, n)
-      : range === "month" ? new Date(state.month.getFullYear(), state.month.getMonth() + n, 1) : addDays(state.week, 7 * n);
-    const span = `from=${iso(next)}&days=${range === "day" ? 1 : range === "month" ? daysInMonth(next) : 7}`;
-    preload(`/calendar?${span}`, `/meals?${span}`, `/homeoffice?${span}`);
+    if (!state || cal === "birthdays") return;
+    const [from, days] = spanOf(cal, stepped(cal, state.day, n, count), count);
+    preload(...pieces(from, days).flatMap(([f, c]) => [`/calendar?from=${f}&days=${c}`, `/homeoffice?from=${f}&days=${c}`]));
+    if (cal === "day" || cal === "weekhours" || cal === "week") preload(`/meals?from=${iso(from)}&days=${days}`);
   });
 }
 
@@ -715,19 +510,21 @@ function startTimers() {
     state.paintNow?.();
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
-    // Ohne Berührung zurück zur Grundansicht: aktuelle Woche, nichts geöffnet
+    // Ohne Berührung zurück zur Standardansicht: heute, nichts geöffnet
     const modal = document.querySelector(".k-modal");
-    if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || state.range !== "week" || iso(state.week) !== iso(mondayOf(new Date())))) {
+    if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || state.cal !== standardView() || iso(state.day) !== iso(new Date()))) {
       closeEvent();
-      setFocus(new Date());
-      state.range = "week";
+      state.day = startOfDay(new Date());
+      state.cal = standardView();
+      state.backTo = null;
+      resetScroll();
       state.view = "calendar";
       if (state.panel) closePanel(); else redraw();
       return;
     }
     if (!state.panel && !modal && Date.now() - state.lastRefresh > REFRESH_MS) {
       state.lastRefresh = Date.now();
-      if (iso(state.week) !== iso(mondayOf(new Date())) && idle > IDLE_CLOSE_MS) state.week = mondayOf(new Date());
+      if (idle > IDLE_CLOSE_MS) resetScroll();   // Zeitleiste folgt der Uhrzeit
       redraw();
     }
   }, 1000));

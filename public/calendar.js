@@ -1,10 +1,10 @@
-// Kalender der Eltern am Smartphone: neun Ansichten zum Umschalten, im Hoch- und Querformat.
+// Kalender: neun Ansichten zum Umschalten, am Smartphone der Eltern (hoch und quer) und am Küchen-Display (kitchen.js).
 // Eine davon lässt sich mit dem Stern als Grundansicht festlegen (je Gerät), sie erscheint beim Öffnen.
 
-import { h, svg, api, load, preload, swap, timeOf, dayOf, isoDate, picture, dateIcon, eventPic, face, WEEKDAY_NAMES } from "./ui.js";
+import { h, svg, load, preload, swap, timeOf, dayOf, dateDe, isoDate, picture, dateIcon, eventPic, face, WEEKDAY_NAMES } from "./ui.js";
 import { eventEditor, birthdayLabel } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
-import { splitDay, isoWeek, monthSpan, byBirthdayFirst, weekTimeline } from "./kitchen.js";
+import { mealLine } from "./meals.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -25,8 +25,8 @@ export const CALENDAR_VIEWS = [
   ["compact", "Monat, kompakt"],
   ["birthdays", "Geburtstagskalender"],
 ];
-const SHORT = { list: "Liste", day: "Tag", days: "Tage", weekhours: "Woche (Std.)", week: "Woche", month: "Monat", monthday: "Monat + Tag", compact: "Kompakt", birthdays: "Geburtstage" };
-const isView = (v) => CALENDAR_VIEWS.some(([k]) => k === v);
+export const SHORT = { list: "Liste", day: "Tag", days: "Tage", weekhours: "Woche (Std.)", week: "Woche", month: "Monat", monthday: "Monat + Tag", compact: "Kompakt", birthdays: "Geburtstage" };
+export const isView = (v) => CALENDAR_VIEWS.some(([k]) => k === v);
 const isMonth = (v) => v === "month" || v === "monthday" || v === "compact";
 
 const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -63,10 +63,12 @@ export function onCalendarChange(fn) {
     fn();
   });
 }
+/** Zeitleiste beim nächsten Zeichnen wieder auf die aktuelle Uhrzeit stellen. */
+export function resetScroll() { scrollHour = null; }
 const editing = () => !!document.querySelector(".wk-modal, .event-edit:not([hidden]), dialog[open]");
 
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+export const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+export const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const mondayOf = (d) => plusDays(d, -((d.getDay() + 6) % 7));
 const two = (n) => String(n).padStart(2, "0");
 const short = (d) => `${two(d.getDate())}.${two(d.getMonth() + 1)}.`;
@@ -76,13 +78,13 @@ const isToday = (d) => isoDate(d) === isoDate(new Date());
 // ---------- Daten ----------
 
 /** Der Server liefert höchstens 31 Tage am Stück; sechs Wochen im Monatsblatt kommen in zwei Teilen. */
-function pieces(from, days) {
+export function pieces(from, days) {
   const out = [];
   for (let i = 0; i < days; i += API_DAYS) out.push([isoDate(plusDays(from, i)), Math.min(API_DAYS, days - i)]);
   return out;
 }
 
-async function loadRange(from, days) {
+export async function loadRange(from, days) {
   const parts = pieces(from, days);
   const [profiles, ...rest] = await Promise.all([
     load("/profiles"),
@@ -99,6 +101,11 @@ function people(profiles) {
   return { profiles, parents: profiles.filter((p) => p.role === "parent"), byId: Object.fromEntries(profiles.map((p) => [p.id, p])) };
 }
 
+export async function loadBirthdays() {
+  const [profiles, birthdays] = await Promise.all([load("/profiles"), load("/birthdays")]);
+  return { ...people(profiles), birthdays };
+}
+
 /** Termine eines Tages, mehrtägige an jedem ihrer Tage. */
 function eventsOn(events, day) {
   const from = startOfDay(day), to = plusDays(day, 1);
@@ -109,40 +116,40 @@ function eventsOn(events, day) {
 }
 
 /** Zeitraum, den die Ansicht zeigt. */
-function spanOf(view, day) {
+export function spanOf(view, day, count) {
   if (view === "day") return [day, 1];
-  if (view === "days") { const n = dayCount(); return [n === 7 ? mondayOf(day) : day, n]; }
+  if (view === "days") return [count === 7 ? mondayOf(day) : day, count];
   if (view === "week" || view === "weekhours") return [mondayOf(day), 7];
   if (isMonth(view)) { const s = monthSpan(day); return [s.start, s.days]; }
   return [day, 7];
 }
 
 /** Einen Schritt weiter oder zurück. Im Monat: der aktuelle Monat beginnt bei heute, andere beim Ersten. */
-function stepped(view, day, n) {
+export function stepped(view, day, n, count) {
   if (isMonth(view)) {
     const m = new Date(day.getFullYear(), day.getMonth() + n, 1), t = startOfDay(new Date());
     return m.getFullYear() === t.getFullYear() && m.getMonth() === t.getMonth() ? t : m;
   }
   if (view === "birthdays") return new Date(day.getFullYear() + n, day.getMonth(), 1);
-  return plusDays(day, n * spanOf(view, day)[1]);
+  return plusDays(day, n * spanOf(view, day, count)[1]);
 }
 
-function labelOf(view, day) {
+export function labelOf(view, day, count) {
   if (view === "birthdays") return [String(day.getFullYear()), ""];
   if (isMonth(view)) return [MONTHS[day.getMonth()], String(day.getFullYear())];
   if (view === "day") return [`${weekday(day)} ${short(day)}`, `KW ${isoWeek(day)} · ${day.getFullYear()}`];
-  const [from, n] = spanOf(view, day);
+  const [from, n] = spanOf(view, day, count);
   const range = `${short(from)} – ${short(plusDays(from, n - 1))}`;
   return view === "week" || view === "weekhours" || (view === "days" && n === 7) ? [`KW ${isoWeek(from)}`, `${range}${plusDays(from, n - 1).getFullYear()}`] : [range, `KW ${isoWeek(from)}`];
 }
 
 /** Ist heute schon zu sehen? Dann braucht es keinen Knopf „Heute“. */
-function showsToday(view, day) {
+export function showsToday(view, day, count) {
   const now = new Date();
   if (view === "birthdays") return day.getFullYear() === now.getFullYear();
   if (view === "monthday" || view === "compact" || view === "list") return isToday(day);
   if (view === "month") return day.getMonth() === now.getMonth() && day.getFullYear() === now.getFullYear();
-  const [from, n] = spanOf(view, day);
+  const [from, n] = spanOf(view, day, count);
   return startOfDay(now) >= from && startOfDay(now) < plusDays(from, n);
 }
 
@@ -166,20 +173,21 @@ export async function calendarView(root) {
   const view = currentView();
   const day = anchor ?? startOfDay(new Date());
   const turn = ++turns;
-  const [from, days] = spanOf(view, day);
+  const count = dayCount();
+  const [from, days] = spanOf(view, day, count);
   const data = view === "birthdays"
-    ? { ...people(await load("/profiles")), birthdays: await load("/birthdays") }
+    ? await loadBirthdays()
     : await loadRange(from, days);
   if (turn !== turns) return;   // inzwischen weitergeblättert
 
   const redraw = () => swap(root, () => calendarView(root));
   const show = (v, d = anchor) => { chosen = v; anchor = d; redraw(); };
   const move = (n) => {
-    anchor = stepped(view, day, n);
+    anchor = stepped(view, day, n, count);
     // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
     redraw().then(() => {
       if (view === "birthdays") return;
-      const paths = pieces(...spanOf(view, stepped(view, anchor ?? day, n))).map(([f, c]) => `from=${f}&days=${c}`);
+      const paths = pieces(...spanOf(view, stepped(view, anchor ?? day, n, count), count)).map(([f, c]) => `from=${f}&days=${c}`);
       preload(...paths.flatMap((q) => [`/calendar?${q}`, `/homeoffice?${q}`]));
     });
   };
@@ -193,32 +201,35 @@ export async function calendarView(root) {
     select: (d) => show(view, d),
     openDay: (d) => { backTo = view; show("day", d); } };
 
-  const [big, small] = labelOf(view, day);
+  const [big, small] = labelOf(view, day, count);
   // Neuer Termin: der gewählte Tag, sonst heute, wenn sichtbar, sonst der erste gezeigte Tag
   const newDay = view === "day" || view === "monthday" || view === "compact" ? day
-    : showsToday(view, day) ? new Date() : view === "month" ? day : from;
+    : showsToday(view, day, count) ? new Date() : view === "month" ? day : from;
   const back = view === "day" ? backTo : null;
   const bar = h("div", { class: "cal-bar" },
-    viewPicker(view, (v) => { backTo = null; show(v); }),
+    viewPicker({ view, onPick: (v) => { backTo = null; show(v); }, favourite: calendarDefault, setFavourite: setCalendarDefault }),
     h("div", { class: "cal-nav" },
       h("button", { class: "k-btn wk-nav", "aria-label": "Zurück", onclick: () => move(-1) }, "‹"),
       h("div", { class: "cal-label", "aria-live": "polite" }, h("strong", {}, big), small ? h("span", {}, small) : null),
       h("button", { class: "k-btn wk-nav", "aria-label": "Weiter", onclick: () => move(1) }, "›")),
     h("div", { class: "cal-extra" },
       back ? h("button", { class: "btn secondary", onclick: () => { backTo = null; show(back); } }, `‹ ${SHORT[back]}`) : null,
-      view === "days" ? countPicker(redraw) : null,
-      showsToday(view, day) ? null : h("button", { class: "btn secondary", onclick: () => { anchor = null; redraw(); } }, "Heute")),
+      view === "days" ? countPicker(count, (n) => { write(countKey(), n); redraw(); }) : null,
+      showsToday(view, day, count) ? null : h("button", { class: "btn secondary", onclick: () => { anchor = null; redraw(); } }, "Heute")),
     h("button", { class: "btn cal-new", "aria-label": "Termin oder Geburtstag anlegen", onclick: () => edit({ day: isoDate(newDay) }) },
       "＋", h("span", { class: "cal-new-text" }, " Termin")));
 
-  const pane = h("div", { class: `cal-pane cal-${view}` }, PAINT[view](ctx));
+  const pane = h("div", { class: `cal-pane cal-${view}` }, calendarPane(ctx));
   if (view !== "list" && view !== "birthdays") swipe(pane, move);
   root.replaceChildren(bar, pane);
   // Ansichten mit Stunden und Monatsblätter füllen den Rest des Bildschirms
   pane.style.setProperty("--cal-top", `${Math.round(pane.getBoundingClientRect().top + scrollY)}px`);
-  const month = view === "birthdays" && showsToday(view, day) ? pane.children[new Date().getMonth()] : null;   // laufender Monat
+  const month = view === "birthdays" && showsToday(view, day, count) ? pane.children[new Date().getMonth()] : null;   // laufender Monat
   if (landscape.matches || month) requestAnimationFrame(() => (month ?? bar).scrollIntoView({ block: "start" }));
 }
+
+/** Inhalt einer Ansicht. ctx: view, day, from, days, events, ho, profiles, parents, byId, birthdays, edit({ e } | { day, at, kind }), select(d), openDay(d). */
+export const calendarPane = (ctx) => PAINT[ctx.view](ctx);
 
 const PAINT = {
   list: listPane, day: dayPane, days: hoursPane, weekhours: weekHoursPane, week: weekPane, month: monthPane,
@@ -226,7 +237,7 @@ const PAINT = {
 };
 
 /** Nach links wischen = weiter, nach rechts = zurück; senkrecht scrollt wie gewohnt. */
-function swipe(el, move) {
+export function swipe(el, move) {
   let from = null, swiped = false;
   el.addEventListener("pointerdown", (ev) => { from = ev.isPrimary && ev.pointerType !== "mouse" ? [ev.clientX, ev.clientY] : null; swiped = false; });
   el.addEventListener("pointercancel", () => { from = null; });
@@ -255,8 +266,8 @@ const ICONS = {
 };
 const viewIcon = (view) => svg("svg", { class: "cal-icon", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICONS[view] }));
 
-/** Knopf mit der aktuellen Ansicht; öffnet die Auswahl mit Stern für die Grundansicht. */
-function viewPicker(view, onPick) {
+/** Knopf mit der aktuellen Ansicht; öffnet die Auswahl mit Stern. favourite() → Grundansicht oder null, setFavourite(view | null). */
+export function viewPicker({ view, onPick, favourite, setFavourite }) {
   const panel = h("div", { class: "cal-menu", hidden: true, role: "group", "aria-label": "Kalenderansicht wählen" });
   const button = h("button", { class: "cal-view-btn", "aria-expanded": "false", "aria-label": `Ansicht: ${SHORT[view]}. Ändern`,
     onclick: (ev) => { ev.stopPropagation(); toggle(panel.hidden); } },
@@ -275,20 +286,19 @@ function viewPicker(view, onPick) {
     ...CALENDAR_VIEWS.map(([key, name]) => h("div", { class: `cal-menu-row ${key === view ? "current" : ""}` },
       h("button", { class: "cal-menu-item", "aria-current": key === view ? "true" : null, onclick: () => { toggle(false); onPick(key); } },
         viewIcon(key), h("span", {}, name)),
-      h("button", { class: `cal-star ${key === favourite ? "on" : ""}`, "aria-pressed": String(key === favourite),
+      h("button", { class: `cal-star ${key === favourite() ? "on" : ""}`, "aria-pressed": String(key === favourite()),
         "aria-label": `${name} als Grundansicht`,
-        onclick: (ev) => { ev.stopPropagation(); setCalendarDefault(key === favourite ? null : key); paint(); } },
-        key === favourite ? "★" : "☆"))),
-    h("p", { class: "cal-menu-hint" }, favourite
-      ? `★ Grundansicht: ${CALENDAR_VIEWS.find(([k]) => k === favourite)[1]}`
+        onclick: (ev) => { ev.stopPropagation(); setFavourite(key === favourite() ? null : key); paint(); } },
+        key === favourite() ? "★" : "☆"))),
+    h("p", { class: "cal-menu-hint" }, favourite()
+      ? `★ Grundansicht: ${CALENDAR_VIEWS.find(([k]) => k === favourite())[1]}`
       : "Stern antippen: Diese Ansicht erscheint beim Öffnen."));
   return h("div", { class: "cal-view" }, button, panel);
 }
 
-/** „3 Tage ▾“: wie viele Tage nebeneinander stehen (hoch und quer getrennt gemerkt). */
-function countPicker(redraw) {
-  const n = dayCount();
-  return h("select", { class: "cal-count", "aria-label": "Anzahl Tage", onchange: (ev) => { write(countKey(), ev.target.value); redraw(); } },
+/** „3 Tage ▾“: wie viele Tage nebeneinander stehen . */
+export function countPicker(n, onPick) {
+  return h("select", { class: "cal-count", "aria-label": "Anzahl Tage", onchange: (ev) => onPick(Number(ev.target.value)) },
     [2, 3, 4, 5, 6, 7].map((c) => h("option", { value: c, selected: c === n }, `${c} Tage`)));
 }
 
@@ -304,26 +314,26 @@ export function calendarSettings() {
 
 // ---------- Tage untereinander ----------
 
-function listPane({ events, profiles, parents, ho, from, days, redraw }) {
+function listPane({ events, profiles, parents, ho, from, days, redraw, edit, inline = true }) {
   const names = Object.fromEntries(profiles.map((p) => [p.id, p.name]));
   // Alle Tage zeigen (auch freie), damit sich Homeoffice überall setzen lässt
   return Array.from({ length: days }, (_, i) => {
     const d = plusDays(from, i), key = isoDate(d), items = eventsOn(events, d);
     return h("section", {}, h("h2", { class: isToday(d) ? "cal-today-title" : "" }, dayOf(d)),
       isWorkday(key) ? h("div", { class: "ho-day" }, h("span", { class: "ho-label" }, "Homeoffice:"), parents.map((p) => homeofficeToggle(ho, key, p))) : null,
-      items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles, redraw))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
+      items.length ? h("div", { class: "list" }, items.map((e) => eventRow(e, names, profiles, redraw, inline ? null : () => edit({ e })))) : h("p", { class: "quiet free-day" }, "Keine Termine"));
   });
 }
 
-/** Ein Termin; Antippen öffnet das Bearbeiten direkt darunter. */
-function eventRow(e, names, profiles, onDone) {
+/** Ein Termin; Antippen öffnet das Bearbeiten direkt darunter oder ruft onTap auf. */
+function eventRow(e, names, profiles, onDone, onTap = null) {
   const who = e.profile_ids.length ? e.profile_ids.map((id) => names[id]).join(", ") : "Ganze Familie";
   const editBox = h("div", { class: "event-edit", hidden: true });
-  const toggle = () => {
+  const toggle = onTap ?? (() => {
     if (!editBox.hidden) { editBox.hidden = true; editBox.replaceChildren(); return; }
     editBox.replaceChildren(eventEditor({ e, profiles, onDone, onCancel: toggle }));
     editBox.hidden = false;
-  };
+  });
   if (e.birthday) {
     return h("div", { class: "row event-row bday" },
       h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
@@ -463,13 +473,13 @@ function eventLines(items, byId, edit, { details = false } = {}) {
 
 // ---------- Monat ----------
 
-function monthPane(ctx) { return monthSheet(ctx, { limit: landscape.matches ? 2 : 5, onDay: ctx.openDay }); }
+function monthPane(ctx) { return monthSheet(ctx, { limit: ctx.limit ?? (landscape.matches ? 2 : 5), onDay: ctx.openDay }); }
 
 function monthDayPane(ctx) {
   const { day, events, parents, byId, ho, view, edit, select } = ctx;
   const key = isoDate(day), items = eventsOn(events, day);
   return [
-    monthSheet(ctx, { limit: landscape.matches ? 2 : 3, dots: view === "compact", onDay: select, chosen: key }),
+    monthSheet(ctx, { limit: ctx.limit ?? (landscape.matches ? 2 : 3), dots: view === "compact", onDay: select, chosen: key }),
     h("section", { class: "cal-below" },
       h("div", { class: "cal-below-head" },
         h("button", { class: "cal-add", "aria-label": "Einen Tag zurück", onclick: () => select(plusDays(day, -1)) }, "‹"),
@@ -521,9 +531,156 @@ function birthdayPane({ birthdays, day, edit }) {
       h("div", { class: "cal-whead" }, h("strong", {}, name),
         h("button", { class: "cal-add", "aria-label": `Geburtstag im ${name} eintragen`, onclick: () => edit({ day: `${year}-${two(m + 1)}-01`, kind: "birthday" }) }, "+")),
       mine.length ? mine.map(({ b, date, age }) => h("button", { class: `cal-brow ${isoDate(date) === today ? "today" : ""}`,
-        onclick: () => edit({ e: { id: `bday-${b.id}`, title: b.name, start: `${isoDate(date)}T00:00:00`, birthday: b } }) },
+        onclick: () => edit({ e: { id: `bday-${b.id}`, title: `Geburtstag ${b.name}`, image: "🎂", start: `${isoDate(date)}T00:00:00`, all_day: true, profile_ids: [], birthday: { ...b, age } } }) },
         h("strong", { class: "cal-bnum" }, date.getDate()), h("span", { class: "quiet" }, weekday(date)),
         h("span", { class: "cal-bname" }, b.name), age ? h("span", { class: "tag" }, `wird ${age}`) : null))
         : h("p", { class: "quiet" }, "keine"));
   });
+}
+
+// ---------- Wochen-Zeitleiste und Tagesaufteilung (auch Küche) ----------
+
+export function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
+  return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+}
+
+// Wochenansicht als Zeitleiste: jede Tagesspalte zeigt 07:00–19:00 und lässt sich einzeln scrollen
+const WEEK_FROM = 7, WEEK_TO = 19;
+
+/** Termine eines Tages: ganztägige und zeitliche (mit Minuten ab Mitternacht und Spalten bei Überschneidung). */
+export function splitDay(events, day) {
+  const dayStart = startOfDay(day);
+  const dayEnd = plusDays(dayStart, 1);
+  const mine = events.filter((e) => new Date(e.start) < dayEnd && (new Date(e.start) >= dayStart || new Date(e.end || e.start) > dayStart));
+  const allDay = mine.filter((e) => e.all_day).sort((a, b) => !!b.birthday - !!a.birthday || a.title.localeCompare(b.title));
+  const timed = mine.filter((e) => !e.all_day).map((e) => {
+    const s = Math.max(0, (new Date(e.start) - dayStart) / 60000);
+    const end = Math.min(1440, (new Date(e.end || e.start) - dayStart) / 60000);
+    return { e, s, end: Math.max(end, s + 30) };   // kurze Termine mindestens eine halbe Stunde hoch
+  }).sort((a, b) => a.s - b.s || b.end - a.end);
+  layoutColumns(timed);
+  return { allDay, timed };
+}
+
+/** Geburtstage zuerst, dann ganztägige, dann nach Uhrzeit */
+export const byBirthdayFirst = (a, b) => (!!b.birthday - !!a.birthday) || (b.all_day - a.all_day) || a.start.localeCompare(b.start);
+
+/** Ganztägiger Termin als Leiste; Geburtstage besonders hervorgehoben */
+export function allDayChip(e, onEvent, who) {
+  if (e.birthday) return h("button", { class: "k-tl-chip bday", onclick: () => onEvent(e) }, birthdayLabel(e));
+  return h("button", { class: "k-tl-chip", style: `--c:${who.length === 1 ? who[0].color : "var(--accent)"}`, onclick: () => onEvent(e) },
+    eventPic(e), " ", e.title);
+}
+
+const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+let refitWeek = null;   // die zuletzt gezeichnete Wochen-Zeitleiste passt sich bei Größenänderung an
+
+/**
+ * Woche als Zeitleiste (Küche und Eltern-Smartphone quer): 07:00–19:00 passt genau,
+ * jeder Tag lässt sich einzeln scrollen.
+ * @param opts { week (Montag), events, meals (null = ohne Essenszeile), parents, ho, profiles (id → Profil),
+ *               onEvent(e), onNew(day, at), onMeals(), onPaintNow(fn) }
+ */
+export function weekTimeline({ week, events, meals = null, parents = [], ho = null, profiles = {}, onEvent, onNew, onMeals = null, onPaintNow = null }) {
+  const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
+  const showEvent = onEvent, newEvent = onNew;
+  const today = isoDate(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => plusDays(week, i));
+  const scrollers = [];
+  let now = null;
+  const columns = days.map((d, i) => {
+    const key = isoDate(d);
+    const past = key < today;
+    const { allDay, timed } = splitDay(events, d);
+    const hours = Array.from({ length: 24 }, (_, hr) => h("div", { class: "k-wt-hour", style: `top: calc(var(--hour) * ${hr})` },
+      hr ? h("span", { class: "k-wt-label" }, String(hr).padStart(2, "0")) : null,
+      h("button", { class: "k-wt-slot", tabindex: "-1", "aria-label": `Termin am ${dateDe(d)} um ${hr} Uhr anlegen`, disabled: past,
+        onclick: () => newEvent(key, `${String(hr).padStart(2, "0")}:00`) })));
+    const blocks = timed.map(({ e, s, end, col, cols }) => {
+      const who = people(e);
+      const color = who.length === 1 ? who[0].color : "var(--accent)";
+      const len = end - s;
+      return h("button", {
+        class: `k-wt-event ${len < 50 ? "short" : ""}`,
+        style: `--c:${color}; top: calc(var(--hour) * ${s / 60}); height: calc(var(--hour) * ${len / 60} - 2px); left: calc(${col} * 100% / ${cols}); width: calc(100% / ${cols} - 2px)`,
+        onclick: () => showEvent(e),
+      },
+        h("span", { class: "k-wt-title" }, e.image ? h("span", { class: "k-pic", "aria-hidden": "true" }, eventPic(e)) : null, e.title),
+        h("span", { class: "k-wt-time" }, timeOf(e.start)),
+        len >= 90 ? h("span", { class: "k-who" }, who.length ? who.map((p) => face(p, 22)) : h("span", { class: "k-all" }, "Alle")) : null);
+    });
+    const early = timed.filter((t) => t.end <= WEEK_FROM * 60);
+    const late = timed.filter((t) => t.s >= WEEK_TO * 60);
+    const body = h("div", { class: "k-wt-body" }, hours, h("div", { class: "k-wt-events" }, blocks));
+    if (key === today) { now = h("div", { class: "k-tl-now k-wt-now", "aria-hidden": "true" }); body.append(now); }
+    const scroller = h("div", { class: "k-wt-scroll" }, body);
+    const hourPx = () => parseFloat(scroller.style.getPropertyValue("--hour")) || 40;
+    const jump = (hour) => scroller.scrollTo({ top: hour * hourPx(), behavior: "smooth" });
+    const span = WEEK_TO - WEEK_FROM;
+    const up = early.length ? h("button", { class: "k-wt-more up", onclick: () => jump(Math.max(0, early[0].s / 60 - 0.25)) }, `▲ ${early.length} früher`) : null;
+    const down = late.length ? h("button", { class: "k-wt-more down", onclick: () => jump(Math.min(24 - span, Math.max(...late.map((t) => t.end)) / 60 - span + 0.25)) }, `▼ ${late.length} später`) : null;
+    // Hinweise nur, solange die Termine außerhalb des sichtbaren Bereichs liegen
+    const marks = () => {
+      const top = scroller.scrollTop / hourPx(), bottom = top + scroller.clientHeight / hourPx();
+      if (up) up.hidden = early.every((t) => t.s / 60 >= top - 0.01);
+      if (down) down.hidden = late.every((t) => t.end / 60 <= bottom + 0.01);
+    };
+    scroller.addEventListener("scroll", marks, { passive: true });
+    scrollers.push([scroller, marks]);
+    return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
+      h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
+        past ? null : h("button", { class: "k-day-add", "aria-label": `Termin am ${dateDe(d)} anlegen`, onclick: () => newEvent(key) }, "+")),
+      h("div", { class: "k-wt-allday" },
+        ho && isWorkday(key) ? h("div", { class: "ho-row" }, parents.map((p) => homeofficeToggle(ho, key, p, { compact: true }))) : null,
+        allDay.map((e) => allDayChip(e, showEvent, people(e)))),
+      h("div", { class: "k-wt-wrap" }, scroller, up, down),
+      meals ? mealLine(meals.filter((m) => m.day === key), onMeals) : null);
+  });
+  const paintNow = () => { if (now) now.style.top = `calc(var(--hour) * ${nowMinutes() / 60})`; };
+  paintNow();
+  onPaintNow?.(paintNow);
+  // Stundenhöhe so, dass 07:00–19:00 genau in die Spalte passt; dann auf 07:00 scrollen
+  const fit = () => {
+    for (const [sc, marks] of scrollers) {
+      if (!sc.isConnected) continue;
+      const hour = Math.max(24, sc.clientHeight / (WEEK_TO - WEEK_FROM));
+      sc.style.setProperty("--hour", `${hour}px`);
+      sc.scrollTop = WEEK_FROM * hour;
+      marks();
+    }
+  };
+  requestAnimationFrame(fit);
+  if (!refitWeek) window.addEventListener("resize", () => refitWeek?.());
+  refitWeek = fit;
+  return h("div", { class: "k-grid k-wgrid" }, columns);
+}
+
+/** Überlappende Termine nebeneinander: jede Gruppe von Überschneidungen teilt sich die Breite. */
+function layoutColumns(items) {
+  let group = [], groupEnd = -1;
+  const flush = () => {
+    const cols = Math.max(1, ...group.map((x) => x.col + 1));
+    for (const x of group) x.cols = cols;
+    group = [];
+  };
+  for (const it of items) {
+    if (it.s >= groupEnd && group.length) flush();
+    const used = new Set(group.filter((x) => x.end > it.s).map((x) => x.col));
+    let c = 0;
+    while (used.has(c)) c++;
+    it.col = c;
+    group.push(it);
+    groupEnd = Math.max(groupEnd, it.end);
+  }
+  if (group.length) flush();
+}
+
+/** Erster und letzter Tag, die die Monatsansicht zeigt (ganze Wochen ab Montag). */
+export function monthSpan(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const weeks = Math.ceil((((first.getDay() + 6) % 7) + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+  return { start: mondayOf(first), days: weeks * 7 };
 }
