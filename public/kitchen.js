@@ -195,12 +195,12 @@ function weekGrid(events, meals = []) {
 let refitWeek = null;   // die zuletzt gezeichnete Wochen-Zeitleiste passt sich bei Größenänderung an
 
 /**
- * Woche als Zeitleiste: 07:00–19:00 passt genau,
+ * Woche als Zeitleiste (Küche und Eltern-Smartphone quer): 07:00–19:00 passt genau,
  * jeder Tag lässt sich einzeln scrollen.
  * @param opts { week (Montag), events, meals (null = ohne Essenszeile), parents, ho, profiles (id → Profil),
  *               onEvent(e), onNew(day, at), onMeals(), onPaintNow(fn) }
  */
-function weekTimeline({ week, events, meals = null, parents = [], ho = null, profiles = {}, onEvent, onNew, onMeals = null, onPaintNow = null }) {
+export function weekTimeline({ week, events, meals = null, parents = [], ho = null, profiles = {}, onEvent, onNew, onMeals = null, onPaintNow = null }) {
   const people = (e) => e.profile_ids.map((id) => profiles[id]).filter(Boolean);
   const showEvent = onEvent, newEvent = onNew;
   const today = iso(new Date());

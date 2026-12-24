@@ -1491,7 +1491,7 @@ span.pdf-tile { cursor: default; }
 :root:not([data-theme="dark"]) :is(.cal-today-title, .cal-menu-row.current .cal-menu-item) { color: var(--accent); }
 
 /* Stunden: linke Spalte Uhrzeiten, daneben 1 bis 7 Tage */
-.cal-day, .cal-days { height: var(--cal-height); display: flex; flex-direction: column; gap: 6px; }
+.cal-day, .cal-days, .cal-weekhours { height: var(--cal-height); display: flex; flex-direction: column; gap: 6px; }
 .cal-hgrid { --cols: 44px repeat(var(--n), minmax(0, 1fr)); flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
   background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
 .cal-hrow { display: grid; grid-template-columns: var(--cols); flex: none; }
@@ -1613,6 +1613,12 @@ span.pdf-tile { cursor: default; }
   .cal-hhead { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 0; }
   .cal-allday { flex-wrap: wrap; }
   .cal-strip button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 3px 0; }
+  .cal-weekhours { display: grid; }
+  .cal-weekhours .k-grid { padding: 1px; gap: 4px; min-height: 0; }
+  .cal-weekhours .k-day { box-shadow: none; }
+  .cal-weekhours .ho-row { flex-wrap: nowrap; gap: 1px; }
+  .cal-weekhours .ho-toggle.compact { padding: 1px 3px 1px 1px; gap: 0; font-size: .68rem; }
+  .cal-weekhours .k-day.today { box-shadow: 0 0 0 1px var(--accent); }
   .cal-week { display: flex; gap: 4px; }
   .cal-wcol { flex-direction: row; flex: 4 1 0; gap: 4px; }
   .cal-wcol:first-child { flex-grow: 3; }

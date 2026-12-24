@@ -1,10 +1,10 @@
-// Kalender der Eltern am Smartphone: acht Ansichten zum Umschalten, im Hoch- und Querformat.
+// Kalender der Eltern am Smartphone: neun Ansichten zum Umschalten, im Hoch- und Querformat.
 // Eine davon lässt sich mit dem Stern als Grundansicht festlegen (je Gerät), sie erscheint beim Öffnen.
 
 import { h, svg, api, load, preload, swap, timeOf, dayOf, isoDate, picture, dateIcon, eventPic, face, WEEKDAY_NAMES } from "./ui.js";
 import { eventEditor, birthdayLabel } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
-import { splitDay, isoWeek, monthSpan, byBirthdayFirst } from "./kitchen.js";
+import { splitDay, isoWeek, monthSpan, byBirthdayFirst, weekTimeline } from "./kitchen.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -18,13 +18,14 @@ export const CALENDAR_VIEWS = [
   ["list", "Tage untereinander"],
   ["day", "Tag mit Stunden"],
   ["days", "Mehrere Tage mit Stunden"],
+  ["weekhours", "Woche mit Stunden"],
   ["week", "Woche"],
   ["month", "Monat"],
   ["monthday", "Monat, Tag darunter"],
   ["compact", "Monat, kompakt"],
   ["birthdays", "Geburtstagskalender"],
 ];
-const SHORT = { list: "Liste", day: "Tag", days: "Tage", week: "Woche", month: "Monat", monthday: "Monat + Tag", compact: "Kompakt", birthdays: "Geburtstage" };
+const SHORT = { list: "Liste", day: "Tag", days: "Tage", weekhours: "Woche (Std.)", week: "Woche", month: "Monat", monthday: "Monat + Tag", compact: "Kompakt", birthdays: "Geburtstage" };
 const isView = (v) => CALENDAR_VIEWS.some(([k]) => k === v);
 const isMonth = (v) => v === "month" || v === "monthday" || v === "compact";
 
@@ -41,9 +42,9 @@ let turns = 0;                             // eine langsame ältere Antwort übe
 
 const landscape = matchMedia("(orientation: landscape)");
 /** Ohne eigene Grundansicht: hochkant die Liste, quer die Woche mit Stunden. */
-const currentView = () => chosen ?? favourite ?? (landscape.matches ? "days" : "list");
+const currentView = () => chosen ?? favourite ?? (landscape.matches ? "weekhours" : "list");
 const countKey = () => `${COUNT_KEY}-${landscape.matches ? "quer" : "hoch"}`;
-const dayCount = () => { const n = Number(read(countKey())); return n >= 2 && n <= 7 ? n : landscape.matches ? 7 : 3; };
+const dayCount = () => { const n = Number(read(countKey())); return n >= 2 && n <= 7 ? n : landscape.matches ? 4 : 3; };
 
 export const calendarDefault = () => favourite;
 export function setCalendarDefault(view) {
@@ -111,7 +112,7 @@ function eventsOn(events, day) {
 function spanOf(view, day) {
   if (view === "day") return [day, 1];
   if (view === "days") { const n = dayCount(); return [n === 7 ? mondayOf(day) : day, n]; }
-  if (view === "week") return [mondayOf(day), 7];
+  if (view === "week" || view === "weekhours") return [mondayOf(day), 7];
   if (isMonth(view)) { const s = monthSpan(day); return [s.start, s.days]; }
   return [day, 7];
 }
@@ -132,7 +133,7 @@ function labelOf(view, day) {
   if (view === "day") return [`${weekday(day)} ${short(day)}`, `KW ${isoWeek(day)} · ${day.getFullYear()}`];
   const [from, n] = spanOf(view, day);
   const range = `${short(from)} – ${short(plusDays(from, n - 1))}`;
-  return view === "week" || (view === "days" && n === 7) ? [`KW ${isoWeek(from)}`, `${range}${plusDays(from, n - 1).getFullYear()}`] : [range, `KW ${isoWeek(from)}`];
+  return view === "week" || view === "weekhours" || (view === "days" && n === 7) ? [`KW ${isoWeek(from)}`, `${range}${plusDays(from, n - 1).getFullYear()}`] : [range, `KW ${isoWeek(from)}`];
 }
 
 /** Ist heute schon zu sehen? Dann braucht es keinen Knopf „Heute“. */
@@ -220,7 +221,7 @@ export async function calendarView(root) {
 }
 
 const PAINT = {
-  list: listPane, day: dayPane, days: hoursPane, week: weekPane, month: monthPane,
+  list: listPane, day: dayPane, days: hoursPane, weekhours: weekHoursPane, week: weekPane, month: monthPane,
   monthday: monthDayPane, compact: monthDayPane, birthdays: birthdayPane,
 };
 
@@ -245,6 +246,7 @@ const ICONS = {
   list: "M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11",
   day: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M7.5 12.5h4v4h-4z",
   days: "M4 5h16v15H4zM4 9h16M9.3 9v11M14.6 9v11",
+  weekhours: "M3 5h18v15H3zM3 9h18M7.5 9v11M12 9v11M16.5 9v11M3 14.5h18",
   week: "M4 5h16v15H4zM12 5v15M4 10h8M4 15h8M12 8.7h8M12 12.5h8M12 16.3h8",
   month: "M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M8 12.5h.01M12 12.5h.01M16 12.5h.01M8 16.5h.01M12 16.5h.01M16 16.5h.01",
   monthday: "M4 4h16v9H4zM4 8.5h16M9.3 4v9M14.6 4v9M4 17h16M4 20.5h11",
@@ -295,7 +297,7 @@ export function calendarSettings() {
   return h("div", { class: "settings-box" }, h("h2", {}, dateIcon(), " Kalender"),
     h("label", { class: "setting-row" }, h("span", {}, "Grundansicht"),
       h("select", { onchange: (ev) => { setCalendarDefault(ev.target.value); chosen = null; } },
-        h("option", { value: "" }, "Automatisch (hoch: Liste, quer: Woche)"),
+        h("option", { value: "" }, "Automatisch (hoch: Liste, quer: Woche mit Stunden)"),
         CALENDAR_VIEWS.map(([k, name]) => h("option", { value: k, selected: k === favourite }, name)))),
     h("p", { class: "quiet" }, "Erscheint beim Öffnen der App. Gilt nur für dieses Gerät."));
 }
@@ -417,6 +419,13 @@ function hoursPane({ events, parents, byId, ho, from, days, view, edit }) {
     single ? null : h("div", { class: "cal-hrow" }, h("span", { class: "cal-corner" }, MONTHS[from.getMonth()].slice(0, 3)), heads),
     h("div", { class: "cal-hrow cal-tops" }, h("span"), tops),
     scroller);
+}
+
+/** Woche mit Stunden: quer dieselbe Zeitleiste wie an der Küche (ab 07:00 Uhr, jeder Tag scrollt einzeln), hochkant sieben schmale Spalten. */
+function weekHoursPane(ctx) {
+  if (!landscape.matches) return hoursPane(ctx);
+  const { events, parents, ho, byId, from, edit } = ctx;
+  return weekTimeline({ week: from, events, parents, ho, profiles: byId, onEvent: (e) => edit({ e }), onNew: (day, at = "") => edit({ day, at }) });
 }
 
 /** Ganztägiger Termin oder Geburtstag als Leiste. */
