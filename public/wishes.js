@@ -163,11 +163,11 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
         h("div", { class: "meta" }, `${KIND[w.kind] ?? w.kind}${when} · von ${w.profile_name}`),
         w.status !== "open"
           ? h("div", { class: "meta" }, `${STATUS[w.status].icon} ${w.status === "accepted" ? "Ja" : "Nein"}, ${w.decided_by}`)
-          : null,
-        w.status === "open" && canDecide && date
-          ? h("div", { class: "add wish-date" }, date, time ?? slot, h("span", { class: "quiet" }, slot ? "kommt in den Essensplan" : "ohne Uhrzeit = ganztägig"))
-          : null,
-        msg),
+          : null),
+      w.status === "open" && canDecide && date
+        ? h("div", { class: "add wish-date" }, date, time ?? slot, h("span", { class: "quiet" }, slot ? "kommt in den Essensplan" : "ohne Uhrzeit = ganztägig"))
+        : null,
+      msg,
       w.status === "open" && canDecide
         ? h("div", { class: "wish-actions" },
             h("button", { class: "btn", onclick: () => decide("accepted") }, ({ shopping: "✓ Auf die Liste", meal: "✓ In den Essensplan" })[w.kind] ?? "✓ Ja, eintragen"),
