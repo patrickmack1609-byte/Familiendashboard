@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Nimmt die Demodaten für die Klick-Demo (website/demo/) vom lokalen Demo-Server auf.
 
-Voraussetzung: App (Branch 3nyifu) mit Demo-Datenbank (Kathrin, Herbert, Lena, Adrian) läuft lokal:
+Voraussetzung: App (Stand main) nach ergaenzen.py mit Demo-Datenbank (Kathrin, Herbert, Lena, Adrian) läuft lokal:
     php -S 127.0.0.1:8080 -t public backend/dev-router.php
 Aufruf: python3 aufnehmen.py http://127.0.0.1:8080 ../../../website/demo/app
 Schreibt demo-daten.js (window.DEMO_DATEN) und die Beleg-/Excel-Dateien nach dateien/.
@@ -64,6 +64,15 @@ for _ in range(14):
 d['expenses'] = sorted(expenses.values(), key=lambda e: (e['spent_on'], e['id']), reverse=True)
 d['receipts'] = call('/receipts')
 d['purchases'] = {k: call(f'/purchases/{k}') for k in ('stats', 'suggestions', 'kid-favorites')}
+
+# KiTa-Speiseplan (Tage aus der Demo-Datenbank, siehe ergaenzen.py)
+kita = {'children': [], 'days': {}}
+for f in windows():
+    k = call(f'/kita?from={f}&days=31&parser=1')
+    kita['children'] = k['children']
+    for x in k['days']:
+        kita['days'][(x['profile_id'], x['day'])] = x
+d['kita'] = {'children': kita['children'], 'days': sorted(kita['days'].values(), key=lambda x: (x['day'], x['profile_id']))}
 
 d['planning'] = {}
 for y in range(today.year - 1, today.year + 2):

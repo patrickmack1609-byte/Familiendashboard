@@ -347,3 +347,36 @@ select:focus-visible{outline:3px solid #9cc8ff;outline-offset:2px}
 @media(max-width:560px){.demo-rollen{gap:6px}.demo-rollen .btn{flex:1 1 0;min-width:0;min-height:52px;padding:8px 6px;font-size:13px;line-height:1.25;white-space:normal;text-align:center}}
 .demo-tipps[hidden]{display:none}
 .demo-grid.breit{grid-template-columns:1fr}.demo-grid.breit .demo-info{position:static;max-width:760px}
+
+/* Vergleich mit Store-Apps */
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.vgl-key{display:flex;flex-wrap:wrap;gap:8px 22px;margin:20px 0 14px;color:var(--quiet);font-size:15px}
+.vgl-key>span{display:inline-flex;align-items:center;gap:8px}
+.vgl-key .mk{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:13px;font-weight:700;line-height:1}
+.vgl .mk{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-size:18px;font-weight:700;line-height:1}
+.plus .mk{background:rgb(52 211 153 / .16);color:#34d399}
+.minus .mk{background:rgb(251 113 133 / .16);color:#fb7185}
+.neutral .mk{background:rgb(167 176 196 / .14);color:var(--quiet)}
+.vgl-wrap{max-width:980px}
+.vgl{width:100%;border-collapse:separate;border-spacing:0 10px;font-size:15px;line-height:1.4}
+.vgl thead th{padding:0 6px;vertical-align:bottom}
+.vgl-kopf{display:block;padding:12px 10px;border-radius:14px 14px 0 0;background:var(--card);border:1px solid var(--line);border-bottom:0;font-weight:600;text-align:center;font-size:15px;line-height:1.25;hyphens:manual}
+.vgl-kopf.fd{background:var(--grad);border-color:transparent;color:#fff}
+.vgl tbody th,.vgl tbody td{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 12px}
+.vgl tbody th{border-left:1px solid var(--line);border-radius:16px 0 0 16px;text-align:left;font-weight:600;width:40%;padding-left:20px;overflow-wrap:break-word;hyphens:auto}
+.vgl tbody td{text-align:center;width:30%;vertical-align:middle}
+.vgl tbody td:last-child{border-right:1px solid var(--line);border-radius:0 16px 16px 0}
+.vgl tbody td:nth-child(2){background:#111a33}
+.vgl td small{display:block;margin-top:6px;font-size:13px;line-height:1.35;color:var(--quiet);overflow-wrap:break-word;hyphens:auto}
+.vgl tr.preis td b{display:block;font-size:15px}
+.vgl-fazit{margin-top:26px;max-width:46em}
+@media(max-width:560px){
+  .vgl{font-size:14px;border-spacing:0 8px}
+  .vgl tbody th{padding:12px 8px 12px 12px;border-radius:12px 0 0 12px;width:38%;font-size:13px}
+  .vgl tbody td{padding:12px 4px;width:31%}
+  .vgl tbody td:last-child{border-radius:0 12px 12px 0}
+  .vgl thead th{padding:0 2px}
+  .vgl-kopf{font-size:13px;padding:10px 4px}
+  .vgl .mk{width:30px;height:30px;font-size:16px}
+  .vgl td small{font-size:12px}
+}

@@ -1,21 +1,23 @@
 // Budgetplanung (nur Eltern, nur in der Eltern-App): feste Posten mit Aufschlüsselung auf die Personen,
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
-// Ausgaben, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
+// Ausgaben, Schulden (Kredite, Kreditkarten, Dispo) mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, euro, dateDe, confirmButton, dateField, monthField, kitchenViews } from "./ui.js";
-import { columns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
+import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
+import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl: "gleich auf Auswahl", person: "je Person", ausgaben: "alle erfassten Ausgaben" };
-const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich" };
-const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Kredite" };
+const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich", jahr3: "alle 3 Jahre" };
+const LOAN_KINDS = { kredit: "Kredit", karte: "Kreditkarte", dispo: "Dispo" };
+const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12, jahr3: 36 };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden" };
 
 const SPREAD_KEY = "planung-umgelegt";
-const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readSpread(), trendYear: null };
-function readSpread() { try { return localStorage.getItem(SPREAD_KEY) === "1"; } catch { return false; } }
+const KIDS_KEY = "planung-kinder-auf-eltern";
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readFlag(SPREAD_KEY), kidsToParents: readFlag(KIDS_KEY), personPeriod: null, trendYear: null };
+function readFlag(key) { try { return localStorage.getItem(key) === "1"; } catch { return false; } }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const shortMonth = (ym) => `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
@@ -47,23 +49,53 @@ export async function planningView(root) {
   ui.year ??= today.getFullYear();
   ui.month ??= ymOf(today);
   if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
-  const data = await api(`/planning?year=${ui.year}${ui.spread ? "&spread=1" : ""}`);
-  const redraw = async () => { root.replaceChildren(); await planningView(root); };
-  const ctx = { data, redraw, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
+  const path = planningPath(ui.year);
+  const turn = ++turns;
+  const data = await load(path);
+  if (turn !== turns) return;   // inzwischen weitergeblättert: die neuere Ansicht gewinnt
+  drawPlanning(root, path, data);
+}
+
+const planningPath = (year) => `/planning?year=${year}${ui.spread ? "&spread=1" : ""}`;
+let turns = 0;   // zählt die Aufrufe, damit eine langsame ältere Antwort die neuere Ansicht nicht überschreibt
+
+function drawPlanning(root, path, data) {
+  // Nach dem Speichern: neu vom Server
+  const redraw = () => swap(root, () => planningView(root));
+  // Blättern und Reiter wechseln: Die Antwort enthält das ganze Jahr, also sofort zeichnen. Ist sie älter als eine
+  // Minute (load), im Hintergrund nachfragen und nur bei Änderungen neu zeichnen, aber niemandem ins Tippen.
+  const go = async () => {
+    if (ui.month.slice(0, 4) !== String(ui.year)) ui.month = `${ui.year}-${ui.month.slice(5, 7)}`;
+    if (planningPath(ui.year) !== path) return redraw();
+    drawPlanning(root, path, data);
+    const turn = ++turns;
+    try {
+      const fresh = await load(path);
+      if (fresh === data || turn !== turns || !root.isConnected) return;
+      const typing = root.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
+      if (!typing && JSON.stringify(fresh) !== JSON.stringify(data)) drawPlanning(root, path, fresh);
+    } catch (err) {
+      if (err.code) window.dispatchEvent(new Event("fd-locked"));   // sonst (kein Netz): der gezeigte Stand bleibt
+    }
+  };
+  const ctx = { data, redraw, go, names: Object.fromEntries(data.profiles.map((p) => [p.id, p.name])) };
   const nav = h("div", { class: "chips plan-tabs", role: "tablist" }, Object.entries(TABS).map(([k, label]) =>
     h("button", { type: "button", class: `chip ${ui.tab === k ? "on" : ""}`, role: "tab", "aria-selected": String(ui.tab === k),
-      onclick: () => { ui.tab = k; redraw(); } }, label)));
+      onclick: () => { ui.tab = k; go(); } }, label)));
   const yearNav = h("div", { class: "month-nav" },
-    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; redraw(); } }, "‹"),
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr zurück", onclick: () => { ui.year--; go(); } }, "‹"),
     h("strong", {}, String(ui.year)),
-    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; redraw(); } }, "›"),
-    spreadSwitch(redraw));
+    h("button", { type: "button", class: "btn secondary small", "aria-label": "Jahr vor", onclick: () => { ui.year++; go(); } }, "›"),
+    spreadSwitch(go));
   const body = h("div", { class: "plan" });
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
-  root.append(yearNav, nav, notice ?? "", body);
+  root.replaceChildren(yearNav, nav, notice ?? "", body);
   const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
   views[ui.tab](body, ctx);
+  // Dezember/Januar: das Nachbarjahr schon holen, damit auch der Jahreswechsel sofort da ist
+  if (ui.tab === "monat" && ui.month.endsWith("-12")) preload(planningPath(ui.year + 1));
+  if (ui.tab === "monat" && ui.month.endsWith("-01")) preload(planningPath(ui.year - 1));
   // Verdienstnachweise per Mail: einmal beim Öffnen abrufen und sicher Erkanntes eintragen (im Hintergrund)
   if (!ui.mailChecked) {
     ui.mailChecked = true;
@@ -95,8 +127,8 @@ function field(label, input, hint = null) {
 
 /** Datum TT.MM.JJJJ und Monat als Auswahl (statt type=date/month, die je nach Gerätesprache anders aussehen). .value wie bei einem Eingabefeld. */
 function dateIn(iso, label) {
-  const f = dateField(iso ?? "", label);
-  Object.defineProperty(f, "value", { get: () => { const v = f.iso(); return v === null ? "ungültig" : v; } });
+  const f = dateField(iso ?? "", label, { clearable: true });
+  Object.defineProperty(f, "value", { get: f.iso });
   return f;
 }
 function monthIn(ym, label) {
@@ -182,14 +214,14 @@ function fail(msg, text) { msg.textContent = text; msg.hidden = false; }
 
 // ---------- Monat ----------
 
-function monthView(root, { data, redraw, names }) {
+function monthView(root, { data, go, names }) {
   const m = data.months.find((x) => x.month === ui.month) ?? data.months[0];
   const shift = (n) => {
     const [y, mo] = ui.month.split("-").map(Number);
     const d = new Date(y, mo - 1 + n, 1);
     ui.month = ymOf(d);
     ui.year = d.getFullYear();
-    redraw();
+    go();
   };
   const persons = data.profiles;
   const income = m.income_cents || 1;
@@ -206,7 +238,7 @@ function monthView(root, { data, redraw, names }) {
       saldoTile("Saldo", m.saldo_cents),
       tile("Sparquote", pct(cat("Sparen") / income), `${fullEuro(cat("Sparen"))} Sparen`),
       tile("Kreditraten", pct(cat("Schuldentilgung") / income), "vom Netto"),
-      tile("Restschuld heute", fullEuro(debtToday), `${data.loans.length} Kredite`)),
+      tile("Restschuld heute", fullEuro(debtToday), `${data.loans.length} Schulden`)),
     personTable(m, persons),
     expenseBox(m.expenses ?? {}, data, 1, `Erfasste Ausgaben im ${monthLabel(m.month)}`),
     bars({ title: "Kostenarten im Monat", rows: Object.entries(m.categories).filter(([, v]) => v).map(([k, v]) => ({ label: k, value: v, extra: pct(v / (m.expense_cents || 1)) })) }),
@@ -289,7 +321,7 @@ function exportsBox() {
         h("div", { class: "export-line" },
           h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`)),
           h("span", { class: "actions left" },
-            h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
+            e.archived ? homeOnly() : h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
             h("button", { type: "button", class: "btn secondary small", onclick: async (ev) => {
               ev.target.disabled = true;
               try { await api(`/planning/exports/${e.id}`, { method: "POST", body: {} }); await draw(); } catch (err) { fail(msg, err.message); ev.target.disabled = false; }
@@ -422,12 +454,97 @@ function analysisView(root, { data }) {
     columns({ title: "Je Person im Jahr", labels: persons.map((p) => p.name),
       series: [{ name: "Einnahmen", values: persons.map((p) => personYear(p.id, "income_cents")), cls: "s1" },
         { name: "Ausgaben", values: persons.map((p) => personYear(p.id, "expense_cents")), cls: "s2" }] }),
+    personBox(data),
     ...fromExpenses.map((it) => columns({ title: `${it.name}: Plan und Ist`, note: "Ist aus den Ausgaben, Zukunft = Plan", labels, tipLabels,
       series: [{ name: "Plan", values: ms.map((m) => m.items[it.id]?.plan_cents ?? m.items[it.id]?.total_cents ?? 0), cls: "s1" },
         { name: "Ist", values: ms.map((m) => m.items[it.id]?.actual_cents ?? 0), cls: "s3" }] })),
     bars({ title: "Größte Posten", note: "Durchschnitt je Monat", rows: itemYear }),
     outlookCharts(data));
 }
+
+/**
+ * Farbe je Kategorie: fest nach Anlage-Reihenfolge, damit sie im Jahr und in jedem Monat gleich bleibt.
+ * Mehr als acht Kategorien: die sieben größten des Jahres einzeln, der Rest als „Übrige“.
+ */
+function categorySeries(data) {
+  const year = {};
+  for (const m of data.months) for (const [k, v] of Object.entries(m.expenses ?? {})) year[k] = (year[k] ?? 0) + v;
+  const byId = [...data.expense_categories].sort((a, b) => a.id - b.id);
+  const top = byId.length <= 8 ? byId : [...byId].sort((a, b) => (year[b.id] ?? 0) - (year[a.id] ?? 0)).slice(0, 7).sort((a, b) => a.id - b.id);
+  const out = top.map((c, i) => ({ name: c.name, ids: [c.id], cls: `s${i + 1}` }));
+  const rest = byId.filter((c) => !top.includes(c));
+  if (rest.length) out.push({ name: "Übrige", ids: rest.map((c) => c.id), cls: "s0" });
+  return out;
+}
+
+/**
+ * Je Person: erfasste Ausgaben als gestapelte Säule nach Kategorien („Für:“ bei der Ausgabe) und die gesamten Kosten
+ * (Fixkosten + erfasste Ausgaben) neben dem Einkommen. Zeitraum: Jahr (laufendes Jahr bis heute) oder ein Monat.
+ */
+function personBox(data) {
+  const box = h("div", { class: "person-box" });
+  const current = data.today.slice(0, 7);
+  const future = `${ui.year}-01` > current;
+  const months = future ? data.months : data.months.filter((m) => m.month <= current);
+  const yearLabel = future ? `${ui.year} (Plan)` : `${ui.year}-12` >= current ? `${ui.year} bis heute` : `Ganzes Jahr ${ui.year}`;
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const kids = data.profiles.filter((p) => p.role !== "parent");
+  const draw = () => {
+    const picked = months.find((m) => m.month === ui.personPeriod);
+    const ms = picked ? [picked] : months;
+    const label = picked ? monthLabel(picked.month) : yearLabel;
+    const sum = (fn) => ms.reduce((s, m) => s + (fn(m) ?? 0), 0);
+
+    // 1. Wer hat welche Ausgaben?
+    const spentBy = (key, ids) => ids.reduce((s, id) => s + sum((m) => m.expense_persons?.[key]?.[id]), 0);
+    const cats = categorySeries(data);
+    const keys = data.profiles.map((p) => [p.id, p.name]);
+    if (ms.some((m) => m.expense_persons?.family)) keys.push(["family", "Familie"]);
+    const series = cats.map((c) => ({ name: c.name, cls: c.cls, values: keys.map(([k]) => spentBy(k, c.ids)) })).filter((x) => x.values.some(Boolean));
+    const totals = keys.map((_, i) => series.reduce((s, x) => s + x.values[i], 0));
+
+    // 2. Kosten im Verhältnis zum Einkommen
+    let people = data.profiles.map((p) => ({ id: p.id, name: p.name, income: sum((m) => m.persons[p.id]?.income_cents),
+      fixed: sum((m) => m.cost_persons?.[p.id]?.fixed_cents), variable: sum((m) => m.cost_persons?.[p.id]?.variable_cents) }));
+    if (ui.kidsToParents && parents.length) {
+      const isKid = (x) => kids.some((k) => k.id === x.id);
+      const part = (k) => people.filter(isKid).reduce((s, x) => s + x[k], 0) / parents.length;
+      const add = { income: part("income"), fixed: part("fixed"), variable: part("variable") };
+      people = people.filter((x) => !isKid(x)).map((x) => ({ ...x, income: Math.round(x.income + add.income), fixed: Math.round(x.fixed + add.fixed), variable: Math.round(x.variable + add.variable) }));
+    }
+    const all = { name: "Zusammen", income: 0, fixed: 0, variable: 0 };
+    for (const x of people) for (const k of ["income", "fixed", "variable"]) all[k] += x[k];
+    const cost = (x) => x.fixed + x.variable;
+    const ratio = (x) => (x.income > 0 ? `${Math.round((cost(x) / x.income) * 100)} %` : "ohne Eink.");
+
+    box.replaceChildren(
+      h("h2", {}, "Ausgaben und Kosten je Person"),
+      h("label", { class: "field" }, h("span", {}, "Zeitraum"),
+        h("select", { "aria-label": "Zeitraum", onchange: (e) => { ui.personPeriod = e.target.value || null; draw(); } },
+          h("option", { value: "" }, yearLabel),
+          [...months].reverse().map((m) => h("option", { value: m.month, selected: m === picked }, monthLabel(m.month))))),
+      series.length
+        ? stackedColumns({ title: "Wer hat welche Ausgaben?", note: `${label} · nur erfasste Ausgaben${keys.length > data.profiles.length ? "; Familie = ohne Haken bei „Für“" : ""}`,
+          labels: keys.map(([, n]) => n), stacks: [series], tops: totals.map((t) => (t ? shortSum(t) : "")), rows: [{ name: "Summe", values: totals.map(fullEuro) }] })
+        : h("p", { class: "quiet" }, `Wer hat welche Ausgaben? Keine erfassten Ausgaben (${label}).`),
+      stackedColumns({ title: "Kosten im Verhältnis zum Einkommen", note: `${label} · Säule antippen für die Beträge`,
+        labels: people.map((x) => x.name),
+        stacks: [[{ name: "Einkommen", cls: "s1", values: people.map((x) => x.income) }],
+          [{ name: "Fixkosten", cls: "s2", values: people.map((x) => x.fixed) }, { name: "Ausgaben", cls: "s3", values: people.map((x) => x.variable) }]],
+        rows: [{ name: "Kosten gesamt", values: people.map((x) => fullEuro(cost(x))) }] }),
+      h("p", { class: "quiet" }, `Zusammen: ${fullEuro(cost(all))} Kosten bei ${fullEuro(all.income)} Einkommen (${ratio(all)}). `
+        + "Ausgaben ohne Haken verteilt die App wie den Posten der erfassten Ausgaben in den Fixkosten. Monate vor der ersten erfassten Ausgabe zählen mit dem Plan."),
+      kids.length ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: ui.kidsToParents, onchange: (e) => {
+        ui.kidsToParents = e.target.checked;
+        try { localStorage.setItem(KIDS_KEY, ui.kidsToParents ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
+        draw();
+      } }), "Kosten und Einkommen der Kinder gleich auf die Eltern umlegen") : "");
+  };
+  draw();
+  return box;
+}
+
+const shortSum = (cents) => `${Math.round(cents / 100).toLocaleString("de-DE")} €`;
 
 /** Ausblick: wie sich das freie Geld entwickelt, wenn Kredite auslaufen. */
 /**
@@ -569,16 +686,16 @@ function itemRow(ctx, it) {
       if (edit.hidden) return;
       edit.replaceChildren(it.loan_id
         ? h("div", { class: "receipt-review" },
-          h("p", {}, `Diese Rate kommt automatisch aus dem Kredit „${loan?.name ?? "?"}“: Monatsrate, Person und Laufzeit änderst du im Reiter „Kredite“. Sie zählt bis zur letzten Rate.`),
+          h("p", {}, `Diese Rate kommt automatisch aus dem Kredit „${loan?.name ?? "?"}“: Monatsrate, Person und Laufzeit änderst du im Reiter „Schulden“. Sie zählt bis zur letzten Rate${loan && loan.kind !== "kredit" ? "; eingetragene Rückzahlungen eines Monats ersetzen dort die Monatsrate" : ""}.`),
           h("div", { class: "actions left" },
-            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.redraw(); } }, "🏦 Zum Kredit"),
+            h("button", { type: "button", class: "btn", onclick: () => { ui.tab = "kredite"; ctx.go(); } }, "🏦 Zu den Schulden"),
             h("button", { type: "button", class: "btn secondary", onclick: () => { edit.hidden = true; } }, "Schließen")))
         : itemForm(ctx, it, () => { edit.hidden = true; }));
     } },
       h("span", { class: "what" }, h("strong", {}, soft(it.name)), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
-        it.due_date ? h("span", { class: "tag" }, `📅 ${dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.split("-").map(Number).reverse())}`) : null,
-        loan ? h("span", { class: "tag" }, "🏦 aus Kredite") : null,
+        it.due_date ? h("span", { class: "tag" }, `📅 ${it.interval === "jahr3" ? `alle 3 Jahre ab ${de(it.due_date)}` : dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.slice(-5).split("-").map(Number).reverse())}`) : null,
+        loan ? h("span", { class: "tag" }, "🏦 aus Schulden") : null,
         next ? h("span", { class: "tag change-tag" }, `ab ${de(next.valid_from)}: ${fullEuro(changeSum(it.split, next))}`) : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),
     h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
@@ -605,22 +722,27 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const until = firstChange ? (() => { const d = new Date(`${firstChange.valid_from}T12:00`); d.setDate(d.getDate() - 1); return dateDe(d); })() : null;
   const amountRow = field("Betrag", amount, until ? `gesamt je Rhythmus, gilt bis ${until}, danach siehe „Betrag ändert sich“` : "gesamt je Rhythmus");
   // Abbuchung (nur vierteljährlich/halbjährlich/jährlich): Tag + Monat, danach läuft der Rhythmus von selbst weiter
-  const [dueM, dueD] = v.due_date ? v.due_date.split("-").map(Number) : [0, 0];
+  const [dueM, dueD] = v.due_date ? v.due_date.slice(-5).split("-").map(Number) : [0, 0];
+  const dueY = v.due_date?.length === 10 ? Number(v.due_date.slice(0, 4)) : new Date().getFullYear();
+  const dueYear = h("select", { "aria-label": "Abbuchung Jahr" },
+    Array.from({ length: 12 }, (_, i) => new Date().getFullYear() - 8 + i).map((y) => h("option", { value: y, selected: y === dueY }, String(y))));
   const dueDay = h("select", { "aria-label": "Abbuchung Tag" }, h("option", { value: "" }, "Tag"),
     Array.from({ length: 31 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === dueD }, `${String(i + 1).padStart(2, "0")}.`)));
   const dueMonth = h("select", { "aria-label": "Abbuchung Monat" }, h("option", { value: "" }, "Monat"),
     MONTHS.map((m, i) => h("option", { value: i + 1, selected: i + 1 === dueM }, m)));
   const dueHint = h("small", { class: "quiet" });
-  const dueRow = h("div", { class: "field" }, h("span", {}, "Abbuchung am"), h("div", { class: "due-field" }, dueDay, dueMonth), dueHint);
+  const dueRow = h("div", { class: "field" }, h("span", {}, "Abbuchung am"), h("div", { class: "due-field" }, dueDay, dueMonth, dueYear), dueHint);
   const syncDue = () => {
     dueRow.hidden = interval.value === "monat";
     const n = { quartal: 3, halbjahr: 6, jahr: 12 }[interval.value];
     const d = Number(dueDay.value), m = Number(dueMonth.value);
+    dueYear.hidden = interval.value !== "jahr3";
     dueHint.textContent = !d || !m
       ? "Ohne Datum wird der Betrag gleichmäßig auf die Monate verteilt."
-      : `Voller Betrag jeweils am ${dueDates(n, d, m)}`;
+      : interval.value === "jahr3" ? `Voller Betrag am ${String(d).padStart(2, "0")}.${String(m).padStart(2, "0")}.${dueYear.value}, danach alle 3 Jahre`
+        : `Voller Betrag jeweils am ${dueDates(n, d, m)}`;
   };
-  for (const el of [interval, dueDay, dueMonth]) el.addEventListener("change", syncDue);
+  for (const el of [interval, dueDay, dueMonth, dueYear]) el.addEventListener("change", syncDue);
   syncDue();
   const personRows = h("div", { class: "person-amounts" }, until ? h("p", { class: "quiet" }, `Beträge gelten bis ${until}, danach siehe „Betrag ändert sich“.`) : null,
     data.profiles.map((p) => field(p.name, perPerson[p.id])));
@@ -643,7 +765,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
     const body = { name: name.value.trim(), kind: kind.value, category: kind.value === "income" ? (v.kind === "income" ? v.category : "Einkommen") : category.value, split: split.value, interval: interval.value,
-      due_date: interval.value !== "monat" && dueDay.value && dueMonth.value ? `${dueDay.value}.${dueMonth.value}.` : null,
+      due_date: interval.value !== "monat" && dueDay.value && dueMonth.value ? `${dueDay.value}.${dueMonth.value}.${interval.value === "jahr3" ? dueYear.value : ""}` : null,
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
       expense_categories: [],
@@ -681,7 +803,7 @@ function changesBox({ data, redraw }, it, splitSel) {
   const msg = errorBox();
   const add = async () => {
     msg.hidden = true;
-    if (!date.value || date.value === "ungültig") return fail(msg, "Bitte das Datum „Änderung wirksam ab“ als TT.MM.JJJJ eintragen.");
+    if (!date.value) return fail(msg, "Bitte das Datum „Änderung wirksam ab“ wählen.");
     const amounts = {};
     for (const [pid, inp] of Object.entries(perPerson)) { const c = parseEuro(inp.value); if (c) amounts[pid] = c; }
     const cents = byPerson() ? 0 : parseEuro(amount.value);
@@ -887,7 +1009,7 @@ function scenarioForm({ redraw }, s, onCancel) {
       s.id ? confirmButton("Löschen", "Simulation löschen?", async () => { await api(`/planning/scenarios/${s.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }
 
-// ---------- Kredite ----------
+// ---------- Schulden (Kredite, Kreditkarten, Dispo) ----------
 
 /** Restschuld eines Kredits an einem Tag (aus dem Tilgungsplan). */
 function balanceAt(loan, date) {
@@ -910,19 +1032,24 @@ function loansView(root, ctx) {
   const loans = data.loans;
   const addBox = h("div", { hidden: true });
   const total = loans.reduce((s, l) => s + l.today_with_interest_cents, 0);
-  const active = loans.filter((l) => l.today_balance_cents > 0 && l.first_payment <= data.today);
-  const free = loans.filter((l) => l.payoff_date).map((l) => l.payoff_date).sort().at(-1);
+  const active = loans.filter((l) => (l.today_balance_cents > 0 && l.first_payment <= data.today) || l.settled?.[data.today.slice(0, 7)] || ((l.kind ?? "kredit") !== "kredit" && l.payments?.[data.today.slice(0, 7)] != null));
+  const fixed = loans.filter((l) => (l.kind ?? "kredit") === "kredit");
+  const revolving = loans.filter((l) => (l.kind ?? "kredit") !== "kredit");
+  const free = fixed.filter((l) => l.payoff_date).map((l) => l.payoff_date).sort().at(-1);
+  const ym = data.today.slice(0, 7);
+  const payNow = (l) => l.settled?.[ym] ? (l.settled_cents?.[ym] ?? 0) : l.payments?.[ym] ?? l.payment_cents;
   root.append(
-    h("p", { class: "quiet intro" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen.`),
+    h("p", { class: "quiet intro" }, `Stand heute, ${de(data.today)}: Restschuld nach der letzten Rate plus die seitdem aufgelaufenen Zinsen. `
+      + "Alle Raten und Rückzahlungen stehen automatisch in den Fixkosten unter „Schuldentilgung“."),
     h("div", { class: "stats" },
       tile("Restschuld heute", fullEuro(total), `davon ${fullEuro(loans.reduce((s, l) => s + l.accrued_interest_cents, 0))} Zinsen seit der letzten Rate`, "bad-ink"),
       tile("Schon getilgt", fullEuro(loans.reduce((s, l) => s + l.repaid_cents, 0)),
         pct(loans.reduce((s, l) => s + l.repaid_cents, 0) / Math.max(1, loans.reduce((s, l) => s + l.repaid_cents + l.today_balance_cents, 0)))),
       tile(`Getilgt ${data.today.slice(0, 4)} bisher`, fullEuro(loans.reduce((s, l) => s + repaidThisYear(l, data.today), 0)),
         `seit 01.01.${data.today.slice(0, 4)}, Raten ohne Zinsen + Sondertilgungen`),
-      tile("Raten im Monat", fullEuro(active.reduce((s, l) => s + l.payment_cents, 0)), `${active.length} laufende Kredite`),
-      tile("Zinsen pro Tag", fullEuro(loans.reduce((s, l) => s + l.daily_interest_cents, 0)), `noch ${fullEuro(loans.reduce((s, l) => s + l.interest_left_cents, 0))} Zinsen offen`),
-      tile("Schuldenfrei", free ? mmYYYY(free) : "—", loans.some((l) => l.never_ends) ? "⚠️ ein Kredit endet nie" : "wenn alles nach Plan läuft")));
+      tile("Raten im Monat", fullEuro(active.reduce((s, l) => s + payNow(l), 0)), `${active.length} laufend, ${MONTHS[Number(ym.slice(5)) - 1]}`),
+      tile("Zinsen pro Tag", fullEuro(loans.reduce((s, l) => s + l.daily_interest_cents, 0)), `noch ${fullEuro(fixed.reduce((s, l) => s + l.interest_left_cents, 0))} Zinsen offen (Kredite)`),
+      tile("Kredite abbezahlt", free ? mmYYYY(free) : "—", fixed.some((l) => l.never_ends) ? "⚠️ ein Kredit endet nie" : revolving.length ? "ohne Karten und Dispo" : "wenn alles nach Plan läuft")));
   if (loans.length) {
     // Gesamtverlauf: ein Punkt je Monat vom ersten Kredit bis zum letzten
     const start = loans.map((l) => l.start_date).sort()[0];
@@ -930,64 +1057,196 @@ function loansView(root, ctx) {
     const xs = [];
     for (let d = new Date(`${start.slice(0, 7)}-01T12:00`); ymOf(d) <= end.slice(0, 7); d.setMonth(d.getMonth() + 1)) xs.push(`${ymOf(d)}-28`);
     root.append(
-      lines({ title: "Restschuld aller Kredite", note: "Linie = heute", x: xs, fmtX: (d) => monthLabel(d.slice(0, 7)), area: true,
+      lines({ title: "Restschuld aller Schulden", note: "Linie = heute", x: xs, fmtX: (d) => monthLabel(d.slice(0, 7)), area: true,
         series: [{ name: "Restschuld", values: xs.map((d) => loans.reduce((s, l) => s + balanceAt(l, d), 0)), cls: "s2" }],
         marker: { at: data.today, label: "heute" } }),
-      timeline({ title: "Laufzeiten", note: "dunkel = schon getilgt", today: data.today,
-        rows: [...loans].sort((a, b) => (a.payoff_date ?? "9").localeCompare(b.payoff_date ?? "9")).map((l) => ({
+      fixed.length ? timeline({ title: "Laufzeiten der Kredite", note: "dunkel = schon getilgt", today: data.today,
+        rows: [...fixed].sort((a, b) => (a.payoff_date ?? "9").localeCompare(b.payoff_date ?? "9")).map((l) => ({
           label: l.name, start: l.start_date, end: l.payoff_date ?? data.today, progress: l.progress,
-          startLabel: mmYYYY(l.start_date), endLabel: l.payoff_date ? mmYYYY(l.payoff_date) : "nie" })) }),
-      bars({ title: "Restschuld je Kredit heute", rows: [...loans].sort((a, b) => b.today_balance_cents - a.today_balance_cents)
-        .map((l) => ({ label: l.name, value: l.today_with_interest_cents, extra: `${pct(l.progress)} getilgt` })), cls: "s2" }));
+          startLabel: mmYYYY(l.start_date), endLabel: l.payoff_date ? mmYYYY(l.payoff_date) : "nie" })) }) : "",
+      bars({ title: "Restschuld je Posten heute", rows: [...loans].sort((a, b) => b.today_balance_cents - a.today_balance_cents)
+        .map((l) => ({ label: l.name, value: l.today_with_interest_cents, extra: (l.kind ?? "kredit") === "kredit" ? `${pct(l.progress)} getilgt` : LOAN_KINDS[l.kind] })), cls: "s2" }));
   }
+  const add = (kind) => () => {
+    addBox.hidden = !addBox.hidden || addBox.dataset.kind !== kind ? false : true;
+    addBox.dataset.kind = kind;
+    if (!addBox.hidden) addBox.replaceChildren(loanForm(ctx, null, () => { addBox.hidden = true; }, kind));
+  };
   root.append(h("h2", {}, "Kredite"),
-    h("div", { class: "list" }, loans.map((l) => loanCard(ctx, l))),
-    h("button", { class: "btn", onclick: () => { addBox.hidden = !addBox.hidden; if (!addBox.hidden) addBox.replaceChildren(loanForm(ctx, null, () => { addBox.hidden = true; })); } }, "＋ Kredit"),
+    fixed.length ? h("div", { class: "list" }, fixed.map((l) => loanCard(ctx, l))) : h("p", { class: "quiet" }, "Keine Kredite."),
+    h("h2", {}, "Kreditkarten und Dispo"),
+    revolving.length ? h("div", { class: "list" }, revolving.map((l) => loanCard(ctx, l))) : h("p", { class: "quiet" }, "Keine Kreditkarten oder Dispo-Kredite."),
+    h("div", { class: "actions left" },
+      h("button", { class: "btn", onclick: add("kredit") }, "＋ Kredit"),
+      h("button", { class: "btn secondary", onclick: add("karte") }, "＋ Kreditkarte"),
+      h("button", { class: "btn secondary", onclick: add("dispo") }, "＋ Dispo")),
     addBox);
+}
+
+/** Rückzahlung eines Monats bei Karte/Dispo: Monat wählen, Betrag eintragen; leer = wieder Richtwert. */
+function paymentBox({ data, redraw }, l) {
+  const cur = data.today.slice(0, 7);
+  const month = monthField(cur, "Monat der Rückzahlung");
+  const amount = euroInput(l.payments?.[cur] ?? null, "Rückzahlung");
+  const syncAmount = () => { const v = l.payments?.[month.value()]; amount.value = v != null ? euroIn(v) : ""; };
+  month.addEventListener("change", syncAmount);
+  const msg = errorBox();
+  // Haken „ausgeglichen“ für den gewählten Monat (nur dieser und frühere Monate): Restschuld springt auf 0
+  const settle = h("input", { type: "checkbox", checked: !!l.settled?.[cur] });
+  const settleLabel = h("label", { class: "check" }, settle, "In diesem Monat ausgeglichen (Restschuld 0 €)");
+  const syncSettle = () => { const m = month.value(); settle.checked = !!l.settled?.[m]; settle.disabled = m > cur; };
+  month.addEventListener("change", syncSettle);
+  settle.addEventListener("change", async () => {
+    try {
+      await api(`/planning/loans/${l.id}/settled/${month.value()}`, { method: "PUT", body: { settled: settle.checked } });
+      await redraw();
+    } catch (err) { settle.checked = !settle.checked; fail(msg, err.message); }
+  });
+  const recent = Object.entries(l.payments ?? {}).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6);
+  return h("form", { class: "receipt-review plan-form loan-pay", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = amount.value.trim() ? parseEuro(amount.value) : null;
+    if (Number.isNaN(cents)) return fail(msg, "Bitte den Betrag prüfen.");
+    try {
+      await api(`/planning/loans/${l.id}/payments/${month.value()}`, { method: "PUT", body: { cents } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Monat", month), settleLabel, field("Zurückgezahlt", amount, `€, zählt sofort (auch Teilbeträge); leer = Richtwert ${fullEuro(l.payment_cents)}`), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Rückzahlung speichern")),
+    recent.length ? h("p", { class: "quiet" }, "Eingetragen: ", recent.map(([m, c]) => `${monthLabel(m)} ${fullEuro(c)}`).join(" · ")) : null,
+    Object.keys(l.settled ?? {}).length ? h("p", { class: "quiet" }, "Ausgeglichen: ", Object.entries(l.settled).sort(([a], [b]) => b.localeCompare(a)).slice(0, 6)
+      .map(([m, d]) => `${monthLabel(m)} (${de(d)}, ${fullEuro(l.settled_cents?.[m] ?? 0)})`).join(" · ")) : null);
+}
+
+/** Neuer Stand laut Konto bei Karte/Dispo (z. B. nach dem Ausgleich wieder ins Minus): ab dem Tag zählt diese Restschuld. */
+function balanceBox({ data, redraw }, l) {
+  const amount = euroInput(null, "Restschuld laut Konto");
+  const day = dateIn(data.today, "Stand am");
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form loan-pay", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(amount.value);
+    if (Number.isNaN(cents) || cents == null) return fail(msg, "Bitte den Betrag prüfen.");
+    try {
+      await api(`/planning/loans/${l.id}/balance`, { method: "POST", body: { balance_cents: cents, date: day.value || data.today } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Restschuld laut Konto", amount, "€, so viel ist gerade im Minus"), field("Stand am", day), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Stand speichern")));
 }
 
 function loanCard(ctx, l) {
   const { names, data } = ctx;
   const edit = h("div", { hidden: true });
+  const pay = h("div", { hidden: true });
+  const kind = l.kind ?? "kredit";
+  const revolving = kind !== "kredit";
   const done = l.today_balance_cents <= 0 && l.payoff_date && l.payoff_date <= data.today;
+  const rateNow = l.rate_now_percent ?? l.rate_percent;
+  const nextChange = (l.rate_changes ?? []).find((c) => c.date > data.today && c.rate_percent != null);
+  const ym = data.today.slice(0, 7);
+  const thisMonth = l.payments?.[ym];
+  const settledNow = l.settled?.[ym];
+  const settledOn = Object.values(l.settled ?? {}).sort().at(-1);
+  // ausgeglichen: per Haken oder weil die Rückzahlung die ganze Restschuld gedeckt hat
+  const lastPaid = Object.keys(l.payments ?? {}).filter((m) => m <= ym).sort().at(-1);
+  const isSettled = revolving && l.today_balance_cents <= 0 && (settledOn || lastPaid);
+  const settledLabel = settledOn ? `am ${de(settledOn)}` : lastPaid ? `im ${monthLabel(lastPaid)}` : "";
+  const settleBox = h("input", { type: "checkbox", checked: !!settledNow });
+  const settleMsg = errorBox();
+  settleBox.addEventListener("change", async () => {
+    settleBox.disabled = true;
+    try {
+      await api(`/planning/loans/${l.id}/settled/${ym}`, { method: "PUT", body: { settled: settleBox.checked } });
+      await ctx.redraw();
+    } catch (err) { settleBox.checked = !settleBox.checked; settleBox.disabled = false; fail(settleMsg, err.message); }
+  });
+  const comma = (x) => String(x).replace(".", ",");
   return h("div", { class: "row loan" }, h("div", { class: "main" },
     h("div", { class: "loan-head" },
-      h("div", {}, h("strong", {}, l.name), l.profile_id ? h("span", { class: "tag" }, names[l.profile_id]) : null, done ? h("span", { class: "tag receipt" }, "✓ abbezahlt") : null,
+      h("div", {}, h("strong", {}, l.name), revolving ? h("span", { class: "tag" }, LOAN_KINDS[kind]) : null,
+        l.profile_id ? h("span", { class: "tag" }, names[l.profile_id]) : null, isSettled ? h("span", { class: "tag receipt" }, "✓ ausgeglichen") : done ? h("span", { class: "tag receipt" }, "✓ abbezahlt") : null,
         h("div", { class: "loan-balance" }, fullEuro(l.today_with_interest_cents)),
         h("div", { class: "meta" }, l.accrued_interest_cents ? `Restschuld ${fullEuro(l.today_balance_cents)} + ${fullEuro(l.accrued_interest_cents)} Zinsen seit der letzten Rate` : "Restschuld heute")),
       spark(l.schedule.map((p) => ({ date: p.date, value: p.balance_cents })), data.today, "s2")),
-    h("div", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(l.progress * 100), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": `${l.name} getilgt` },
-      h("span", { style: `width:${Math.min(100, l.progress * 100)}%` })),
-    h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${String(l.rate_percent).replace(".", ",")} %`,
-      l.installments ? ` · Rate ${Math.min(l.paid_installments, l.installments)} von ${l.installments}` : ""),
-    l.installments && l.planned_end && l.payoff_date && Math.abs(monthsApart(l.planned_end, l.payoff_date)) > 1
+    revolving && l.limit_cents
+      ? h("div", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(l.today_balance_cents / l.limit_cents * 100), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": `${l.name} vom Rahmen genutzt` },
+        h("span", { style: `width:${Math.min(100, l.today_balance_cents / l.limit_cents * 100)}%` }))
+      : h("div", { class: "bar", role: "progressbar", "aria-valuenow": Math.round(l.progress * 100), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": `${l.name} getilgt` },
+        h("span", { style: `width:${Math.min(100, l.progress * 100)}%` })),
+    revolving
+      ? h("div", { class: "meta" }, l.limit_cents ? `${pct(l.today_balance_cents / l.limit_cents)} vom Rahmen ${fullEuro(l.limit_cents)} · ` : "",
+        `Zins ${comma(rateNow)} % · Richtwert ${fullEuro(l.payment_cents)} im Monat · ${MONTHS[Number(ym.slice(5)) - 1]}: `,
+        settledNow ? `ausgeglichen am ${de(settledNow)} (${fullEuro(l.settled_cents?.[ym] ?? 0)})`
+          : thisMonth != null ? `${fullEuro(thisMonth)} eingetragen` : "noch nichts eingetragen")
+      : h("div", { class: "meta" }, `${pct(l.progress)} getilgt (${fullEuro(l.repaid_cents)}) · Rate ${fullEuro(l.payment_cents)} · Zins ${comma(rateNow)} %`,
+        l.installments ? ` · Rate ${Math.min(l.paid_installments, l.installments)} von ${l.installments}` : " · Laufzeit offen"),
+    nextChange ? h("div", { class: "meta" }, `Ab ${de(nextChange.date)}: Zins ${comma(nextChange.rate_percent)} %`) : null,
+    !revolving && l.installments && l.planned_end && l.payoff_date && Math.abs(monthsApart(l.planned_end, l.payoff_date)) > 1
       ? h("div", { class: "meta" }, `⚠️ Laut Vertrag letzte Rate ${mmYYYY(l.planned_end)}, gerechnet ${mmYYYY(l.payoff_date)}: Zinssatz, Summe oder Rate prüfen.`) : null,
-    h("div", { class: "meta" }, l.never_ends ? "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig."
-      : `Schuldenfrei ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
-    h("div", { class: "meta" }, `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
-      l.known_balance_cents != null ? ` · Stand laut Bank ${fullEuro(l.known_balance_cents)} am ${de(l.known_date)}` : "",
+    revolving ? h("label", { class: "check settle" }, settleBox, `${MONTHS[Number(ym.slice(5)) - 1]} ausgeglichen`) : null,
+    revolving ? settleMsg : null,
+    isSettled ? h("div", { class: "meta" }, `Ausgeglichen ${settledLabel}: keine Schuld mehr. Wieder ${kind === "dispo" ? "im Dispo" : "mit der Karte im Minus"}? Unter „Neuer Stand“ den Betrag eintragen.`)
+    : h("div", { class: "meta" }, l.never_ends
+      ? (revolving ? "Mit dem Richtwert wird die Schuld nicht kleiner: Rückzahlungen je Monat eintragen." : "⚠️ Die Rate deckt nicht einmal die Zinsen: so wird der Kredit nie fertig.")
+      : `${revolving ? "Mit dem Richtwert getilgt" : "Schuldenfrei"} ${mmYYYY(l.payoff_date)}${l.months_left ? ` (noch ${l.months_left} Monate)` : ""} · Zinsen gesamt ${fullEuro(l.interest_total_cents)}, davon noch ${fullEuro(l.interest_left_cents)}`),
+    h("div", { class: "meta" }, revolving ? (() => {
+        const st = (l.rate_changes ?? []).filter((c) => c.balance_cents != null && c.date <= data.today && c.date >= l.start_date).at(-1);
+        return st ? `Stand ${fullEuro(st.balance_cents)} am ${de(st.date)}` : `Stand ${fullEuro(l.principal_cents)} am ${de(l.start_date)}`;
+      })() : `Ausgezahlt ${fullEuro(l.principal_cents)} am ${de(l.start_date)} · Rückzahlung ab ${de(l.first_payment)}`,
+      (l.rate_changes ?? []).length || l.known_balance_cents != null ? ` · ${(l.rate_changes ?? []).length + (l.known_balance_cents != null ? 1 : 0)} Stand/Zinsänderung(en)` : "",
       l.extra.length ? ` · ${l.extra.length} Sondertilgung(en)` : "",
       l.capitalize ? ` · Zinsen bis zur ersten Rate zugeschlagen${l.grace_interest_cents ? ` (${fullEuro(l.grace_interest_cents)})` : ""}` : ""),
     l.note ? h("div", { class: "meta" }, l.note) : null,
-    h("button", { type: "button", class: "btn secondary small", onclick: () => {
-      edit.hidden = !edit.hidden;
-      if (!edit.hidden) edit.replaceChildren(loanForm(ctx, l, () => { edit.hidden = true; }));
-    } }, "Bearbeiten"),
-    edit));
+    h("div", { class: "actions left" },
+      revolving ? h("button", { type: "button", class: "btn small", onclick: () => {
+        const show = pay.hidden || pay.dataset.box !== "pay";
+        pay.hidden = !show; edit.hidden = true; pay.dataset.box = "pay";
+        if (show) pay.replaceChildren(paymentBox(ctx, l));
+      } }, "Rückzahlung eintragen") : null,
+      revolving ? h("button", { type: "button", class: "btn secondary small", onclick: () => {
+        const show = pay.hidden || pay.dataset.box !== "stand";
+        pay.hidden = !show; edit.hidden = true; pay.dataset.box = "stand";
+        if (show) pay.replaceChildren(balanceBox(ctx, l));
+      } }, "Neuer Stand") : null,
+      h("button", { type: "button", class: "btn secondary small", onclick: () => {
+        edit.hidden = !edit.hidden; pay.hidden = true;
+        if (!edit.hidden) edit.replaceChildren(loanForm(ctx, l, () => { edit.hidden = true; }));
+      } }, revolving ? "Bearbeiten" : "Bearbeiten / Zinsänderung")),
+    pay, edit));
 }
 
-function loanForm({ data, redraw }, l, onCancel) {
-  const v = l ?? { name: "", profile_id: null, principal_cents: null, rate_percent: 0, start_date: "", first_payment: "", payment_cents: null, known_balance_cents: null, known_date: "", extra: [], note: "" };
+function loanForm({ data, redraw }, l, onCancel, newKind = "kredit") {
+  const v = l ?? { name: "", kind: newKind, profile_id: null, principal_cents: null, limit_cents: null, rate_percent: 0, start_date: "", first_payment: "", payment_cents: null,
+    known_balance_cents: null, known_date: "", rate_changes: [], extra: [], note: "" };
+  const kindSel = h("select", {}, Object.entries(LOAN_KINDS).map(([k, label]) => h("option", { value: k, selected: k === (v.kind ?? "kredit") }, label)));
   const name = h("input", { value: v.name, "aria-label": "Name" });
   const person = h("select", {}, h("option", { value: "" }, "gemeinsam"), data.profiles.filter((p) => p.role === "parent").map((p) => h("option", { value: p.id, selected: p.id === v.profile_id }, p.name)));
   const principal = euroInput(v.principal_cents, "Ursprüngliche Summe");
+  const limit = euroInput(v.limit_cents, "Kreditrahmen");
   const rate = h("input", { inputmode: "decimal", class: "qty", value: String(v.rate_percent).replace(".", ","), "aria-label": "Zinssatz" });
   const start = dateIn(v.start_date, "Auszahlungsdatum");
   const first = dateIn(v.first_payment, "Beginn der Rückzahlung");
   const payment = euroInput(v.payment_cents, "Monatsrate");
-  const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "z. B. 84", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
-  const known = euroInput(v.known_balance_cents, "Stand laut Bank");
-  const knownDate = dateIn(v.known_date ?? "", "Stand am");
+  const months = h("input", { inputmode: "numeric", class: "qty", placeholder: "leer = offen", "aria-label": "Anzahl Raten", value: v.installments ?? "" });
+  // Stände laut Bank / Zinsänderungen: Datum, neuer Zins (leer = gleich), Restschuld an dem Tag (leer = gerechnet)
+  const changeBox = h("div", { class: "list rate-changes" });
+  const changeRow = (c = { date: "", rate_percent: null, balance_cents: null }) => {
+    const d = dateIn(c.date, "gültig ab");
+    const r = h("input", { inputmode: "decimal", class: "qty", placeholder: "gleich", "aria-label": "neuer Zinssatz", value: c.rate_percent != null ? String(c.rate_percent).replace(".", ",") : "" });
+    const b = euroInput(c.balance_cents, "Restschuld an dem Tag");
+    const row = h("div", { class: "rate-change" }, field("gültig ab", d), field("Zinssatz neu", r, "% p. a., leer = unverändert"),
+      field("Restschuld an dem Tag", b, "€ laut Bank, leer = gerechnet"),
+      h("button", { type: "button", class: "btn secondary small", "aria-label": "entfernen", onclick: () => row.remove() }, "✕ entfernen"));
+    row.read = () => ({ date: d.value, rate_percent: r.value.trim() ? num(r.value) : null, balance_cents: b.value.trim() ? parseEuro(b.value) : null });
+    return row;
+  };
+  const rows = [...(v.rate_changes ?? [])];
+  if (v.known_balance_cents != null && v.known_date) rows.push({ date: v.known_date, rate_percent: null, balance_cents: v.known_balance_cents });
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  for (const c of rows) changeBox.append(changeRow(c));
   const extraBox = h("div", { class: "list" });
   const extraRow = (x = { date: "", cents: null }) => {
     const d = dateIn(x.date, "Datum der Sondertilgung");
@@ -1000,30 +1259,56 @@ function loanForm({ data, redraw }, l, onCancel) {
   const note = h("textarea", { rows: 3, "aria-label": "Notiz" }, v.note ?? "");
   const capitalize = h("input", { type: "checkbox", checked: !!v.capitalize });
   const msg = errorBox();
+  // Felder, die je nach Art anders heißen oder wegfallen
+  const startField = field("Auszahlungs­datum", start, "Tag, an dem das Geld ausgezahlt wurde");
+  const principalField = field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe");
+  const firstField = field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)");
+  const monthsField = field("Anzahl Raten", months, "laut Vertrag; leer = offen (z. B. KfW mit variablem Zins); ohne Monatsrate wird die Rate daraus berechnet");
+  const paymentField = field("Monatsrate", payment, "€");
+  const limitField = field("Kreditrahmen", limit, "€, optional");
+  const capField = h("div", {}, h("label", { class: "check" }, capitalize, "Zinsen bis zur ersten Rate der Restschuld zuschlagen"),
+    h("p", { class: "quiet" }, "Nicht angehakt: bis einen Monat vor der ersten Rate fallen keine Zinsen an. Angehakt: die Zinsen ab der Auszahlung kommen zur Restschuld dazu."));
+  const extraField = h("div", {}, h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,
+    h("button", { type: "button", class: "btn secondary small", onclick: () => extraBox.append(extraRow()) }, "＋ Sondertilgung"));
+  const syncKind = () => {
+    const rev = kindSel.value !== "kredit";
+    startField.firstChild.textContent = rev ? "Stand am" : "Auszahlungs­datum";
+    startField.lastChild.textContent = rev ? "Tag, an dem der Schuldenstand galt (z. B. Kontoauszug)" : "Tag, an dem das Geld ausgezahlt wurde";
+    principalField.firstChild.textContent = rev ? "Schuldenstand" : "Auszahlungs­betrag";
+    principalField.lastChild.textContent = rev ? "€ an diesem Tag" : "€, ursprüngliche Summe";
+    paymentField.firstChild.textContent = rev ? "Richtwert Rückzahlung" : "Monatsrate";
+    paymentField.lastChild.textContent = rev ? "€ im Monat; die tatsächliche Rückzahlung trägst du je Monat ein (0 = keine)" : "€";
+    for (const el of [firstField, monthsField, capField, extraField]) el.hidden = rev;
+    limitField.hidden = !rev;
+  };
+  kindSel.addEventListener("change", syncKind);
+  syncKind();
   return h("form", { class: "receipt-review plan-form stacked", onsubmit: async (ev) => {
     ev.preventDefault();
-    const body = { name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
-      rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: first.value || null, payment_cents: parseEuro(payment.value),
-      months: months.value ? Number(months.value) : null, capitalize: capitalize.checked, known_balance_cents: parseEuro(known.value), known_date: knownDate.value || null,
-      extra: [...extraBox.children].map((r) => r.read()).filter((x) => x.date && x.cents), note: note.value };
+    const rev = kindSel.value !== "kredit";
+    const changes = [...changeBox.children].map((r) => r.read()).filter((c) => c.date && (c.rate_percent != null || c.balance_cents != null));
+    if (changes.some((c) => Number.isNaN(c.balance_cents))) return fail(msg, "Bitte die Beträge der Zinsänderungen prüfen.");
+    const body = { kind: kindSel.value, name: name.value.trim(), profile_id: person.value ? Number(person.value) : null, principal_cents: parseEuro(principal.value),
+      limit_cents: rev ? parseEuro(limit.value) : null,
+      rate_percent: num(rate.value) ?? 0, start_date: start.value, first_payment: rev ? null : (first.value || null), payment_cents: parseEuro(payment.value) ?? (rev ? 0 : null),
+      months: !rev && months.value ? Number(months.value) : null, capitalize: !rev && capitalize.checked, known_balance_cents: null, known_date: null,
+      rate_changes: changes, extra: rev ? [] : [...extraBox.children].map((r) => r.read()).filter((x) => x.date && x.cents), note: note.value };
     try {
       await api(l ? `/planning/loans/${l.id}` : "/planning/loans", { method: l ? "PATCH" : "POST", body });
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
-    field("Name", name), field("Wer", person, "Die Rate steht automatisch in den Fixkosten unter „Schuldentilgung“, ohne Person gleich auf euch beide."),
-    field("Auszahlungs­datum", start, "Tag, an dem das Geld ausgezahlt wurde"), field("Auszahlungs­betrag", principal, "€, ursprüngliche Summe"),
-    field("Beginn der Rück­zahlung", first, "Tag der ersten Rate, danach monatlich am selben Tag (leer = einen Monat nach Auszahlung)"),
-    field("Zinssatz", rate, "% p. a. (Sollzins)"), field("Anzahl Raten", months, "laut Vertrag; ohne Monatsrate wird die Rate daraus berechnet"),
-    field("Monatsrate", payment, "€"),
-    h("label", { class: "check" }, capitalize, "Zinsen bis zur ersten Rate der Restschuld zuschlagen"),
-    h("p", { class: "quiet" }, "Nicht angehakt (z. B. Bildungskredit): bis einen Monat vor der ersten Rate fallen keine Zinsen an. Angehakt: die Zinsen ab der Auszahlung kommen zur Restschuld dazu."),
-    h("p", { class: "quiet" }, "Optional: Stand laut Kontoauszug. Ab diesem Tag rechnet die App von dort weiter (z. B. nach Umschuldung oder geänderter Rate)."),
-    field("Stand laut Bank", known, "€"), field("am", knownDate),
-    h("p", { class: "quiet" }, "Sondertilgungen"), extraBox,
-    h("button", { type: "button", class: "btn secondary small", onclick: () => extraBox.append(extraRow()) }, "＋ Sondertilgung"),
+    field("Art", kindSel), field("Name", name), field("Wer", person, "Raten und Rückzahlungen stehen automatisch in den Fixkosten unter „Schuldentilgung“, ohne Person gleich auf euch beide."),
+    startField, principalField, limitField, firstField,
+    field("Zinssatz", rate, "% p. a. (Sollzins) bei Auszahlung; spätere Änderungen unten"), monthsField, paymentField,
+    capField,
+    h("h3", {}, "Zinsänderungen und Stände laut Bank"),
+    h("p", { class: "quiet" }, "Ab dem Tag rechnet die App mit dem neuen Zinssatz und, falls eingetragen, mit der Restschuld laut Bank weiter (z. B. KfW: Zins ändert sich bis zu zweimal im Jahr; Kreditkarte: neuer Stand laut Abrechnung)."),
+    changeBox,
+    h("button", { type: "button", class: "btn secondary small", onclick: () => changeBox.append(changeRow()) }, "＋ Zinsänderung / Stand"),
+    extraField,
     field("Notiz", note), msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
-      l ? confirmButton("Löschen", "Kredit löschen?", async () => { await api(`/planning/loans/${l.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+      l ? confirmButton("Löschen", `${LOAN_KINDS[v.kind ?? "kredit"]} löschen?`, async () => { await api(`/planning/loans/${l.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }

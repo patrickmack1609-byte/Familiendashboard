@@ -1,7 +1,7 @@
 import re
-TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung'),('demo.html','Demo')]
+TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('lernspiele.html','Lernspiele'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung'),('demo.html','Demo')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
-FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#konfigurator','Paket zusammenstellen')]
+FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#vergleich','Vergleich mit Store-Apps'),('index.html#konfigurator','Paket zusammenstellen')]
 OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten'),('ueber-mich.html','Über mich')]
 def menu(cur):
     cl=lambda h:' aria-current="page"' if h==cur else ''
@@ -36,7 +36,12 @@ LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet
  'kueche-tag':'Küchendisplay · Tagesansicht','kueche-monat':'Küchendisplay · Monatsansicht','kueche-woche':'Küchendisplay · Wochenansicht','kueche-essen':'Küchendisplay · Essensplan','kueche-einkauf':'Küchendisplay · Einkaufsliste',
  'p-kalender':'Eltern-Smartphone · Kalender','p-wuensche':'Eltern-Smartphone · Wünsche der Kinder','p-listen':'Eltern-Smartphone · Listen und Vorlagen','p-einkauf':'Eltern-Smartphone · Einkaufsliste','p-budget':'Eltern-Smartphone · Ausgaben','p-kontoauszug':'Eltern-Smartphone · Kontoauszug einlesen',
  'p-ausgaben-steuer':'Eltern-Smartphone · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Smartphone · Belegordner Steuererklärung','p-bp-monat':'Eltern-Smartphone · Budgetplanung Monat','p-bp-kredite':'Eltern-Smartphone · Budgetplanung Kredite',
- 'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise'}
+ 'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise',
+ 'p-datum':'Eltern-Smartphone · Datum aus der Monatsansicht','p-kita':'Eltern-Smartphone · KiTa-Speiseplan','kueche-kita':'Küchendisplay · KiTa-Speiseplan',
+ 'p-ausgaben-fuer':'Eltern-Smartphone · Ausgabe für eine Person','p-ausgaben-person':'Eltern-Smartphone · Ausgaben mit Person',
+ 'bp-personen':'Budgetplanung · Analysen, Ausgaben je Person','bp-einkommen':'Budgetplanung · Analysen, Kosten zum Einkommen',
+ 'kind-spiele':'Kinder-Tablet · Lernspiele','spiel-schreiben':'Kinder-Tablet · Buchstaben schreiben','spiel-woerter':'Kinder-Tablet · Wörter schreiben',
+ 'spiel-rechnen':'Kinder-Tablet · Rechnen mit Bildern','spiel-uhr':'Kinder-Tablet · Die Uhr','spiel-raetsel':'Kinder-Tablet · Rätsel'}
 def vid(name,cls,alt):
     return L(LBL.get(name),_vid(name,cls,alt))
 def _vid(name,cls,alt):
@@ -107,7 +112,7 @@ page('kalender.html','Kalender','Der Familienkalender des Familiendashboards: Wo
  'Unterseite der Familiendashboard-Verkaufsseite zum Familienkalender. Zeigt Küchendisplay mit Tag, Woche und Monat, Eltern-Kalender am Smartphone, Kinder-Ansicht in Bildern sowie Erinnerungen und Google-Kalender-Anbindung, mit Video und Bildschirmfotos aus Demodaten.',
  'Ein Kalender für die ganze Familie',
  'Alle Termine an einem Ort: an der Küchenwand für alle sichtbar, am Smartphone mit allen Details für die Eltern und in großen Bildern für die Kinder.',
- ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Smartphone mit „Mitnehmen“-Hinweis'],
+ ['Tag, Woche und Monat an der Küchenwand','Anbindung an euren Google-Kalender','Erinnerung aufs Smartphone mit „Mitnehmen“-Hinweis','Termin-Dateien vom Friseur oder Arzt übernehmen'],
  vid('kueche','dp','Video: Küchendisplay an der Wand, im Mittelpunkt der Familienkalender, dazu Einkaufsliste und Essensplan bei Bedarf'),
  f'''<section class="band">
   <div class="wrap">
@@ -115,13 +120,16 @@ page('kalender.html','Kalender','Der Familienkalender des Familiendashboards: Wo
       ['Woche als Grundansicht, Tage einzeln scrollbar','Tagesansicht mit Homeoffice und Essen des Tages','Monatsansicht mit erstem Termin und „+ weitere“','Geburtstage golden mit Alter, jedes Jahr automatisch'],
       '<div style="display:grid;gap:16px">'+dp('kueche-tag','Tagesansicht am Küchendisplay mit Zeitleiste, Homeoffice und Essen')+dp('kueche-monat','Monatsansicht am Küchendisplay')+'</div>')}
     {row('Am Smartphone mit allen Details','Eltern sehen zu jedem Termin, was mit muss, wer dabei ist und wo es stattfindet. Wer an welchem Tag im Homeoffice ist, steht gleich darüber.',
-      ['Zusatzinfos wie „Brotdose und Wechselsachen“','Homeoffice je Elternteil und Wochentag','Termine antippen zum Bearbeiten, Serien einzeln oder ganz','Neue Termine landen in eurem Google-Kalender'],
+      ['Zusatzinfos wie „Brotdose und Wechselsachen“','Homeoffice je Elternteil und Wochentag','Termine antippen zum Bearbeiten, Serien einzeln oder ganz','Neue Termine landen in eurem Google-Kalender','Für Android-Smartphones: Widget mit der Woche auf dem Startbildschirm'],
       ph('p-kalender','Eltern-Kalender am Smartphone mit Homeoffice und Terminen'),True)}
+    {row('Termine eintragen in Sekunden','Ein Datum wählt ihr aus einer kleinen Monatsansicht, statt es einzutippen. Schickt euch die Arztpraxis oder der Friseur einen Termin als Datei, übernimmt die App Titel, Tag, Uhrzeit und Ort. Ihr prüft nur noch und speichert.',
+      ['Datum per Tipp in der Monatsansicht, Monat wechseln per Wischen','Termin-Dateien (.ics) direkt übernehmen','Auf Android-Smartphones öffnet sich die Datei mit der Widget-App gleich in der Familien-App','Arbeitstermine aus Outlook oder GroupWise per Weiterleitung'],
+      ph('p-datum','Monatsansicht zur Datumsauswahl beim Anlegen eines Termins'))}
     {row('Kinder sehen ihren Tag in Bildern','Ohne lesen zu können, wissen die Kinder, was heute und morgen ansteht. Jeder Termin hat ein großes Bild und eine Uhr, und auf Wunsch liest die App ihn vor.',
       ['Heute und morgen auf einen Blick','Uhr statt Uhrzeit-Text','Auch das Essen von heute und morgen als Bild'],
       tb('kind-heute','Kinder-Ansicht mit Kita und Schwimmkurs als große Bilder'))}
     {row('Erinnert, bevor es zu spät ist','Jeder Elternteil stellt für jeden Termin selbst ein, wie lange vorher das Smartphone erinnern soll. Die Mitteilung zeigt groß, was mitgenommen werden muss.',
-      ['Vorlaufzeit frei wählbar, je Termin und Person','„MITNEHMEN: Badesachen, Handtuch“ groß in der Mitteilung','Arbeitstermine aus Outlook per Weiterleitung','Termine per Alexa abfragen und anlegen'],
+      ['Vorlaufzeit frei wählbar, je Termin und Person','„MITNEHMEN: Badesachen, Handtuch“ groß in der Mitteilung','Mitteilungen auf Android und iPhone (dort nach „Zum Home-Bildschirm“)','Termine per Alexa abfragen und anlegen'],
       dp('kueche-woche','Wochenansicht am Küchendisplay mit Terminen und Essen'),True)}
     {DEMO}
   </div>
@@ -145,11 +153,38 @@ page('wuensche.html','Wünsche','Kinder-Wünsche im Familiendashboard: Kinder w�
   </div>
 </section>''')
 
-page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essensplan im Familiendashboard, befüllbar am Smartphone, am Küchendisplay und per Alexa.',
+page('lernspiele.html','Lernspiele','Lernspiele im Familiendashboard: Buchstaben und Zahlen nachspuren, Wörter schreiben, Rechnen mit Bildern, die Uhr lernen und Rätsel, alles vorgelesen.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zu den Lernspielen am Kinder-Tablet. Kinder spuren Buchstaben, Zahlen und Wörter mit dem Finger nach, suchen Buchstaben, rechnen mit Bildern, lernen die Uhr und lösen Rätsel. Alles wird vorgelesen, mit Bildschirmfotos aus Demodaten.',
+ 'Spielend lernen am Kinder-Tablet',
+ 'Neben dem Wunsch-Stern wartet ein Knopf mit Spielen. Kinder im Vorschulalter üben dort Buchstaben, Zahlen, Rechnen und die Uhr. Die App liest jede Aufgabe vor, lesen müssen die Kinder dafür nicht.',
+ ['Sieben Spiele, alles mit Bildern und Stimme','Lernstand je Kind, die Aufgaben wachsen mit','Keine Werbung, keine Käufe in der App, kein Konto bei fremden Anbietern'],
+ tb('kind-spiele','Spiele-Auswahl am Kinder-Tablet mit Buchstaben, Wörtern, Zahlen, Rechnen, Uhr und Rätseln'),
+ f'''<section class="band">
+  <div class="wrap">
+    {row('Buchstaben und Zahlen mit dem Finger','Das Kind fährt den Buchstaben vom grünen Punkt aus Strich für Strich nach. Die App sagt den Buchstaben und ein passendes Wort dazu, zum Beispiel „A wie Apfel“. Genauso geht es mit den Zahlen.',
+      ['Buchstaben schreiben, Zahlen schreiben, Buchstaben finden','Großbuchstaben, wie sie Vorschulkinder zuerst lernen','Abkürzen gilt nicht: Der Strich muss sauber nachgefahren werden'],
+      tb('spiel-schreiben','Buchstabe A zum Nachspuren mit grünem Startpunkt'))}
+    {row('Erste Wörter schreiben','Zuerst die Namen der Familie, dann Wörter wie Ball, Hund oder Apfel. Hat das Kind ein Wort auf einem Prospekt oder Zettel entdeckt, tippt es die Buchstaben ab, lässt es sich vorlesen und schreibt es nach.',
+      ['Namen der ganzen Familie mit Profilbild','Über 20 Wörter mit Bild','Eigene entdeckte Wörter bleiben gespeichert'],
+      tb('spiel-woerter','Auswahl der Wörter zum Schreiben mit Bildern und Familiennamen'),True)}
+    {row('Rechnen mit Bildern','Äpfel, Autos, Bälle: Das Kind zählt, legt dazu, nimmt weg, vergleicht und verteilt. Die Aufgabe kommt als kleine Geschichte, zum Beispiel „Drei Äpfel. Dazu kommt einer.“',
+      ['Zählen, Plus, Minus, gleich viele und Verteilen','Erst bis 5, dann bis 10','Drei Antworten zur Auswahl, groß zum Antippen'],
+      tb('spiel-rechnen','Rechenaufgabe 1 plus 1 mit Bildern und drei Antworten'))}
+    {row('Die Uhr lernen','Uhr ausprobieren, ablesen oder selbst stellen: Die Zeiger lassen sich mit dem Finger drehen, und die App sagt die Uhrzeit so, wie ihr sie zu Hause sagt.',
+      ['Volle Stunde, halb, viertel und dreiviertel','Ablesen und selbst stellen, in mehreren Stufen','Sprechweise der Uhrzeit nach eurer Familie'],
+      tb('spiel-uhr','Analoge Uhr mit Zeigern zum Ablesen'),True)}
+    {row('Rätsel zum Knobeln','Acht Arten von Rätseln trainieren genaues Hinschauen und Denken: vom Fehler im Bild über Zahlenreihen und Muster bis zu Paaren.',
+      ['Fehler im Bild, Was fehlt?, Paare finden','Zahlenreihen, Muster, Einsortieren','Was gehört zusammen? Was passiert als Nächstes?'],
+      tb('spiel-raetsel','Rätsel Fehler im Bild mit mehreren gleichen Bildern und einem anderen'))}
+    {DEMO}
+  </div>
+</section>''')
+
+page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen, Essensplan und KiTa-Speiseplan im Familiendashboard, befüllbar am Smartphone, am Küchendisplay und per Alexa.',
  'Unterseite der Familiendashboard-Verkaufsseite zu Listen und Essensplan. Zeigt Einkaufsliste, Packlisten-Vorlagen und den Wochen-Essensplan am Smartphone und am Küchendisplay, mit Bildschirmfotos aus Demodaten.',
  'Listen, die alle füllen können',
  'Die Einkaufsliste, Packlisten und euer Essensplan liegen an einem Ort. Eltern ergänzen sie am Smartphone, alle anderen an der Küchenwand oder per Sprache.',
- ['Einkaufsliste mit Vorschlägen aus euren Einkäufen','Eigene Listen und Vorlagen, z. B. für den Urlaub','Essensplan für Mittag und Abend'],
+ ['Einkaufsliste mit Vorschlägen aus euren Einkäufen','Eigene Listen und Vorlagen, z. B. für den Urlaub','Essensplan für Mittag und Abend','KiTa-Speiseplan der Kinder gleich daneben'],
  ph('p-einkauf','Einkaufsliste am Smartphone mit offenen Einträgen'),
  f'''<section class="band">
   <div class="wrap">
@@ -162,6 +197,9 @@ page('listen.html','Listen','Einkaufsliste, eigene Listen, Vorlagen und Essenspl
     {row('Was gibt es diese Woche?','Der Essensplan zeigt Mittag und Abend für die ganze Woche, am Smartphone und als eigene Ansicht an der Küchenwand. Die Kinder sehen heute und morgen als Bilder.',
       ['Vorschläge aus eurer Rezeptsammlung, die ihr oft kocht','Essenswünsche der Kinder mit einem Ja eingeplant','Per Alexa eintragen und vorlesen lassen'],
       '<div class="duo pic" style="display:grid;gap:16px">'+dp('kueche-essen','Essensplan der Woche am Küchendisplay')+'</div>')}
+    {row('Was gibt es heute in der KiTa?','Die App holt den Speiseplan der KiTa oder Schule direkt vom Caterer und zeigt ihn als Woche, je Kind. So gibt es abends nicht zweimal Nudeln. Feiertage und Schließtage stehen gleich mit drin.',
+      ['Je Kind ein eigener Speiseplan, auch für verschiedene Einrichtungen','Wochenweise blättern, am Smartphone und an der Küchenwand','Liest den Plan aus der PDF des Caterers, der Aufbau wird für euren Caterer eingerichtet'],
+      '<div style="display:grid;gap:16px">'+ph('p-kita','KiTa-Speiseplan der Woche am Smartphone')+dp('kueche-kita','KiTa-Speiseplan am Küchendisplay')+'</div>',True)}
     {DEMO}
   </div>
 </section>''')
@@ -180,12 +218,15 @@ page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Ka
     {row('Kontoauszug rein, Monat erfasst','Ladet den Kontoauszug als PDF aus dem Online-Banking und wählt ihn in der App aus. Alle Abbuchungen des Zeitraums erscheinen als Liste mit passender Kategorie. Ihr prüft kurz und übernehmt sie mit einem Tipp.',
       ['Schon erfasste Ausgaben werden erkannt und nicht doppelt eingetragen','Miete, Versicherungen und Kreditraten bleiben bei den Fixkosten der Budgetplanung','Der Auszug wird nur auf dem Gerät gelesen und nicht gespeichert','Name und Kategorie vor dem Übernehmen änderbar'],
       ph('p-kontoauszug','Eingelesener Kontoauszug mit Abbuchungen und vorgeschlagenen Kategorien'),True)}
+    {row('Für wen war das?','Beim Erfassen hakt ihr an, für wen eine Ausgabe war: Winterschuhe für Adrian, Schwimmkurs für Lena. In der Liste steht die Person gleich dabei, und die Budgetplanung zeigt später, wer welche Kosten verursacht.',
+      ['Eine, mehrere oder ohne Haken die ganze Familie','Person in jeder Kategorie sichtbar','Auswertung je Person in der Budgetplanung'],
+      ph('p-ausgaben-fuer','Formular einer Ausgabe mit Kästchen Für je Person'))}
     {row('Die Steuererklärung sortiert sich selbst','Setzt beim Erfassen den Haken „Steuererklärung“. Der Beleg kommt dann zusätzlich in den Ordner Steuererklärung des Kaufjahres. Im Frühjahr liegt alles beisammen.',
       ['Ordner „Steuererklärung / 2026“ mit Summe aller Belege','Dateinamen wie 2026-12-05_Drogerie_01.pdf','Fotos werden als PDF gespeichert','10 Jahre aufbewahrt, danach automatisch gelöscht'],
-      ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'))}
+      ph('p-belege-steuer','Belegarchiv mit Ordner Steuererklärung 2026, zwei PDF-Belege'),True)}
     {row('Auch an der Küchenwand, aber geschützt','Ausgaben und Budget gibt es am Küchendisplay nur nach der Eltern-PIN. Nach zwei Minuten ohne Berührung sperrt sich der Bereich von selbst.',
-      ['Eltern-PIN an der Küche, am Smartphone Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Belege sichern sich nachts auf euren Server zu Hause'],
-      dp('kueche-woche','Küchendisplay'),True)}
+      ['Eltern-PIN an der Küche, am Smartphone Fingerabdruck oder Face ID','Kinder sehen keine Beträge','Mit eigenem Server zu Hause sichern sich die Belege nachts dorthin'],
+      dp('kueche-woche','Küchendisplay'))}
     {DEMO}
   </div>
 </section>''')
@@ -205,6 +246,8 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
       <figure>{chart('bp-fixtrend','Liniengrafik Entwicklung der Fixkosten mit gestrichelter Hochrechnung',1100,509)}<figcaption><b>Entwicklung der Fixkosten</b>Seit Start der App bis heute, danach gestrichelt hochgerechnet: Kredite laufen aus, Verträge ändern sich, ihr seht, wann es leichter wird.</figcaption></figure>
       <figure>{chart('bp-saldo','Liniengrafik Saldo seit Jahresbeginn',1100,416)}<figcaption><b>Saldo seit Jahresbeginn</b>Wie viel bisher übrig geblieben ist, aufsummiert Monat für Monat.</figcaption></figure>
       <figure>{chart('bp-restschuld','Flächengrafik Restschuld aller Kredite',1100,416)}<figcaption><b>Restschuld aller Kredite</b>Von der Auszahlung bis zur letzten Rate, mit Markierung für heute.</figcaption></figure>
+      <figure>{chart('bp-personen','Grafik Wer hat welche Ausgaben, Beträge je Person',868,337)}<figcaption><b>Wer hat welche Ausgaben?</b>Was im Jahr auf Kathrin, Herbert, Lena und Adrian entfällt, aus den Haken „Für“ bei den Ausgaben und eurem Plan.</figcaption></figure>
+      <figure>{chart('bp-einkommen','Grafik Kosten im Verhältnis zum Einkommen je Person',868,337)}<figcaption><b>Kosten im Verhältnis zum Einkommen</b>Was jede Person kostet, neben dem, was sie einbringt. Bei Kindern zählt zum Beispiel das Kindergeld.</figcaption></figure>
       <figure class="wide">{chart('bp-kostenarten','Balkengrafik Kostenarten im Jahr',1100,425)}<figcaption><b>Kostenarten im Jahr</b>Wohnen, Versicherung, Auto, Konsum: welcher Bereich wie viel vom Jahr ausmacht.</figcaption></figure>
     </div>
   </div>
@@ -370,7 +413,7 @@ def demo_page():
   <div class="wrap">
     <div>
       <h1>Probiert die App einfach aus</h1>
-      <p class="lead">Hier läuft das Familiendashboard direkt im Browser, mit einer erfundenen Familie: Kathrin und Herbert mit ihren Kindern Lena und Adrian. Tippt euch durch Kalender, Listen, Wünsche und Ausgaben, tragt etwas ein und nehmt Wünsche an. Alles bleibt nur in eurem Browser und ist nach dem Neuladen wieder weg.</p>
+      <p class="lead">Hier läuft das Familiendashboard direkt im Browser, mit einer erfundenen Familie: Kathrin und Herbert mit ihren Kindern Lena und Adrian. Tippt euch durch Kalender, Listen, Wünsche, Ausgaben und die Lernspiele, tragt etwas ein und nehmt Wünsche an. Alles bleibt nur in eurem Browser und ist nach dem Neuladen wieder weg.</p>
     </div>
   </div>
 </section>
@@ -387,11 +430,11 @@ def demo_page():
       </div>
       <aside class="demo-info">
         <h2>Das könnt ihr ausprobieren</h2>
-        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Einen Termin oder Geburtstag anlegen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen und im Monat ansehen, wie viel vom Limit noch übrig ist','Bei „Ausgaben“ auf „Kontoauszug (PDF) einlesen“ tippen: Ein erfundener Beispiel-Auszug zeigt, wie die Abbuchungen des Monats auf einmal übernommen werden','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
-        {tips('kind',['Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
-        {tips('kueche',['Zwischen Tag, Woche und Monat wechseln und mit den Pfeilen blättern','„＋ Termin“ antippen oder an einem Tag über das ＋ ergänzen','Über das Menü Einkaufsliste, Listen, Essensplan und Wünsche öffnen','Ausgaben und Budgetplanung sind gesperrt: mit der Eltern-PIN <b>1234</b> entsperren. Nach zwei Minuten sperrt das Display wieder','Am Smartphone das Gerät quer halten oder die Demo im eigenen Fenster öffnen'])}
+        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, KiTa-Speiseplan, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „KiTa-Speiseplan“ sehen, was Lena und Adrian diese Woche in der KiTa essen, und bei „Essen“ die Vorschläge aus der Rezeptsammlung ansehen','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Einen Termin oder Geburtstag anlegen, das Datum in der Monatsansicht wählen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen, bei „Für“ ein Kind anhaken und im Monat ansehen, wie viel vom Limit noch übrig ist','In der Budgetplanung unter „Analysen“ sehen, wer welche Ausgaben hat','Bei „Ausgaben“ auf „Kontoauszug (PDF) einlesen“ tippen: Ein erfundener Beispiel-Auszug zeigt, wie die Abbuchungen des Monats auf einmal übernommen werden','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
+        {tips('kind',['Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Auf 🎮 tippen und spielen: Buchstaben nachspuren, rechnen, die Uhr lernen oder Rätsel lösen (am besten mit Ton)','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
+        {tips('kueche',['Zwischen Tag, Woche und Monat wechseln und mit den Pfeilen blättern','„＋ Termin“ antippen oder an einem Tag über das ＋ ergänzen','Über das Menü Einkaufsliste, Listen, Essensplan, KiTa-Speiseplan und Wünsche öffnen','Ausgaben und Budgetplanung sind gesperrt: mit der Eltern-PIN <b>1234</b> entsperren. Nach zwei Minuten sperrt das Display wieder','Am Smartphone das Gerät quer halten oder die Demo im eigenen Fenster öffnen'])}
         <div class="demo-knoepfe"><button type="button" class="btn sec" id="demo-neu">↺ Demo neu starten</button><a class="btn sec" id="demo-voll" href="demo/app/?rolle=eltern" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div>
-        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln und echten Kontoauszügen, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
+        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln und echten Kontoauszügen, das Abrufen echter KiTa-Speisepläne, Termin-Dateien, das Widget, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
       </aside>
     </div>
   </div>

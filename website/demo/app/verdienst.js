@@ -3,7 +3,7 @@
 // Nachweis als PDF auf dem Server. Per Mail eingegangene Nachweise werden beim Öffnen automatisch eingetragen,
 // wenn alles sicher erkannt wurde; sonst stehen sie unter „Bitte prüfen“.
 
-import { h, api, monthField, confirmButton } from "./ui.js";
+import { h, api, monthField, confirmButton, homeOnly } from "./ui.js";
 import { recognize, takePhoto, compressForArchive, readPdf, MAX_PDF_BYTES, isPdf } from "./receipt.js";
 import { parsePayslip } from "./payslip.js";
 import { cropDialog, readUpright } from "./scan.js";
@@ -197,7 +197,7 @@ export function payslipBox({ data, redraw }, year) {
       h("label", { class: "field" }, h("span", {}, "Brutto"), gross, h("small", { class: "quiet" }, "Gesamtbrutto")),
       h("label", { class: "field" }, h("span", {}, "Netto"), net, h("small", { class: "quiet" }, "Auszahlungsbetrag")),
       choice, err,
-      slip ? h("p", { class: "quiet" }, h("a", { href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name} ansehen`)) : null,
+      slip?.archived ? homeOnly(slip.name) : slip ? h("p", { class: "quiet" }, h("a", { href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name} ansehen`)) : null,
       h("div", { class: "actions left" }, busy, h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen"),
         slip ? confirmButton("Löschen", "Nachweis löschen?", async () => {
           try { await api(`/planning/payslips/${slip.id}`, { method: "DELETE" }); reset(); await redraw(); } catch (e) { fail(e.message); }
@@ -231,7 +231,7 @@ export function payslipBox({ data, redraw }, year) {
         ` ${slip.person ?? "Person unbekannt"}`, h("span", { class: "quiet" }, ` · ${SOURCE[slip.source] ?? slip.source}${slip.month ? "" : ` · ${monthLabel(null)}`}`)),
       h("span", { class: "amt" }, slip.gross_cents != null ? h("small", { class: "quiet" }, `brutto ${fullEuro(slip.gross_cents)} `) : null,
         slip.net_cents != null ? h("strong", {}, fullEuro(slip.net_cents)) : null)),
-    h("a", { class: "quiet", href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name}`)));
+    slip.archived ? homeOnly(slip.name) : h("a", { class: "quiet", href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name}`)));
 
   const showMail = (mail) => {
     if (!mail.configured) {
