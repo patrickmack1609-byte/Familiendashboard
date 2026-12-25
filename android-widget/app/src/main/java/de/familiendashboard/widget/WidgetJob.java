@@ -26,18 +26,26 @@ public class WidgetJob extends JobService {
     }
 
     static void schedulePeriodic(Context c) {
-        if (jobs(c).getPendingJob(PERIODIC) != null) {
-            return;
+        try {
+            if (jobs(c).getPendingJob(PERIODIC) != null) {
+                return;
+            }
+            jobs(c).schedule(job(c, PERIODIC)
+                    .setPeriodic(30 * 60_000L, 10 * 60_000L)
+                    .setPersisted(true)
+                    .build());
+        } catch (RuntimeException e) {
+            Store.mark(c, "job_refused");   // nie abstürzen, der Wecker lädt trotzdem
         }
-        jobs(c).schedule(job(c, PERIODIC)
-                .setPeriodic(30 * 60_000L, 10 * 60_000L)
-                .setPersisted(true)
-                .build());
     }
 
     /** Läuft, sobald das Handy wieder online ist (sofort, wenn es das schon ist). */
     static void scheduleWhenOnline(Context c) {
-        jobs(c).schedule(job(c, WHEN_ONLINE).setPersisted(true).build());
+        try {
+            jobs(c).schedule(job(c, WHEN_ONLINE).setPersisted(true).build());
+        } catch (RuntimeException e) {
+            Store.mark(c, "job_refused");
+        }
     }
 
     static void cancelAll(Context c) {

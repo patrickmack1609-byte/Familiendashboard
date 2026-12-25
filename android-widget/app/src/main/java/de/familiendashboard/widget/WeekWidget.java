@@ -306,8 +306,13 @@ public class WeekWidget extends AppWidgetProvider {
         midnight.set(Calendar.HOUR_OF_DAY, 0);
         midnight.set(Calendar.MINUTE, 2);
         midnight.set(Calendar.SECOND, 0);
-        alarms(context).cancel(refreshIntent(context));   // Mitternachts-Wecker älterer Versionen
         long next = Math.min(System.currentTimeMillis() + 30 * 60_000L, midnight.getTimeInMillis());
-        alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(context));
+        try {
+            alarms(context).cancel(refreshIntent(context));   // Mitternachts-Wecker älterer Versionen
+            alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(context));
+            context.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().putLong("next_alarm", next).commit();
+        } catch (RuntimeException e) {
+            Store.mark(context, "alarm_refused");
+        }
     }
 }

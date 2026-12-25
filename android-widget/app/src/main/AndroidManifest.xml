@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Pflicht für Aufträge mit „nur mit Internet“; ohne sie lehnt Android jeden Auftrag ab -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Neu-Laden-Aufträge sollen einen Neustart des Handys überleben -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Ausnahme vom Akku-Sparen erfragen, damit das Widget im Hintergrund neu laden darf -->
@@ -84,6 +86,16 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/week_widget_info" />
+        </receiver>
+
+        <!-- Nach Neustart und App-Update: Wecker und Auftrag neu planen -->
+        <receiver
+            android:name=".StartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
         </receiver>
 
         <!-- Dasselbe Widget fürs Außendisplay des Galaxy Z Flip -->
