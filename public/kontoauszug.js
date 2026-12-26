@@ -11,7 +11,7 @@ const HINTS = [
   [/\b(db vertrieb|deutsche bahn|mvv|mvg|bvg|hvv|flixbus|deutschlandticket)\b/i, ["Mobilität", "Fahrkarten", "Auto"]],
   [/\b(thalia|hugendubel|kino|cinemaxx|zoo|tierpark|schwimmbad|freibad|therme|museum|eventim)\b/i, ["Freizeit"]],
   [/\b(zalando|about you|deichmann|kik|takko|primark|h&m|c&a|esprit|s\.oliver)\b/i, ["Kleidung"]],
-  [/\b(apotheke|rossmann|dm-drogerie|müller drogerie)\b/i, ["Drogerie", "Gesundheit"]],
+  [/\b(rossmann|dm-drogerie|müller drogerie)\b/i, ["Drogerie", "Gesundheit"]],
   [/\b(ikea|bauhaus|obi|hornbach|toom|dehner)\b/i, ["Haushalt", "Wohnen"]],
   [/\b(lieferando|mcdonald|burger king|restaurant|pizzeria|gasthof|wirtshaus|biergarten|café|cafe)\b/i, ["Essen gehen", "Restaurant", "Freizeit"]],
   [/\b(entgelt|kontoführung|zinsen)\b/i, ["Bank", "Gebühren", "Sonstiges"]],
