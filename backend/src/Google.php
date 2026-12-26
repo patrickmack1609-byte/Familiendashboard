@@ -78,7 +78,7 @@ final class GoogleCalendar implements CalendarSource
         $out = [];
         foreach ($items as $item) {
             $e = $this->toEvent($item);
-            if ($e && $e->start >= $start && $e->start < $end) {
+            if ($e && $e->overlaps($start, $end)) {
                 $out[] = $e;
             }
         }

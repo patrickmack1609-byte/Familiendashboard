@@ -46,7 +46,7 @@ function google_fake(string $method, string $url, array $headers, string $body):
     $events = &$GLOBALS['g_events'];
     if ($method === 'GET' && $id === null) {
         same('true', $q['singleEvents']);
-        $items = array_values(array_filter($events, fn ($e) => ($e['start']['dateTime'] ?? $e['start']['date'] . 'T00:00:00+01:00') >= $q['timeMin']
+        $items = array_values(array_filter($events, fn ($e) => ($e['end']['dateTime'] ?? $e['end']['date'] . 'T00:00:00+01:00') > $q['timeMin']   // wie Google: timeMin zählt gegen das Ende
             && ($e['start']['dateTime'] ?? $e['start']['date'] . 'T00:00:00+01:00') < $q['timeMax']));
         return [200, json_encode(['items' => $items])];
     }
@@ -167,6 +167,10 @@ function test_google_event_edit_and_delete(): void
     $c->patch('/api/calendar/events/g-zahn1', ['time' => '', 'end_time' => ''] + $body);
     same(['date' => '2026-12-14'], $GLOBALS['g_events']['zahn1']['start']);
     same(['date' => '2026-12-15'], $GLOBALS['g_events']['zahn1']['end']);
+    // Mehrtägig: Google bekommt den Tag nach dem letzten; steht auch in einer Woche, die erst danach beginnt
+    $c->patch('/api/calendar/events/g-zahn1', ['date' => '2026-12-12', 'extra_days' => 3, 'time' => '', 'end_time' => ''] + $body);
+    same([['date' => '2026-12-12'], ['date' => '2026-12-16']], [$GLOBALS['g_events']['zahn1']['start'], $GLOBALS['g_events']['zahn1']['end']]);
+    check(isset(google_week($c)['g-zahn1']), 'läuft in die Woche hinein');
     // Löschen, Notiz dazu verschwindet mit
     $c->put('/api/calendar/g-zahn1/note', ['note' => 'x', 'bring' => '', 'pickup' => '']);
     same(['deleted' => 'g-zahn1'], $c->delete('/api/calendar/events/g-zahn1')->data());

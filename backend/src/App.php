@@ -612,8 +612,7 @@ final class App
             $from = $parsed;
         }
         $to = $from->modify("+$days day");
-        // mehrtägige ganztägige Termine, die schon vorher begonnen haben, auch zeigen
-        $events = $this->allEvents($from->modify('-14 day'), $to, $today);
+        $events = $this->allEvents($from, $to, $today);
         $names = [];
         foreach ($this->rows('SELECT id, name FROM profiles ORDER BY id') as $p) {
             $names[(int) $p['id']] = $p['name'];
@@ -628,23 +627,27 @@ final class App
         $out = [];
         for ($i = 0; $i < $days; $i++) {
             $day = $from->modify("+$i day");
+            $next = $day->modify('+1 day');
             $key = $day->format('Y-m-d');
             $ahead = (int) $today->diff($day)->format('%r%a');
             $items = [];
             foreach ($events as $e) {
-                $start = $e->start->setTimezone($this->tz);
-                $end = $e->end->setTimezone($this->tz);
-                $first = $start->format('Y-m-d');
-                $covers = $e->allDay
-                    ? $first <= $key && $key < max($end->format('Y-m-d'), $start->modify('+1 day')->format('Y-m-d'))
-                    : $first === $key;
-                if (!$covers) {
+                if (!$e->overlaps($day, $next)) {
                     continue;
                 }
+                $start = $e->start->setTimezone($this->tz);
+                $end = $e->end->setTimezone($this->tz);
+                // Mehrtägig mit Uhrzeit: am ersten Tag „ab“, am letzten „bis“, dazwischen ganztags
+                $time = match (true) {
+                    $e->allDay || ($start < $day && $end >= $next) => 'ganztags',
+                    $start < $day => 'bis ' . $end->format('H:i'),
+                    $end > $next => 'ab ' . $start->format('H:i'),
+                    default => $start->format('H:i') . '–' . $end->format('H:i'),
+                };
                 $items[] = [
                     'title' => $e->title,
                     'image' => $e->image ?: Images::imageFor($e->title, $rules),
-                    'time' => $e->allDay ? 'ganztags' : $start->format('H:i') . '–' . $end->format('H:i'),
+                    'time' => $time,
                     'start' => $e->start->format(DATE_ATOM),
                     'all_day' => $e->allDay,
                     'location' => $e->location,
@@ -700,11 +703,13 @@ final class App
             $out = [];
             foreach ($events as $e) {
                 if ($e->concerns((int) $profile['id']) && $e->calendar === 'familie') {
-                    // Kinder bekommen nur, was sie ohne Lesen brauchen.
+                    // Kinder bekommen nur, was sie ohne Lesen brauchen. Läuft ein Termin schon seit gestern
+                    // oder länger, steht er bei „Heute“, ohne die Uhrzeit vom ersten Tag.
+                    $sleeps = (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a');
                     $kid = [
                         'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
-                        'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay,
-                        'sleeps' => (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a'),
+                        'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay || $sleeps < 0,
+                        'sleeps' => max(0, $sleeps),
                     ];
                     if (($e->meta['kind'] ?? '') === 'birthday') {
                         $kid['birthday'] = ['name' => $e->meta['name'], 'age' => $e->meta['age']];
@@ -823,10 +828,10 @@ final class App
             $start = $day->setTime(...array_map('intval', explode(':', $time)));
             $end = $endTime !== '' ? $day->setTime(...array_map('intval', explode(':', $endTime))) : $start->modify('+1 hour');
         }
-        // Mehrtägig (z. B. aus einer Termin-Datei): extra_days = wie viele Tage nach date der Termin endet
+        // Mehrtägig: extra_days = wie viele Tage nach date der Termin endet
         $extra = filter_var($b['extra_days'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 366]]);
         if ($extra === false) {
-            throw new HttpError(400, 'extra_days muss eine Zahl von 0 bis 366 sein');
+            throw new HttpError(400, 'Ein Termin kann höchstens 366 Tage dauern (extra_days von 0 bis 366)');
         }
         $end = $end->modify("+$extra day");
         if ($end <= $start) {
@@ -847,7 +852,13 @@ final class App
 
     private function eventWhen(array $in): string
     {
-        return $in['all_day'] ? $this->germanDay($in['start']) : $this->germanDay($in['start']) . ', ' . $in['time'] . ' Uhr';
+        $last = $in['all_day'] ? $in['end']->modify('-1 day') : $in['end'];
+        $first = $this->germanDay($in['start']);
+        if ($last->format('Y-m-d') === $in['start']->format('Y-m-d')) {
+            return $in['all_day'] ? $first : "$first, {$in['time']} Uhr";
+        }
+        return $in['all_day'] ? "$first bis {$this->germanDay($last)}"
+            : "$first, {$in['time']} Uhr bis {$this->germanDay($last)}, {$last->format('H:i')} Uhr";
     }
 
     private function eventResponse(string $id, array $in, int $status = 200): Response

@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, load, preload, timeOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
+import { h, api, load, preload, timeOf, whenOf, lastDayOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -197,7 +197,7 @@ function dayView(events, meals = []) {
       onclick: () => showEvent(e),
     },
       h("span", { class: "k-tl-title" }, h("span", { "aria-hidden": "true" }, eventPic(e), " "), e.title),
-      h("span", { class: "k-tl-time" }, `${timeOf(e.start)}–${timeOf(e.end)}`, e.location ? ` · ${e.location}` : ""),
+      h("span", { class: "k-tl-time" }, whenOf(e).replace(" Uhr", ""), e.location ? ` · ${e.location}` : ""),
       !roomy ? null : h("span", { class: "k-tl-who" }, who.length ? who.map((p) => face(p, 26)) : h("span", { class: "k-all" }, "Alle")),
       roomy && e.bring ? h("span", { class: "k-tl-info" }, `🎒 ${e.bring}`) : null);
   });
@@ -214,7 +214,7 @@ function dayView(events, meals = []) {
     h("section", { class: "k-timeline" },
       allDay.length
         ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
-            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e, showEvent, people(e)))))
+            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e, showEvent, people(e), state.day))))
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
@@ -243,8 +243,7 @@ function showEvent(e) {
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } },
     h("div", { class: "k-card" },
       h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, eventPic(e)), h("h2", {}, e.title)),
-      h("p", {}, dayOf(e.start),
-        e.all_day ? " · ganztägig" : ` · ${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
+      h("p", {}, lastDayOf(e) === iso(new Date(e.start)) ? `${dayOf(e.start)} · ${whenOf(e)}` : whenOf(e)),
       e.birthday ? h("p", { class: "bday-line" }, `🎂 Geburtstag${e.birthday.age ? ` · wird ${e.birthday.age}` : ""} · jedes Jahr`) : null,
       h("div", { class: "k-who big" }, who.length ? who.map((p) => h("span", { class: "k-person" }, face(p, 40), p.name)) : "Ganze Familie"),
       e.location ? h("p", {}, `📍 ${e.location}`) : null,

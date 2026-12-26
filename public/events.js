@@ -3,7 +3,7 @@
 // und löschbar; andere (z. B. Beispieltermine) nur bei den Zusatzinfos (Mitnehmen, Wer bringt/holt, Notiz).
 
 import { icsButton } from "./termin-import.js";
-import { h, api, face, timeOf, isoDate, dateField, timeField, screenKeyboard, confirmButton, dateIcon } from "./ui.js";
+import { h, api, face, timeOf, isoDate, lastDayOf, dateField, timeField, screenKeyboard, confirmButton, dateIcon } from "./ui.js";
 
 /**
  * @param e         Termin aus /api/calendar oder null für einen neuen Termin
@@ -100,7 +100,14 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
 
   const from = e || prefill;   // woraus die Textfelder gefüllt werden
   const title = text(from?.title, "Was?");
-  const date = dateField(e ? isoDate(new Date(e.start)) : (prefill?.date || day || isoDate(new Date())));
+  const firstDay = e ? isoDate(new Date(e.start)) : (prefill?.date || day || isoDate(new Date()));
+  const lastDay = dateField(e ? lastDayOf(e) : plusDays(firstDay, prefill?.extra_days || 0), "Bis, Datum");
+  // Beginn verschoben: ein eintägiger Termin bleibt eintägig; ein mehrtägiger behält sein Ende,
+  // solange es nicht vor dem Beginn liegt (sonst wandert es mit gleicher Dauer mit)
+  const date = dateField(firstDay, "Von, Datum", { onChange: (now, before) => {
+    const length = daysBetween(before, lastDay.iso());
+    if (length <= 0 || lastDay.iso() < now) lastDay.set(plusDays(now, Math.max(0, length)));
+  } });
   const time = timeField("Beginn", e && !e.all_day ? timeOf(e.start) : (prefill?.time || at));
   const end = timeField("Ende", e && !e.all_day ? timeOf(e.end) : (prefill?.end_time || ""));
   const place = text(from?.location, "Ort");
@@ -119,10 +126,12 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
       if (isApp) {
         if (!title.value.trim()) return fail("Bitte einen Titel eingeben.");
         if (!date.iso()) return fail("Bitte ein Datum wählen.");
+        const extraDays = daysBetween(date.iso(), lastDay.iso());
+        if (extraDays < 0) return fail("„Bis“ liegt vor „Von“. Bitte das Datum prüfen.");
+        if (extraDays > 0 && !time.value() !== !end.value()) return fail("Bitte bei „Von“ und „Bis“ eine Uhrzeit wählen oder beide leer lassen (ganztägig).");
         const body = {
-          title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), location: place.value,
+          title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), extra_days: extraDays, location: place.value,
           profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
-          ...(!e && prefill?.extra_days ? { extra_days: prefill.extra_days } : {}),
         };
         const saved = e
           ? await api(`/calendar/events/${e.id}`, { method: "PATCH", body })
@@ -148,8 +157,10 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
 
   const form = h("form", { class: "event-form", onsubmit: save },
     isApp ? title : h("p", { class: "quiet" }, "Dieser Termin kommt aus dem Familienkalender. Titel und Uhrzeit dort ändern, hier die Zusatzinfos."),
-    isApp ? h("div", { class: "add" }, date, time, h("span", { class: "quiet" }, "bis"), end) : null,
-    isApp ? h("p", { class: "quiet hint" }, series ? "Ohne Uhrzeit = ganztägig. Teil einer Serie: Änderungen gelten nur für diesen einen Termin." : "Ohne Uhrzeit = ganztägig.") : null,
+    isApp ? h("div", { class: "event-when" },
+      h("span", { class: "quiet" }, "Von"), h("div", {}, date, time),
+      h("span", { class: "quiet" }, "Bis"), h("div", {}, lastDay, end)) : null,
+    isApp ? h("p", { class: "quiet hint" }, series ? "Ohne Uhrzeit = ganztägig. Mehrere Tage: bei „Bis“ den letzten Tag wählen. Teil einer Serie: Änderungen gelten nur für diesen einen Termin." : "Ohne Uhrzeit = ganztägig. Mehrere Tage: bei „Bis“ den letzten Tag wählen.") : null,
     isApp ? place : null,
     isApp
       ? h("div", { class: "who-pick" }, h("span", { class: "quiet" }, "Für:"),
@@ -181,6 +192,14 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
     form.append(board);
   }
   return form;
+}
+
+// Mittags rechnen: keine Sprünge durch die Zeitumstellung
+const daysBetween = (from, to) => Math.round((new Date(`${to}T12:00`) - new Date(`${from}T12:00`)) / 86_400_000);
+function plusDays(iso, n) {
+  const d = new Date(`${iso}T12:00`);
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
 }
 
 /** "JJJJ-MM-TT" + "HH:MM" (Ortszeit des Handys) → ISO mit Zeitzone; ohne Uhrzeit Mitternacht (ganztägig). */

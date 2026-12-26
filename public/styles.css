@@ -1383,6 +1383,11 @@ span.pdf-tile { cursor: default; }
 .event-form .remind-custom { flex-wrap: wrap; }
 .kind-switch { max-width: 100%; flex-wrap: wrap; }
 
+/* Von/Bis: Datum und Uhrzeit nebeneinander, auf schmalen Handys untereinander */
+.event-when { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; align-items: baseline; }
+.event-when > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+@media (max-width: 340px) { .event-when { grid-template-columns: minmax(0, 1fr); gap: 4px; } .event-when > div { margin-bottom: 6px; } }
+
 /* Datum wählen: kleine Monatsansicht (ui.js, pickDate) */
 .event-form .date-field { flex-wrap: nowrap; }
 .event-form .date-field input.date-de { flex: 0 1 9.4em; }

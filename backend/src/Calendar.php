@@ -32,6 +32,12 @@ final class Event
     ) {
     }
 
+    /** Findet der Termin (auch teilweise) in [$from, $to) statt? */
+    public function overlaps(DateTimeImmutable $from, DateTimeImmutable $to): bool
+    {
+        return $this->start < $to && ($this->start >= $from || $this->end > $from);
+    }
+
     public function concerns(int $profileId): bool
     {
         return $this->profileIds === [] || in_array($profileId, $this->profileIds, true);
@@ -40,7 +46,7 @@ final class Event
 
 interface CalendarSource
 {
-    /** @return list<Event> Termine mit Beginn in [$start, $end), nach Beginn sortiert */
+    /** @return list<Event> Termine, die [$start, $end) berühren (auch schon laufende mehrtägige), nach Beginn sortiert */
     public function events(DateTimeImmutable $start, DateTimeImmutable $end): array;
 }
 
@@ -59,14 +65,13 @@ final class AppCalendar implements CalendarSource
         // Wenige Einträge: alle lesen und hier genau filtern (Zeitzonen-sicher)
         $out = [];
         foreach ($this->pdo->query('SELECT * FROM app_events')->fetchAll() as $row) {
-            $s = new DateTimeImmutable($row['start_at']);
-            if ($s < $start || $s >= $end) {
-                continue;
-            }
-            $out[] = new Event('app-' . $row['id'], $row['title'], $s->setTimezone($this->tz),
+            $e = new Event('app-' . $row['id'], $row['title'], (new DateTimeImmutable($row['start_at']))->setTimezone($this->tz),
                 (new DateTimeImmutable($row['end_at']))->setTimezone($this->tz), (bool) $row['all_day'],
                 $row['location'], $row['description'], 'familie',
                 array_map('intval', json_decode((string) $row['profile_ids'], true) ?: []), $row['image'], editable: true);
+            if ($e->overlaps($start, $end)) {
+                $out[] = $e;
+            }
         }
         return $out;
     }
