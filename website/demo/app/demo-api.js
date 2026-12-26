@@ -90,6 +90,9 @@
     kitchen: start === "kueche",
   };
 
+  // Kalender am Smartphone startet in der Demo mit „Monat, Tag darunter“ (eigener Stern des Besuchers geht vor)
+  try { if (!localStorage.getItem("fd-kalender-ansicht")) localStorage.setItem("fd-kalender-ansicht", "monthday"); } catch { /* ohne Speicher: Liste */ }
+
   // ---------- Anmeldung ----------
   const unlocked = () => {
     const p = profile(session.profileId);
