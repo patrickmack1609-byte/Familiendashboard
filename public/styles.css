@@ -990,6 +990,10 @@ progress { accent-color: var(--accent); }
 /* Fenster zum Bearbeiten eines Termins (Eltern-App) */
 .wk-modal { position: fixed; z-index: 30; overflow: auto; padding: 12px; }
 .wk-modal .k-card { max-height: calc(100dvh - 24px); overflow: auto; font-size: 1rem; }
+/* Formular im Fenster: am Handy scrollt das ganze Fenster. An der Küche scrollt das Formular selbst,
+   ohne eigene runde Ecken und mit etwas Rand, sonst schneidet es Felder und Text ab. */
+.k-card .event-form { border-radius: 0; box-shadow: none; margin-inline: -6px; padding: 6px 6px 0; }
+.wk-modal .k-card .event-form { max-height: none; overflow: visible; margin-inline: 0; padding: 0; }
 .wk-nav { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; font-size: 1.3rem; }
 
 /* Einstellungen: Kategorien der Ausgaben mit Limit */
