@@ -288,6 +288,24 @@ export function whoPick(profiles, selected = [], { compact = false, onChange = n
   return el;
 }
 
+/**
+ * Haken „Steuererklärung“ passend zur Kategorie: Bei Kategorien mit tax_default (Arzneimittel, medizinische Leistungen)
+ * ist er gesetzt, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
+ * @param checked  gespeicherter Stand beim Ändern einer Ausgabe, sonst weglassen
+ * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.auto() = Kategorie mit Vorbelegung gewählt
+ */
+export function taxCheck(select, categories, { checked = null, label = null } = {}) {
+  const auto = () => !!categories.find((c) => c.id === Number(select.value))?.tax_default;
+  let wasAuto = auto();
+  const state = { true: true, false: false };   // Stand je Art der Kategorie (mit/ohne Vorbelegung)
+  if (checked !== null) state[wasAuto] = checked;
+  const el = h("input", { type: "checkbox", checked: state[wasAuto], "aria-label": label, onchange: () => { state[wasAuto] = el.checked; } });
+  el.auto = auto;
+  el.sync = () => { wasAuto = auto(); el.checked = state[wasAuto]; };
+  select.addEventListener("change", el.sync);
+  return el;
+}
+
 export function face(profile, size = 64) {
   const fallback = () => h("span", { class: "face emoji", style: `--size:${size}px`, role: "img", "aria-label": profile.name }, profile.avatar);
   if (!profile.photo) return fallback();
