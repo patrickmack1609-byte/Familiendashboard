@@ -37,7 +37,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
   Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver ([docs/backup-pi.md](docs/backup-pi.md#nach-2-jahren-nur-noch-auf-dem-homeserver)).
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
-  Haken oder Datum, wird er umsortiert.
+  Haken oder Datum, wird er umsortiert. Bei den Kategorien **„Arzneimittel“** und **„medizinische Leistungen“** ist der
+  Haken vorbelegt (auch beim Kontoauszug) und nur weg, wenn man ihn abwählt; erkannt werden sie am Namen.
 - **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
   `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
   werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
@@ -184,7 +185,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET | `/budget?month=JJJJ-MM` | Eltern | Monatsübersicht je Kategorie |
 | GET/POST | `/budget/expenses?month=JJJJ-MM&category_id=` | Eltern | Ausgaben lesen (optional nur eine Kategorie) / erfassen (Cent) |
 | PATCH/DELETE | `/budget/expenses/{id}` | Eltern | Ausgabe ändern (Felder wie beim Erfassen) / löschen (Beleg bleibt im Archiv) |
-| | | | Ausgaben haben zusätzlich `tax` (true = Steuererklärung) |
+| | | | Ausgaben haben zusätzlich `tax` (true = Steuererklärung; fehlt es, gilt `tax_default` der Kategorie aus `/budget`) |
 | POST | `/budget/expenses/{id}/receipt` | Eltern | Beleg: Foto (JPEG/PNG/WebP, max. 8 MB) oder Rechnung als PDF (max. 20 MB) |
 | GET | `/receipts?year=JJJJ&tax=1` | Eltern | Belege-Familiendashboard (`tax=1`: nur Ordner Steuererklärung) |
 | GET/DELETE | `/receipts/{id}/image`, `/receipts/{id}` | Eltern | Beleg ansehen / löschen |

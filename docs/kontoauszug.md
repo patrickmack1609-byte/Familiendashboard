@@ -16,6 +16,7 @@ Texterkennung), die PDF wird nicht hochgeladen und nicht gespeichert.
    Diese sind nicht angehakt, lassen sich aber anhaken. Eingänge (Gehalt, Erstattungen) werden nur angezeigt.
 3. Kategorie: zuletzt gewählte Kategorie für denselben Namen, sonst bekannte Geschäfte (wie bei Kassenzetteln).
    Für den Rest gibt es oben „Ohne Vorschlag“. Name und Kategorie sind vor dem Übernehmen änderbar.
+   Bei „Arzneimittel“ und „medizinische Leistungen“ erscheint der Haken „Steuererklärung“, schon gesetzt und abwählbar.
 4. **Übernehmen** (`POST /api/budget/statement/import`) legt die Ausgaben mit Buchungsdatum an (`source = 'csv'`,
    Spalte `import_key` = Schlüssel der Buchung, eindeutig). Danach zeigt die App den Monat des Auszugs.
 
@@ -25,7 +26,7 @@ Schnittstellen (nur Eltern):
 POST /api/budget/statement/check   {rows: [{date: "JJJJ-MM-TT", amount_cents: 4312, title, text, key}]}
   → {rows: [{index, imported: bool, duplicate: {id, description, spent_on} | null,
              fixed: {name, by: "name" | "betrag"} | null, category_id: int | null}]}
-POST /api/budget/statement/import  {rows: [{date, amount_cents, title, text, key, category_id}]}
+POST /api/budget/statement/import  {rows: [{date, amount_cents, title, text, key, category_id, tax?, profile_ids?}]}
   → 201 {added, skipped, ids}
 ```
 

@@ -1486,6 +1486,7 @@ final class App
             $c['spent_cents'] = (int) $c['spent_cents'];
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
             $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
+            $c['tax_default'] = self::taxByDefault($c['name']);
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1551,6 +1552,12 @@ final class App
         return $e;
     }
 
+    /** Kategorien, deren Ausgaben immer zur Steuererklärung gehören (Haken vorbelegt, von Hand abwählbar). */
+    public static function taxByDefault(string $category): bool
+    {
+        return preg_match('/\b(arzneimittel|medizinische leistung(en)?)\b/iu', $category) === 1;
+    }
+
     /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string,4:bool,5:?string} zuletzt „für wen“ als JSON (null = nicht mitgeschickt) */
     private function expenseInput(array $body): array
     {
@@ -1564,16 +1571,18 @@ final class App
         if ($amountCents === 0) {
             throw new HttpError(400, 'Betrag darf nicht 0 sein');
         }
-        if (!$this->rows('SELECT 1 FROM budget_categories WHERE id = ?', [$categoryId])) {
+        $category = $this->rows('SELECT name FROM budget_categories WHERE id = ?', [$categoryId])[0] ?? null;
+        if (!$category) {
             throw new HttpError(400, 'Unbekannte Kategorie');
         }
+        $tax = array_key_exists('tax', $body) ? !empty($body['tax']) : self::taxByDefault($category['name']);
         $spentOn = $this->str($body['spent_on'] ?? '') ?: $this->today()->format('Y-m-d');
         $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $spentOn);
         if ($parsed === false || $parsed->format('Y-m-d') !== $spentOn) {
             throw new HttpError(400, 'spent_on im Format JJJJ-MM-TT');
         }
         $persons = array_key_exists('profile_ids', $body) ? json_encode(Planning::profileIds($this->pdo, $body['profile_ids'])) : null;
-        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, !empty($body['tax']), $persons];
+        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, $tax, $persons];
     }
 
     private function addExpense(Request $r, Auth $auth): Response
