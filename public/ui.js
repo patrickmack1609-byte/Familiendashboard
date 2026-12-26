@@ -161,17 +161,18 @@ const SWIPE_PX = 40;
 
 /**
  * Kleine Monatsansicht zum Antippen eines Tages: Monat wechseln mit ‹ ›, Wischen oder den Listen für Monat und Jahr.
+ * years: so viele Jahre vor und zurück stehen zur Wahl.
  * Der Dialog hängt im Datumsfeld selbst: So verschwindet er mit, wenn das Formular geschlossen wird (z. B. Sperre an der Küche).
  */
-function pickDate(host, { value, label, clearable, onPick }) {
+export function pickDate(host, { value, label, clearable = false, years = 40, onPick }) {
   if (host.querySelector("dialog")) return;
   const today = isoDate(new Date());
   const month = noon(value || today);
   month.setDate(1);
 
   const thisYear = new Date().getFullYear();
-  const firstYear = Math.min(thisYear - 40, month.getFullYear());
-  const lastYear = Math.max(thisYear + 40, month.getFullYear());
+  const firstYear = Math.min(thisYear - years, month.getFullYear());
+  const lastYear = Math.max(thisYear + years, month.getFullYear());
   const go = () => { month.setFullYear(Number(yearPick.value), Number(monthPick.value)); paint(); };
   const monthPick = h("select", { "aria-label": "Monat", onchange: go }, MONTH_NAMES.map((m, i) => h("option", { value: i }, m)));
   const yearPick = h("select", { "aria-label": "Jahr", onchange: go },

@@ -1,7 +1,7 @@
 // Kalender: neun Ansichten zum Umschalten, am Smartphone der Eltern (hoch und quer) und am Küchen-Display (kitchen.js).
 // Eine davon lässt sich mit dem Stern als Grundansicht festlegen (je Gerät), sie erscheint beim Öffnen.
 
-import { h, svg, load, preload, swap, timeOf, timeOn, whenOf, lastDayOf, dayOf, dateDe, isoDate, picture, dateIcon, eventPic, face, WEEKDAY_NAMES } from "./ui.js";
+import { h, svg, load, preload, swap, timeOf, timeOn, whenOf, lastDayOf, dayOf, dateDe, isoDate, pickDate, picture, dateIcon, eventPic, face, WEEKDAY_NAMES } from "./ui.js";
 import { eventEditor, birthdayLabel } from "./events.js";
 import { loadHomeoffice, homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { mealLine } from "./meals.js";
@@ -13,6 +13,7 @@ const COUNT_KEY = "fd-kalender-tage";      // Anzahl Tage in „Mehrere Tage“,
 const AWAY_MS = 10 * 60_000;               // danach gilt die App beim Zurückkommen als neu geöffnet
 const API_DAYS = 31;                       // so viele Tage liefert der Server je Aufruf
 const SWIPE_PX = 60;
+const YEARS = 10;                          // so weit lässt sich vor und zurück blättern (Server: Calendar-Grenze in App.php)
 
 export const CALENDAR_VIEWS = [
   ["list", "Tage untereinander"],
@@ -124,17 +125,49 @@ export function spanOf(view, day, count) {
   return [day, 7];
 }
 
-/** Einen Schritt weiter oder zurück. Im Monat: der aktuelle Monat beginnt bei heute, andere beim Ersten. */
-export function stepped(view, day, n, count) {
-  if (isMonth(view)) {
-    const m = new Date(day.getFullYear(), day.getMonth() + n, 1), t = startOfDay(new Date());
-    return m.getFullYear() === t.getFullYear() && m.getMonth() === t.getMonth() ? t : m;
-  }
-  if (view === "birthdays") return new Date(day.getFullYear() + n, day.getMonth(), 1);
-  return plusDays(day, n * spanOf(view, day, count)[1]);
+/** Anfang eines Monats; der aktuelle Monat beginnt bei heute. */
+function monthStart(year, month) {
+  const m = new Date(year, month, 1), t = startOfDay(new Date());
+  return m.getFullYear() === t.getFullYear() && m.getMonth() === t.getMonth() ? t : m;
 }
 
-export function labelOf(view, day, count) {
+/** Hält einen Tag in den wählbaren Jahren. */
+function inYears(day) {
+  const year = new Date().getFullYear();
+  const first = new Date(year - YEARS, 0, 1), last = new Date(year + YEARS, 11, 31);
+  return day < first ? first : day > last ? last : day;
+}
+
+/** Einen Schritt weiter oder zurück. */
+export function stepped(view, day, n, count) {
+  if (isMonth(view)) return inYears(monthStart(day.getFullYear(), day.getMonth() + n));
+  if (view === "birthdays") return inYears(new Date(day.getFullYear() + n, day.getMonth(), 1));
+  return inYears(plusDays(day, n * spanOf(view, day, count)[1]));
+}
+
+/**
+ * Überschrift zwischen ‹ und ›, springt direkt zu einem Datum. Monatsblätter: Monat und Jahr sind Listen,
+ * Geburtstage: das Jahr. Alle anderen Ansichten öffnen die kleine Monatsansicht der Datumsfelder.
+ */
+export function dateLabel({ view, day, count, onPick }) {
+  const months = isMonth(view);
+  if (!months && view !== "birthdays") {
+    const [big, small] = labelOf(view, day, count);
+    const wrap = h("div", { class: "cal-jump" }, h("button", { class: "cal-label", "aria-haspopup": "dialog", "aria-label": `${big} ${small}. Datum wählen`,
+      onclick: () => pickDate(wrap, { value: isoDate(day), label: "Datum", years: YEARS, onPick: (v) => onPick(startOfDay(new Date(`${v}T12:00`))) }) },
+      h("strong", {}, big, h("span", { class: "cal-caret", "aria-hidden": "true" }, " ▾")), h("span", {}, small)));
+    return wrap;
+  }
+  const now = new Date().getFullYear();
+  const go = () => onPick(monthStart(Number(year.value), month ? Number(month.value) : day.getMonth()));
+  const month = months ? h("select", { class: "cal-jump-month", "aria-label": "Monat", onchange: go },
+    MONTHS.map((m, i) => h("option", { value: i, selected: i === day.getMonth() }, m))) : null;
+  const year = h("select", { "aria-label": "Jahr", onchange: go },
+    Array.from({ length: 2 * YEARS + 1 }, (_, i) => now - YEARS + i).map((y) => h("option", { value: y, selected: y === day.getFullYear() }, y)));
+  return h("div", { class: "cal-jump" }, month, year);
+}
+
+function labelOf(view, day, count) {
   if (view === "birthdays") return [String(day.getFullYear()), ""];
   if (isMonth(view)) return [MONTHS[day.getMonth()], String(day.getFullYear())];
   if (view === "day") return [`${weekday(day)} ${short(day)}`, `KW ${isoWeek(day)} · ${day.getFullYear()}`];
@@ -201,7 +234,6 @@ export async function calendarView(root) {
     select: (d) => show(view, d),
     openDay: (d) => { backTo = view; show("day", d); } };
 
-  const [big, small] = labelOf(view, day, count);
   // Neuer Termin: der gewählte Tag, sonst heute, wenn sichtbar, sonst der erste gezeigte Tag
   const newDay = view === "day" || view === "monthday" || view === "compact" ? day
     : showsToday(view, day, count) ? new Date() : view === "month" ? day : from;
@@ -210,7 +242,7 @@ export async function calendarView(root) {
     viewPicker({ view, onPick: (v) => { backTo = null; show(v); }, favourite: calendarDefault, setFavourite: setCalendarDefault }),
     h("div", { class: "cal-nav" },
       h("button", { class: "k-btn wk-nav", "aria-label": "Zurück", onclick: () => move(-1) }, "‹"),
-      h("div", { class: "cal-label", "aria-live": "polite" }, h("strong", {}, big), small ? h("span", {}, small) : null),
+      dateLabel({ view, day, count, onPick: (d) => show(view, d) }),
       h("button", { class: "k-btn wk-nav", "aria-label": "Weiter", onclick: () => move(1) }, "›")),
     h("div", { class: "cal-extra" },
       back ? h("button", { class: "btn secondary", onclick: () => { backTo = null; show(back); } }, `‹ ${SHORT[back]}`) : null,

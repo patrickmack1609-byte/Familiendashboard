@@ -38,6 +38,8 @@ final class App
 
     private const MAX_ICS_BYTES = 200_000;
     private const MAX_ICS_EVENTS = 50;
+    /** So weit reicht der Kalender vor und zurück: 10 Jahre bis zum Jahresende (YEARS in public/calendar.js) */
+    private const CALENDAR_REACH_DAYS = 4100;
 
     public function __construct(
         public readonly Config $config,
@@ -689,7 +691,7 @@ final class App
             if ($parsed === false || $parsed->format('Y-m-d') !== $raw) {
                 throw new HttpError(400, 'from im Format JJJJ-MM-TT');
             }
-            if (abs((int) $today->diff($parsed)->format('%r%a')) > 400) {
+            if (abs((int) $today->diff($parsed)->format('%r%a')) > self::CALENDAR_REACH_DAYS) {
                 throw new HttpError(400, 'from liegt zu weit weg');
             }
             $from = $parsed;

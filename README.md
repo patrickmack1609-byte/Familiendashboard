@@ -63,6 +63,7 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Kalenderansichten** (Eltern-Smartphone hoch und quer, Küchen-Display; `public/calendar.js`): Tage untereinander, Tag mit Stunden, mehrere Tage
   mit Stunden (2–7), Woche mit Stunden (quer wie an der Küche), Woche, Monat, Monat mit Tag darunter, Monat kompakt, Geburtstagskalender. Der Stern in der Auswahl macht eine
   Ansicht zur Grundansicht dieses Geräts (auch in den Einstellungen). Blättern mit ‹ › oder Wischen.
+  Tipp auf Monat oder Jahr springt direkt dorthin (10 Jahre vor und zurück), in den anderen Ansichten öffnet die Überschrift die Datumsauswahl.
   Das Küchen-Display kehrt nach 90 Sekunden ohne Berührung zu seiner Standardansicht und zum heutigen Tag zurück.
 - **Datum wählen**: Tipp auf ein Datum öffnet überall eine kleine Monatsansicht (‹ ›, Wischen, Monat/Jahr als Liste), der Wochentag steht im Feld.
 - **Hell/Dunkel**: Schalter in jeder Ansicht, die Wahl merkt sich jedes Gerät (sonst wie das System).
