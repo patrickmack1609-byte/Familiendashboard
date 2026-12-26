@@ -1,25 +1,29 @@
 // Kassenzettel und Rechnungen: Foto oder PDF → Text (Tesseract bzw. PDF.js, beides im Browser) → Vorschlag für eine Ausgabe.
 // Foto/PDF verlassen das Handy nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
 
-// Bekannte Geschäfte → Kategorie (Name der Budget-Kategorie, ohne Groß/klein)
+// Bekannte Geschäfte → Kategorie (Name der Budget-Kategorie, ohne Groß/klein; bei mehreren gilt die erste vorhandene)
 const STORES = [
   [/\brewe\b/i, "REWE", "Lebensmittel"], [/\bedeka\b/i, "EDEKA", "Lebensmittel"], [/\baldi\b/i, "ALDI", "Lebensmittel"],
   [/\blidl\b/i, "Lidl", "Lebensmittel"], [/(?<!(summe|betrag|gesamt|preis|wert)\s*)\bnetto\b(?!\s*(betrag|summe|preis|wert|\d))/i, "Netto", "Lebensmittel"], [/\bpenny\b/i, "Penny", "Lebensmittel"],
   [/\bkaufland\b/i, "Kaufland", "Lebensmittel"], [/\bnorma\b/i, "Norma", "Lebensmittel"], [/\bglobus\b/i, "Globus", "Lebensmittel"],
   [/\btegut\b/i, "tegut", "Lebensmittel"], [/\bdenn'?s\b/i, "denn's Biomarkt", "Lebensmittel"], [/\balnatura\b/i, "Alnatura", "Lebensmittel"],
   [/\bb[aä]ckerei\b|\bb[aä]cker\b/i, "Bäckerei", "Lebensmittel"], [/\bmetzgerei\b/i, "Metzgerei", "Lebensmittel"],
+  [/(?<!reise|\bhaus)apotheke\b/i, "Apotheke", ["Arzneimittel", "Drogerie", "Gesundheit"]],
   [/\bdm[- ]?drogerie|\bdm\b/i, "dm", "Drogerie"], [/\brossmann\b/i, "Rossmann", "Drogerie"], [/\bm[uü]ller\b/i, "Müller", "Drogerie"],
-  [/\bbudni\b/i, "Budni", "Drogerie"], [/\bapotheke\b/i, "Apotheke", "Drogerie"],
+  [/\bbudni\b/i, "Budni", "Drogerie"],
   [/\bh\s?&\s?m\b/i, "H&M", "Kleidung"], [/\bc\s?&\s?a\b/i, "C&A", "Kleidung"], [/\bkik\b/i, "KiK", "Kleidung"],
   [/\btakko\b/i, "Takko", "Kleidung"], [/\bdeichmann\b/i, "Deichmann", "Kleidung"], [/\bprimark\b/i, "Primark", "Kleidung"],
   [/\bzoo\b|\btierpark\b|\bschwimmbad\b|\bkino\b|\bfreibad\b/i, null, "Freizeit"],
 ];
 
+const findCategory = (names, categories) => [names].flat()
+  .map((n) => categories.find((c) => c.name.toLowerCase() === n.toLowerCase())).find(Boolean) ?? null;
+
 /** Bekanntes Geschäft im Text (auch für Kontoauszüge): Name und passende Kategorie, falls es sie gibt. */
 export function knownStore(text, categories = []) {
   for (const [re, name, cat] of STORES) {
     if (re.test(text)) {
-      const c = categories.find((x) => x.name.toLowerCase() === cat.toLowerCase());
+      const c = findCategory(cat, categories);
       return { store: name, category_id: c ? c.id : null };
     }
   }
@@ -129,7 +133,7 @@ export function parseReceipt(text, categories = [], today = new Date()) {
     const head = lines.slice(0, 4).find((l) => /[a-zäöü]{3,}/i.test(l) && !/^(beleg|bon|kasse|datum|uhrzeit|tel|www|ust)/i.test(l));
     if (head) store = head.replace(/[^\p{L}\p{N}&'.\- ]/gu, "").trim().slice(0, 40) || null;
   }
-  const category = catName ? categories.find((c) => c.name.toLowerCase() === catName.toLowerCase()) : null;
+  const category = catName ? findCategory(catName, categories) : null;
 
   const date = findDate(lines.join("\n"), today);
   return {

@@ -1,7 +1,7 @@
 // Ausgaben: Kontoauszug als PDF einlesen → Buchungen prüfen → als Ausgaben übernehmen.
 // Die PDF wird nur im Browser gelesen (statement.js) und nicht gespeichert; zum Server gehen nur die Buchungen.
 
-import { h, api, euro, dateDe, whoPick } from "./ui.js";
+import { h, api, euro, dateDe, whoPick, taxCheck } from "./ui.js";
 import { isPdf, openPdf, renderPdfPage, recognize, knownStore, MAX_PDF_BYTES } from "./receipt.js";
 import { readStatement } from "./statement.js";
 
@@ -11,7 +11,7 @@ const HINTS = [
   [/\b(db vertrieb|deutsche bahn|mvv|mvg|bvg|hvv|flixbus|deutschlandticket)\b/i, ["Mobilität", "Fahrkarten", "Auto"]],
   [/\b(thalia|hugendubel|kino|cinemaxx|zoo|tierpark|schwimmbad|freibad|therme|museum|eventim)\b/i, ["Freizeit"]],
   [/\b(zalando|about you|deichmann|kik|takko|primark|h&m|c&a|esprit|s\.oliver)\b/i, ["Kleidung"]],
-  [/\b(apotheke|rossmann|dm-drogerie|müller drogerie)\b/i, ["Drogerie", "Gesundheit"]],
+  [/\b(rossmann|dm-drogerie|müller drogerie)\b/i, ["Drogerie", "Gesundheit"]],
   [/\b(ikea|bauhaus|obi|hornbach|toom|dehner)\b/i, ["Haushalt", "Wohnen"]],
   [/\b(lieferando|mcdonald|burger king|restaurant|pizzeria|gasthof|wirtshaus|biergarten|café|cafe)\b/i, ["Essen gehen", "Restaurant", "Freizeit"]],
   [/\b(entgelt|kontoführung|zinsen)\b/i, ["Bank", "Gebühren", "Sonstiges"]],
@@ -104,7 +104,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     });
     const missing = lines.filter((l) => !l.catId && !l.why).length;
     const bulk = h("select", { "aria-label": "Kategorie für Ausgaben ohne Vorschlag", onchange: () => {
-      for (const l of lines) if (!l.select.value && bulk.value) { l.select.value = bulk.value; l.select.classList.remove("unsure"); }
+      for (const l of lines) if (!l.select.value && bulk.value) { l.select.value = bulk.value; l.select.classList.remove("unsure"); l.showTax(); }
       update();
     } }, h("option", { value: "" }, "wählen …"), categories.map((cat) => h("option", { value: cat.id }, cat.name)));
     // „Für:“ oben gilt für alle Zeilen, danach je Zeile änderbar
@@ -131,6 +131,11 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
       l.title = h("input", { value: l.t.title, "aria-label": "Wofür?", maxlength: 200, class: "statement-title" });
       l.select = h("select", { "aria-label": `Kategorie für ${l.t.title}`, class: l.catId || l.why ? "" : "unsure", onchange: () => l.select.classList.toggle("unsure", !l.select.value) },
         h("option", { value: "" }, "Kategorie …"), categories.map((cat) => h("option", { value: cat.id, selected: cat.id === l.catId }, cat.name)));
+      // Steuer-Haken nur bei Kategorien mit Vorbelegung (Arzneimittel, medizinische Leistungen), dort abwählbar
+      l.tax = taxCheck(l.select, categories);
+      l.taxLabel = h("label", { class: "check tax-check", hidden: !l.tax.auto() }, l.tax, "Steuererklärung");
+      l.showTax = () => { l.tax.sync(); l.taxLabel.hidden = !l.tax.auto(); };
+      l.select.addEventListener("change", l.showTax);
       l.who = whoPick(profiles, [], { compact: true });
       l.row = h("div", { class: `statement-row ${l.why ? "statement-skip" : ""}` },
         l.box,
@@ -138,6 +143,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
           h("div", { class: "statement-line" }, h("span", { class: "quiet statement-date" }, shortDe(l.t.date)), l.title, h("strong", { class: "amt" }, euro(l.t.amount_cents))),
           h("div", { class: "statement-line" }, l.select,
             h("span", { class: "quiet statement-kind", title: l.t.text }, l.t.kind || "Buchung")),
+          l.taxLabel,
           profiles.length ? l.who : null,
           l.why ? h("p", { class: `statement-why ${l.why}` }, NOTE[l.why](l)) : null));
     }
@@ -158,7 +164,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
       go.disabled = true;
       try {
         const res = await api("/budget/statement/import", { method: "POST", body: { rows: chosen.map((l) => ({
-          ...payload(l.t), title: l.title.value.trim() || l.t.title, category_id: Number(l.select.value), profile_ids: l.who.ids() })) } });
+          ...payload(l.t), title: l.title.value.trim() || l.t.title, category_id: Number(l.select.value), tax: l.tax.checked, profile_ids: l.who.ids() })) } });
         // Monat mit den meisten übernommenen Ausgaben zeigen
         const months = {};
         for (const l of chosen) months[l.t.date.slice(0, 7)] = (months[l.t.date.slice(0, 7)] || 0) + 1;

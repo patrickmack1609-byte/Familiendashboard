@@ -219,7 +219,7 @@ footer a{color:var(--quiet)}
 .menu[open] summary span:nth-child(1){transform:translateY(7px) rotate(45deg)}
 .menu[open] summary span:nth-child(2){opacity:0}
 .menu[open] summary span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
-.menu-panel{position:absolute;right:0;top:calc(100% + 10px);min-width:240px;background:#121829;border:1px solid var(--line);border-radius:20px;padding:10px;display:grid;gap:2px;box-shadow:0 20px 50px rgb(0 0 0 / .55)}
+.menu-panel{position:absolute;right:0;top:calc(100% + 10px);min-width:240px;background:#121829;border:1px solid var(--line);border-radius:20px;padding:10px;display:grid;gap:2px;box-shadow:0 20px 50px rgb(0 0 0 / .55);max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);overflow-y:auto;overscroll-behavior:contain}
 .menu-panel a{color:var(--ink);text-decoration:none;padding:10px 14px;border-radius:12px;font-weight:500;min-height:44px;display:flex;align-items:center}
 .menu-panel a:hover{background:rgb(255 255 255 / .06)}
 .menu-panel a[aria-current=page]{background:var(--grad);color:#fff}

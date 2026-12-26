@@ -65,7 +65,7 @@ function hints(t) {
   return [
     t.exists ? "⚠️ Dieser Termin steht schon im Kalender." : null,
     t.recurring ? "Wiederholt sich: übernommen wird nur der erste Termin." : null,
-    t.extra_days ? `Mehrtägig, bis ${dayOf(end)}. Im Kalender der App steht er am ersten Tag.` : null,
+    t.extra_days ? `Mehrtägig, bis ${dayOf(end)}.` : null,
   ].filter(Boolean).map((text) => h("p", { class: "quiet import-hint" }, text));
 }
 
