@@ -295,7 +295,8 @@
       const limit = c.monthly_limit_cents;
       tl += limit; ts += spent;
       const ratio = limit ? Math.round(spent / limit * 1000) / 1000 : 0;
-      return { id: c.id, name: c.name, monthly_limit_cents: limit, spent_cents: spent, ratio, warning: limit > 0 && ratio >= 0.8 };
+      return { id: c.id, name: c.name, monthly_limit_cents: limit, spent_cents: spent, ratio, warning: limit > 0 && ratio >= 0.8,
+        tax_default: /\b(arzneimittel|medizinische leistung(en)?)\b/iu.test(c.name) };   // wie App::taxByDefault
     });
     return { month, categories: cats, total_limit_cents: tl, total_spent_cents: ts };
   }

@@ -2,7 +2,7 @@
 // Gehalt je Monat (Brutto/Netto, sonst aus der Gehaltssimulation), Lebensmittel und Konsum aus den
 // Ausgaben, Schulden (Kredite, Kreditkarten, Dispo) mit tagesaktuellem Restwert und viele Auswertungen.
 
-import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, monthField, kitchenViews, homeOnly } from "./ui.js";
+import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, dateIcon, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
@@ -694,7 +694,7 @@ function itemRow(ctx, it) {
     } },
       h("span", { class: "what" }, h("strong", {}, soft(it.name)), h("span", { class: "tag" }, SPLITS[it.split]),
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
-        it.due_date ? h("span", { class: "tag" }, `📅 ${it.interval === "jahr3" ? `alle 3 Jahre ab ${de(it.due_date)}` : dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.slice(-5).split("-").map(Number).reverse())}`) : null,
+        it.due_date ? h("span", { class: "tag" }, dateIcon(`${it.due_date}T12:00`), ` ${it.interval === "jahr3" ? `alle 3 Jahre ab ${de(it.due_date)}` : dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.slice(-5).split("-").map(Number).reverse())}`) : null,
         loan ? h("span", { class: "tag" }, "🏦 aus Schulden") : null,
         next ? h("span", { class: "tag change-tag" }, `ab ${de(next.valid_from)}: ${fullEuro(changeSum(it.split, next))}`) : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),

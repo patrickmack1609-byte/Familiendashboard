@@ -24,8 +24,8 @@
   const dayDiff = (a, b) => Math.round((new RealDate(`${b}T12:00:00`) - new RealDate(`${a}T12:00:00`)) / 86400000);
   const today = () => isoDay(new DemoDate());
   const nowSql = () => new DemoDate().toISOString().slice(0, 19).replace("T", " ");
-  const offsetOf = (iso) => { const m = new RealDate(`${iso}T12:00:00`).getTimezoneOffset(); const s = m <= 0 ? "+" : "-"; return `${s}${pad(Math.abs(m) / 60 | 0)}:${pad(Math.abs(m) % 60)}`; };
-  const atom = (day, time) => `${day}T${time || "00:00"}:00${offsetOf(day)}`;
+  const offsetOf = (iso, time = "12:00") => { const m = new RealDate(`${iso}T${time}:00`).getTimezoneOffset(); const s = m <= 0 ? "+" : "-"; return `${s}${pad(Math.abs(m) / 60 | 0)}:${pad(Math.abs(m) % 60)}`; };
+  const atom = (day, time) => `${day}T${time || "00:00"}:00${offsetOf(day, time || "00:00")}`;
   const text = (v, max) => (typeof v === "string" || typeof v === "number") ? String(v).trim().slice(0, max) : "";
   class HttpError extends Error { constructor(status, msg, code) { super(msg); this.status = status; this.code = code; } }
   const fail = (status, msg, code) => { throw new HttpError(status, msg, code); };
@@ -141,11 +141,11 @@
     const days = Math.max(1, Math.min(31, parseInt(q.get("days") ?? "7", 10) || 7));
     const from = q.get("from") || today();
     const to = addDays(from, days);
-    const list = [...birthdayEvents(from, to), ...events.filter((e) => e.start.slice(0, 10) >= from && e.start.slice(0, 10) < to)]
+    const list = [...birthdayEvents(from, to), ...events.filter((e) => new Date(e.end) > new Date(`${from}T00:00`) && new Date(e.start) < new Date(`${to}T00:00`))]
       .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (b.all_day - a.all_day)));
     if (p && p.role === "child") {
       return list.filter((e) => e.calendar === "familie" && (!e.profile_ids.length || e.profile_ids.includes(p.id))).map((e) => {
-        const k = { id: e.id, title: e.title, image: e.image, start: e.start, all_day: e.all_day, sleeps: dayDiff(today(), e.start.slice(0, 10)) };
+        const k = { id: e.id, title: e.title, image: e.image, start: e.start, all_day: e.all_day || e.start.slice(0, 10) < today(), sleeps: Math.max(0, dayDiff(today(), e.start.slice(0, 10))) };
         if (e.birthday) k.birthday = { name: e.birthday.name, age: e.birthday.age };
         return k;
       });
@@ -160,13 +160,14 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, "date im Format JJJJ-MM-TT");
     const time = text(b.time, 5), endTime = text(b.end_time, 5);
     for (const t of [time, endTime]) if (t && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) fail(400, "Uhrzeit im Format HH:MM");
+    const extra = Math.max(0, Math.min(366, Math.trunc(Number(b.extra_days) || 0)));
     let s, e;
-    if (!time) { s = atom(date); e = atom(addDays(date, 1)); } else {
+    if (!time) { s = atom(date); e = atom(addDays(date, 1 + extra)); } else {
       s = atom(date, time);
       let et = endTime;
       if (!et) { const [h, m] = time.split(":").map(Number); et = `${pad(Math.min(23, h + 1))}:${pad(m)}`; }
-      if (et <= time) fail(400, "Das Ende muss nach dem Beginn liegen");
-      e = atom(date, et);
+      if (!extra && et <= time) fail(400, "Das Ende muss nach dem Beginn liegen");
+      e = atom(addDays(date, extra), et);
     }
     const pids = Array.isArray(b.profile_ids) ? b.profile_ids.map(Number) : [];
     return { title, start: s, end: e, all_day: !time, profile_ids: pids, location: text(b.location, 120), description: text(b.description, 500) };
@@ -294,7 +295,8 @@
       const limit = c.monthly_limit_cents;
       tl += limit; ts += spent;
       const ratio = limit ? Math.round(spent / limit * 1000) / 1000 : 0;
-      return { id: c.id, name: c.name, monthly_limit_cents: limit, spent_cents: spent, ratio, warning: limit > 0 && ratio >= 0.8 };
+      return { id: c.id, name: c.name, monthly_limit_cents: limit, spent_cents: spent, ratio, warning: limit > 0 && ratio >= 0.8,
+        tax_default: /\b(arzneimittel|medizinische leistung(en)?)\b/iu.test(c.name) };   // wie App::taxByDefault
     });
     return { month, categories: cats, total_limit_cents: tl, total_spent_cents: ts };
   }
@@ -395,7 +397,7 @@
     return { day: body.day, profile_id: pid, on: !!body.on };
   });
 
-  on("GET", /^\/birthdays$/, () => { requireParent(); return birthdays.slice().sort((a, b) => a.month - b.month || a.day - b.day || a.name.localeCompare(b.name)); });
+  on("GET", /^\/birthdays$/, () => { if (!session.kitchen) requireParent(); return birthdays.slice().sort((a, b) => a.month - b.month || a.day - b.day || a.name.localeCompare(b.name)); });
   const bdayInput = (b) => {
     const name = text(b.name, 80);
     if (!name) fail(400, "Bitte einen Namen eingeben (höchstens 80 Zeichen).");

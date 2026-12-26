@@ -75,6 +75,26 @@ for back, cat, cents, desc, ids in EXTRA:
         db.execute("INSERT INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, profile_ids, import_key) VALUES (?, ?, ?, ?, 'manual', ?, ?, ?)",
                    (cats[cat], cents, desc, (today - datetime.timedelta(days=back)).isoformat(), KATHRIN, json.dumps(ids), f'demo-person-{back}'))
 
+# Arzneimittel und medizinische Leistungen: Steuer-Haken ist dort vorbelegt (App::taxByDefault)
+for name, limit in (("Arzneimittel", 6000), ("Medizinische Leistungen", 0)):
+    db.execute("INSERT OR IGNORE INTO budget_categories (name, monthly_limit_cents) VALUES (?, ?)", (name, limit))
+cats = {name: cid for cid, name in db.execute("SELECT id, name FROM budget_categories")}
+db.execute("UPDATE expenses SET category_id = ?, tax = 1 WHERE description LIKE '%Apotheke%'", (cats["Arzneimittel"],))
+db.execute("DELETE FROM expenses WHERE import_key LIKE 'demo-med-%'")
+MED = [(2, "Arzneimittel", 1295, "Hustensaft", [ADRIAN]), (11, "Arzneimittel", 849, "Nasenspray", [HERBERT]),
+       (6, "Medizinische Leistungen", 2000, "Zuzahlung Physiotherapie", [KATHRIN]),
+       (24, "Medizinische Leistungen", 4500, "Zahnreinigung", [HERBERT])]
+for back, cat, cents, desc, ids in MED:
+    db.execute("INSERT INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, profile_ids, import_key, tax) VALUES (?, ?, ?, ?, 'manual', ?, ?, ?, 1)",
+               (cats[cat], cents, desc, (today - datetime.timedelta(days=back)).isoformat(), KATHRIN, json.dumps(ids), f'demo-med-{back}'))
+
+# Ein Termin über mehrere Tage (Von/Bis mit Datum)
+db.execute("DELETE FROM app_events WHERE source_key = 'demo-mehrtaegig'")
+start = today + datetime.timedelta(days=(4 - today.weekday()) % 7 or 7)   # nächster Freitag
+db.execute("INSERT INTO app_events (title, image, start_at, end_at, all_day, profile_ids, location, description, created_by, source_key) VALUES (?, ?, ?, ?, 1, '[]', ?, ?, 'Kathrin', 'demo-mehrtaegig')",
+           ("Skiurlaub", "⛷️", f"{start.isoformat()}T00:00:00+01:00", f"{(start + datetime.timedelta(days=4)).isoformat()}T00:00:00+01:00",   # Ende ausschließlich: Fr bis Mo
+            "Berghütte", "Skier, Helme, warme Socken"))
+
 # Für wen: nach Beschreibung/Kategorie
 rules = [("Kinderkleidung", [LENA, ADRIAN]), ("Kinderturnen", [LENA]), ("Schwimm", [LENA]), ("Apotheke", [ADRIAN]),
          ("Friseur", [KATHRIN]), ("Schuhe", [LENA]), ("Spielzeug", [ADRIAN]), ("Buch", [LENA])]
