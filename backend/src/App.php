@@ -38,6 +38,8 @@ final class App
 
     private const MAX_ICS_BYTES = 200_000;
     private const MAX_ICS_EVENTS = 50;
+    /** So weit reicht der Kalender vor und zurück: 10 Jahre bis zum Jahresende (YEARS in public/calendar.js) */
+    private const CALENDAR_REACH_DAYS = 4100;
 
     public function __construct(
         public readonly Config $config,
@@ -612,8 +614,7 @@ final class App
             $from = $parsed;
         }
         $to = $from->modify("+$days day");
-        // mehrtägige ganztägige Termine, die schon vorher begonnen haben, auch zeigen
-        $events = $this->allEvents($from->modify('-14 day'), $to, $today);
+        $events = $this->allEvents($from, $to, $today);
         $names = [];
         foreach ($this->rows('SELECT id, name FROM profiles ORDER BY id') as $p) {
             $names[(int) $p['id']] = $p['name'];
@@ -628,23 +629,27 @@ final class App
         $out = [];
         for ($i = 0; $i < $days; $i++) {
             $day = $from->modify("+$i day");
+            $next = $day->modify('+1 day');
             $key = $day->format('Y-m-d');
             $ahead = (int) $today->diff($day)->format('%r%a');
             $items = [];
             foreach ($events as $e) {
-                $start = $e->start->setTimezone($this->tz);
-                $end = $e->end->setTimezone($this->tz);
-                $first = $start->format('Y-m-d');
-                $covers = $e->allDay
-                    ? $first <= $key && $key < max($end->format('Y-m-d'), $start->modify('+1 day')->format('Y-m-d'))
-                    : $first === $key;
-                if (!$covers) {
+                if (!$e->overlaps($day, $next)) {
                     continue;
                 }
+                $start = $e->start->setTimezone($this->tz);
+                $end = $e->end->setTimezone($this->tz);
+                // Mehrtägig mit Uhrzeit: am ersten Tag „ab“, am letzten „bis“, dazwischen ganztags
+                $time = match (true) {
+                    $e->allDay || ($start < $day && $end >= $next) => 'ganztags',
+                    $start < $day => 'bis ' . $end->format('H:i'),
+                    $end > $next => 'ab ' . $start->format('H:i'),
+                    default => $start->format('H:i') . '–' . $end->format('H:i'),
+                };
                 $items[] = [
                     'title' => $e->title,
                     'image' => $e->image ?: Images::imageFor($e->title, $rules),
-                    'time' => $e->allDay ? 'ganztags' : $start->format('H:i') . '–' . $end->format('H:i'),
+                    'time' => $time,
                     'start' => $e->start->format(DATE_ATOM),
                     'all_day' => $e->allDay,
                     'location' => $e->location,
@@ -686,7 +691,7 @@ final class App
             if ($parsed === false || $parsed->format('Y-m-d') !== $raw) {
                 throw new HttpError(400, 'from im Format JJJJ-MM-TT');
             }
-            if (abs((int) $today->diff($parsed)->format('%r%a')) > 400) {
+            if (abs((int) $today->diff($parsed)->format('%r%a')) > self::CALENDAR_REACH_DAYS) {
                 throw new HttpError(400, 'from liegt zu weit weg');
             }
             $from = $parsed;
@@ -700,11 +705,13 @@ final class App
             $out = [];
             foreach ($events as $e) {
                 if ($e->concerns((int) $profile['id']) && $e->calendar === 'familie') {
-                    // Kinder bekommen nur, was sie ohne Lesen brauchen.
+                    // Kinder bekommen nur, was sie ohne Lesen brauchen. Läuft ein Termin schon seit gestern
+                    // oder länger, steht er bei „Heute“, ohne die Uhrzeit vom ersten Tag.
+                    $sleeps = (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a');
                     $kid = [
                         'id' => $e->id, 'title' => $e->title, 'image' => $e->image ?: Images::imageFor($e->title, $rules),
-                        'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay,
-                        'sleeps' => (int) $today->diff($e->start->setTimezone($this->tz)->setTime(0, 0))->format('%r%a'),
+                        'start' => $e->start->format(DATE_ATOM), 'all_day' => $e->allDay || $sleeps < 0,
+                        'sleeps' => max(0, $sleeps),
                     ];
                     if (($e->meta['kind'] ?? '') === 'birthday') {
                         $kid['birthday'] = ['name' => $e->meta['name'], 'age' => $e->meta['age']];
@@ -823,10 +830,10 @@ final class App
             $start = $day->setTime(...array_map('intval', explode(':', $time)));
             $end = $endTime !== '' ? $day->setTime(...array_map('intval', explode(':', $endTime))) : $start->modify('+1 hour');
         }
-        // Mehrtägig (z. B. aus einer Termin-Datei): extra_days = wie viele Tage nach date der Termin endet
+        // Mehrtägig: extra_days = wie viele Tage nach date der Termin endet
         $extra = filter_var($b['extra_days'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 366]]);
         if ($extra === false) {
-            throw new HttpError(400, 'extra_days muss eine Zahl von 0 bis 366 sein');
+            throw new HttpError(400, 'Ein Termin kann höchstens 366 Tage dauern (extra_days von 0 bis 366)');
         }
         $end = $end->modify("+$extra day");
         if ($end <= $start) {
@@ -847,7 +854,13 @@ final class App
 
     private function eventWhen(array $in): string
     {
-        return $in['all_day'] ? $this->germanDay($in['start']) : $this->germanDay($in['start']) . ', ' . $in['time'] . ' Uhr';
+        $last = $in['all_day'] ? $in['end']->modify('-1 day') : $in['end'];
+        $first = $this->germanDay($in['start']);
+        if ($last->format('Y-m-d') === $in['start']->format('Y-m-d')) {
+            return $in['all_day'] ? $first : "$first, {$in['time']} Uhr";
+        }
+        return $in['all_day'] ? "$first bis {$this->germanDay($last)}"
+            : "$first, {$in['time']} Uhr bis {$this->germanDay($last)}, {$last->format('H:i')} Uhr";
     }
 
     private function eventResponse(string $id, array $in, int $status = 200): Response
@@ -1473,6 +1486,7 @@ final class App
             $c['spent_cents'] = (int) $c['spent_cents'];
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
             $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
+            $c['tax_default'] = self::taxByDefault($c['name']);
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1538,6 +1552,12 @@ final class App
         return $e;
     }
 
+    /** Kategorien, deren Ausgaben immer zur Steuererklärung gehören (Haken vorbelegt, von Hand abwählbar). */
+    public static function taxByDefault(string $category): bool
+    {
+        return preg_match('/\b(arzneimittel|medizinische leistung(en)?)\b/iu', $category) === 1;
+    }
+
     /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string,4:bool,5:?string} zuletzt „für wen“ als JSON (null = nicht mitgeschickt) */
     private function expenseInput(array $body): array
     {
@@ -1551,16 +1571,18 @@ final class App
         if ($amountCents === 0) {
             throw new HttpError(400, 'Betrag darf nicht 0 sein');
         }
-        if (!$this->rows('SELECT 1 FROM budget_categories WHERE id = ?', [$categoryId])) {
+        $category = $this->rows('SELECT name FROM budget_categories WHERE id = ?', [$categoryId])[0] ?? null;
+        if (!$category) {
             throw new HttpError(400, 'Unbekannte Kategorie');
         }
+        $tax = array_key_exists('tax', $body) ? !empty($body['tax']) : self::taxByDefault($category['name']);
         $spentOn = $this->str($body['spent_on'] ?? '') ?: $this->today()->format('Y-m-d');
         $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $spentOn);
         if ($parsed === false || $parsed->format('Y-m-d') !== $spentOn) {
             throw new HttpError(400, 'spent_on im Format JJJJ-MM-TT');
         }
         $persons = array_key_exists('profile_ids', $body) ? json_encode(Planning::profileIds($this->pdo, $body['profile_ids'])) : null;
-        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, !empty($body['tax']), $persons];
+        return [$categoryId, $amountCents, mb_substr($this->str($body['description'] ?? ''), 0, 200), $spentOn, $tax, $persons];
     }
 
     private function addExpense(Request $r, Auth $auth): Response

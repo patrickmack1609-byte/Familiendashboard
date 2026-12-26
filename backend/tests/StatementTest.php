@@ -73,3 +73,25 @@ function test_statement_rules(): void
     // Kinder und Gäste dürfen nicht
     same(403, client()->asChild()->post('/api/budget/statement/check', ['rows' => statement_rows()])->status);
 }
+
+function test_medical_categories_are_tax_relevant_by_default(): void
+{
+    $c = client()->asParent();
+    foreach (['Arzneimittel', 'medizinische Leistungen'] as $name) {
+        same(201, $c->post('/api/budget/categories', ['name' => $name])->status);
+    }
+    $cats = array_column($c->get('/api/budget')->data()['categories'], null, 'name');
+    same(['Arzneimittel', 'medizinische Leistungen'], array_keys(array_filter($cats, fn ($x) => $x['tax_default'])));
+    $tax = fn (string $cat, array $more = []) => (int) $c->post('/api/budget/expenses', ['category_id' => $cats[$cat]['id'], 'amount_cents' => 100] + $more)->data()['tax'];
+    same([1, 1, 0], [$tax('Arzneimittel'), $tax('medizinische Leistungen'), $tax('Drogerie')]);
+    // Abgewählt bleibt abgewählt, andere Kategorien weiter nur mit Haken
+    same([0, 1], [$tax('Arzneimittel', ['tax' => false]), $tax('Drogerie', ['tax' => true])]);
+    // Kontoauszug: ohne Angabe wie die Kategorie, abgewählt ohne
+    $rows = array_slice(statement_rows(), 0, 3);
+    $rows[0] += ['category_id' => $cats['Arzneimittel']['id']];
+    $rows[1] += ['category_id' => $cats['Arzneimittel']['id'], 'tax' => false];
+    $rows[2] += ['category_id' => $cats['Drogerie']['id']];
+    same(3, $c->post('/api/budget/statement/import', ['rows' => $rows])->data()['added']);
+    $byName = array_column($c->get('/api/budget/expenses?month=2026-11')->data(), 'tax', 'description');
+    same([1, 0, 0], array_map(fn ($r) => (int) $byName[$r['title']], $rows));
+}

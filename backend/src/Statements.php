@@ -99,9 +99,9 @@ final class Statements
         if (!$rows) {
             throw new HttpError(400, 'Keine Buchungen ausgewählt');
         }
-        $cats = array_map('intval', $this->pdo->query('SELECT id FROM budget_categories')->fetchAll(PDO::FETCH_COLUMN));
+        $cats = $this->pdo->query('SELECT id, name FROM budget_categories')->fetchAll(PDO::FETCH_KEY_PAIR);
         foreach ($rows as $r) {
-            if (!in_array($r['category_id'], $cats, true)) {
+            if (!isset($cats[$r['category_id']])) {
                 throw new HttpError(400, 'Unbekannte Kategorie bei „' . $r['title'] . '“');
             }
         }
@@ -112,7 +112,8 @@ final class Statements
         $this->pdo->beginTransaction();
         try {
             foreach ($rows as $r) {
-                $insert->execute([$r['category_id'], $r['amount_cents'], $r['title'], $r['date'], $profileId, (int) $r['tax'], self::hash($r['key']), json_encode($r['profile_ids'])]);
+                $tax = $r['tax'] ?? App::taxByDefault($cats[$r['category_id']]);
+                $insert->execute([$r['category_id'], $r['amount_cents'], $r['title'], $r['date'], $profileId, (int) $tax, self::hash($r['key']), json_encode($r['profile_ids'])]);
                 if ($insert->rowCount()) {
                     $added++;
                     $ids[] = (int) $this->pdo->lastInsertId();
@@ -126,7 +127,7 @@ final class Statements
         return ['added' => $added, 'skipped' => count($rows) - $added, 'ids' => $ids];
     }
 
-    /** @return list<array{date:string,amount_cents:int,title:string,text:string,key:string,category_id:?int,tax:bool}> */
+    /** @return list<array{date:string,amount_cents:int,title:string,text:string,key:string,category_id:?int,tax:?bool}> */
     private function rowsOf(array $body, bool $withCategory): array
     {
         $rows = $body['rows'] ?? null;
@@ -159,7 +160,7 @@ final class Statements
                 }
             }
             $out[] = ['date' => $date, 'amount_cents' => $amount, 'title' => self::text($r['title'] ?? '', 200) ?: 'Kontoumsatz',
-                'text' => self::text($r['text'] ?? '', 600), 'key' => $key, 'category_id' => $category, 'tax' => !empty($r['tax']),
+                'text' => self::text($r['text'] ?? '', 600), 'key' => $key, 'category_id' => $category, 'tax' => isset($r['tax']) ? (bool) $r['tax'] : null,
                 'profile_ids' => $withCategory ? Planning::profileIds($this->pdo, $r['profile_ids'] ?? []) : []];
         }
         return $out;

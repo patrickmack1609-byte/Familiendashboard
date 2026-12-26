@@ -156,8 +156,6 @@ body.kitchen-mode main#app { max-width: none; padding: 0; }
 .k-clock strong { font-size: 2.2rem; font-variant-numeric: tabular-nums; }
 .k-clock span { color: var(--quiet); }
 .k-weeknav { display: flex; align-items: center; gap: 10px; }
-.k-week { display: grid; text-align: center; min-width: 190px; line-height: 1.2; }
-.k-week span { color: var(--quiet); font-size: .9rem; }
 .k-actions { display: flex; gap: 8px; }
 .k-btn { min-width: 56px; height: 56px; font-size: 1.6rem; background: var(--bg); color: var(--ink); border: 1px solid var(--line); position: relative; }
 .k-btn.text { font-size: 1.05rem; padding: 0 16px; }
@@ -657,9 +655,6 @@ progress { accent-color: var(--accent); }
   .k-clock strong { font-size: 1.6rem; }
   .k-clock span { font-size: .78rem; white-space: nowrap; }
   .k-weeknav { gap: 6px; }
-  .k-week { min-width: 140px; }
-  .k-week strong { font-size: .95rem; }
-  .k-week span { font-size: .78rem; }
   .k-actions { gap: 5px; }
   .k-btn { min-width: 44px; height: 44px; font-size: 1.3rem; border-radius: 10px; }
   .k-btn.text { font-size: .88rem; padding: 0 9px; white-space: nowrap; }
@@ -720,8 +715,6 @@ progress { accent-color: var(--accent); }
   .k-head { gap: 6px; }
   .k-weeknav .k-btn.text { padding: 0 6px; font-size: .78rem; }
   .k-btn.text:has(.lbl) { min-width: 40px; }
-  .k-week span { display: none; }
-  .k-week { min-width: 64px; }
   .k-clock span { display: none; }
   .k-btn.text { padding: 0 8px; font-size: .82rem; }
   .k-panel { width: 72vw; }
@@ -1383,6 +1376,11 @@ span.pdf-tile { cursor: default; }
 .event-form .remind-custom { flex-wrap: wrap; }
 .kind-switch { max-width: 100%; flex-wrap: wrap; }
 
+/* Von/Bis: Datum und Uhrzeit nebeneinander, auf schmalen Handys untereinander */
+.event-when { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 10px; align-items: baseline; }
+.event-when > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+@media (max-width: 340px) { .event-when { grid-template-columns: minmax(0, 1fr); gap: 4px; } .event-when > div { margin-bottom: 6px; } }
+
 /* Datum wählen: kleine Monatsansicht (ui.js, pickDate) */
 .event-form .date-field { flex-wrap: nowrap; }
 .event-form .date-field input.date-de { flex: 0 1 9.4em; }
@@ -1442,8 +1440,12 @@ span.pdf-tile { cursor: default; }
 .cal-extra .btn { padding: 8px 12px; white-space: nowrap; }
 .cal-new { grid-area: new; min-height: 44px; white-space: nowrap; }
 @media (orientation: portrait) { .cal-new { width: 44px; padding: 0; font-size: 1.3rem; } .cal-new-text { display: none; } }
-.cal-label { display: flex; align-items: baseline; justify-content: center; gap: 8px; flex-wrap: wrap; text-align: center; }
+.cal-label { min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; text-align: center; }
 .cal-label strong { font-size: 1.2rem; }
+.cal-label .cal-caret { color: var(--quiet); font-size: .8em; }
+/* Monat und Jahr als Listen (Überschrift der Monatsblätter) */
+.cal-jump { display: flex; justify-content: center; gap: 6px; min-width: 0; }
+.cal-jump > select { field-sizing: content; min-height: 44px; min-width: 0; padding: 4px 10px; border-radius: 12px; font-weight: 700; font-size: 1.1rem; }
 .cal-label span { font-size: .85rem; color: var(--quiet); }
 .cal-view-btn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 10px; border: 1px solid var(--line);
   border-radius: 14px; background: var(--card-hi); color: var(--ink); font-weight: 600; white-space: nowrap; }
@@ -1581,7 +1583,8 @@ span.pdf-tile { cursor: default; }
   .cal-bar { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "view nav extra new"; padding: 4px 0 6px; }
   .cal-menu { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
   .cal-menu-hint { grid-column: 1 / -1; }
-  .cal-label { display: grid; justify-items: center; gap: 0; min-width: 118px; line-height: 1.15; }
+  .cal-jump > select { padding: 4px 6px; font-size: 1rem; }
+  .cal-label { display: grid; align-content: center; justify-items: center; gap: 0; min-width: 118px; line-height: 1.15; }
   .cal-label strong { font-size: 1.05rem; }
   .cal-label span { font-size: .78rem; }
   .cal-pane { --cal-height: max(260px, calc(100dvh - 62px)); }
@@ -1619,9 +1622,10 @@ span.pdf-tile { cursor: default; }
   .cal-wday .cal-whead span { display: none; }
   .cal-bmonth { scroll-margin-top: 62px; }
 }
-@media (max-width: 380px) { .cal-count { padding-inline: 4px; } .cal-extra .btn { padding: 8px 10px; } }
+@media (max-width: 380px) { .cal-count { padding-inline: 2px; } .cal-extra { gap: 4px; } .cal-extra .btn { padding: 8px; font-size: .92rem; } .cal-view-btn { padding-inline: 8px; gap: 6px; } .cal-jump > select { padding-inline: 6px 2px; font-size: 1.05rem; } }
 
 /* ---------- Küchen-Display: dieselben Kalenderansichten, für 7 Zoll (1024×600, 800×480) ---------- */
+.k-head .cal-label { min-width: 170px; }
 .k-views { display: flex; align-items: center; gap: 6px; }
 .k-head .cal-view-btn { min-height: 48px; border-radius: 18px; }
 .k-head .cal-menu { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); }
@@ -1655,6 +1659,9 @@ span.pdf-tile { cursor: default; }
 @media (max-width: 880px) {
   .k-head .cal-view-btn { min-height: 44px; padding: 3px 8px; gap: 5px; font-size: .88rem; border-radius: 12px; }
   .k-head .cal-count { padding: 4px; font-size: .88rem; }
+  .k-head .cal-label { min-width: 0; padding: 0 2px; }
+  .k-head .cal-label strong { font-size: .95rem; }
+  .k-head .cal-label > span { display: none; }
   .k-head .cal-menu { top: 54px; }
   .k-head .cal-menu-item { min-height: 46px; font-size: .98rem; }
   .k-head .cal-star { width: 48px; height: 48px; }

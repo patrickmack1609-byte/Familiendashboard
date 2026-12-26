@@ -59,3 +59,16 @@ function test_widget_pairing_and_week(): void
     same(401, $w->get('/api/widget/week', ['X-Widget-Token' => $token])->status, 'nach dem Entfernen');
     same(404, $c->delete('/api/widget/tokens/' . $pair->data()['id'])->status);
 }
+
+function test_widget_shows_multi_day_events_every_day(): void
+{
+    $app = new_app();   // „heute“ = Donnerstag, 10.12.2026
+    $c = client($app)->asParent();
+    $c->post('/api/calendar/events', ['title' => 'Ferien', 'date' => '2026-11-20', 'extra_days' => 21]);   // bis 11.12.
+    $c->post('/api/calendar/events', ['title' => 'Messe', 'date' => '2026-12-11', 'time' => '09:00', 'end_time' => '16:00', 'extra_days' => 2]);
+    $token = $c->post('/api/widget/tokens', ['name' => 'Pixel'])->data()['token'];
+    $days = client($app)->get('/api/widget/week', ['X-Widget-Token' => $token])->data()['days'];
+    $times = fn (string $title) => array_map(fn ($d) => array_column($d['events'], 'time', 'title')[$title] ?? null, array_slice($days, 0, 5));
+    same(['ganztags', 'ganztags', null, null, null], $times('Ferien'));
+    same([null, 'ab 09:00', 'ganztags', 'bis 16:00', null], $times('Messe'));
+}

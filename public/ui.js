@@ -97,6 +97,29 @@ export const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad
 export const timeOf = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 export const dayOf = (iso) => { const d = new Date(iso); return `${WEEKDAY_NAMES[d.getDay()]}, ${dateDe(d)}`; };
 
+// ---------- Mehrtägige Termine ----------
+
+/** Letzter Tag eines Termins (ganztägige enden um Mitternacht nach ihrem letzten Tag). */
+export function lastDayOf(e) {
+  const start = new Date(e.start), end = new Date(e.end || e.start);
+  return isoDate(e.all_day && end > start ? new Date(end - 1) : end);
+}
+const dayMonth = (d) => dateDe(d).slice(0, 6);
+/** „10:00–11:00 Uhr“, „ganztägig“ oder über mehrere Tage „28.03.–02.04., ganztägig“ bzw. „28.03. 18:00 – 02.04. 12:00 Uhr“ */
+export function whenOf(e) {
+  const start = new Date(e.start), last = lastDayOf(e);
+  if (last === isoDate(start)) return e.all_day ? "ganztägig" : `${timeOf(e.start)}–${timeOf(e.end)} Uhr`;
+  const until = dayMonth(noon(last));
+  return e.all_day ? `${dayMonth(start)}–${until}, ganztägig` : `${dayMonth(start)} ${timeOf(e.start)} – ${until} ${timeOf(e.end)} Uhr`;
+}
+/** Kurze Uhrzeit an einem bestimmten Tag: Beginn; an späteren Tagen eines mehrtägigen Termins „bis 12:00“ oder nichts. */
+export function timeOn(e, day) {
+  if (e.all_day) return "";
+  const key = isoDate(day);
+  if (isoDate(new Date(e.start)) === key) return timeOf(e.start);
+  return lastDayOf(e) === key ? `bis ${timeOf(e.end)}` : "";
+}
+
 const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const noon = (iso) => new Date(`${iso}T12:00`);   // mittags: keine Sprünge durch die Zeitumstellung
 /** „Mi, 23.12.2026“ */
@@ -107,17 +130,19 @@ const dateShort = (d) => `${WEEKDAY_NAMES[d.getDay()].slice(0, 2)}, ${dateDe(d)}
  * Eigenes Feld statt <input type="date">, weil das je nach Gerätesprache MM/DD/YYYY zeigt.
  * Element mit .iso() → "JJJJ-MM-TT" oder "" (leer).
  * clearable: Datum ist freiwillig, die Monatsansicht bietet „Kein Datum“ an.
+ * onChange(neu, alt): nach jeder Auswahl. .set(iso) ändert das Datum, ohne onChange aufzurufen.
  */
-export function dateField(iso = "", label = "Datum", { clearable = false } = {}) {
+export function dateField(iso = "", label = "Datum", { clearable = false, onChange = null } = {}) {
   let value = iso || "";
   const input = h("input", { class: "date-de", readonly: true, inputmode: "none", placeholder: "Datum wählen", "aria-label": label, "aria-haspopup": "dialog" });
   const set = (v) => { value = v; input.value = v ? dateShort(noon(v)) : ""; };
+  const pick = (v) => { const old = value; set(v); onChange?.(v, old); };
   const step = (n) => {
     const d = value ? noon(value) : new Date();
     if (value) d.setDate(d.getDate() + n);
-    set(isoDate(d));
+    pick(isoDate(d));
   };
-  const open = () => pickDate(el, { value, label, clearable, onPick: set });
+  const open = () => pickDate(el, { value, label, clearable, onPick: pick });
   input.addEventListener("click", open);
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
@@ -128,6 +153,7 @@ export function dateField(iso = "", label = "Datum", { clearable = false } = {})
     h("button", { type: "button", class: "step", "aria-label": "Einen Tag später", onclick: () => step(1) }, "›"));
   set(value);
   el.iso = () => value;
+  el.set = set;
   return el;
 }
 
@@ -135,17 +161,18 @@ const SWIPE_PX = 40;
 
 /**
  * Kleine Monatsansicht zum Antippen eines Tages: Monat wechseln mit ‹ ›, Wischen oder den Listen für Monat und Jahr.
+ * years: so viele Jahre vor und zurück stehen zur Wahl.
  * Der Dialog hängt im Datumsfeld selbst: So verschwindet er mit, wenn das Formular geschlossen wird (z. B. Sperre an der Küche).
  */
-function pickDate(host, { value, label, clearable, onPick }) {
+export function pickDate(host, { value, label, clearable = false, years = 40, onPick }) {
   if (host.querySelector("dialog")) return;
   const today = isoDate(new Date());
   const month = noon(value || today);
   month.setDate(1);
 
   const thisYear = new Date().getFullYear();
-  const firstYear = Math.min(thisYear - 40, month.getFullYear());
-  const lastYear = Math.max(thisYear + 40, month.getFullYear());
+  const firstYear = Math.min(thisYear - years, month.getFullYear());
+  const lastYear = Math.max(thisYear + years, month.getFullYear());
   const go = () => { month.setFullYear(Number(yearPick.value), Number(monthPick.value)); paint(); };
   const monthPick = h("select", { "aria-label": "Monat", onchange: go }, MONTH_NAMES.map((m, i) => h("option", { value: i }, m)));
   const yearPick = h("select", { "aria-label": "Jahr", onchange: go },
@@ -285,6 +312,24 @@ export function whoPick(profiles, selected = [], { compact = false, onChange = n
     boxes.map(([p, c]) => h("label", { class: "check" }, c, compact ? null : face(p, 28), p.name)));
   el.ids = () => boxes.filter(([, c]) => c.checked).map(([p]) => p.id);
   el.set = (ids) => { for (const [p, c] of boxes) c.checked = ids.includes(p.id); };
+  return el;
+}
+
+/**
+ * Haken „Steuererklärung“ passend zur Kategorie: Bei Kategorien mit tax_default (Arzneimittel, medizinische Leistungen)
+ * ist er gesetzt, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
+ * @param checked  gespeicherter Stand beim Ändern einer Ausgabe, sonst weglassen
+ * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.auto() = Kategorie mit Vorbelegung gewählt
+ */
+export function taxCheck(select, categories, { checked = null, label = null } = {}) {
+  const auto = () => !!categories.find((c) => c.id === Number(select.value))?.tax_default;
+  let wasAuto = auto();
+  const state = { true: true, false: false };   // Stand je Art der Kategorie (mit/ohne Vorbelegung)
+  if (checked !== null) state[wasAuto] = checked;
+  const el = h("input", { type: "checkbox", checked: state[wasAuto], "aria-label": label, onchange: () => { state[wasAuto] = el.checked; } });
+  el.auto = auto;
+  el.sync = () => { wasAuto = auto(); el.checked = state[wasAuto]; };
+  select.addEventListener("change", el.sync);
   return el;
 }
 

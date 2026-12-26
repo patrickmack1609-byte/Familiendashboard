@@ -4,13 +4,13 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, load, preload, timeOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
+import { h, api, load, preload, timeOf, whenOf, lastDayOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
 import { eventEditor } from "./events.js";
 import { homeofficeToggle, isWorkday } from "./homeoffice.js";
-import { calendarPane, viewPicker, countPicker, swipe, resetScroll, loadRange, loadBirthdays, pieces, spanOf, stepped, labelOf, showsToday, SHORT, isView,
+import { calendarPane, viewPicker, countPicker, swipe, resetScroll, loadRange, loadBirthdays, pieces, spanOf, stepped, dateLabel, showsToday, SHORT, isView,
   splitDay, allDayChip, weekTimeline, startOfDay, plusDays as addDays } from "./calendar.js";
 import { loadKita, kitaView } from "./kita.js";
 import { mealForm, kitchenMealGrid, SLOTS } from "./meals.js";
@@ -78,7 +78,6 @@ export async function renderKitchen(app, ctx) {
 
   const today = new Date();
   const current = showsToday(cal, state.day, count);
-  const [big, small] = labelOf(cal, state.day, count);
   // Vorschlag für „＋ Termin“: der gewählte Tag, sonst heute, wenn sichtbar, sonst der erste gezeigte Tag
   const newDay = iso(["day", "monthday", "compact"].includes(cal) || cal === "month" && !current ? state.day : current ? today : from);
   const back = cal === "day" ? state.backTo : null;
@@ -87,7 +86,7 @@ export async function renderKitchen(app, ctx) {
     clock,
     h("div", { class: "k-weeknav" },
       h("button", { class: "k-btn", "aria-label": "Zurück", onclick: () => move(-1) }, "‹"),
-      h("div", { class: "k-week" }, h("strong", {}, big), small ? h("span", {}, small) : null),
+      dateLabel({ view: cal, day: state.day, count, onPick: goTo }),
       h("button", { class: "k-btn", "aria-label": "Weiter", onclick: () => move(1) }, "›"),
       back ? h("button", { class: "k-btn text", onclick: () => switchCal(back) }, `‹ ${SHORT[back]}`)
         : current ? null : h("button", { class: "k-btn text", onclick: () => goTo(new Date()) }, "Heute")),
@@ -197,7 +196,7 @@ function dayView(events, meals = []) {
       onclick: () => showEvent(e),
     },
       h("span", { class: "k-tl-title" }, h("span", { "aria-hidden": "true" }, eventPic(e), " "), e.title),
-      h("span", { class: "k-tl-time" }, `${timeOf(e.start)}–${timeOf(e.end)}`, e.location ? ` · ${e.location}` : ""),
+      h("span", { class: "k-tl-time" }, whenOf(e).replace(" Uhr", ""), e.location ? ` · ${e.location}` : ""),
       !roomy ? null : h("span", { class: "k-tl-who" }, who.length ? who.map((p) => face(p, 26)) : h("span", { class: "k-all" }, "Alle")),
       roomy && e.bring ? h("span", { class: "k-tl-info" }, `🎒 ${e.bring}`) : null);
   });
@@ -214,7 +213,7 @@ function dayView(events, meals = []) {
     h("section", { class: "k-timeline" },
       allDay.length
         ? h("div", { class: "k-tl-allday" }, h("span", { class: "k-tl-label" }, "ganztägig"),
-            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e, showEvent, people(e)))))
+            h("div", { class: "k-tl-allday-items" }, allDay.map((e) => allDayChip(e, showEvent, people(e), state.day))))
         : null,
       scroller),
     h("aside", { class: "k-dv-meals", "aria-label": "Homeoffice und Essen" },
@@ -243,8 +242,7 @@ function showEvent(e) {
   const card = h("div", { class: "k-modal", onclick: (ev) => { if (ev.target === ev.currentTarget) closeEvent(); } },
     h("div", { class: "k-card" },
       h("div", { class: "k-card-head" }, h("span", { class: "k-bigpic" }, eventPic(e)), h("h2", {}, e.title)),
-      h("p", {}, dayOf(e.start),
-        e.all_day ? " · ganztägig" : ` · ${timeOf(e.start)}–${timeOf(e.end)} Uhr`),
+      h("p", {}, lastDayOf(e) === iso(new Date(e.start)) ? `${dayOf(e.start)} · ${whenOf(e)}` : whenOf(e)),
       e.birthday ? h("p", { class: "bday-line" }, `🎂 Geburtstag${e.birthday.age ? ` · wird ${e.birthday.age}` : ""} · jedes Jahr`) : null,
       h("div", { class: "k-who big" }, who.length ? who.map((p) => h("span", { class: "k-person" }, face(p, 40), p.name)) : "Ganze Familie"),
       e.location ? h("p", {}, `📍 ${e.location}`) : null,
@@ -511,7 +509,7 @@ function startTimers() {
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Standardansicht: heute, nichts geöffnet
-    const modal = document.querySelector(".k-modal");
+    const modal = document.querySelector(".k-modal, .cal-jump dialog");
     if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || state.cal !== standardView() || iso(state.day) !== iso(new Date()))) {
       closeEvent();
       state.day = startOfDay(new Date());

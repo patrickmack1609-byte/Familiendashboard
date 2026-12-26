@@ -142,9 +142,12 @@ final class Alexa
         $multiDay = $from->modify('+1 day') < $to;
         $parts = [];
         foreach (array_slice($events, 0, 8) as $e) {
-            $start = $e->start->setTimezone($this->tz);
-            $when = $multiDay ? $this->spokenDay($start->format('Y-m-d')) . ($e->allDay ? '' : ' ') : '';
-            $when .= $e->allDay ? '' : self::spokenTime($start->format('H:i'));
+            // Läuft schon (mehrtägig): erster abgefragter Tag, ohne Uhrzeit
+            $running = $e->start < $from;
+            $start = ($running ? $from : $e->start)->setTimezone($this->tz);
+            $noTime = $e->allDay || $running;
+            $when = $multiDay ? $this->spokenDay($start->format('Y-m-d')) . ($noTime ? '' : ' ') : '';
+            $when .= $noTime ? '' : self::spokenTime($start->format('H:i'));
             $parts[] = trim("$when " . $e->title);
         }
         $more = count($events) > 8 ? ' Und noch ' . (count($events) - 8) . ' weitere.' : '';

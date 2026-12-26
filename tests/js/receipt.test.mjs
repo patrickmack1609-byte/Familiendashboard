@@ -1,7 +1,7 @@
 // Auswertung von Kassenzetteln (ohne Browser):  node --test tests/js/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseReceipt, parseItems } from "../../public/receipt.js";
+import { parseReceipt, parseItems, knownStore } from "../../public/receipt.js";
 
 const CATS = [{ id: 1, name: "Drogerie" }, { id: 2, name: "Freizeit" }, { id: 3, name: "Kleidung" }, { id: 4, name: "Lebensmittel" }];
 const TODAY = new Date(2026, 11, 11, 12);
@@ -126,4 +126,15 @@ test("Bon-Posten: Name, Menge, Preis; Rabatt und Leergut nicht", () => {
 
 test("Bon-Posten: ohne TSE kein Schlüssel", () => {
   assert.equal(parseItems("BUTTER 2,99 B\nSUMME 2,99").key, null);
+});
+
+test("Apotheke → Arzneimittel, ohne diese Kategorie Drogerie", () => {
+  const MED = [...CATS, { id: 5, name: "Arzneimittel" }];
+  for (const shop of ["Marien-Apotheke", "Stadtapotheke", "Rathausapotheke", "Müller Apotheke"]) {
+    const text = `${shop}\nIbuprofen 400   5,97\nSumme EUR   5,97\n05.12.2026`;
+    assert.equal(parseReceipt(text, MED, TODAY).category_id, 5, shop);
+    assert.equal(parseReceipt(text, CATS, TODAY).category_id, 1, shop);
+    assert.equal(knownStore(text, MED).category_id, 5, shop);
+  }
+  assert.equal(parseReceipt("dm-drogerie markt\nReiseapotheke 5,95\nSumme EUR 5,95", MED, TODAY).category_id, 1);
 });

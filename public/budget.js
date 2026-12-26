@@ -1,6 +1,6 @@
 // Ausgaben (früher „Budget“; nur Eltern, am Küchen-Display nur kurz nach Eltern-PIN). Die Budgetplanung steht in planung.js.
 
-import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick } from "./ui.js";
+import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick, taxCheck } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
 import { statementBox } from "./kontoauszug.js";
@@ -20,7 +20,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
   const amount = h("input", { type: kitchen ? "text" : "number", step: "0.01", min: "0", inputmode: kitchen ? "none" : "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", class: "qty" });
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
-  const tax = h("input", { type: "checkbox", "aria-label": "Für die Steuererklärung" });
+  const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung" });
   const who = whoPick(profiles);
   let target = amount;
   const add = async (ev) => {
@@ -201,7 +201,7 @@ function receiptBox(categories, profiles, onSaved) {
       value: guess.amount_cents != null ? (guess.amount_cents / 100).toFixed(2).replace(".", ",") : "" });
     const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür? (Geschäft)", value: guess.store || "" });
     const date = dateField(guess.spent_on || isoDate(new Date()), "Kaufdatum");
-    const tax = h("input", { type: "checkbox" });
+    const tax = taxCheck(cat, categories);
     const who = whoPick(profiles);
     if (!guess.sure.date) date.classList.add("unsure");
     const msg = h("p", { class: "error", hidden: true });
@@ -273,7 +273,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const amount = h("input", { inputmode: "decimal", "aria-label": "Betrag in Euro", class: "qty", value: (x.amount_cents / 100).toFixed(2).replace(".", ",") });
   const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür?", value: x.description || "" });
   const date = dateField(x.spent_on, "Datum");
-  const tax = h("input", { type: "checkbox", checked: !!Number(x.tax) });
+  const tax = taxCheck(cat, categories, { checked: !!Number(x.tax) });
   const who = whoPick(profiles, x.profile_ids);
   const msg = h("p", { class: "error", hidden: true });
   const save = async (ev) => {

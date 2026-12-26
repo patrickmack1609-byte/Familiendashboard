@@ -116,6 +116,33 @@ function test_parent_adds_event_and_can_delete(): void
     same(404, $c->delete("/api/calendar/events/$id")->status);
 }
 
+function test_multi_day_events(): void
+{
+    $app = new_app();   // „heute“ = Donnerstag, 10.12.2026
+    $c = client($app)->asParent();
+    $find = fn (string $q, ?Client $who = null) => array_values(array_filter(($who ?? $c)->get("/api/calendar?$q")->data(), fn ($e) => $e['title'] === 'Urlaub'));
+    $r = $c->post('/api/calendar/events', ['title' => 'Urlaub', 'date' => '2026-12-08', 'extra_days' => 5]);
+    same(201, $r->status, $r->body);
+    $id = $r->data()['id'];
+    // Steht an jedem Tag im Kalender, auch wenn der gezeigte Zeitraum erst mittendrin beginnt
+    $e = $find('from=2026-12-13&days=1')[0];
+    same(['2026-12-08T00:00:00+01:00', '2026-12-14T00:00:00+01:00', true], [$e['start'], $e['end'], $e['all_day']]);
+    same([], $find('from=2026-12-14&days=7'), 'Tag danach');
+    same([], $find('from=2026-12-07&days=1'), 'Tag davor');
+    // Kinder: läuft schon = „Heute“
+    $kid = $find('days=7', client($app)->asChild())[0];
+    same([0, true], [$kid['sleeps'], $kid['all_day']]);
+    // Mit Uhrzeiten über die Zeitumstellung (28.03.2027)
+    $body = ['title' => 'Urlaub', 'date' => '2027-03-27', 'time' => '18:00', 'end_time' => '12:00', 'extra_days' => 6];
+    $r = $c->patch("/api/calendar/events/$id", $body);
+    same(200, $r->status, $r->body);
+    same(['2027-03-27T18:00:00+01:00', '2027-04-02T12:00:00+02:00'], [$r->data()['start'], $r->data()['end']]);
+    same(1, count($find('from=2027-04-02&days=1')));
+    same([], $find('from=2027-04-03&days=1'));
+    same(400, $c->patch("/api/calendar/events/$id", ['extra_days' => 0] + $body)->status, 'Ende vor Beginn');
+    same(400, $c->patch("/api/calendar/events/$id", ['extra_days' => 367] + $body)->status, 'zu lang');
+}
+
 // --- Push -----------------------------------------------------------------------
 
 /** Ein "Handy": Schlüsselpaar wie im Browser, plus Abo beim Server. */
