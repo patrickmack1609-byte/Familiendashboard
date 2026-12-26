@@ -40,7 +40,10 @@ function test_calendar_from_validation(): void
     $c = client()->asParent();
     same(400, $c->get('/api/calendar?from=2026-02-30')->status);
     same(400, $c->get('/api/calendar?from=morgen')->status);
-    same(400, $c->get('/api/calendar?from=2030-01-01')->status);
+    // Monat und Jahr sind frei wählbar: 10 Jahre vor und zurück (heute: 10.12.2026)
+    same(200, $c->get('/api/calendar?from=2036-12-31&days=31')->status);
+    same(200, $c->get('/api/calendar?from=2015-12-28&days=31')->status);
+    same(400, $c->get('/api/calendar?from=2039-01-01')->status, 'zu weit weg');
 }
 
 function test_kitchen_can_fill_lists(): void
