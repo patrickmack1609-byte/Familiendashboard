@@ -88,8 +88,12 @@ export async function renderKitchen(app, ctx) {
   state.openWishes = openWishes.length;
 
   const clock = h("div", { class: "k-clock" });
+  let shown = "";
   const paintClock = () => {
     const now = new Date();
+    const text = `${timeOf(now)} ${dayOf(now)}`;
+    if (text === shown) return;   // jede Sekunde geprüft, aber nur bei neuer Minute gezeichnet (sonst hat der Pi Dauerlast)
+    shown = text;
     clock.replaceChildren(
       h("strong", {}, timeOf(now)),
       h("span", {}, dayOf(now)));
@@ -568,7 +572,7 @@ function startTimers() {
   state.timers.push(setInterval(() => api("/reminders/tick").catch(() => {}), 60_000));
   state.timers.push(setInterval(() => {
     state.paintClock?.();
-    state.paintNow?.();
+    if (state.nowMinute !== new Date().getMinutes()) { state.nowMinute = new Date().getMinutes(); state.paintNow?.(); }
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
     // Ohne Berührung zurück zur Standardansicht: heute, nichts geöffnet
