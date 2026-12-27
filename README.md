@@ -215,5 +215,5 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Küche: Kalender als Tag (Zeitleiste mit Stunden und Jetzt-Linie), Woche (Grundansicht, Zeitleiste 07–19 Uhr, jeder Tag einzeln scrollbar) oder Monat; nach 90 s ohne Berührung zurück zur Woche
 - [x] Geburtstage: jedes Jahr, ganze Familie, mit 🎂 und Alter golden hervorgehoben (App, Küche, Kinder)
 - [x] Homeoffice je Tag und Elternteil (Häkchen am Handy und an der Küche, grün markiert)
-- [ ] Pi 3 B+ als Kiosk einrichten (Anleitung)
+- [x] Pi 3 als Kiosk einrichten ([Anleitung](docs/kuechendisplay.md))
 - [x] Kontoauszug (PDF) in die Ausgaben einlesen (docs/kontoauszug.md)

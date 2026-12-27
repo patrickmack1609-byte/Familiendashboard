@@ -1674,3 +1674,15 @@ span.pdf-tile { cursor: default; }
   .kitchen .cal-wday .cal-add { width: 36px; height: 38px; }
   .kitchen .cal-hscroll { --hour: 40px; }
 }
+
+/* Küchen-Display: Der Pi 3 zeichnet weiche Schatten langsam, auf dem dunklen Grund sieht man sie ohnehin kaum */
+.kitchen-mode :is(.k-day, .k-card, .k-panel, .k-btn, .k-new-event, .btn, .menu-panel, .row, .list-card, .settings-box, .event-form) { box-shadow: none; }
+.kitchen-mode .k-day.today { box-shadow: 0 0 0 2px var(--accent); }
+.kitchen-mode .k-wt-scroll, .kitchen-mode .k-tl-scroll { contain: strict; }
+/* Scrollende Spalten ohne runde Maske und Verlauf dahinter: weniger Arbeit je Bild für den Grafikchip */
+.kitchen-mode .k-wday { overflow: visible; min-width: 0; background: var(--card); }
+.kitchen-mode .k-wday.weekend { background: color-mix(in srgb, var(--card) 88%, #a23dff 12%); }
+.kitchen-mode .k-wt-scroll { background: inherit; }
+.kitchen-mode .k-wt-wrap { background: inherit; }
+/* Antippen sofort sichtbar machen */
+.kitchen-mode :is(.k-btn, .menu-btn, .menu-item, .k-wt-event, .k-tl-event, .k-tl-chip):active { outline: 3px solid var(--accent2); outline-offset: -3px; }

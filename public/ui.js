@@ -27,10 +27,37 @@ export function svg(tag, attrs = {}, ...children) {
  */
 const REMEMBER_MS = 60_000;
 const remembered = new Map();   // Pfad → { at, data (Promise) }
-export function forgetLoaded() { remembered.clear(); }
+const WALL_MS = 60 * 60_000;     // so alt darf ein Stand höchstens sein, der an der Küchenwand sofort gezeigt wird
+let wall = null;
+/**
+ * Küchen-Display: Bekanntes sofort zeigen und im Hintergrund auffrischen, damit kein Antippen auf den Server wartet.
+ * keeps: Pfade, für die das gilt. affects(pfad): was eine Änderung an diesem Pfad veraltet (RegExp oder null = nichts davon).
+ * onFresh(): Der Server hatte etwas Neues. Ohne options wieder das normale Verhalten.
+ */
+export function showKnownFirst(options = null) { wall = options; remembered.clear(); }
+export function forgetLoaded(path = null) {
+  if (!wall || !path) return remembered.clear();
+  const affected = wall.affects(path);
+  for (const key of [...remembered.keys()]) if (!wall.keeps.test(key) || affected?.test(key)) remembered.delete(key);
+}
+function refresh(path, hit) {
+  if (hit.refreshing) return;
+  hit.refreshing = true;
+  api(path).then(async (data) => {
+    const before = JSON.stringify(await hit.data);
+    if (remembered.get(path) !== hit) return;   // inzwischen geändert oder vergessen
+    remembered.set(path, { at: Date.now(), data: Promise.resolve(data) });
+    if (JSON.stringify(data) !== before) wall?.onFresh();
+  }).catch((err) => {
+    hit.refreshing = false;   // z. B. WLAN weg: der bekannte Stand bleibt stehen, höchstens WALL_MS lang
+    if (["pin_required", "login_required", "profile_required"].includes(err.code)) { remembered.clear(); window.dispatchEvent(new Event("fd-locked")); }
+  });
+}
 export function load(path) {
   const hit = remembered.get(path);
-  if (hit && Date.now() - hit.at < REMEMBER_MS) return hit.data;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (age < REMEMBER_MS) return hit.data;
+  if (age < WALL_MS && wall?.keeps.test(path)) { refresh(path, hit); return hit.data; }
   const entry = { at: Date.now(), data: api(path) };
   remembered.set(path, entry);
   entry.data.catch(() => { if (remembered.get(path) === entry) remembered.delete(path); });   // Fehler nicht merken
@@ -62,11 +89,11 @@ export async function swap(root, work) {
 /** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
 export async function api(path, options = {}) {
   const writes = options.method && options.method !== "GET";
-  if (writes) forgetLoaded();
+  if (writes) forgetLoaded(path);
   try {
     return await request(path, options);
   } finally {
-    if (writes) forgetLoaded();   // auch, was während des Speicherns gelesen wurde
+    if (writes) forgetLoaded(path);   // auch, was während des Speicherns gelesen wurde
   }
 }
 
@@ -389,17 +416,25 @@ export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbr
   const message = h("p", { class: "error", hidden: true });
   const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
   const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  let checking = false;
   const submit = async () => {
+    checking = true;
+    message.textContent = "Einen Moment …";   // sofort zeigen, dass OK angekommen ist
+    message.className = "quiet";
+    message.hidden = false;
     try {
       await onSubmit(pin);
     } catch (err) {
       pin = "";
       showDots();
       message.textContent = err.message;
-      message.hidden = false;
+      message.className = "error";
+    } finally {
+      checking = false;
     }
   };
   const press = (key) => {
+    if (checking) return;
     if (key === "⌫") pin = pin.slice(0, -1);
     else if (key === "OK") return pin.length >= 4 && submit();
     else if (pin.length < 8) pin += key;

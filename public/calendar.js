@@ -667,7 +667,8 @@ export function weekTimeline({ week, events, meals = null, parents = [], ho = nu
       if (up) up.hidden = early.every((t) => t.s / 60 >= top - 0.01);
       if (down) down.hidden = late.every((t) => t.end / 60 <= bottom + 0.01);
     };
-    scroller.addEventListener("scroll", marks, { passive: true });
+    let due = false;   // höchstens einmal je Bild und nur, wenn es etwas zu zeigen gibt
+    if (up || down) scroller.addEventListener("scroll", () => { if (!due) { due = true; requestAnimationFrame(() => { due = false; marks(); }); } }, { passive: true });
     scrollers.push([scroller, marks]);
     return h("section", { class: `k-day k-wday ${key === today ? "today" : ""} ${past ? "past" : ""} ${i >= 5 ? "weekend" : ""}` },
       h("div", { class: "k-dayhead" }, h("span", {}, WEEKDAYS[i]), h("strong", {}, d.getDate()),
