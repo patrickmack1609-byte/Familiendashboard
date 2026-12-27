@@ -37,7 +37,7 @@ export function parseEuro(text) {
 const num = (text) => { const v = Number(String(text).replace(",", ".")); return Number.isFinite(v) ? v : null; };
 
 // Auch am Küchen-Display: erst nach der Eltern-PIN, sperrt wie die Ausgaben nach 2 Minuten wieder (kitchen.js)
-kitchenViews.planung = { icon: "📊", label: "Budgetplanung", view: (root) => {
+kitchenViews.planung = { icon: "📊", label: "Budgetplanung", preload: () => preload(planningPath(ui.year ?? new Date().getFullYear())), view: (root) => {
   // 7-Zoll-Display: eigene, kompakte Gestaltung (styles.css .plan-k)
   const box = h("div", { class: "plan-k" });
   root.append(box);

@@ -17,7 +17,8 @@ import { mealForm, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
-const SETTLE_MS = 3000;                 // Neues vom Server erst zeigen, wenn gerade niemand tippt
+const SETTLE_MS = 8000;                 // Neues vom Server erst zeigen, wenn gerade niemand tippt
+const REFRESH_IDLE_MS = 30_000;         // und regelmäßig neu zeichnen nur, wenn länger niemand da war
 const WARM_MS = 15 * 60_000;            // Nachbarwochen so oft auffrischen
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const VIEW_KEY = "fd-kueche-ansicht";    // Standardansicht dieses Displays
@@ -42,7 +43,7 @@ let drawn = 0;      // zuletzt fertig gewordene Zeichnung
 const WALL_DATA = /^\/(profiles|calendar|birthdays|homeoffice|lists|wishes|meals|kita)\b/;
 /** Was eine Änderung an der Wand veraltet. Sperren und Ausgaben ändern am Kalender nichts, Listen nur ihre Zahl im Menü. */
 function affectedBy(path) {
-  if (/^\/(auth|push|budget)\b/.test(path)) return null;
+  if (/^\/(auth|push|budget|planning)\b/.test(path)) return null;
   if (/^\/(lists|shopping)\b/.test(path)) return /^\/lists\b/;
   if (state) state.dirty = true;
   if (/^\/homeoffice\b/.test(path)) return /^\/homeoffice\b/;
@@ -357,7 +358,7 @@ async function fillPanel(panel) {
     // Erst Eltern-PIN, dann Küchenmodus beenden
     if (state.ctx.me.parent_unlocked) return stopKitchen();
     panel.append(h("div", { class: "k-panel-head" }, h("h2", {}, "🚪 Küchenmodus beenden"), close), body);
-    return parentGate(body, "Küchenmodus beenden darf nur ein Elternteil. Wer bist du?", redraw);
+    return parentGate(body, "Küchenmodus beenden darf nur ein Elternteil. Wer bist du?", showPanel);
   }
   if (isLocked(p.kind)) {
     const extra = kitchenViews[p.kind];
@@ -378,12 +379,16 @@ async function fillPanel(panel) {
     // Jede Berührung im Bereich verlängert die 2 Minuten
     const extend = () => { state.lockDeadline = Date.now() + (state.ctx.me.locks_in ?? 120) * 1000; };
     body.addEventListener("pointerdown", extend);
+    const wait = h("p", { class: "quiet" }, "Wird geladen …");
+    panel.insertBefore(wait, body);
     try {
       if (extra) await extra.view(body, { kitchen: true });
       else await budgetView(body, { kitchen: true, onChange: extend });
     } catch (err) {
       if (err.code === "pin_required") return lockBudget();
       throw err;
+    } finally {
+      wait.remove();
     }
     return;
   }
@@ -432,7 +437,7 @@ async function refreshWishBadge() {
 }
 
 function budgetLogin(body, title = "Ausgaben") {
-  parentGate(body, `${title === "Ausgaben" ? "Die Ausgaben" : `Die ${title}`} sehen nur Eltern. Wer bist du?`, redraw);
+  parentGate(body, `${title === "Ausgaben" ? "Die Ausgaben" : `Die ${title}`} sehen nur Eltern. Wer bist du?`, showPanel);
 }
 
 /** Elternteil wählen und PIN eingeben; danach onUnlocked(). */
@@ -442,11 +447,15 @@ function parentGate(body, question, onUnlocked, onCancel = null) {
       profile: parent,
       title: `PIN für ${parent.name}`,
       onSubmit: async (pin) => {
-        await api("/auth/profile", { method: "POST", body: { profile_id: parent.id, pin } });
-        const m = await api("/auth/me");
+        const entered = await api("/auth/profile", { method: "POST", body: { profile_id: parent.id, pin } });
+        if (!state) return;
+        const m = { ...state.ctx.me, ...entered, locks_in: null };   // null = 2 Minuten, bis der Server die genaue Zeit nennt
         state.ctx.setMe(m);
         state.ctx.me = m;
+        const kind = state.panel?.kind;
+        if (kind === "budget") preload("/budget"); else kitchenViews[kind]?.preload?.();
         onUnlocked();
+        api("/auth/me").then((now) => { if (now.locks_in != null) m.locks_in = now.locks_in; }).catch(() => {});
       },
       onCancel: () => parentGate(body, question, onUnlocked, onCancel),
       cancelLabel: "Zurück",
@@ -470,11 +479,15 @@ function paintCountdown() {
 async function lockBudget() {
   state.countdown = null;
   state.lockDeadline = null;
-  try {
-    state.ctx.setMe(await api("/auth/lock", { method: "POST" }));
-  } catch { /* Gerät abgemeldet: render() zeigt die Anmeldung */ }
   if (isLocked(state.panel?.kind)) state.panel = null;
-  redraw();
+  if (!state.panel) unmountPanel();   // sofort weg, dann erst dem Server Bescheid geben
+  try {
+    const m = await api("/auth/lock", { method: "POST" });
+    if (!state) return;
+    state.ctx.setMe(m);
+    state.ctx.me = m;
+  } catch { return redraw(); /* Gerät abgemeldet: render() zeigt die Anmeldung */ }
+  if (state.dirty || state.pending) redraw(); else refreshMenu();
 }
 
 async function stopKitchen() {
@@ -505,6 +518,11 @@ function openPanel(panel) {
   touch();
   closeEvent();
   state.panel = panel;
+  showPanel();
+}
+
+/** Seitenleiste zum aktuellen Stand (neu) aufbauen, z. B. nach der PIN; der Kalender bleibt stehen. */
+function showPanel() {
   const root = document.querySelector(".kitchen");
   if (!root || drawn !== drawing) return redraw();   // Kalender wird gerade neu gezeichnet: die Leiste kommt mit
   unmountPanel();
@@ -588,7 +606,7 @@ function startTimers() {
       return;
     }
     const menuOpen = idle < IDLE_CLOSE_MS && document.querySelector(".k-head .menu-panel:not([hidden])");
-    if (!state.panel && !modal && !menuOpen && idle > SETTLE_MS && (state.pending || Date.now() - state.lastRefresh > REFRESH_MS)) {
+    if (!state.panel && !modal && !menuOpen && (state.pending ? idle > SETTLE_MS : idle > REFRESH_IDLE_MS && Date.now() - state.lastRefresh > REFRESH_MS)) {
       state.lastRefresh = Date.now();
       if (idle > IDLE_CLOSE_MS) resetScroll();   // Zeitleiste folgt der Uhrzeit
       redraw();

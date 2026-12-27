@@ -416,17 +416,25 @@ export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbr
   const message = h("p", { class: "error", hidden: true });
   const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
   const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  let checking = false;
   const submit = async () => {
+    checking = true;
+    message.textContent = "Einen Moment …";   // sofort zeigen, dass OK angekommen ist
+    message.className = "quiet";
+    message.hidden = false;
     try {
       await onSubmit(pin);
     } catch (err) {
       pin = "";
       showDots();
       message.textContent = err.message;
-      message.hidden = false;
+      message.className = "error";
+    } finally {
+      checking = false;
     }
   };
   const press = (key) => {
+    if (checking) return;
     if (key === "⌫") pin = pin.slice(0, -1);
     else if (key === "OK") return pin.length >= 4 && submit();
     else if (pin.length < 8) pin += key;
