@@ -14,6 +14,5 @@
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
-**Nachts** (22–6 Uhr) zeigt die App ein schwarzes Bild, Antippen weckt sie, 2 Minuten nach der letzten Berührung wird sie wieder
-schwarz (`NIGHT` in `public/kitchen.js`). Die Bildausgabe des Pi abzuschalten (`wlopm --off`) geht mit unserem Display nicht: Ohne
+Das Display bleibt rund um die Uhr an. Die Bildausgabe nachts abzuschalten (`wlopm --off`) geht mit unserem Display nicht: Ohne
 Signal zeigt es ein buntes Testbild.

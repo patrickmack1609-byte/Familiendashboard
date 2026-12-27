@@ -1686,6 +1686,3 @@ span.pdf-tile { cursor: default; }
 .kitchen-mode .k-wt-wrap { background: inherit; }
 /* Antippen sofort sichtbar machen */
 .kitchen-mode :is(.k-btn, .menu-btn, .menu-item, .k-wt-event, .k-tl-event, .k-tl-chip):active { outline: 3px solid var(--accent2); outline-offset: -3px; }
-/* Nachts schwarz (kitchen.js paintNight) */
-.k-night { position: fixed; inset: 0; z-index: 9999; background: #000; touch-action: none; cursor: none; }
-.k-night.waking { background: transparent; }

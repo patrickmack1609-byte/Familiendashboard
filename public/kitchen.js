@@ -20,8 +20,6 @@ const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
 const SETTLE_MS = 8000;                 // Neues vom Server erst zeigen, wenn gerade niemand tippt
 const REFRESH_IDLE_MS = 30_000;         // und regelmäßig neu zeichnen nur, wenn länger niemand da war
 const WARM_MS = 15 * 60_000;            // Nachbarwochen so oft auffrischen
-const NIGHT = ["22:00", "06:00"];        // dazwischen schwarz, Antippen weckt
-const NIGHT_AFTER_MS = 2 * 60_000;     // so lange nach der letzten Berührung wieder schwarz
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const VIEW_KEY = "fd-kueche-ansicht";    // Standardansicht dieses Displays
 const COUNT_KEY = "fd-kueche-tage";      // Anzahl Tage in „Mehrere Tage“
@@ -595,7 +593,6 @@ function startTimers() {
     if (state.nowMinute !== new Date().getMinutes()) { state.nowMinute = new Date().getMinutes(); state.paintNow?.(); }
     paintCountdown();
     const idle = Date.now() - state.lastTouch;
-    paintNight(idle);
     // Ohne Berührung zurück zur Standardansicht: heute, nichts geöffnet
     const modal = document.querySelector(".k-modal, .cal-jump dialog");
     if (idle > IDLE_CLOSE_MS && (state.panel || modal || state.view !== "calendar" || state.cal !== standardView() || iso(state.day) !== iso(new Date()))) {
@@ -617,26 +614,7 @@ function startTimers() {
   }, 1000));
 }
 
-/**
- * Nachts ein schwarzes Bild über allem. Das Display bekommt weiter ein Signal, denn ohne Signal zeigt es ein
- * buntes Testbild. Die weckende Berührung landet nur auf dem Schwarz und löst darunter nichts aus.
- */
-function paintNight(idle) {
-  const now = timeOf(new Date()).slice(0, 5);
-  const dark = (now >= NIGHT[0] || now < NIGHT[1]) && idle > NIGHT_AFTER_MS && !window.DEMO_DATEN;
-  const cover = document.querySelector(".k-night");
-  if (!dark) { if (cover && !cover.classList.contains("waking")) cover.remove(); return; }
-  if (cover) return;
-  const el = h("div", { class: "k-night", "aria-hidden": "true",
-    onpointerdown: () => el.classList.add("waking"),            // sofort durchsichtig, fängt den Tipp aber noch ab
-    onclick: (ev) => { ev.stopPropagation(); el.remove(); },
-    onpointerup: () => setTimeout(() => el.remove(), 400),      // Wischen löst kein click aus
-    onpointercancel: () => el.remove() });
-  document.body.append(el);
-}
-
 function stopTimers() {
-  document.querySelector(".k-night")?.remove();
   state?.timers.forEach(clearInterval);
   document.removeEventListener("pointerdown", touch, { capture: true });
 }
