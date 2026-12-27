@@ -4,7 +4,7 @@
 // damit an der Wand immer wieder der Kalender steht. Die Ausgaben brauchen die Eltern-PIN
 // und sperrt danach automatisch wieder.
 
-import { h, api, load, preload, timeOf, whenOf, lastDayOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
+import { h, api, load, preload, showKnownFirst, timeOf, whenOf, lastDayOf, dayOf, face, pinPad, hamburgerMenu, kitchenViews, dishPic, dateIcon, eventPic } from "./ui.js";
 import { listsView } from "./lists.js";
 import { budgetView } from "./budget.js";
 import { wishFlow, wishesView } from "./wishes.js";
@@ -17,6 +17,8 @@ import { mealForm, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
 const REFRESH_MS = 5 * 60_000;         // Kalender alle 5 Minuten neu laden
+const SETTLE_MS = 3000;                 // Neues vom Server erst zeigen, wenn gerade niemand tippt
+const WARM_MS = 15 * 60_000;            // Nachbarwochen so oft auffrischen
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const VIEW_KEY = "fd-kueche-ansicht";    // Standardansicht dieses Displays
 const COUNT_KEY = "fd-kueche-tage";      // Anzahl Tage in „Mehrere Tage“
@@ -33,6 +35,20 @@ function remember(key, value) {
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 let state = null;   // bleibt zwischen Neuzeichnungen erhalten
+let drawing = 0;    // nur die jüngste Zeichnung zählt, falls schnell hintereinander getippt wird
+let drawn = 0;      // zuletzt fertig gewordene Zeichnung
+
+/** Diese Daten zeigt die Küche sofort aus dem Gedächtnis und frischt sie im Hintergrund auf. */
+const WALL_DATA = /^\/(profiles|calendar|birthdays|homeoffice|lists|wishes|meals|kita)\b/;
+/** Was eine Änderung an der Wand veraltet. Sperren und Ausgaben ändern am Kalender nichts, Listen nur ihre Zahl im Menü. */
+function affectedBy(path) {
+  if (/^\/(auth|push|budget)\b/.test(path)) return null;
+  if (/^\/(lists|shopping)\b/.test(path)) return /^\/lists\b/;
+  if (state) state.dirty = true;
+  if (/^\/homeoffice\b/.test(path)) return /^\/homeoffice\b/;
+  if (/^\/meals\b/.test(path)) return /^\/meals\b/;
+  return WALL_DATA;
+}
 
 /**
  * @param app     Wurzel-Element
@@ -41,8 +57,11 @@ let state = null;   // bleibt zwischen Neuzeichnungen erhalten
 export async function renderKitchen(app, ctx) {
   if (!state) {
     state = { day: startOfDay(new Date()), cal: standardView(), backTo: null, panel: null, timers: [], view: "calendar" };
+    showKnownFirst({ keeps: WALL_DATA, affects: affectedBy, onFresh: () => { if (state) state.pending = true; } });
     startTimers(ctx);
   }
+  const mine = ++drawing;
+  state.pending = state.dirty = false;
   state.ctx = ctx;
   state.lastRefresh = Date.now();
   document.body.classList.add("kitchen-mode");
@@ -58,13 +77,15 @@ export async function renderKitchen(app, ctx) {
     withMeals ? load(`/meals?from=${iso(from)}&days=${days}`).catch(() => ({ meals: [] })) : { meals: [] },
     state.view === "meals" ? loadKita(iso(from), days) : null,
   ]);
+  if (mine !== drawing || !state) return;   // inzwischen wurde weitergetippt
   const { profiles, events = [], ho = new Set() } = data;
   state.ho = ho;
   state.allProfiles = profiles;
   state.children = profiles.filter((p) => p.role === "child");
   state.profiles = Object.fromEntries(profiles.map((p) => [p.id, p]));
   state.parents = profiles.filter((p) => p.role === "parent");
-  const shopping = lists.find((l) => l.kind === "shopping");
+  state.shopping = lists.find((l) => l.kind === "shopping");
+  state.openWishes = openWishes.length;
 
   const clock = h("div", { class: "k-clock" });
   const paintClock = () => {
@@ -100,7 +121,7 @@ export async function renderKitchen(app, ctx) {
       state.view === "calendar"
         ? h("button", { class: "k-btn text k-new-event", onclick: () => newEvent(newDay) }, "＋ Termin")
         : null,
-      kitchenMenu(shopping, openWishes, ctx)),
+      kitchenMenu(ctx)),
   );
 
   const grid = state.view === "meals"
@@ -116,14 +137,50 @@ export async function renderKitchen(app, ctx) {
         select: (d) => goTo(d),
         openDay: (d) => { state.backTo = cal; state.day = d; state.cal = "day"; touch(); redraw(); } }));
   if (state.view === "calendar") swipe(grid, move);
-  const panel = state.panel ? h("aside", { class: `k-panel ${state.panel.kind === "kita" || state.panel.kind in kitchenViews ? "wide" : ""}`, "aria-label": "Seitenleiste" }) : null;
-  const scrim = state.panel ? h("div", { class: "k-scrim", onclick: closePanel }) : null;
-  app.replaceChildren(h("div", { class: "kitchen" }, header, grid, scrim, panel));
-  if (panel) await fillPanel(panel);
+  const root = h("div", { class: "kitchen" }, header, grid);
+  app.replaceChildren(root);
+  drawn = mine;
+  warmUp(cal, withMeals);
+  if (state.panel) await mountPanel(root);
+}
+
+/** Seitenleiste über den Kalender legen; der bleibt darunter stehen und wird nicht neu gezeichnet. */
+async function mountPanel(root) {
+  const { kind } = state.panel;
+  const panel = h("aside", { class: `k-panel ${kind === "kita" || kind in kitchenViews ? "wide" : ""}`, "aria-label": "Seitenleiste" });
+  root.append(h("div", { class: "k-scrim", onclick: closePanel }), panel);
+  await fillPanel(panel);
+}
+
+function unmountPanel() {
+  document.querySelectorAll(".kitchen > .k-scrim, .kitchen > .k-panel").forEach((el) => el.remove());
+}
+
+/** Menü mit aktuellem Stand (offener Bereich, Schloss, Zahlen), ohne den Kalender neu zu zeichnen. */
+function refreshMenu() {
+  document.querySelector(".k-head .menu")?.replaceWith(kitchenMenu(state.ctx));
+}
+
+/** Die Zeiträume davor und danach schon holen, damit Blättern sofort geht. */
+function warmUp(cal, withMeals) {
+  if (cal === "birthdays" || state.view !== "calendar") return;
+  const key = `${cal}|${iso(state.day)}|${count}`;
+  if (state.warm?.key === key && Date.now() - state.warm.at < WARM_MS) return;
+  state.warm = { key, at: Date.now() };
+  const { day } = state;
+  setTimeout(() => {
+    if (state?.warm?.key !== key) return;
+    for (const n of [1, -1]) {
+      const [from, days] = spanOf(cal, stepped(cal, day, n, count), count);
+      preload(...pieces(from, days).flatMap(([f, c]) => [`/calendar?from=${f}&days=${c}`, `/homeoffice?from=${f}&days=${c}`]));
+      if (withMeals) preload(`/meals?from=${iso(from)}&days=${days}`);
+    }
+  }, 400);
 }
 
 /** Hamburger-Menü der Küche: Einkauf, Listen, Essen/Kalender, Wünsche und die Eltern-Bereiche (PIN). */
-function kitchenMenu(shopping, openWishes, ctx) {
+function kitchenMenu(ctx) {
+  const { shopping, openWishes } = state;
   const lock = ctx.me.parent_unlocked ? "🔓" : "🔒";
   const extra = Object.entries(kitchenViews).map(([kind, v]) =>
     ({ icon: v.icon, label: v.label, after: lock, current: state.panel?.kind === kind, onClick: () => openPanel({ kind }) }));
@@ -135,7 +192,7 @@ function kitchenMenu(shopping, openWishes, ctx) {
       ? { icon: dateIcon(), label: "Kalender", class: "k-meals-btn", onClick: () => switchView("calendar") }
       : { icon: "🍽️", label: "Essensplan", class: "k-meals-btn", onClick: () => switchView("meals") },
     { icon: "🧒", label: "KiTa-Speiseplan", current: state.panel?.kind === "kita", onClick: () => openPanel({ kind: "kita" }) },
-    { icon: "⭐", label: "Wünsche", class: "k-wish", badge: openWishes.length, current: state.panel?.kind === "wishes", onClick: () => openPanel({ kind: "wishes" }) },
+    { icon: "⭐", label: "Wünsche", class: "k-wish", badge: openWishes, current: state.panel?.kind === "wishes", onClick: () => openPanel({ kind: "wishes" }) },
     "-",
     { icon: "💶", label: "Ausgaben", after: lock, current: state.panel?.kind === "budget", onClick: () => openPanel({ kind: "budget" }) },
     ...extra,
@@ -366,6 +423,7 @@ async function wishPanel(body) {
 async function refreshWishBadge() {
   touch();
   const n = (await api("/wishes?status=open")).length;
+  if (state) state.openWishes = n;
   document.querySelector(".k-head .menu")?.setBadge("k-wish", n);
 }
 
@@ -427,6 +485,7 @@ async function stopKitchen() {
 export function leaveKitchen() {
   stopTimers();
   state = null;
+  showKnownFirst();
   document.body.classList.remove("kitchen-mode");
 }
 
@@ -442,21 +501,30 @@ function openPanel(panel) {
   touch();
   closeEvent();
   state.panel = panel;
-  redraw();
+  const root = document.querySelector(".kitchen");
+  if (!root || drawn !== drawing) return redraw();   // Kalender wird gerade neu gezeichnet: die Leiste kommt mit
+  unmountPanel();
+  refreshMenu();
+  mountPanel(root).catch((err) => {
+    if (["pin_required", "login_required", "profile_required"].includes(err.code)) return redraw();
+    root.querySelector(".k-panel-body")?.append(h("p", { class: "error", role: "alert" }, `Laden hat nicht geklappt: ${err.message}`));
+  });
 }
 
 async function closePanel() {
   const wasBudget = isLocked(state.panel?.kind);
   state.panel = null;
+  unmountPanel();                 // sofort weg, alles Weitere danach
   // Ausgaben nach dem Schließen sofort wieder sperren
   if (wasBudget && state.ctx.me.parent_unlocked) return lockBudget();
-  redraw();
+  if (state.dirty || state.pending) redraw(); else refreshMenu();
 }
 
 async function refreshBadges() {
   touch();
   const lists = await api("/lists");
   const shopping = lists.find((l) => l.kind === "shopping");
+  if (state) state.shopping = shopping;
   document.querySelector(".k-head .menu")?.setBadge("k-shop", shopping?.open_count ?? 0);
 }
 
@@ -478,16 +546,11 @@ function move(n) {
   touch();
   const cal = shownView();
   state.day = stepped(cal, state.day, n, count);
-  // Danach in dieselbe Richtung vorausladen, damit das Weiterblättern sofort geht
-  Promise.resolve(redraw()).then(() => {
-    if (!state || cal === "birthdays") return;
-    const [from, days] = spanOf(cal, stepped(cal, state.day, n, count), count);
-    preload(...pieces(from, days).flatMap(([f, c]) => [`/calendar?from=${f}&days=${c}`, `/homeoffice?from=${f}&days=${c}`]));
-    if (cal === "day" || cal === "weekhours" || cal === "week") preload(`/meals?from=${iso(from)}&days=${days}`);
-  });
+  redraw();
 }
 
 function redraw() {
+  document.querySelector(".kitchen")?.classList.add("busy");   // zeigt nach kurzer Zeit: es wird geladen
   return state?.ctx.render();
 }
 
@@ -520,7 +583,8 @@ function startTimers() {
       if (state.panel) closePanel(); else redraw();
       return;
     }
-    if (!state.panel && !modal && Date.now() - state.lastRefresh > REFRESH_MS) {
+    const menuOpen = idle < IDLE_CLOSE_MS && document.querySelector(".k-head .menu-panel:not([hidden])");
+    if (!state.panel && !modal && !menuOpen && idle > SETTLE_MS && (state.pending || Date.now() - state.lastRefresh > REFRESH_MS)) {
       state.lastRefresh = Date.now();
       if (idle > IDLE_CLOSE_MS) resetScroll();   // Zeitleiste folgt der Uhrzeit
       redraw();
