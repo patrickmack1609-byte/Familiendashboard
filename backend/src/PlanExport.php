@@ -23,7 +23,9 @@ final class PlanExport
     /** so viele abgeschlossene Monate werden höchstens nachgeholt (z. B. nach längerer Pause) */
     private const CATCH_UP = 12;
 
-    public function __construct(private readonly PDO $pdo, private readonly string $dir, private readonly DateTimeImmutable $today)
+    /** @param (\Closure(DateTimeImmutable,DateTimeImmutable):list<Event>)|null $calendar aktuelle Termine fürs Blatt „Termine Steuer“ */
+    public function __construct(private readonly PDO $pdo, private readonly string $dir, private readonly DateTimeImmutable $today,
+        private readonly ?\Closure $calendar = null)
     {
     }
 
@@ -134,6 +136,7 @@ final class PlanExport
         $x->sheet('Ausgaben', $this->expenses("Erfasste Ausgaben $year", $data, $ms, 12), [26, 16, 16, 12]);
         $x->sheet('Gehalt', $this->salaries("Gehalt je Monat $year", $data, $ms, self::MON), [14, 16, 16, 16]);
         $x->sheet('Kredite', $this->loans("Kredite am 31.12.$year", $planning, $data, "$year-12-31", $ms), [30, 14, 14, 18, 16]);
+        $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data), [14, 14, 16, 34, 24, 32, 40, 30], 3);
         return $this->store((string) $year, "$year/{$year}_Jahresabschluss_Budgetplanung.xlsx", $x);
     }
 
@@ -379,6 +382,38 @@ final class PlanExport
         $paid = array_sum(array_map(fn ($m) => $m['categories']['Schuldentilgung'] ?? 0, $months));
         $rows[] = [];
         $rows[] = [count($months) > 1 ? 'Raten im Jahr' : 'Raten im Monat', null, ['v' => $paid / 100, 's' => Xlsx::EURO]];
+        return $rows;
+    }
+
+    /** Termine mit Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), untereinander nach Datum. */
+    private function taxEvents(string $title, int $year, array $data): array
+    {
+        $tax = new EventTax($this->pdo, $this->today->getTimezone());
+        $known = null;   // Termine, die jetzt im Kalender stehen; null = Kalender nicht abrufbar
+        if ($this->calendar && $tax->forYear($year)) {
+            try {
+                $from = $this->today->setDate($year, 1, 1)->setTime(0, 0);
+                $events = ($this->calendar)($from, $from->modify('+1 year'));
+                $tax->refresh($events);
+                $known = array_fill_keys(array_map(fn (Event $e) => $e->id, $events), true);
+            } catch (HttpError $e) {
+                error_log('Jahresabschluss: Kalender nicht erreichbar, nehme die gespeicherten Termine: ' . $e->getMessage());
+            }
+        }
+        $names = array_column($data['profiles'], 'name', 'id');
+        $list = $tax->forYear($year);
+        $rows = [[['v' => $title, 's' => Xlsx::TITLE]],
+            [['v' => $list ? (count($list) === 1 ? '1 Termin' : count($list) . ' Termine') . ' mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y')
+                : 'Kein Termin mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y'), 's' => Xlsx::QUIET]],
+            array_map(fn ($h) => ['v' => $h, 's' => Xlsx::HEAD], ['Datum', 'Bis', 'Uhrzeit', 'Termin', 'Für', 'Ort', 'Notiz', 'Hinweis'])];
+        foreach ($list as $t) {
+            $day = $t['start']->format('d.m.Y');
+            $last = $t['last']->format('d.m.Y');
+            $who = array_filter(array_map(fn (int $id) => $names[$id] ?? null, $t['ids']));
+            $rows[] = [$day, $last !== $day ? $last : null, $t['all_day'] ? 'ganztägig' : $t['start']->format('H:i') . '–' . $t['last']->format('H:i'),
+                $t['title'], $who ? implode(', ', $who) : 'Ganze Familie', $t['location'], $t['note'],
+                $known !== null && !isset($known[$t['id']]) ? 'nicht mehr im Kalender' : null];
+        }
         return $rows;
     }
 

@@ -146,7 +146,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET/DELETE | `/auth/passkeys`, `/auth/passkeys/{id}` | Eltern | Eingerichtete Geräte ansehen / entfernen |
 | GET | `/profiles/{id}/photo` | Gerät | Profilfoto (nur angemeldete Geräte) |
 | GET | `/calendar?from=JJJJ-MM-TT&days=7` | alle | Termine ab Datum (Wochenansicht); Küche: nur Familienkalender |
-| POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`); Mitteilung an den anderen Elternteil |
+| POST | `/calendar/events` | Eltern | Termin anlegen (`title`, `date`, `time`, `end_time`, `profile_ids`, `location`, `tax` = Haken „Steuererklärung“); Mitteilung an den anderen Elternteil |
 | PATCH | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin ändern (Felder wie beim Anlegen); Mitteilung an den anderen Elternteil |
 | DELETE | `/calendar/events/app-{id}` | Eltern | In der App angelegten Termin löschen |
 | PATCH | `/calendar/events/g-{id}` | Eltern | Termin im Google-Kalender ändern (nur dieses eine Vorkommen einer Serie) |

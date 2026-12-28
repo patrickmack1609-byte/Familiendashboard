@@ -98,7 +98,10 @@ Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Beze
 Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
 darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
 gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
-zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe).
+zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe) und das Blatt **Termine Steuer**: alle
+Termine mit dem Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), die in dem Jahr beginnen, untereinander mit Datum,
+Uhrzeit, Personen, Ort und Notiz. Haken nachträglich gesetzt? Den Jahresabschluss mit „Neu erstellen“ neu schreiben.
+Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), bleibt er mit einem Hinweis in der Liste.
 
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
   (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem

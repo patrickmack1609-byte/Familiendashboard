@@ -625,6 +625,7 @@ final class MailImport
                 return 'ignored';
             }
             $this->pdo->prepare('DELETE FROM app_events WHERE id = ?')->execute([$existing]);
+            $this->pdo->prepare('DELETE FROM event_tax WHERE event_id = ?')->execute(["app-$existing"]);
             ($this->notify)(['title' => "🗑️ Arbeitstermin von {$profile['name']} entfernt",
                 'body' => "$title · {$this->when($e)}", 'url' => '/#kalender', 'tag' => "event-$existing"], null);
             return 'deleted';
