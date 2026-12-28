@@ -1,0 +1,4 @@
+# Küchen-Display jede Nacht um 2:30 Uhr neu starten, damit es morgens den neuesten Stand der App zeigt.
+# Vor 3 Uhr, weil danach das nächtliche App-Backup läuft. Nur nach mindestens 1 Stunde Laufzeit: Der Pi hat keine
+# eigene Uhr und könnte 2:30 Uhr nach dem Start sonst ein zweites Mal erleben.
+30 2 * * * root [ "$(cut -d. -f1 /proc/uptime)" -gt 3600 ] && /sbin/shutdown -r now

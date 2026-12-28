@@ -11,6 +11,8 @@
 5. **Scrollen:** In `~/.config/labwc/rc.xml` beim Eintrag `<touch …>` des Displays `mouseEmulation="no"` setzen. Der Gerätename enthält die
    USB-Buchse: Display immer in derselben Buchse lassen.
 6. `sudo reboot`, in der App mit dem Familien-Passwort anmelden (USB-Tastatur) und **🍳 Als Küchen-Display einrichten** wählen.
+7. **Neustart jede Nacht um 2:30 Uhr:** `deploy/kueche/nachts-neustart` nach `/etc/cron.d/` kopieren (Besitzer root, ohne Dateiendung).
+   Die App lädt eine neue Version erst beim nächsten Start; ohne Neustart zeigt das dauerhaft laufende Display den alten Stand.
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
