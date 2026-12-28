@@ -13,6 +13,8 @@
 6. `sudo reboot`, in der App mit dem Familien-Passwort anmelden (USB-Tastatur) und **🍳 Als Küchen-Display einrichten** wählen.
 7. **Neustart jede Nacht um 2:30 Uhr:** `deploy/kueche/nachts-neustart` nach `/etc/cron.d/` kopieren (Besitzer root, ohne Dateiendung).
    Die App lädt eine neue Version erst beim nächsten Start; ohne Neustart zeigt das dauerhaft laufende Display den alten Stand.
+8. **Übersetzungsleiste aus** („German / English“ oben rechts): `sudo mkdir -p /etc/chromium/policies/managed`, dann
+   `deploy/kueche/chromium-richtlinie.json` dorthin kopieren und neu starten.
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
