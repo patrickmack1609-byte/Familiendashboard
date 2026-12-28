@@ -59,7 +59,7 @@ final class EventTax
 
     /**
      * Termine mit Haken, die in diesem Jahr beginnen, nach Datum sortiert (Enddatum ganztägiger Termine = letzter Tag).
-     * @return list<array{id:string,title:string,start:DateTimeImmutable,last:DateTimeImmutable,all_day:bool,ids:list<int>,location:string,note:string}>
+     * @return list<array{id:string,title:string,start:DateTimeImmutable,last:DateTimeImmutable,all_day:bool,ids:list<int>,location:string,note:string,tax_kind:?string}>
      */
     public function forYear(int $year): array
     {
@@ -74,7 +74,7 @@ final class EventTax
             $out[] = ['id' => $r['event_id'], 'title' => $r['title'], 'start' => $start,
                 'last' => $r['all_day'] ? $end->modify('-1 day') : $end, 'all_day' => (bool) $r['all_day'],
                 'ids' => array_map('intval', json_decode((string) $r['profile_ids'], true) ?: []),
-                'location' => $r['location'], 'note' => $r['note']];
+                'location' => $r['location'], 'note' => $r['note'], 'tax_kind' => $r['tax_kind']];
         }
         usort($out, fn ($a, $b) => $a['start'] <=> $b['start'] ?: strcmp($a['title'], $b['title']));
         return $out;

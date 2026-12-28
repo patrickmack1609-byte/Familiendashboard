@@ -12,11 +12,15 @@ const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl:
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich", jahr3: "alle 3 Jahre" };
 const LOAN_KINDS = { kredit: "Kredit", karte: "Kreditkarte", dispo: "Dispo" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12, jahr3: 36 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden", steuer: "Steuererklärung" };
+// Steuerarten (Planning::TAX_KINDS), Farben wie in den übrigen Grafiken
+const TAX_KINDS = { werbung: "Werbungskosten", sonder: "Sonderausgaben", belastung: "Außergewöhnliche Belastungen", haushalt: "Haushaltsnahe Leistungen" };
+const TAX_CLS = { werbung: "s1", sonder: "s2", belastung: "s3", haushalt: "s4" };
 
 const SPREAD_KEY = "planung-umgelegt";
 const KIDS_KEY = "planung-kinder-auf-eltern";
-const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readFlag(SPREAD_KEY), kidsToParents: readFlag(KIDS_KEY), personPeriod: null, trendYear: null };
+const TAX_KIDS_KEY = "planung-steuer-kinder-einzeln";
+const ui = { tab: "monat", year: null, month: null, mailChecked: false, notice: "", spread: readFlag(SPREAD_KEY), kidsToParents: readFlag(KIDS_KEY), taxKidsApart: readFlag(TAX_KIDS_KEY), personPeriod: null, trendYear: null };
 function readFlag(key) { try { return localStorage.getItem(key) === "1"; } catch { return false; } }
 const ymOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
@@ -91,7 +95,7 @@ function drawPlanning(root, path, data) {
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
   root.replaceChildren(yearNav, nav, notice ?? "", body);
-  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView };
+  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView, steuer: taxView };
   views[ui.tab](body, ctx);
   // Dezember/Januar: das Nachbarjahr schon holen, damit auch der Jahreswechsel sofort da ist
   if (ui.tab === "monat" && ui.month.endsWith("-12")) preload(planningPath(ui.year + 1));
@@ -455,6 +459,7 @@ function analysisView(root, { data }) {
       series: [{ name: "Einnahmen", values: persons.map((p) => personYear(p.id, "income_cents")), cls: "s1" },
         { name: "Ausgaben", values: persons.map((p) => personYear(p.id, "expense_cents")), cls: "s2" }] }),
     personBox(data),
+    taxChart(data),
     ...fromExpenses.map((it) => columns({ title: `${it.name}: Plan und Ist`, note: "Ist aus den Ausgaben, Zukunft = Plan", labels, tipLabels,
       series: [{ name: "Plan", values: ms.map((m) => m.items[it.id]?.plan_cents ?? m.items[it.id]?.total_cents ?? 0), cls: "s1" },
         { name: "Ist", values: ms.map((m) => m.items[it.id]?.actual_cents ?? 0), cls: "s3" }] })),
@@ -616,6 +621,104 @@ function outlookCharts(data) {
       series: [{ name: "Restschuld", values: o.map((m) => m.debt_cents), cls: "s2" }] }));
 }
 
+// ---------- Steuererklärung ----------
+
+/**
+ * Einträge mit Haken „Steuererklärung“ je Person: [{ profile, entries: [{ ...Eintrag, share }] }].
+ * Kinder geben keine Steuererklärung ab: ihre Anteile gehen gleich auf die Eltern, außer „Kinder einzeln zeigen“ ist an.
+ */
+function taxPeople(data) {
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const apart = ui.taxKidsApart || !parents.length;
+  const people = (apart ? data.profiles : parents).map((profile) => ({ profile, entries: [] }));
+  for (const e of data.tax ?? []) {
+    const shares = {};
+    const add = (pid, cents) => { shares[pid] = (shares[pid] ?? 0) + cents; };
+    for (const [pid, cents] of Object.entries(e.persons)) {
+      if (apart || parents.some((p) => p.id === Number(pid))) { add(pid, cents); continue; }
+      let rest = cents;
+      parents.forEach((p, i) => { const part = Math.round(rest / (parents.length - i)); add(p.id, part); rest -= part; });
+    }
+    for (const x of people) if (x.profile.id in shares) x.entries.push({ ...e, share: shares[x.profile.id] });
+  }
+  return people;
+}
+const taxSum = (entries, kind) => entries.reduce((s, e) => s + (e.kind === kind ? e.share : 0), 0);
+
+/** Analysen: mögliche Werbungskosten und Sonderausgaben je Person (weitere Steuerarten nur, wenn es welche gibt). */
+function taxChart(data) {
+  const people = taxPeople(data);
+  const kinds = Object.keys(TAX_KINDS).filter((k) => k === "werbung" || k === "sonder" || people.some((x) => taxSum(x.entries, k)));
+  if (!people.some((x) => kinds.some((k) => taxSum(x.entries, k)))) {
+    return h("p", { class: "quiet" }, `Mögliche Werbungskosten und Sonderausgaben ${ui.year}: noch keine zugeordneten Beträge mit Haken „Steuererklärung“.`);
+  }
+  return stackedColumns({ title: `Mögliche Werbungskosten und Sonderausgaben ${ui.year}`,
+    note: "Ausgaben und Fixkosten mit Haken „Steuererklärung“, volle Beträge", labels: people.map((x) => x.profile.name),
+    stacks: kinds.map((k) => [{ name: TAX_KINDS[k], cls: TAX_CLS[k], values: people.map((x) => taxSum(x.entries, k)) }]) });
+}
+
+function taxView(root, ctx) {
+  const { data } = ctx;
+  const people = taxPeople(data);
+  const all = people.flatMap((x) => x.entries);
+  const open = new Set(all.filter((e) => !e.kind).map((e) => `${e.source}-${e.id}`)).size;
+  const planned = (data.tax ?? []).reduce((s, e) => s + e.planned_cents, 0);
+  root.append(
+    h("p", { class: "quiet intro" }, "Alles mit dem Haken „Steuererklärung“: Ausgaben, Fixkosten und Termine des Jahres. Eintrag antippen, um die Steuerart zu ändern. "
+      + "Es sind die vollen Beträge; was das Finanzamt davon anerkennt (Pauschbeträge, Höchstgrenzen, zumutbare Belastung), rechnet die App nicht aus."),
+    h("div", { class: "stats" }, Object.entries(TAX_KINDS).filter(([k]) => k === "werbung" || k === "sonder" || all.some((e) => e.kind === k))
+      .map(([k, label]) => tile(`${label} ${ui.year}`, fullEuro(taxSum(all, k)))),
+      open ? tile("Noch zuordnen", String(open), open === 1 ? "Eintrag ohne Steuerart" : "Einträge ohne Steuerart") : null),
+    planned ? h("p", { class: "quiet" }, `Darin ${fullEuro(planned)} Fixkosten, die ${ui.year} erst noch abgebucht werden.`) : "",
+    data.profiles.some((p) => p.role !== "parent") ? h("label", { class: "check tax-kids" }, h("input", { type: "checkbox", checked: ui.taxKidsApart, onchange: (ev) => {
+      ui.taxKidsApart = ev.target.checked;
+      try { localStorage.setItem(TAX_KIDS_KEY, ui.taxKidsApart ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
+      ctx.go();
+    } }), "Kinder einzeln zeigen (sonst je zur Hälfte bei den Eltern)") : "");
+  if (!all.length) {
+    root.append(h("p", { class: "quiet" }, `Für ${ui.year} ist noch nichts angehakt. Den Haken „Steuererklärung“ gibt es bei Ausgaben, bei Terminen und hier in den Fixkosten.`));
+    return;
+  }
+  for (const { profile, entries } of people) {
+    root.append(h("h2", {}, profile.name));
+    if (!entries.length) { root.append(h("p", { class: "quiet" }, "Keine Einträge.")); continue; }
+    root.append(h("div", { class: "item-groups" }, [null, ...Object.keys(TAX_KINDS)].map((kind) => {
+      const list = entries.filter((e) => e.kind === kind);
+      if (!list.length) return null;
+      return h("details", { class: "item-group", open: true },
+        h("summary", {}, h("strong", {}, kind ? TAX_KINDS[kind] : "Noch zuordnen"),
+          h("span", { class: "amt" }, list.some((e) => e.cents !== null) ? fullEuro(taxSum(list, kind)) : `${list.length} ${list.length === 1 ? "Termin" : "Termine"}`)),
+        list.map((e) => taxLine(ctx, e)));
+    })));
+  }
+}
+
+function taxLine({ data, redraw }, e) {
+  const edit = h("div", { hidden: true });
+  const names = Object.keys(e.persons).map((pid) => data.profiles.find((p) => p.id === Number(pid))?.name).filter(Boolean);
+  const info = [e.date ? de(e.date) : INTERVALS[e.interval], e.source === "expense" && e.category !== e.name ? e.category : null,
+    e.cents !== null && e.share !== e.cents ? `Anteil von ${fullEuro(e.cents)}` : null,
+    e.source === "item" && names.length === data.profiles.length ? null : `für ${names.join(", ")}`, e.note].filter(Boolean).join(" · ");
+  const toggle = () => {
+    edit.hidden = !edit.hidden;
+    if (edit.hidden) return;
+    const msg = errorBox();
+    const select = h("select", { "aria-label": `Steuerart für ${e.name}`, onchange: async () => {
+      try {
+        await api("/planning/tax", { method: "PUT", body: { source: e.source, id: e.id, kind: select.value || null } });
+        await redraw();
+      } catch (err) { fail(msg, err.message); }
+    } }, h("option", { value: "", selected: e.kind_auto }, `Vorschlag der App${e.kind_auto ? ` (${e.kind ? TAX_KINDS[e.kind] : "keiner"})` : ""}`),
+      Object.entries(TAX_KINDS).map(([k, l]) => h("option", { value: k, selected: !e.kind_auto && e.kind === k }, l)));
+    edit.replaceChildren(h("div", { class: "receipt-review plan-form" }, field("Steuerart", select), msg));
+  };
+  return h("div", { class: "item-line tax-line" },
+    h("button", { type: "button", class: "expense-tap", onclick: toggle },
+      h("span", { class: "what" }, soft(e.name), h("span", { class: "tag" }, { item: "Fixkosten", expense: "Ausgabe", event: "Termin" }[e.source])),
+      e.cents !== null ? h("strong", { class: "amt" }, fullEuro(e.share)) : null),
+    h("small", { class: "quiet" }, info), edit);
+}
+
 // ---------- Fixkosten (feste Ausgaben) ----------
 
 function itemsView(root, ctx) {
@@ -696,6 +799,7 @@ function itemRow(ctx, it) {
         it.interval !== "monat" ? h("span", { class: "tag" }, INTERVALS[it.interval]) : null,
         it.due_date ? h("span", { class: "tag" }, dateIcon(`${it.due_date}T12:00`), ` ${it.interval === "jahr3" ? `alle 3 Jahre ab ${de(it.due_date)}` : dueDates({ quartal: 3, halbjahr: 6, jahr: 12 }[it.interval] ?? 12, ...it.due_date.slice(-5).split("-").map(Number).reverse())}`) : null,
         loan ? h("span", { class: "tag" }, "🏦 aus Schulden") : null,
+        it.tax ? h("span", { class: "tag tax" }, "Steuer") : null,
         next ? h("span", { class: "tag change-tag" }, `ab ${de(next.valid_from)}: ${fullEuro(changeSum(it.split, next))}`) : null),
       h("strong", { class: "amt" }, fullEuro(perMonth))),
     h("div", { class: "meta" }, who, it.from_month || it.to_month ? ` · ${it.from_month ?? "…"} bis ${it.to_month ?? "…"}` : "", it.note ? ` · ${it.note}` : ""),
@@ -748,8 +852,16 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
     data.profiles.map((p) => field(p.name, perPerson[p.id])));
   const pickRow = h("div", { class: "chips" }, data.profiles.map((p) => h("label", { class: "check" }, checks[p.id], p.name)));
   const catRow = h("p", { class: "quiet" }, "Nimmt alle in „Ausgaben“ erfassten Beträge, egal welche Kategorie. Die Beträge je Person oben sind der Plan für Monate ohne erfasste Ausgaben.");
+  // Haken „Steuererklärung“ (nicht bei Einnahmen und dem Posten der erfassten Ausgaben, die haben eigene Haken)
+  const tax = h("input", { type: "checkbox", checked: !!v.tax });
+  const taxKind = h("select", {}, h("option", { value: "" }, "Vorschlag der App"),
+    Object.entries(TAX_KINDS).map(([k, l]) => h("option", { value: k, selected: k === v.tax_kind }, l)));
+  const taxLabel = h("label", { class: "check tax-check" }, tax, "Steuererklärung");
+  const taxKindRow = field("Steuerart", taxKind);
   const sync = () => {
     const s = split.value;
+    taxLabel.hidden = v.kind === "income" || s === "ausgaben";
+    taxKindRow.hidden = taxLabel.hidden || !tax.checked;
     amountRow.hidden = s === "person" || s === "ausgaben";
     personRows.hidden = !(s === "person" || s === "ausgaben");
     pickRow.hidden = s !== "auswahl";
@@ -758,6 +870,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const catField = field("Kostenart", category);
   catField.hidden = kind.value === "income";
   split.addEventListener("change", sync);
+  tax.addEventListener("change", sync);
   sync();
   const msg = errorBox();
   const save = async (ev) => {
@@ -769,7 +882,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
       amount_cents: parseEuro(amount.value) ?? 0, amounts,
       persons: Object.entries(checks).filter(([, c]) => c.checked).map(([pid]) => Number(pid)),
       expense_categories: [],
-      from_month: from.value || null, to_month: to.value || null, note: note.value };
+      from_month: from.value || null, to_month: to.value || null, note: note.value, tax: tax.checked, tax_kind: taxKind.value || null };
     if (Number.isNaN(body.amount_cents) || Object.values(amounts).some(Number.isNaN)) return fail(msg, "Bitte die Beträge prüfen.");
     try {
       await api(it ? `/planning/items/${it.id}` : "/planning/items", { method: it ? "PATCH" : "POST", body });
@@ -779,7 +892,7 @@ function itemForm({ data, redraw }, it, onCancel, newKind = "expense") {
   const form = h("form", { class: "receipt-review plan-form", onsubmit: save },
     field("Bezeichnung", name), catField, field("Aufteilung", split), field("Rhythmus", interval), dueRow,
     amountRow, personRows, pickRow, catRow,
-    field("ab", from), field("bis", to), field("Notiz", note), msg,
+    field("ab", from), field("bis", to), field("Notiz", note), taxLabel, taxKindRow, msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
       h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       it ? confirmButton("Löschen", `${v.kind === "income" ? "Einnahme" : "Fixkosten"} löschen?`, async () => { await api(`/planning/items/${it.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
