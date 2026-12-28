@@ -22,7 +22,7 @@ use PDO;
  *   (ohne neue Komprimierung) auf eine Seite in A4-Breite. PNG/WebP werden vorher in JPEG umgewandelt.
  * - Dateiname: Datum_Kategorie_Nummer, z. B. 2026-12-09_Lebensmittel_01.pdf (Datum als JJJJ-MM-TT,
  *   damit der Ordner nach Datum sortiert ist). Ändern sich Datum oder Kategorie, wird umbenannt.
- * - Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver, der Eintrag bleibt hier (Archive.php).
+ * - Nach 2 Jahren liegt die Datei nur noch auf dem Storage Share, der Eintrag bleibt hier (Archive.php).
  * - Wird die Ausgabe gelöscht, bleibt der Beleg im Archiv (ohne Verknüpfung).
  */
 final class Receipts
@@ -240,7 +240,7 @@ final class Receipts
         $r = $this->row('SELECT * FROM receipts WHERE id = ?', [$id]);
         $path = $r ? $this->dir . '/' . $r['file'] : '';
         if ($r !== null && Archive::away($r, $this->dir)) {
-            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Storage Share');
         }
         if ($r === null || !is_file($path)) {
             throw new HttpError(404, 'Beleg nicht gefunden');
@@ -322,7 +322,7 @@ final class Receipts
             $this->rows('SELECT * FROM receipts ORDER BY id'));
     }
 
-    /** Gehört der Name schon einem Beleg? Auch ausgelagerte zählen, sonst gäbe es den Namen auf dem Homeserver doppelt. */
+    /** Gehört der Name schon einem Beleg? Auch ausgelagerte zählen, sonst gäbe es den Namen auf dem Storage Share doppelt. */
     private function nameTaken(string $relative): bool
     {
         return $this->row('SELECT id FROM receipts WHERE file = ?', [$relative]) !== null;

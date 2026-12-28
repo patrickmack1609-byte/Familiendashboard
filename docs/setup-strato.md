@@ -161,7 +161,7 @@ das einmal am Tag beim Öffnen der Belege, ein Cronjob ist nicht nötig). Bei 30
 grob 100 MB pro Jahr. Der Pi holt die Belege beim nächtlichen Backup mit ab (Ordner
 `Belege-Familiendashboard`, nur neue Dateien) und spiegelt sie verschlüsselt in die Dropbox.
 Wird eine Ausgabe gelöscht, bleibt ihr Beleg im Archiv. Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver
-([backup-pi.md](backup-pi.md#nach-2-jahren-nur-noch-auf-dem-homeserver)).
+([storage-share.md](storage-share.md)).
 
 Ordner (auf dem Server unter `data/belege/`, auf dem Pi unter `Belege-Familiendashboard/`):
 
@@ -201,5 +201,5 @@ Geänderte Dateien in `backend/` und `public/` per SFTP überschreiben.
 
 ## Backup
 
-Siehe [backup-pi.md](backup-pi.md): Der Raspberry Pi holt jede Nacht eine Kopie ab
+Siehe [storage-share.md](storage-share.md). Frühere Lösung, [backup-pi.md](backup-pi.md): Der Raspberry Pi holt jede Nacht eine Kopie ab
 und legt eine verschlüsselte zweite Kopie in Dropbox.

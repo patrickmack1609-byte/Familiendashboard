@@ -76,7 +76,7 @@ final class PlanExport
             if ($e['id'] === $id) {
                 $path = $this->dir . '/' . $e['file'];
                 if ($e['archived']) {
-                    throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+                    throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Storage Share');
                 }
                 if (!is_file($path)) {
                     throw new HttpError(404, 'Datei fehlt auf dem Server');

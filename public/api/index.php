@@ -18,6 +18,16 @@ try {
             fastcgi_finish_request();
         }
         $app->backgroundTasks();
+        // Ersatz, falls das Küchen-Display aus ist: nur ein kurzes Stück, damit niemand auf die Antwort wartet
+        $app->shareBackup()?->run(1, fromHour: 6);
+    }
+    // Nächtliches Backup auf den Storage Share: das Küchen-Display fragt jede Minute nach (docs/storage-share.md)
+    if ($request->method === 'GET' && $request->path === '/reminders/tick') {
+        ignore_user_abort(true);
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        }
+        $app->shareBackup()?->run(15);
     }
 } catch (Throwable $e) {
     error_log('Familiendashboard: ' . $e);

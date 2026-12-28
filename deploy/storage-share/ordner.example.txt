@@ -1,0 +1,15 @@
+# Ordner auf dem Storage Share, je Zeile einer. Unterordner mit / trennen.
+# Dahinter, mit | getrennt: nach wie vielen Jahren die Jahresordner darunter ins Archiv wandern.
+# Ohne Zahl bleibt der Ordner, wie er ist. Zeilen mit # zählen nicht.
+#
+# "Dokumente/Banken | 2" heißt: Jeder Ordner, der nur aus einer Jahreszahl besteht, egal wie tief unter Banken,
+# wandert nach zwei vollen Kalenderjahren nach Archiv/Dokumente/Banken/… (Ordner 2026 also ab dem 01.01.2029).
+
+Archiv
+Archiv/Bilder und Videos
+Dokumente
+Dokumente/Banken | 2
+Dokumente/Banken/Beispielbank
+Dokumente/Beruf
+Dokumente/Rechnungen | 5
+Dokumente/Steuer | 10

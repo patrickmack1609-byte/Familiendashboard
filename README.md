@@ -35,7 +35,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
   direkt in der App (Hochladen geht auch). Das Foto kommt ins **Belege-Familiendashboard**: auf dem Server in
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
-  Nach 2 Jahren liegt die Datei nur noch auf dem Homeserver ([docs/backup-pi.md](docs/backup-pi.md#nach-2-jahren-nur-noch-auf-dem-homeserver)).
+  Nach 2 Jahren liegt die Datei nur noch auf dem Storage Share ([docs/storage-share.md](docs/storage-share.md)).
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
   Haken oder Datum, wird er umsortiert. Bei den Kategorien **„Arzneimittel“** und **„medizinische Leistungen“** ist der
   Haken vorbelegt (auch beim Kontoauszug) und nur weg, wenn man ihn abwählt; erkannt werden sie am Namen.
@@ -82,7 +82,7 @@ backend/     PHP-API mit SQLite, von außen nicht erreichbar
   src/       App.php (Routen), Auth.php (Anmeldung), Db.php (Schema), Calendar.php, Images.php
   bin/       Hilfsskripte: Familien-Passwort, Eltern-PIN, Backup-Schlüssel
   tests/     Tests ohne Zusatzpakete
-deploy/      Backup-Skripte für den Raspberry Pi (mit Versionen); ablage/: Netzlaufwerk + Sicherung
+deploy/      storage-share/: SSD-Kopie und Archiv am Windows-Laptop; Backup-Skripte für den Raspberry Pi (mit Versionen); ablage/: Netzlaufwerk + Sicherung
 docs/        Einrichtung auf Strato und Backup
 config.example.php   Vorlage für config.php (Passwort-Hash, Zeiten)
 ```
@@ -109,7 +109,7 @@ Beim ersten Start entstehen vier Beispielprofile. Eigene Namen: `backend/seed.ex
 
 Tests: `php backend/tests/run.php`
 
-Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup: [docs/backup-pi.md](docs/backup-pi.md). Netzlaufwerk am Pi statt Dropbox: [docs/familienablage.md](docs/familienablage.md).
+Einrichtung auf Strato: [docs/setup-strato.md](docs/setup-strato.md). Backup, eigene Dateien und Archiv auf Hetzner Storage Share: [docs/storage-share.md](docs/storage-share.md). Frühere Lösung mit Raspberry Pi: [docs/backup-pi.md](docs/backup-pi.md), [docs/familienablage.md](docs/familienablage.md).
 
 ## Anmeldung
 
@@ -204,7 +204,8 @@ Fehler kommen als `{"error": "...", "code": "..."}`; `code` ist `login_required`
 - [x] Grundgerüst: Profile, Rollen, Kinder- und Eltern-Ansicht, Einkaufsliste, Budget, Demo-Kalender
 - [x] Umzug auf Strato Hosting (PHP + SQLite)
 - [x] Anmeldung: Familien-Passwort je Gerät, Eltern-PIN mit automatischer Sperre
-- [x] Backup: Raspberry Pi holt nachts ab (Versionen: 30 Tage, 12 Monate, Belege 10 Jahre), verschlüsselte Kopie in Dropbox
+- [x] Backup: nachts von Strato auf Hetzner Storage Share, monatliche SSD-Kopie am Laptop, Archiv nach Jahren
+- [x] (frühere Lösung) Backup: Raspberry Pi holt nachts ab (Versionen: 30 Tage, 12 Monate, Belege 10 Jahre), verschlüsselte Kopie in Dropbox
 - [x] Google-Kalender „Familie“ lesen und schreiben (Dienstkonto, beim Aufruf lesen und zwei Minuten
       zwischenspeichern; anlegen, ändern, löschen, auch Serien): [docs/google-kalender.md](docs/google-kalender.md)
 - [ ] private Kalender der Eltern zusätzlich

@@ -35,6 +35,8 @@ final class App
     private $mailboxFactory = null;
     /** @var \Closure|null Speisepläne laden (Tests ersetzen es) */
     public ?\Closure $kitaHttp = null;
+    /** @var \Closure|null Anfragen an den Storage Share (Tests ersetzen sie) */
+    public ?\Closure $shareHttp = null;
 
     private const MAX_ICS_BYTES = 200_000;
     private const MAX_ICS_EVENTS = 50;
@@ -1186,6 +1188,28 @@ final class App
         if ($stmt->rowCount() === 1) {
             $this->checkMailbox();
         }
+    }
+
+    /** Backup auf dem Storage Share: null, wenn nicht eingerichtet */
+    public function shareBackup(): ?ShareBackup
+    {
+        if (!$this->config->storageShare) {
+            return null;
+        }
+        $dirs = ['belege' => $this->config->receiptDir(), 'verdienstnachweise' => $this->config->payslipDir(), 'budgetplanung' => $this->config->planExportDir()];
+        return new ShareBackup($this->pdo, $this->config->storageShare, $dirs, (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone($this->tz),
+            fn () => ['belege' => $this->receipts()->manifest(), 'verdienstnachweise' => $this->payslips()->manifest(), 'budgetplanung' => $this->planExport()->list()],
+            function (): void {
+                try {
+                    $this->fetchPayslipMail(false);
+                } catch (\Throwable $e) {
+                    error_log('Lohn-Postfach vor dem Backup: ' . $e->getMessage());   // das Backup läuft trotzdem
+                }
+                $this->ensurePlanExports();
+            },
+            fn (array $files) => (new Archive($this->pdo, $dirs, $this->today()))->release($files),
+            fn (array $payload) => $this->push()->notifyParents($payload),
+            $this->shareHttp);
     }
 
     /** @return array<string,mixed> Ergebnis (wird auch für die Einstellungen gemerkt) */
