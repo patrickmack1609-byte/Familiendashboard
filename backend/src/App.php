@@ -203,6 +203,7 @@ final class App
             ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth,
                 fn (Planning $p) => $p->deleteCategory((int) $a['id'], is_string($r->query['move_to'] ?? null) ? $r->query['move_to'] : null))],
+            ['PUT', '#^/planning/tax$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxKind($r->json()))],
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $this->deleted($p, 'plan_items', (int) $a['id']))],

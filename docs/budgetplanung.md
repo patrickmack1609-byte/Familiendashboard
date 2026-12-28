@@ -23,6 +23,16 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   erscheinen beim Antippen. Ausgaben ohne Haken verteilen sich hier im Verhältnis der Plan-Beträge. Im laufenden Monat zählt nur, was schon
   erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
   Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
+  *Mögliche Werbungskosten und Sonderausgaben* zeigt je Person die Beträge aus dem Reiter Steuererklärung.
+- **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im
+  Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine (ohne Betrag). Die Raten aus
+  „Schulden“ und der Posten der erfassten Ausgaben haben keinen eigenen Haken. Jeder Eintrag bekommt nach Stichworten
+  eine Steuerart (Werbungskosten, Sonderausgaben, außergewöhnliche Belastungen, haushaltsnahe Leistungen); Antippen
+  ändert sie, ohne Treffer steht er unter „Noch zuordnen“. Ausgaben und Termine ohne Person zählen gleich auf die Eltern,
+  Anteile der Kinder ebenfalls, außer „Kinder einzeln zeigen“ ist an (je Gerät). Gezeigt werden volle Beträge, ohne
+  Pauschbeträge, Höchstgrenzen oder zumutbare Belastung. Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
+  Haken nach `--ersetzen` weg. Daten: `tax` in GET /planning, Steuerart per `PUT /api/planning/tax`
+  mit `{"source": "item|expense|event", "id", "kind"}` (`kind` leer = Vorschlag).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;

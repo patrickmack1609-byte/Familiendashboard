@@ -24,6 +24,16 @@ final class Planning
         'Sparen', 'Pendelkosten', 'Kinder', 'Divers'];
     /** Kostenart der festen Einnahmen (Kindergeld usw.); keine Kostenart der Fixkosten. */
     public const INCOME_CATEGORY = 'Einkommen';
+    /** Steuerarten für den Reiter „Steuererklärung“ (Bezeichnungen in public/planung.js). */
+    public const TAX_KINDS = ['werbung', 'sonder', 'belastung', 'haushalt'];
+    /** Vorschlag der Steuerart nach Stichwort; die erste passende Zeile gewinnt. */
+    private const TAX_WORDS = [
+        'werbung' => 'pendel|gewerkschaft|ig metall|ver\.di|berufskleidung|arbeitskleidung|berufsverband|berufshaftpflicht|arbeitsmittel|arbeitszimmer|homeoffice'
+            . '|fachliteratur|fachbuch|fortbildung|weiterbildung|seminar|bewerbung|dienstreise|rechts?schutz',
+        'sonder' => '(?<!hausrat)versicherung|haftpflicht|vorsorge|riester|rürup|rente|spende|kirchensteuer|kinderbetreuung|krippe|kindergarten|kita|tagesmutter|\bhort\b|schulgeld',
+        'haushalt' => 'handwerker|haushaltshilfe|putzhilfe|gebäudereinigung|gärtner|schornstein|kaminkehrer|hausmeister',
+        'belastung' => 'arznei|medikament|medizin|apotheke|arzt|ärzt|zahn|kiefer|orthop|brille|optiker|hörgerät|therapie|therapeut|physio|krankenhaus|klinik|\bkur\b|\breha',
+    ];
     private const OUTLOOK_MONTHS = 60;
 
     /** @var list<array<string,mixed>>|null */
@@ -109,6 +119,7 @@ final class Planning
             'loans' => $loans,
             'outlook' => $outlook,
             'trend' => $this->trend($items, $loans),
+            'tax' => $this->taxEntries($year, $items),
         ];
     }
 
@@ -172,6 +183,96 @@ final class Planning
         }
         $this->spread = $spread;
         return ['start' => $start, 'current' => $current, 'average_variable_cents' => $avg, 'average_months' => count($done), 'months' => $rows];
+    }
+
+    /** Vorgeschlagene Steuerart nach Bezeichnung, dann Kategorie; null = bitte zuordnen. */
+    public static function guessTaxKind(string $name, string $category = ''): ?string
+    {
+        foreach ([$name, $category] as $text) {
+            foreach (self::TAX_WORDS as $kind => $words) {
+                if (preg_match("/$words/iu", $text)) {
+                    return $kind;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Alles mit Haken „Steuererklärung“ in einem Jahr: erfasste Ausgaben, Fixkosten (Abbuchungen des Jahres, auch noch
+     * kommende = planned_cents) und Termine (ohne Betrag). persons: Anteil je Person; ohne „Für“ gleich auf die Eltern.
+     * @return list<array<string,mixed>>
+     */
+    public function taxEntries(int $year, array $items): array
+    {
+        $parents = array_map(fn ($p) => (int) $p['id'], $this->parents());
+        $known = array_map(fn ($p) => (int) $p['id'], $this->profiles());
+        $who = fn (array $ids): array => array_values(array_intersect($ids, $known)) ?: $parents;
+        $entry = fn (string $source, int|string $id, string $name, string $category, ?string $kind, array $more): array => [
+            'source' => $source, 'id' => $id, 'name' => $name, 'category' => $category,
+            'kind' => $kind ?? self::guessTaxKind($name, $category), 'kind_auto' => $kind === null] + $more;
+        $out = [];
+        $spread = $this->spread;
+        $this->spread = false;   // für die Steuer zählt, wann abgebucht wird
+        foreach ($items as $item) {
+            if (!$item['tax'] || $item['kind'] !== 'expense' || $item['split'] === 'ausgaben' || $item['loan_id'] !== null) {
+                continue;
+            }
+            $persons = [];
+            $planned = 0;
+            for ($m = 1; $m <= 12; $m++) {
+                $ym = sprintf('%04d-%02d', $year, $m);
+                $now = self::effective($item, $ym);
+                if (!$this->active($now, $ym)) {
+                    continue;
+                }
+                foreach ($this->distribute($now) as $pid => $cents) {
+                    $persons[$pid] = ($persons[$pid] ?? 0) + $cents;
+                    $planned += $ym > $this->today->format('Y-m') ? $cents : 0;
+                }
+            }
+            if (array_filter($persons)) {
+                $out[] = $entry('item', $item['id'], $item['name'], $item['category'], $item['tax_kind'], ['date' => null, 'interval' => $item['interval'],
+                    'note' => $item['note'], 'cents' => array_sum($persons), 'planned_cents' => $planned, 'persons' => $persons]);
+            }
+        }
+        $this->spread = $spread;
+        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
+            WHERE e.tax = 1 AND substr(e.spent_on, 1, 4) = ? ORDER BY e.spent_on, e.id');
+        $stmt->execute([sprintf('%04d', $year)]);
+        foreach ($stmt->fetchAll() as $e) {
+            $out[] = $entry('expense', (int) $e['id'], $e['description'] !== '' ? $e['description'] : $e['category'], $e['category'], $e['tax_kind'],
+                ['date' => $e['spent_on'], 'note' => '', 'cents' => (int) $e['amount_cents'], 'planned_cents' => 0,
+                    'persons' => self::equal((int) $e['amount_cents'], $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: [])))]);
+        }
+        foreach ((new EventTax($this->pdo, $this->today->getTimezone()))->forYear($year) as $e) {
+            $out[] = $entry('event', $e['id'], $e['title'], '', $e['tax_kind'],
+                ['date' => $e['start']->format('Y-m-d'), 'note' => implode(' · ', array_filter([$e['location'], $e['note']])), 'cents' => null, 'planned_cents' => 0,
+                    'persons' => array_fill_keys(array_map('strval', $who($e['ids'])), 0)]);
+        }
+        return array_map(fn ($e) => ['persons' => (object) $e['persons']] + $e, $out);
+    }
+
+    /** Steuerart eines Eintrags von Hand wählen; kind leer = wieder der Vorschlag der App. */
+    public function saveTaxKind(array $b): array
+    {
+        $kind = ($b['kind'] ?? null) ?: null;
+        if ($kind !== null && !in_array($kind, self::TAX_KINDS, true)) {
+            throw new HttpError(400, 'Unbekannte Steuerart');
+        }
+        $sql = match ($b['source'] ?? null) {
+            'item' => 'UPDATE plan_items SET tax_kind = ? WHERE id = ? AND tax = 1',
+            'expense' => 'UPDATE expenses SET tax_kind = ? WHERE id = ? AND tax = 1',
+            'event' => 'UPDATE event_tax SET tax_kind = ? WHERE event_id = ?',
+            default => throw new HttpError(400, 'source: item, expense oder event'),
+        };
+        $id = is_scalar($b['id'] ?? null) ? (string) $b['id'] : '';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$kind, $id]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Eintrag mit Haken „Steuererklärung“ nicht gefunden');
+        }
+        return ['source' => $b['source'], 'id' => $b['id'], 'kind' => $kind];
     }
 
     private static function nextMonth(string $ym): string
@@ -244,6 +345,7 @@ final class Planning
         $r['loan_id'] = $r['loan_id'] !== null ? (int) $r['loan_id'] : null;
         $r['sort'] = (int) $r['sort'];
         $r['due_date'] = $r['due_date'] ?? null;
+        $r['tax'] = (bool) $r['tax'];
         return $r;
     }
 
@@ -1230,16 +1332,25 @@ final class Planning
         if ($due !== null && $interval !== 'jahr3') {
             $due = substr($due, -5);   // sonst reicht Tag und Monat
         }
+        // Haken „Steuererklärung“; ohne Feld `tax` bleibt er, wie er war (ältere App-Stände)
+        $old = $this->pdo->prepare('SELECT tax, tax_kind FROM plan_items WHERE id = ?');
+        $old->execute([$id ?? 0]);
+        $old = $old->fetch() ?: ['tax' => 0, 'tax_kind' => null];
+        $tax = $kind === 'expense' && $split !== 'ausgaben' && filter_var($b['tax'] ?? $old['tax'], FILTER_VALIDATE_BOOLEAN);
+        $taxKind = array_key_exists('tax_kind', $b) ? ($b['tax_kind'] ?: null) : $old['tax_kind'];
+        if ($taxKind !== null && !in_array($taxKind, self::TAX_KINDS, true)) {
+            throw new HttpError(400, 'Unbekannte Steuerart');
+        }
         $values = [$name, $kind, $category, $split, $interval, (int) ($b['amount_cents'] ?? 0), json_encode($amounts ?: new \stdClass()),
-            json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300), $due];
+            json_encode($persons), json_encode($cats), $loan, $from, $to, mb_substr(trim((string) ($b['note'] ?? '')), 0, 300), $due, (int) $tax, $taxKind];
         if ($id === null) {
             $sort = (int) $this->pdo->query('SELECT COALESCE(MAX(sort), 0) + 1 FROM plan_items')->fetchColumn();
             $this->pdo->prepare('INSERT INTO plan_items (name, kind, category, split, interval, amount_cents, amounts, persons, expense_categories,
-                loan_id, from_month, to_month, note, due_date, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$values, $sort]);
+                loan_id, from_month, to_month, note, due_date, tax, tax_kind, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([...$values, $sort]);
             $id = (int) $this->pdo->lastInsertId();
         } else {
             $stmt = $this->pdo->prepare('UPDATE plan_items SET name = ?, kind = ?, category = ?, split = ?, interval = ?, amount_cents = ?, amounts = ?,
-                persons = ?, expense_categories = ?, loan_id = ?, from_month = ?, to_month = ?, note = ?, due_date = ? WHERE id = ?');
+                persons = ?, expense_categories = ?, loan_id = ?, from_month = ?, to_month = ?, note = ?, due_date = ?, tax = ?, tax_kind = ? WHERE id = ?');
             $stmt->execute([...$values, $id]);
             if (!$stmt->rowCount() && !$this->exists('plan_items', $id)) {
                 throw new HttpError(404, 'Posten nicht gefunden');
