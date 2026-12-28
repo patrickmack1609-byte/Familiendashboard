@@ -300,6 +300,11 @@ final class Db
             status        TEXT NOT NULL DEFAULT 'neu',   -- neu | erfasst (Brutto/Netto als Gehalt eingetragen)
             gross_cents   INTEGER,
             net_cents     INTEGER,
+            kind          TEXT NOT NULL DEFAULT 'nachweis',   -- nachweis | bescheinigung (Lohnsteuerbescheinigung, month = JJJJ-12)
+            tax_gross_cents     INTEGER,                      -- Steuerbrutto des Monats bzw. Zeile 3 der Bescheinigung
+            tax_cents           INTEGER,                      -- Lohnsteuer des Monats bzw. Zeile 4 der Bescheinigung
+            tax_gross_ytd_cents INTEGER,                      -- beides aufgelaufen seit Jahresbeginn (Spalte „Jahr“ des Nachweises)
+            tax_ytd_cents       INTEGER,
             from_addr     TEXT NOT NULL DEFAULT '',
             subject       TEXT NOT NULL DEFAULT '',
             created_at    TEXT NOT NULL,
@@ -431,7 +436,8 @@ final class Db
             sick_days        INTEGER NOT NULL DEFAULT 0,
             extra_home_days  INTEGER NOT NULL DEFAULT 0,                 -- Homeoffice, das nicht im Kalender steht
             tax_class        INTEGER NOT NULL DEFAULT 4,                 -- Steuerklasse 1 bis 6
-            withheld_cents   INTEGER,                                    -- Lohnsteuer laut Lohnsteuerbescheinigung, NULL = schätzen
+            withheld_cents   INTEGER,                                    -- Zeile 4 der Lohnsteuerbescheinigung von Hand, NULL = schätzen
+            wage_cents       INTEGER,                                    -- Zeile 3 (Bruttoarbeitslohn) von Hand, NULL = aus den Gehältern
             PRIMARY KEY (profile_id, year)
         );
 
@@ -657,7 +663,9 @@ final class Db
                 $pdo->exec('PRAGMA foreign_keys = ON');
             }
         }
-        foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER'], 'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
+        foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER', 'wage_cents' => 'INTEGER'],
+            'payslips' => ['kind' => "TEXT NOT NULL DEFAULT 'nachweis'", 'tax_gross_cents' => 'INTEGER', 'tax_cents' => 'INTEGER', 'tax_gross_ytd_cents' => 'INTEGER', 'tax_ytd_cents' => 'INTEGER'],
+            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
             $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
             foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
                 $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");

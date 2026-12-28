@@ -45,10 +45,14 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   `POST/PATCH/DELETE /api/planning/tax-extras`; Zinsen lassen sich aus dem Tilgungsplan unter „Schulden“ übernehmen.
   **Steuer-Simulation** (`public/steuer.js`): einbehaltene Lohnsteuer minus Einkommensteuer des Jahres = Rückerstattung
   oder Nachzahlung. Steuerklasse (I bis VI, vorbelegt IV) je Person und Veranlagung (gemeinsam/getrennt) sind wählbar;
-  Steuerklasse gilt in Folgejahren weiter. Die Lohnsteuer wird aus dem Bruttogehalt geschätzt oder von der
-  Lohnsteuerbescheinigung eingetragen. Berücksichtigt: Arbeitnehmer- und Sonderausgaben-Pauschbetrag, Vorsorge pauschal,
-  Kinderbetreuung 80 %, Eigenanteil bei Belastungen, § 35a, Kindergeld oder Kinderfreibetrag. Nicht: Kirchensteuer, Soli,
-  Versicherungen/Riester, Elterngeld. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
+  Steuerklasse gilt in Folgejahren weiter. Bruttoarbeitslohn und einbehaltene Lohnsteuer kommen in dieser Reihenfolge aus:
+  der Lohnsteuerbescheinigung (PDF, Foto oder Mail, siehe [verdienstnachweise.md](verdienstnachweise.md)), im abgelaufenen
+  Jahr den von Hand eingetragenen Zeilen 3 und 4, sonst einer **Hochrechnung** (`projectYear`): Lohnsteuer laut
+  Verdienstnachweisen (Jahreswerte des letzten Nachweises, sonst Monatswerte), übrige Monate geschätzt und an den
+  Nachweisen ausgerichtet, kommende Monate mit dem üblichen Gehalt. Im laufenden Jahr gilt immer die Hochrechnung, solange keine
+  Bescheinigung da ist. Berücksichtigt: Arbeitnehmer- und Sonderausgaben-Pauschbetrag, Vorsorge pauschal,
+  Kinderbetreuung 80 %, Eigenanteil bei Belastungen, § 35a, Kindergeld oder Kinderfreibetrag. Nicht: Kirchensteuer, Soli, Elterngeld
+  (bewusst weggelassen) und Versicherungen/Riester. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
   Homeoffice-Sätze in `WorkTax.php`; für Jahre ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch
   nicht beschlossen: geplant 1.430 € Arbeitnehmer-Pauschbetrag).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**

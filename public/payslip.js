@@ -44,6 +44,77 @@ function find(lines, patterns) {
   return found.sort((a, b) => a.rank - b.rank || a.line - b.line);
 }
 
+/** Steuerbrutto und Lohnsteuer: Monatswert und, wenn der Nachweis eine Spalte „Jahr“ hat, die aufgelaufenen Jahreswerte. */
+function findTax(lines, month) {
+  const none = { tax_gross_cents: null, tax_cents: null, tax_gross_ytd_cents: null, tax_ytd_cents: null };
+  // DATEV: Überschriften „Steuer-Brutto Lohnsteuer …“ nebeneinander, die Zahlen stehen in der Zeile darunter
+  const head = lines.findIndex((l) => /steuer[\s-]*brutto\s+lohnsteuer/i.test(l));
+  if (head >= 0) {
+    const v = amounts(lines[head]).length ? [] : amounts(lines[head + 1] ?? "");
+    if (v.length >= 2 && v[1] <= v[0] * 0.5) return { ...none, tax_gross_cents: v[0], tax_cents: v[1] };
+  }
+  const rows = (label) => lines.flatMap((line) => {
+    const m = line.match(label);
+    if (!m || /pausch|kumul|jahr|klasse/i.test(line)) return [];
+    const rest = line.slice(m.index + m[0].length);
+    const v = [...rest.matchAll(AMOUNT)].map((x) => ({ cents: Number(x[1].replace(/[.  ]/g, "")) * 100 + Number(x[2]), minus: /^\s?-/.test(rest.slice(x.index + x[0].length)) }));
+    return v.length ? [{ v, once: /son(st)?\.?\s*$|sonstige|einmal/i.test(line.slice(0, m.index)) }] : [];
+  });
+  const tax = rows(/(?<![\p{L}])lohnsteuer\b(?!\s*-?\s*(brutto|bescheinigung|pflicht))/iu), gross = rows(/steuer[\s-]*brutto\b/i);
+  if (!tax.length) return none;
+  const later = !!month && !month.endsWith("-01");
+  // Zweite Zahl = Jahreswert nur, wenn sie deutlich größer ist (manche Nachweise wiederholen den Abzug in der nächsten Spalte)
+  const two = later && [...tax, ...gross].some(({ v }) => v.length > 1 && v.at(-1).cents > v[0].cents * 1.2);
+  const signed = tax.some(({ v }) => v.length > 1 && v[0].minus && !v.at(-1).minus);
+  const split = ({ v, once }, isTax) => {
+    if (!two) return [v[0].cents, null];
+    if (v.length > 1) return [v[0].cents, v.at(-1).cents];
+    // Nur eine Zahl: bei Einmalbezügen ohne Zahlung in diesem Monat ist das der Jahreswert
+    const onlyYear = isTax ? signed && !v[0].minus : once && !tax.some((t) => t.once && (t.v.length > 1 || t.v[0].minus));
+    return onlyYear ? [0, v[0].cents] : [v[0].cents, null];
+  };
+  const sum = (list, isTax) => {
+    const parts = list.map((x) => split(x, isTax));
+    if (!parts.length) return [null, null];
+    const year = parts.filter((p) => p[1] != null);
+    return [parts.reduce((s, p) => s + p[0], 0), two && year.length ? parts.reduce((s, p) => s + (p[1] ?? p[0]), 0) : null];
+  };
+  const [t, ty] = sum(tax, true), [g, gy] = sum(gross, false);
+  if (g != null && t > g * 0.5) return none;   // falsche Spalte erwischt
+  const year = ty != null && gy != null && ty <= gy * 0.5;
+  return { tax_gross_cents: g, tax_cents: t, tax_gross_ytd_cents: year ? gy : null, tax_ytd_cents: year ? ty : null };
+}
+
+/** Ist der Text ein Ausdruck der elektronischen Lohnsteuerbescheinigung? */
+export const isTaxCertificate = (text) => /lohnsteuer-?\s?bescheinigung/i.test(text) && /brutto-?\s?arbeitslohn|einbehaltene\s+lohnsteuer/i.test(text);
+
+/**
+ * Lohnsteuerbescheinigung: Jahr, Zeile 3 (Bruttoarbeitslohn) und Zeile 4 (einbehaltene Lohnsteuer).
+ * Euro und Cent stehen im Vordruck in getrennten Spalten („85.460 00“), die Beträge am Zeilenende.
+ */
+export function parseTaxCertificate(text, parents = []) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t]+/g, " ").trim()).filter(Boolean);
+  const value = (label) => {
+    const i = lines.findIndex((l) => label.test(l));
+    if (i < 0) return null;
+    // Betrag in der Zeile selbst oder, bei umbrochener Beschriftung, in den nächsten beiden (nicht über die nächste Nummer hinaus)
+    for (let k = i; k < Math.min(lines.length, i + 3); k++) {
+      const line = k === i ? lines[k].slice(lines[k].search(label)) : lines[k];
+      if (k > i && /einbehalten|solidarit|kirchensteuer/i.test(line)) return null;
+      const m = line.match(/(?:^|[^\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,3}(?: \d{3})+|\d+)\s?[, |]\s?(\d{2})\s*(?:€|EUR)?$/);
+      if (m) return Number(m[1].replace(/[. ]/g, "")) * 100 + Number(m[2]);
+    }
+    return null;
+  };
+  const gross = value(/brutto-?\s?arbeitslohn/i), tax = value(/einbehaltene\s+lohnsteuer(?!\s+von\s+(9|10))/i);
+  const all = lines.join(" ");
+  const year = all.match(/bescheinigung\s+f(?:ü|ue|u)r\s+(?:das\s+)?(?:kalender)?(?:jahr\s+)?(20\d{2})/i)?.[1]
+    ?? all.match(/31\.\s?12\.\s?(20\d{2})/)?.[1] ?? null;
+  const profile = findPerson(lines.join("\n"), parents);
+  return { kind: "bescheinigung", month: year ? `${year}-12` : null, profile_id: profile, tax_gross_cents: gross, tax_cents: tax,
+    sure: gross != null && tax != null && year != null && gross >= 10000 && tax <= gross * 0.5 };
+}
+
 /** Abrechnungsmonat als "JJJJ-MM". */
 export function findMonth(text) {
   // Rückrechnungen („Rückrechnung für den Monat 07 / 2026“) nennen frühere Monate: nicht als Abrechnungsmonat nehmen
@@ -110,6 +181,7 @@ export function parsePayslip(text, parents = []) {
   const sure = g != null && net != null && month != null && net <= g * 1.5 && net >= g * 0.3;
   const uniq = (list) => [...new Set(list.map((x) => x.cents))].slice(0, 4);
   return {
+    kind: "nachweis", ...findTax(lines, month),
     gross_cents: g, net_cents: net, payout_cents: p, netto_cents: n, month,
     profile_id: findPerson(lines.join("\n"), parents), sure,
     candidates: { gross: uniq(gross), net: uniq([...payout, ...netto]) },

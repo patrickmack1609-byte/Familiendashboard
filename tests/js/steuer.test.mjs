@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { incomeTax, wageTax, ownShare, specialRule, simulate, taxYear } from "../../public/steuer.js";
+import { incomeTax, wageTax, projectYear, ownShare, specialRule, simulate, taxYear } from "../../public/steuer.js";
 
 const person = (x) => ({ id: 1, gross: 60000, cls: 4, withheld: null, ...x });
 
@@ -75,4 +75,45 @@ test("Sonderausgaben: Versicherungen zählen nicht, Betreuung anteilig, eigene E
   assert.equal(rule("Krippe", { category: "Kinderbetreuung" }), "betreuung");
   assert.equal(rule("Spende Tierheim"), "voll");
   assert.equal(specialRule({ source: "manual", name: "Riester nach Zulagen" }), "voll");
+});
+
+const year = (gross, upTo = 12, rest = "leer") => Array.from({ length: 12 }, (_, i) => (i < upTo ? { gross, source: "erfasst" } : { gross: 0, source: rest }));
+const run = (x) => projectYear({ year: 2026, current: true, cls: 4, months: year(5000), ...x });
+
+test("Hochrechnung: fehlende Monate nur im laufenden Jahr, ganzes Jahr = Jahreslohnsteuer", () => {
+  assert.deepEqual([run({}).gross, run({}).withheld, run({}).planned], [60000, wageTax(2026, 60000, 4), 0]);
+  const part = run({ months: year(5000, 7) });
+  assert.deepEqual([part.gross, part.planned, part.months], [60000, 5, 12]);
+  assert.deepEqual([run({ months: year(5000, 7), current: false }).gross, run({ months: year(5000, 7), current: false }).planned], [35000, 0]);
+  // Neues Jahr ohne Eintrag: übliches Gehalt der letzten Monate
+  assert.equal(run({ months: year(0, 0), recent: [5000, 9000, 5000] }).gross, 60000);
+  assert.equal(run({ months: year(0, 0) }).withheld, 0);
+});
+
+test("Hochrechnung: Beginn im März, Bonus zählt einmal, nicht für die übrigen Monate", () => {
+  const months = year(5000, 9);
+  months[0] = months[1] = { gross: 0, source: "leer" };
+  assert.equal(run({ months }).gross, 50000);
+  // Zehn Monate Gehalt, monatlich einbehalten wie bei zwölf: mehr als die Jahressteuer auf 50.000 €
+  assert.ok(run({ months }).withheld > wageTax(2026, 50000, 4));
+  const bonus = year(5000, 10);
+  bonus[5] = { gross: 12000, source: "erfasst" };
+  assert.equal(run({ months: bonus }).gross, 67000);
+});
+
+test("Hochrechnung: echte Lohnsteuer ersetzt die Schätzung und verbessert die übrigen Monate", () => {
+  const month = wageTax(2026, 60000, 4) / 12;
+  const slip = (m, tax, more) => ({ month: m, taxGross: 5000, tax, taxGrossYtd: null, taxYtd: null, ...more });
+  const slips = [1, 2, 3].map((m) => slip(m, month * 1.1));
+  const p = run({ months: year(5000, 3), slips });
+  assert.equal(p.taxMonths, 3);
+  assert.ok(Math.abs(p.withheld - month * 1.1 * 12) < 2, String(p.withheld));
+  const all = run({ slips: Array.from({ length: 12 }, (_, i) => slip(i + 1, 700 + i)) });
+  assert.deepEqual([all.withheld, all.taxMonths], [12 * 700 + 66, 12]);
+  // Jahreswerte des Nachweises gelten bis zu diesem Monat, Steuerbrutto kleiner als Brutto
+  const ytd = run({ months: year(5000, 8), slips: [slip(8, 800, { taxGross: 4900, taxGrossYtd: 39500, taxYtd: 6500 })] });
+  assert.deepEqual([ytd.gross, ytd.taxMonths, ytd.planned], [39500 + 4 * 4900, 8, 4]);
+  assert.ok(ytd.withheld > 6500 + 4 * 650 && ytd.withheld < 6500 + 4 * 900, String(ytd.withheld));
+  // Neuer Arbeitgeber: Jahreswerte kennen nur einen Teil des Jahres und zählen nicht
+  assert.equal(run({ months: year(5000, 8), slips: [slip(8, 800, { taxGrossYtd: 10000, taxYtd: 1600 })] }).taxMonths, 1);
 });

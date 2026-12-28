@@ -1,5 +1,5 @@
 // Ungefähre Simulation von Lohnsteuer, Einkommensteuer und Rückerstattung (Budgetplanung → Steuererklärung).
-// Alle Beträge in Euro. Vereinfacht: ohne Kirchensteuer, Soli, Progressionsvorbehalt und weitere Einkünfte.
+// Alle Beträge in Euro. Vereinfacht: nur Arbeitslohn, ohne Kirchensteuer, Soli und Progressionsvorbehalt.
 
 /**
  * Werte je Jahr; für neue Jahre hier ergänzen, ohne Eintrag gilt das nächstliegende bekannte Jahr.
@@ -49,6 +49,52 @@ export function wageTax(year, gross, cls, kids = 0) {
   const upTo = (v) => Math.min(base(v), base(w1) + 0.42 * (v - w1));
   if (x <= w2) return Math.floor(upTo(x));
   return Math.floor(upTo(w2) + 0.42 * (Math.min(x, w3) - w2) + 0.45 * Math.max(0, x - w3));
+}
+
+const median = (list) => { const s = [...list].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : 0; };
+
+/**
+ * Bruttoarbeitslohn und einbehaltene Lohnsteuer eines Jahres aus den vorhandenen Monaten, für kommende Monate hochgerechnet.
+ * Mit jedem Verdienstnachweis wird es genauer: echte Lohnsteuer statt Schätzung, dazu lernt die Schätzung der übrigen
+ * Monate aus den Nachweisen (Steuerbrutto und Lohnsteuer im Verhältnis zur Rechnung der App).
+ *
+ * months: 12 × { gross, source: "erfasst" | "simuliert" | "leer" }, slips: { month: 1–12, taxGross, tax, taxGrossYtd, taxYtd } (null = unbekannt)
+ * current: letztes Jahr, das noch läuft oder kommt (hochrechnen) – sonst zählen nur vorhandene Monate. recent: letzte Gehälter davor.
+ */
+export function projectYear({ year, current, months, slips = [], recent = [], cls, kids = 0 }) {
+  const slip = Object.fromEntries(slips.map((s) => [s.month, s]));
+  const known = months.map((m, i) => (m.source === "erfasst" && m.gross > 0 ? i + 1 : 0));
+  const last = Math.max(0, ...known);
+  const usual = median(months.filter((m, i) => known[i]).map((m) => m.gross)) || median(recent);
+  const pairs = slips.filter((s) => s.taxGross && months[s.month - 1].gross);
+  const ratio = pairs.length ? Math.min(1.1, Math.max(0.5, pairs.reduce((s, x) => s + x.taxGross, 0) / pairs.reduce((s, x) => s + months[x.month - 1].gross, 0))) : 1;
+  let planned = 0;
+  const gross = months.map((m, i) => {
+    if (slip[i + 1]?.taxGross != null) return slip[i + 1].taxGross;
+    if (m.source === "leer" && current && i + 1 > last && usual) { planned++; return usual * ratio; }
+    if (m.source === "simuliert" && m.gross) planned++;
+    return m.gross * ratio;
+  });
+  // Lohnsteuer eines Monats: als ob es das ganze Jahr so weiterginge; was weit über dem Üblichen liegt, ist eine Einmalzahlung
+  const cap = 1.3 * (usual || median(gross.filter(Boolean))) * ratio;
+  const estimate = gross.map((g) => {
+    const base = Math.min(g, cap) * 12, extra = Math.max(0, g - cap), tax = wageTax(year, base, cls, kids);
+    return tax / 12 + (extra ? wageTax(year, base + extra, cls, kids) - tax : 0);
+  });
+  const sum = (list, to = 12, from = 1) => list.reduce((s, v, i) => (i + 1 >= from && i + 1 <= to ? s + v : s), 0);
+  // Jahreswerte des letzten Nachweises enthalten auch Rückrechnungen; nicht nehmen, wenn sie nur einen Teil des Jahres kennen (neuer Arbeitgeber)
+  const anchor = slips.filter((s) => s.taxYtd != null && s.taxGrossYtd != null && s.taxGrossYtd >= 0.8 * sum(gross, s.month)).sort((a, b) => b.month - a.month)[0];
+  const start = anchor?.month ?? 0;
+  const actual = gross.map((_, i) => (i + 1 > start ? slip[i + 1]?.tax ?? null : null));
+  const seen = (anchor?.taxYtd ?? 0) + sum(actual.map((t) => t ?? 0));
+  const seenEstimate = sum(estimate, start) + sum(estimate.map((e, i) => (actual[i] != null ? e : 0)));
+  const paid = (i) => i + 1 <= start || actual[i] != null;
+  const taxMonths = gross.filter((g, i) => paid(i)).length;
+  const total = (anchor?.taxGrossYtd ?? 0) + sum(gross, 12, start + 1);
+  const factor = seenEstimate > 0 ? Math.min(1.5, Math.max(0.5, seen / seenEstimate)) : 1;
+  const withheld = taxMonths ? seen + factor * sum(estimate.map((e, i) => (paid(i) ? 0 : e)))
+    : gross.every(Boolean) ? wageTax(year, total, cls, kids) : sum(estimate);
+  return { gross: Math.round(total), withheld: Math.round(withheld), taxMonths, planned, months: gross.filter(Boolean).length };
 }
 
 /** Eigenanteil bei außergewöhnlichen Belastungen (§ 33 EStG), stufenweise. */

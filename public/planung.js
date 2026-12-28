@@ -4,8 +4,8 @@
 
 import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, dateIcon, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
-import { simulate, specialRule, taxYear, ALLOWANCE } from "./steuer.js";
-import { payslipBox, autoPayslips } from "./verdienst.js";
+import { simulate, projectYear, specialRule, taxYear, ALLOWANCE } from "./steuer.js";
+import { payslipBox, autoPayslips, readMissingTax } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -106,7 +106,7 @@ function drawPlanning(root, path, data) {
     ui.mailChecked = true;
     autoPayslips(data, ui.year).then((n) => {
       if (n && root.isConnected) {
-        ui.notice = `✓ ${n} Verdienstnachweis${n > 1 ? "e" : ""} per Mail eingetragen (Einnahmen).`;
+        ui.notice = `✓ ${n} Nachweis${n > 1 ? "e" : ""} per Mail eingetragen.`;
         redraw();
       }
     }).catch(() => {});
@@ -757,12 +757,28 @@ function tripForm({ redraw }, profile, t, onCancel) {
       t ? confirmButton("Löschen", "Dienstreise löschen?", async () => { await api(`/planning/trips/${t.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }
 
+/**
+ * Bruttoarbeitslohn und Lohnsteuer einer Person in Euro: Lohnsteuerbescheinigung, sonst im abgelaufenen Jahr der von Hand
+ * eingetragene Betrag, sonst Hochrechnung aus Gehältern und Verdienstnachweisen (im laufenden Jahr immer).
+ */
+function wageInput(data, pid, work, kids) {
+  const eur = (c) => (c == null ? null : c / 100);
+  const { certificate: cert, settings: s } = work;
+  if (cert) return { gross: cert.gross_cents / 100, withheld: cert.tax_cents / 100, from: "bescheinigung" };
+  const running = ui.year >= Number(data.today.slice(0, 4));
+  const list = data.salaries[pid] ?? [];
+  const p = projectYear({ year: ui.year, current: running, cls: s.tax_class, kids, recent: work.recent_gross_cents.map(eur),
+    months: Array.from({ length: 12 }, (_, i) => { const m = list.find((x) => Number(x.month.slice(5)) === i + 1); return { gross: (m?.gross_cents ?? 0) / 100, source: m?.source ?? "leer" }; }),
+    slips: work.slips.map((x) => ({ month: Number(x.month.slice(5)), taxGross: eur(x.tax_gross_cents), tax: eur(x.tax_cents), taxGrossYtd: eur(x.tax_gross_ytd_cents), taxYtd: eur(x.tax_ytd_cents) })) });
+  if (!running && s.withheld_cents != null) return { gross: eur(s.wage_cents) ?? p.gross, withheld: eur(s.withheld_cents), from: "hand", projection: p };
+  return { gross: p.gross, withheld: p.withheld, from: running ? "hochrechnung" : "schaetzung", projection: p };
+}
+
 /** Angaben aus dem Reiter für die Simulation (public/steuer.js), in Euro. Kinderkosten hier immer je zur Hälfte bei den Eltern. */
 function taxInput(data) {
-  const parents = data.profiles.filter((p) => p.role === "parent");
+  const kids = data.profiles.filter((p) => p.role !== "parent").length;
   const people = taxPeople(data, false).map(({ profile, entries, work }) => {
-    const x = { id: profile.id, name: profile.name, gross: (data.salaries[profile.id] ?? []).reduce((s, m) => s + m.gross_cents, 0) / 100,
-      cls: work.settings.tax_class, withheld: work.settings.withheld_cents == null ? null : work.settings.withheld_cents / 100,
+    const x = { id: profile.id, name: profile.name, cls: work.settings.tax_class, ...wageInput(data, profile.id, work, kids),
       werbung: taxSum(entries, "werbung") / 100, belastung: taxSum(entries, "belastung") / 100, sonder: 0, betreuung: 0, haushalt: 0, handwerk: 0 };
     for (const e of entries) {
       if (e.kind === "sonder") { const rule = specialRule(e); if (rule !== "nein") x[rule === "voll" ? "sonder" : "betreuung"] += e.share / 100; }
@@ -770,7 +786,7 @@ function taxInput(data) {
     }
     return x;
   });
-  return { year: ui.year, people, kids: data.profiles.length - parents.length, joint: data.work.joint };
+  return { year: ui.year, people, kids, joint: data.work.joint };
 }
 const euroRound = (eur) => `ca. ${Math.abs(Math.round(eur)).toLocaleString("de-DE")} €`;
 const refundWord = (eur) => (eur >= 0 ? "Rückerstattung" : "Nachzahlung");
@@ -801,20 +817,39 @@ function simulationBox({ data, redraw }, input, sim) {
     odd ? h("p", { class: "quiet" }, "Hinweis: Ehepaare haben sonst IV/IV oder III/V.") : null,
     noGross.length ? h("p", { class: "quiet" }, `Ohne Bruttogehalt ${ui.year}: ${noGross.join(", ")}. Bitte im Reiter „Einnahmen“ eintragen.`) : null,
     sim.people.map((p) => {
+      const { settings, slips } = data.work.persons[p.id];
       const edit = h("div", { hidden: true });
-      const inp = euroInput(p.estimated ? null : Math.round(p.withheld * 100), "Einbehaltene Lohnsteuer");
+      const fill = () => {
+        if (p.from === "bescheinigung") return h("p", { class: "quiet" }, "Werte aus der Lohnsteuerbescheinigung. Ändern oder löschen: unten unter „Lohnsteuerbescheinigung“ antippen.");
+        if (p.from === "hochrechnung") return h("p", { class: "quiet" }, `${ui.year} ist noch nicht abgeschlossen, deshalb rechnet die App hoch. `
+          + "Jeder Verdienstnachweis (Reiter „Einnahmen“) mit Lohnsteuer macht die Zahl genauer. Nach Jahresende zählt die Lohnsteuerbescheinigung.");
+        const wage = euroInput(settings.wage_cents, "Bruttoarbeitslohn"), tax = euroInput(settings.withheld_cents, "Einbehaltene Lohnsteuer");
+        return h("form", { class: "receipt-review plan-form", onsubmit: (ev) => {
+          ev.preventDefault();
+          const g = parseEuro(wage.value), t = parseEuro(tax.value);
+          if (Number.isNaN(g) || Number.isNaN(t) || g < 0 || t < 0) return fail(msg, "Bitte die Beträge prüfen.");
+          if (g != null && t == null) return fail(msg, "Bitte auch die Lohnsteuer (Zeile 4) eintragen.");
+          save(`/planning/work/${p.id}/${ui.year}`, { wage_cents: g, withheld_cents: t });
+        } }, field("Bruttoarbeitslohn", wage, "Zeile 3 der Lohnsteuerbescheinigung; leer = aus „Einnahmen“"),
+          field("Einbehaltene Lohnsteuer", tax, "Zeile 4; leer = Schätzung der App"),
+          h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern")));
+      };
+      const missing = p.from === "bescheinigung" || p.from === "hand" ? 0 : slips.filter((s) => s.tax_cents == null).length;
+      const months = (n) => `${n} ${n === 1 ? "Monat" : "Monate"}`;
+      const base = p.projection && p.from !== "hand" ? [p.projection.taxMonths ? `Lohnsteuer für ${months(p.projection.taxMonths)} laut Nachweis` : "Lohnsteuer aus dem Brutto geschätzt",
+        p.projection.planned ? `${months(p.projection.planned)} hochgerechnet` : null, p.projection.months < 12 ? `Gehalt für ${months(p.projection.months)}` : null] : [];
       return h("div", { class: "item-line tax-line" },
-        h("button", { type: "button", class: "expense-tap", onclick: () => {
-          edit.hidden = !edit.hidden;
-          if (!edit.hidden) edit.replaceChildren(h("form", { class: "receipt-review plan-form", onsubmit: (ev) => {
-            ev.preventDefault();
-            const cents = parseEuro(inp.value);
-            if (Number.isNaN(cents) || cents < 0) return fail(msg, "Bitte den Betrag prüfen.");
-            save(`/planning/work/${p.id}/${ui.year}`, { withheld_cents: cents });
-          } }, field("Einbehaltene Lohnsteuer im Jahr", inp, "Zeile 4 der Lohnsteuerbescheinigung; leer = Schätzung der App"),
-            h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern"))));
-        } }, h("span", { class: "what" }, `Lohnsteuer ${p.name}`, h("span", { class: "tag" }, p.estimated ? "geschätzt" : "eingetragen")), h("strong", { class: "amt" }, full(p.withheld))),
-        h("small", { class: "quiet" }, `Klasse ${TAX_CLASSES[p.cls]} · Brutto ${full(p.gross)} · antippen für den genauen Betrag`), edit);
+        h("button", { type: "button", class: "expense-tap", onclick: () => { edit.hidden = !edit.hidden; if (!edit.hidden) edit.replaceChildren(fill()); } },
+          h("span", { class: "what" }, `Lohnsteuer ${p.name}`, h("span", { class: "tag" },
+            { bescheinigung: "Bescheinigung", hand: "eingetragen", hochrechnung: "Hochrechnung", schaetzung: "geschätzt" }[p.from])), h("strong", { class: "amt" }, full(p.withheld))),
+        h("small", { class: "quiet" }, [`Klasse ${TAX_CLASSES[p.cls]}`, `Brutto ${full(p.gross)}`, ...base, p.from === "schaetzung" ? "antippen für die Werte der Bescheinigung" : null].filter(Boolean).join(" · ")),
+        missing ? h("button", { type: "button", class: "btn secondary small tax-add", onclick: async (ev) => {
+          const btn = ev.currentTarget;
+          btn.disabled = true;
+          const { found, failed } = await readMissingTax(ui.year, p.id, (i, n) => { btn.textContent = `Nachweis ${i} von ${n} wird gelesen …`; });
+          if (failed) ui.notice = `Lohnsteuer in ${found} Nachweis${found === 1 ? "" : "en"} gefunden, in ${failed} nicht. Dort bitte im Reiter „Einnahmen“ von Hand eintragen.`;
+          await redraw();
+        } }, `Lohnsteuer aus ${missing} gespeicherten Nachweis${missing === 1 ? "" : "en"} lesen`) : null, edit);
     }),
     sim.parts.flatMap((part) => {
       const who = sim.parts.length > 1 ? ` ${sim.people.find((p) => p.id === part.ids[0]).name}` : "";
@@ -825,10 +860,9 @@ function simulationBox({ data, redraw }, input, sim) {
     other ? h("p", { class: "quiet" }, `Zum Vergleich ${input.joint ? "getrennt" : "gemeinsam"} veranlagt: ${refundWord(other.refund)} ${euroRound(other.refund)}.`) : null,
     msg,
     h("details", { class: "sim-notes" }, h("summary", {}, "Was die App annimmt"),
-      h("p", { class: "quiet" }, "Lohnsteuer minus Einkommensteuer des Jahres. Brutto aus „Einnahmen“, Renten- und Krankenversicherung pauschal vom Brutto geschätzt (eine private Krankenversicherung kann abweichen). "
+      h("p", { class: "quiet" }, "Lohnsteuer minus Einkommensteuer des Jahres. Im laufenden Jahr rechnet die App aus Gehältern und Verdienstnachweisen hoch, danach zählt die Lohnsteuerbescheinigung. Renten- und Krankenversicherung pauschal vom Brutto geschätzt (eine private Krankenversicherung kann abweichen). "
         + "Werbungskosten zählen über 1.230 € je Person, Kinderbetreuung zu 80 % bis 4.800 € je Kind, außergewöhnliche Belastungen erst über dem Eigenanteil, haushaltsnahe Leistungen zu 20 %. "
         + "Versicherungen und Riester zählen nicht mit: Der Höchstbetrag ist durch die Krankenversicherung meist ausgeschöpft, bei Riester kommt es auf die Zulagen an. "
-        + "Nicht enthalten: Kirchensteuer, Soli, Elterngeld und andere Einkünfte. "
         + `Eine Schätzung, keine Steuerberatung.${ui.year !== taxYear(ui.year) ? ` Für ${ui.year} rechnet sie vorläufig mit den Werten von ${taxYear(ui.year)}.` : ""}`)));
 }
 
@@ -904,7 +938,12 @@ function taxView(root, ctx) {
     root.append(h("p", { class: "quiet" }, `Für ${ui.year} ist noch nichts angehakt. Den Haken „Steuererklärung“ gibt es bei Ausgaben, bei Terminen und hier in den Fixkosten.`));
     return;
   }
-  if (sim) root.append(simulationBox(ctx, input, sim));
+  if (sim) {
+    const over = ui.year < Number(data.today.slice(0, 4));
+    root.append(simulationBox(ctx, input, sim), h("details", { class: "item-group cert-box", open: over && input.people.some((p) => p.from !== "bescheinigung") },
+      h("summary", {}, h("strong", {}, "Lohnsteuerbescheinigung"), h("span", { class: "amt" }, `${input.people.filter((p) => p.from === "bescheinigung").length} von ${input.people.length}`)),
+      payslipBox(ctx, ui.year, { certificate: true })));
+  }
   for (const { profile, entries, work } of people) {
     root.append(h("h2", {}, profile.name));
     if (work) {

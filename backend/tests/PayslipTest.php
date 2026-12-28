@@ -199,3 +199,49 @@ function test_payslip_mail_parser(): void
         check(Familie\Receipts::isPdf(Payslips::photosToPdf([payslip_jpeg()])));
     }
 }
+
+function test_tax_certificate(): void
+{
+    [$app, $c, $inbox, $pid] = payslip_app();
+    $wages = fn (int $year) => $c->get("/api/planning?year=$year")->data()['work']['persons'][(string) $pid];
+    $q = "/api/planning/payslips?profile_id=$pid&kind=bescheinigung";
+    same(201, $c->upload("$q&month=2025-12&tax_gross_cents=6000000&tax_cents=900000", payslip_pdf('b1'), 'application/pdf')->status);
+    $list = $c->get('/api/planning/payslips?year=2025')->data()['payslips'];
+    same(['bescheinigung', 'erfasst', '2025_Lohnsteuerbescheinigung_Elternteil-1.pdf', 'Elternteil-1/2025', 900000],
+        [$list[0]['kind'], $list[0]['status'], $list[0]['name'], $list[0]['folder'], $list[0]['tax_cents']]);
+    same(0, (int) $app->pdo->query('SELECT COUNT(*) FROM salaries')->fetchColumn(), 'kein Gehalt eingetragen');
+    same(['gross_cents' => 6000000, 'tax_cents' => 900000, 'count' => 1], $wages(2025)['certificate']);
+    same(null, $wages(2026)['certificate']);
+    // Zweiter Arbeitgeber im selben Jahr: addiert
+    $c->upload("$q&month=2025-06&tax_gross_cents=1000000&tax_cents=50000", payslip_pdf('b2'), 'application/pdf');
+    same(['gross_cents' => 7000000, 'tax_cents' => 950000, 'count' => 2], $wages(2025)['certificate']);
+    // Per Mail: Art und Jahr aus dem Betreff, Beträge liest die App
+    $inbox->mails[1] = payslip_mail('elternteil1@firma.example', 'Lohnsteuerbescheinigung 2024', payslip_pdf('b3'));
+    $p = $c->post('/api/planning/payslips/mail')->data()['stored'][0];
+    same(['bescheinigung', '2024-12', 'neu'], [$p['kind'], $p['month'], $p['status']]);
+    same(400, $c->patch("/api/planning/payslips/{$p['id']}", ['profile_id' => $pid, 'tax_gross_cents' => 100])->status);
+    same('erfasst', $c->patch("/api/planning/payslips/{$p['id']}", ['profile_id' => $pid, 'tax_gross_cents' => 5000000, 'tax_cents' => 700000])->data()['status']);
+    same(700000, $wages(2024)['certificate']['tax_cents']);
+    // Falsch erkannt: zurück zum Verdienstnachweis, die Datei wird umbenannt
+    $back = $c->patch("/api/planning/payslips/{$p['id']}", ['kind' => 'nachweis', 'month' => '2024-11', 'gross_cents' => 500000, 'net_cents' => 320000])->data();
+    same('2024-11_Verdienstnachweis_Elternteil-1.pdf', $back['name']);
+}
+
+function test_payslip_wage_tax(): void
+{
+    [$app, $c, , $pid] = payslip_app();
+    $slip = fn (int $year = 2026) => $c->get("/api/planning?year=$year")->data()['work']['persons'][(string) $pid];
+    $p = $c->upload("/api/planning/payslips?profile_id=$pid&month=2026-11&gross_cents=520000&net_cents=331245", payslip_pdf(), 'application/pdf')->data();
+    same(null, $slip()['slips'][0]['tax_cents']);
+    // Nachgelesen: nur die Lohnsteuer kommt dazu, Gehalt und Datei bleiben
+    $c->patch("/api/planning/payslips/{$p['id']}", ['tax_gross_cents' => 510000, 'tax_cents' => 81233, 'tax_gross_ytd_cents' => null, 'tax_ytd_cents' => null]);
+    $s = $slip()['slips'][0];
+    same(['2026-11', 520000, 510000, 81233, null], [$s['month'], $s['gross_cents'], $s['tax_gross_cents'], $s['tax_cents'], $s['tax_ytd_cents']]);
+    same('erfasst', $c->get('/api/planning/payslips?year=2026')->data()['payslips'][0]['status']);
+    same([520000], $slip(2027)['recent_gross_cents']);
+    same(400, $c->patch("/api/planning/payslips/{$p['id']}", ['tax_cents' => -1])->status);
+    // Von Hand: Zeile 3 und 4 je Jahr
+    $c->put("/api/planning/work/$pid/2025", ['wage_cents' => 6000000, 'withheld_cents' => 900000]);
+    same([6000000, 900000], [$slip(2025)['settings']['wage_cents'], $slip(2025)['settings']['withheld_cents']]);
+    same(null, $slip()['settings']['withheld_cents'], 'gilt nur für das Jahr');
+}

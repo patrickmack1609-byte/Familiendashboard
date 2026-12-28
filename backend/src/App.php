@@ -1736,7 +1736,8 @@ final class App
     private function uploadPayslip(Request $r): array
     {
         if (strtolower(trim(explode(';', $r->header('content-type'))[0])) === 'application/pdf') {
-            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'gross_cents', 'net_cents']));
+            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'kind', 'gross_cents', 'net_cents',
+                'tax_gross_cents', 'tax_cents', 'tax_gross_ytd_cents', 'tax_ytd_cents']));
             return $this->payslips()->store($b + ['source' => 'upload'], $r->body);
         }
         $b = $r->json();

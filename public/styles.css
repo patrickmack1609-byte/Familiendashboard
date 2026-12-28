@@ -1700,3 +1700,5 @@ span.pdf-tile { cursor: default; }
 .sim-box .work-total { border-top: 1px solid var(--line); }
 .sim-box > summary { flex-wrap: wrap; }
 .sim-box > summary strong { flex: none; }
+.slip-tax > summary { cursor: pointer; padding: 6px 0; }
+.slip-tax > .field { margin-bottom: 10px; }

@@ -87,7 +87,34 @@ final class WorkTax
             'home_calendar_days' => $homeCalendar, 'home_days' => $homeDays, 'home_off_days' => $homeCalendar - $homeWork, 'home_ignored_days' => count($home) - $homeCalendar, 'trip_days' => $tripWork, 'office_days' => $office,
             'commute_cents' => $s['own_car'] ? $commute : min(self::COMMUTE_MAX_CENTS, $commute),
             'home_cents' => min(self::HOME_MAX_DAYS, $homeDays) * self::HOME_CENTS,
-            'trips' => array_map(fn ($t) => array_diff_key($t, ['days' => 1]), $trips)];
+            'trips' => array_map(fn ($t) => array_diff_key($t, ['days' => 1]), $trips)] + $this->wages($year, $pid);
+    }
+
+    /**
+     * Grundlage der Lohnsteuer: Lohnsteuerbescheinigung(en) des Jahres (mehrere nach Arbeitgeberwechsel werden addiert),
+     * Lohnsteuer aus den Verdienstnachweisen und die letzten Gehälter vor dem Jahr (Hochrechnung in public/steuer.js).
+     */
+    private function wages(int $year, int $pid): array
+    {
+        $stmt = $this->pdo->prepare("SELECT * FROM payslips WHERE profile_id = ? AND status = 'erfasst' AND substr(month, 1, 4) = ? ORDER BY month, id");
+        $stmt->execute([$pid, (string) $year]);
+        $certificate = null;
+        $slips = [];
+        $int = fn ($v) => $v === null ? null : (int) $v;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($r['kind'] === Payslips::CERTIFICATE) {
+                $certificate = ['gross_cents' => ($certificate['gross_cents'] ?? 0) + (int) $r['tax_gross_cents'],
+                    'tax_cents' => ($certificate['tax_cents'] ?? 0) + (int) $r['tax_cents'], 'count' => ($certificate['count'] ?? 0) + 1];
+                continue;
+            }
+            // Zwei Nachweise im selben Monat (Korrektur): der zuletzt gespeicherte gilt, wie beim Gehalt
+            $slips[$r['month']] = ['id' => (int) $r['id'], 'month' => $r['month'], 'gross_cents' => $int($r['gross_cents']),
+                'tax_gross_cents' => $int($r['tax_gross_cents']), 'tax_cents' => $int($r['tax_cents']),
+                'tax_gross_ytd_cents' => $int($r['tax_gross_ytd_cents']), 'tax_ytd_cents' => $int($r['tax_ytd_cents'])];
+        }
+        $stmt = $this->pdo->prepare('SELECT gross_cents FROM salaries WHERE profile_id = ? AND month BETWEEN ? AND ? AND gross_cents > 0 ORDER BY month DESC LIMIT 6');
+        $stmt->execute([$pid, ($year - 1) . '-07', ($year - 1) . '-12']);
+        return ['certificate' => $certificate, 'slips' => array_values($slips), 'recent_gross_cents' => array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN))];
     }
 
     /** Entfernungspauschale für einen Bürotag; es zählen nur volle Kilometer der einfachen Strecke. */
@@ -131,7 +158,8 @@ final class WorkTax
         return ['weekdays' => array_map('intval', json_decode($r['weekdays'], true) ?: []), 'km' => (float) $r['km'], 'own_car' => (bool) $r['own_car'],
             'assumption_day' => (bool) $r['assumption_day'], 'vacation_days' => $same ? (int) $r['vacation_days'] : 0,
             'sick_days' => $same ? (int) $r['sick_days'] : 0, 'extra_home_days' => $same ? (int) $r['extra_home_days'] : 0,
-            'tax_class' => (int) $r['tax_class'], 'withheld_cents' => $same && $r['withheld_cents'] !== null ? (int) $r['withheld_cents'] : null];
+            'tax_class' => (int) $r['tax_class'], 'withheld_cents' => $same && $r['withheld_cents'] !== null ? (int) $r['withheld_cents'] : null,
+            'wage_cents' => $same && $r['wage_cents'] !== null ? (int) $r['wage_cents'] : null];
     }
 
     public function saveSettings(int $pid, int $year, array $b): array
@@ -149,16 +177,19 @@ final class WorkTax
             return $v !== false ? $v : throw new HttpError(400, 'Tage bitte als ganze Zahl von 0 bis 366');
         };
         $class = filter_var($b['tax_class'] ?? $old['tax_class'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 6]]);
-        $withheld = array_key_exists('withheld_cents', $b) ? $b['withheld_cents'] : $old['withheld_cents'];
-        if ($class === false || ($withheld !== null && filter_var($withheld, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) === false)) {
-            throw new HttpError(400, 'Steuerklasse 1 bis 6, Lohnsteuer in Cent oder leer');
+        $amount = fn (string $key) => array_key_exists($key, $b) ? $b[$key] : $old[$key];
+        $bad = fn ($v) => $v !== null && filter_var($v, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) === false;
+        $withheld = $amount('withheld_cents');
+        $wage = $amount('wage_cents');
+        if ($class === false || $bad($withheld) || $bad($wage)) {
+            throw new HttpError(400, 'Steuerklasse 1 bis 6, Bruttoarbeitslohn und Lohnsteuer in Cent oder leer');
         }
-        $this->pdo->prepare('INSERT INTO work_years (profile_id, year, weekdays, km, own_car, assumption_day, vacation_days, sick_days, extra_home_days, tax_class, withheld_cents)
-            VALUES (:p, :y, :w, :k, :c, :a, :v, :s, :h, :t, :l) ON CONFLICT (profile_id, year) DO UPDATE SET weekdays = :w, km = :k, own_car = :c,
-            assumption_day = :a, vacation_days = :v, sick_days = :s, extra_home_days = :h, tax_class = :t, withheld_cents = :l')
+        $this->pdo->prepare('INSERT INTO work_years (profile_id, year, weekdays, km, own_car, assumption_day, vacation_days, sick_days, extra_home_days, tax_class, withheld_cents, wage_cents)
+            VALUES (:p, :y, :w, :k, :c, :a, :v, :s, :h, :t, :l, :b) ON CONFLICT (profile_id, year) DO UPDATE SET weekdays = :w, km = :k, own_car = :c,
+            assumption_day = :a, vacation_days = :v, sick_days = :s, extra_home_days = :h, tax_class = :t, withheld_cents = :l, wage_cents = :b')
             ->execute(['p' => $pid, 'y' => $year, 'w' => json_encode($days), 'k' => self::km($b['km'] ?? $old['km']),
                 'c' => (int) (bool) ($b['own_car'] ?? $old['own_car']), 'a' => (int) (bool) ($b['assumption_day'] ?? $old['assumption_day']),
-                'v' => $count('vacation_days'), 's' => $count('sick_days'), 'h' => $count('extra_home_days'), 't' => $class, 'l' => $withheld]);
+                'v' => $count('vacation_days'), 's' => $count('sick_days'), 'h' => $count('extra_home_days'), 't' => $class, 'l' => $withheld, 'b' => $wage]);
         return $this->person($year, $pid);
     }
 
