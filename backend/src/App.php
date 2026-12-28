@@ -1206,9 +1206,12 @@ final class App
         if (!$this->config->storageShare) {
             return null;
         }
-        $dirs = ['belege' => $this->config->receiptDir(), 'verdienstnachweise' => $this->config->payslipDir(), 'budgetplanung' => $this->config->planExportDir()];
+        $dirs = ['belege' => $this->config->receiptDir(), 'verdienstnachweise' => $this->config->payslipDir(), 'budgetplanung' => $this->config->planExportDir(),
+            'steuer' => $this->config->planExportDir()];
         return new ShareBackup($this->pdo, $this->config->storageShare, $dirs, (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone($this->tz),
-            fn () => ['belege' => $this->receipts()->manifest(), 'verdienstnachweise' => $this->payslips()->manifest(), 'budgetplanung' => $this->planExport()->list()],
+            fn () => ['belege' => $this->receipts()->manifest(), 'verdienstnachweise' => $this->payslips()->manifest(), 'budgetplanung' => $this->planExport()->list(),
+                // Kopie der Jahresabschlüsse im Steuerordner; ausgelagert wird nur das Original
+                'steuer' => array_map(fn ($e) => ['due' => false] + $e, array_values(array_filter($this->planExport()->list(), fn ($e) => $e['kind'] === 'jahr')))],
             function (): void {
                 try {
                     $this->fetchPayslipMail(false);

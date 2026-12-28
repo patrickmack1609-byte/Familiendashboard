@@ -55,7 +55,29 @@ final class PlanExport
                 $made[] = $year;
             }
         }
+        $this->refreshTax($made);
         return $made;
+    }
+
+    /**
+     * Kommt nach Neujahr noch etwas für die Steuer dazu (z. B. die Lohnsteuerbescheinigung), den Jahresabschluss des
+     * letzten Jahres neu schreiben. Höchstens einmal am Tag nachsehen, weil dafür das ganze Jahr gerechnet wird.
+     * @param list<string> $made
+     */
+    private function refreshTax(array &$made): void
+    {
+        $day = $this->today->format('Y-m-d');
+        $year = (int) $this->today->format('Y') - 1;
+        $export = array_values(array_filter($this->list($year), fn ($e) => $e['kind'] === 'jahr'))[0] ?? null;
+        if ($export === null || $export['archived'] || $this->setting('plan_export_tax_check') === $day) {
+            return;
+        }
+        $this->setSetting('plan_export_tax_check', $day);
+        $sheet = new TaxSheet((new Planning($this->pdo, $this->today))->overview($year), $this->today);
+        if ($sheet->signature() !== $this->setting("plan_export_tax_$year")) {
+            $this->year($year);
+            $made[] = (string) $year;
+        }
     }
 
     /** @return list<array{id:int,period:string,kind:string,file:string,bytes:int,sha256:string,created_at:string,archived:bool,due:bool}> */
@@ -126,6 +148,7 @@ final class PlanExport
     /** Jahresabschluss JJJJ anlegen (oder neu schreiben). */
     public function year(int $year): array
     {
+        $known = $this->calendarIds($year);   // zuerst: zieht geänderte Termine nach
         $planning = new Planning($this->pdo, $this->today);
         $data = $planning->overview($year);
         $ms = $data['months'];
@@ -136,8 +159,12 @@ final class PlanExport
         $x->sheet('Ausgaben', $this->expenses("Erfasste Ausgaben $year", $data, $ms, 12), [26, 16, 16, 12]);
         $x->sheet('Gehalt', $this->salaries("Gehalt je Monat $year", $data, $ms, self::MON), [14, 16, 16, 16]);
         $x->sheet('Kredite', $this->loans("Kredite am 31.12.$year", $planning, $data, "$year-12-31", $ms), [30, 14, 14, 18, 16]);
-        $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data), [14, 14, 16, 34, 24, 32, 40, 30], 3);
-        return $this->store((string) $year, "$year/{$year}_Jahresabschluss_Budgetplanung.xlsx", $x);
+        $tax = new TaxSheet($data, $this->today);
+        $x->sheet('Steuererklärung', $tax->rows(), TaxSheet::WIDTHS);
+        $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data, $known), [14, 14, 16, 34, 24, 32, 40, 30], 3);
+        $out = $this->store((string) $year, "$year/{$year}_Jahresabschluss_Budgetplanung.xlsx", $x);
+        $this->setSetting("plan_export_tax_$year", $tax->signature());
+        return $out;
     }
 
     // --- Blätter -----------------------------------------------------------------------
@@ -385,23 +412,28 @@ final class PlanExport
         return $rows;
     }
 
-    /** Termine mit Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), untereinander nach Datum. */
-    private function taxEvents(string $title, int $year, array $data): array
+    /** Gemerkte Steuer-Termine nachziehen. @return array<string,true>|null Termine, die jetzt im Kalender stehen; null = nicht abrufbar */
+    private function calendarIds(int $year): ?array
     {
         $tax = new EventTax($this->pdo, $this->today->getTimezone());
-        $known = null;   // Termine, die jetzt im Kalender stehen; null = Kalender nicht abrufbar
         if ($this->calendar && $tax->forYear($year)) {
             try {
                 $from = $this->today->setDate($year, 1, 1)->setTime(0, 0);
                 $events = ($this->calendar)($from, $from->modify('+1 year'));
                 $tax->refresh($events);
-                $known = array_fill_keys(array_map(fn (Event $e) => $e->id, $events), true);
+                return array_fill_keys(array_map(fn (Event $e) => $e->id, $events), true);
             } catch (HttpError $e) {
                 error_log('Jahresabschluss: Kalender nicht erreichbar, nehme die gespeicherten Termine: ' . $e->getMessage());
             }
         }
+        return null;
+    }
+
+    /** Termine mit Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), untereinander nach Datum. @param array<string,true>|null $known */
+    private function taxEvents(string $title, int $year, array $data, ?array $known): array
+    {
         $names = array_column($data['profiles'], 'name', 'id');
-        $list = $tax->forYear($year);
+        $list = (new EventTax($this->pdo, $this->today->getTimezone()))->forYear($year);
         $rows = [[['v' => $title, 's' => Xlsx::TITLE]],
             [['v' => $list ? (count($list) === 1 ? '1 Termin' : count($list) . ' Termine') . ' mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y')
                 : 'Kein Termin mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y'), 's' => Xlsx::QUIET]],

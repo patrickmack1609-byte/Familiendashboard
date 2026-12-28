@@ -130,7 +130,9 @@ Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Beze
 Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
 darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
 gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
-zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe) und das Blatt **Termine Steuer**: alle
+zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe), das Blatt **Steuererklärung** mit allem aus
+dem gleichnamigen Reiter je Person (Summen je Steuerart, Arbeitstage, Lohnsteuer und Simulation, Dienstreisen, alle
+Einträge; Kinderkosten je zur Hälfte bei den Eltern) und das Blatt **Termine Steuer**: alle
 Termine mit dem Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), die in dem Jahr beginnen, untereinander mit Datum,
 Uhrzeit, Personen, Ort und Notiz. Haken nachträglich gesetzt? Den Jahresabschluss mit „Neu erstellen“ neu schreiben.
 Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), bleibt er mit einem Hinweis in der Liste.
@@ -138,6 +140,8 @@ Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), ble
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
   (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
   heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
+- Kommt nach Neujahr noch etwas für die Steuer dazu, z. B. die Lohnsteuerbescheinigung, schreibt die App den
+  Jahresabschluss des letzten Jahres von selbst neu (sie sieht höchstens einmal am Tag nach).
 - Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
   nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
   dem Monat vor dem ersten Öffnen nach dem Update.
