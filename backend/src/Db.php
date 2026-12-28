@@ -430,7 +430,24 @@ final class Db
             vacation_days    INTEGER NOT NULL DEFAULT 0,
             sick_days        INTEGER NOT NULL DEFAULT 0,
             extra_home_days  INTEGER NOT NULL DEFAULT 0,                 -- Homeoffice, das nicht im Kalender steht
+            tax_class        INTEGER NOT NULL DEFAULT 4,                 -- Steuerklasse 1 bis 6
+            withheld_cents   INTEGER,                                    -- Lohnsteuer laut Lohnsteuerbescheinigung, NULL = schätzen
             PRIMARY KEY (profile_id, year)
+        );
+
+        CREATE TABLE IF NOT EXISTS tax_years (
+            year   INTEGER PRIMARY KEY,
+            joint  INTEGER NOT NULL DEFAULT 1                            -- 1 = Zusammenveranlagung, 0 = Einzelveranlagung
+        );
+
+        -- einzelne Werbungskosten, Sonderausgaben usw. ohne Ausgabe oder Fixkosten (z. B. Zinsen Studienkredit)
+        CREATE TABLE IF NOT EXISTS tax_extras (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year          INTEGER NOT NULL,
+            name          TEXT NOT NULL,
+            kind          TEXT NOT NULL,                                 -- Planning::TAX_KINDS
+            amount_cents  INTEGER NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS business_trips (
@@ -442,7 +459,8 @@ final class Db
             km            REAL NOT NULL DEFAULT 0,                       -- einfache Entfernung
             own_car       INTEGER NOT NULL DEFAULT 1,
             meals         INTEGER NOT NULL DEFAULT 1,                    -- Verpflegungspauschale ansetzen
-            refund_cents  INTEGER NOT NULL DEFAULT 0                     -- vom Arbeitgeber erstattet
+            refund_cents  INTEGER NOT NULL DEFAULT 0,                    -- vom Arbeitgeber teilweise erstattet
+            reimbursed    INTEGER NOT NULL DEFAULT 0                     -- ganz erstattet: zählt nicht zu den Werbungskosten
         );
 
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
@@ -637,6 +655,12 @@ final class Db
                 $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');
                 $pdo->commit();
                 $pdo->exec('PRAGMA foreign_keys = ON');
+            }
+        }
+        foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER'], 'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
+            $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
+            foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
+                $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");
             }
         }
         if (in_array('loans', $tables, true)

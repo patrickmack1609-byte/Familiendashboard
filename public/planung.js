@@ -4,6 +4,7 @@
 
 import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, dateIcon, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
+import { simulate, specialRule, taxYear, ALLOWANCE } from "./steuer.js";
 import { payslipBox, autoPayslips } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -627,9 +628,9 @@ function outlookCharts(data) {
  * Einträge mit Haken „Steuererklärung“ je Person: [{ profile, entries: [{ ...Eintrag, share }] }].
  * Kinder geben keine Steuererklärung ab: ihre Anteile gehen gleich auf die Eltern, außer „Kinder einzeln zeigen“ ist an.
  */
-function taxPeople(data) {
+function taxPeople(data, kidsApart = ui.taxKidsApart) {
   const parents = data.profiles.filter((p) => p.role === "parent");
-  const apart = ui.taxKidsApart || !parents.length;
+  const apart = kidsApart || !parents.length;
   const people = (apart ? data.profiles : parents).map((profile) => ({ profile, entries: [] }));
   for (const e of data.tax ?? []) {
     const shares = {};
@@ -647,8 +648,6 @@ function taxPeople(data) {
     // Entfernungspauschale gilt die Fahrten zur Arbeit ab: markierte Pendelkosten zählen dann nicht zusätzlich
     if (x.work.commute_cents) for (const e of x.entries) if (e.kind === "werbung" && e.source !== "event" && /pendel/i.test(`${e.name} ${e.category}`)) e.skip = true;
     x.entries.push(...workEntries(x.work));
-    const over = Math.max(0, taxSum(x.entries, "werbung") - data.work.allowance_cents);
-    x.refund = Math.round((over * data.work.rate_percent) / 100);
   }
   return people;
 }
@@ -667,7 +666,7 @@ function workEntries(w) {
   ].filter(Boolean);
 }
 const tripNote = (t) => [tripDates(t), t.drive_cents ? `Fahrt ${fullEuro(t.drive_cents)}` : null, t.meal_cents ? `Verpflegung ${fullEuro(t.meal_cents)}` : null,
-  t.refund_cents ? `erstattet ${fullEuro(t.refund_cents)}` : null].filter(Boolean).join(" · ");
+  t.reimbursed ? "vom Arbeitgeber erstattet, zählt nicht" : t.refund_cents ? `erstattet ${fullEuro(t.refund_cents)}` : null].filter(Boolean).join(" · ");
 
 /** Arbeitstage einer Person: Rechnung der Bürotage, Angaben und Dienstreisen. */
 function workBox(ctx, profile, w) {
@@ -733,7 +732,10 @@ function tripForm({ redraw }, profile, t, onCancel) {
   const from = dateIn(t?.from ?? "", "von"), to = dateIn(t?.to ?? "", "bis");
   const km = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Einfache Entfernung", value: t?.km ? String(t.km).replace(".", ",") : "", placeholder: "0" });
   const car = h("input", { type: "checkbox", checked: t?.own_car ?? true }), meals = h("input", { type: "checkbox", checked: t?.meals ?? true });
-  const refund = euroInput(t?.refund_cents || null, "Vom Arbeitgeber erstattet");
+  const refund = euroInput(t?.refund_cents || null, "Teilweise erstattet");
+  const refundField = field("Nur teilweise erstattet", refund, "steuerfreier Betrag für Fahrt und Verpflegung, wird abgezogen");
+  const paid = h("input", { type: "checkbox", checked: t?.reimbursed ?? false, onchange: () => { refundField.hidden = paid.checked; } });
+  refundField.hidden = paid.checked;
   const msg = errorBox();
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
@@ -742,34 +744,127 @@ function tripForm({ redraw }, profile, t, onCancel) {
     if (Number.isNaN(cents) || dist === null) return fail(msg, "Bitte Entfernung und Erstattung prüfen.");
     try {
       await api(t ? `/planning/trips/${t.id}` : "/planning/trips", { method: t ? "PATCH" : "POST", body: { profile_id: profile.id, place: place.value.trim(),
-        from: from.value, to: to.value || from.value, km: dist, own_car: car.checked, meals: meals.checked, refund_cents: cents } });
+        from: from.value, to: to.value || from.value, km: dist, own_car: car.checked, meals: meals.checked, refund_cents: cents, reimbursed: paid.checked } });
       await redraw();
     } catch (err) { fail(msg, err.message); }
   } },
     field("Ort", place), field("von", from), field("bis", to, "leer = eintägig"), field("Einfache Entfernung in km", km),
     h("label", { class: "check" }, car, "mit eigenem Auto gefahren (0,30 € je km, hin und zurück)"),
     h("label", { class: "check" }, meals, "Verpflegungspauschale (eintägig nur bei über 8 Stunden; 14 €, volle Tage 28 €)"),
-    field("Vom Arbeitgeber erstattet", refund, "steuerfreie Erstattung für Fahrt und Verpflegung, wird abgezogen"), msg,
+    h("label", { class: "check" }, paid, "vom Arbeitgeber erstattet (zählt nicht zu den Werbungskosten, die Tage gehen trotzdem von den Bürotagen ab)"),
+    refundField, msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
       t ? confirmButton("Löschen", "Dienstreise löschen?", async () => { await api(`/planning/trips/${t.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
 }
 
-/** Annahmen der Hochrechnung und eigener Steuersatz. */
-function rateBox({ data, redraw }) {
-  const w = data.work;
-  const rate = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Steuersatz in Prozent", value: w.rate_auto ? "" : String(w.rate_percent).replace(".", ","), placeholder: `geschätzt ${w.rate_percent}` });
+/** Angaben aus dem Reiter für die Simulation (public/steuer.js), in Euro. Kinderkosten hier immer je zur Hälfte bei den Eltern. */
+function taxInput(data) {
+  const parents = data.profiles.filter((p) => p.role === "parent");
+  const people = taxPeople(data, false).map(({ profile, entries, work }) => {
+    const x = { id: profile.id, name: profile.name, gross: (data.salaries[profile.id] ?? []).reduce((s, m) => s + m.gross_cents, 0) / 100,
+      cls: work.settings.tax_class, withheld: work.settings.withheld_cents == null ? null : work.settings.withheld_cents / 100,
+      werbung: taxSum(entries, "werbung") / 100, belastung: taxSum(entries, "belastung") / 100, sonder: 0, betreuung: 0, haushalt: 0, handwerk: 0 };
+    for (const e of entries) {
+      if (e.kind === "sonder") { const rule = specialRule(e); if (rule !== "nein") x[rule === "voll" ? "sonder" : "betreuung"] += e.share / 100; }
+      if (e.kind === "haushalt") x[/handwerk|schornstein|kaminkehrer|reparatur|renovier/i.test(`${e.name} ${e.category}`) ? "handwerk" : "haushalt"] += e.share / 100;
+    }
+    return x;
+  });
+  return { year: ui.year, people, kids: data.profiles.length - parents.length, joint: data.work.joint };
+}
+const euroRound = (eur) => `ca. ${Math.abs(Math.round(eur)).toLocaleString("de-DE")} €`;
+const refundWord = (eur) => (eur >= 0 ? "Rückerstattung" : "Nachzahlung");
+const TAX_CLASSES = { 1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI" };
+
+/** Simulation der Steuererklärung: Steuerklassen, Veranlagung, einbehaltene Lohnsteuer und Ergebnis. */
+function simulationBox({ data, redraw }, input, sim) {
   const msg = errorBox();
-  return h("details", { class: "item-group" }, h("summary", {}, h("strong", {}, "So rechnet die App"), h("span", { class: "amt" }, `${String(w.rate_percent).replace(".", ",")} % Steuersatz`)),
-    h("p", { class: "quiet" }, `Mögliche Erstattung = Werbungskosten über dem Pauschbetrag von ${fullEuro(w.allowance_cents)} je Person × Grenzsteuersatz. `
-      + "Den Satz schätzt die App aus euren Bruttogehältern bei gemeinsamer Veranlagung (Splitting). Nicht enthalten: Sonderausgaben und andere Steuerarten, Kirchensteuer, Soli und Kindergeld-Vergleich. "
-      + `Eine Schätzung, keine Steuerberatung.${ui.year > w.rates_year ? ` Für ${ui.year} rechnet sie vorläufig mit den Werten von ${w.rates_year}.` : ""}`),
-    h("form", { class: "plan-form", onsubmit: async (ev) => {
-      ev.preventDefault();
-      const v = rate.value.trim() ? num(rate.value) : null;
-      if (rate.value.trim() && v === null) return fail(msg, "Bitte eine Zahl eintragen.");
-      try { await api("/planning/tax-rate", { method: "PUT", body: { percent: v } }); await redraw(); } catch (err) { fail(msg, err.message); }
-    } }, field("Eigener Steuersatz in %", rate, "leer = Schätzung der App; der Grenzsteuersatz steht in vielen Steuerprogrammen"), msg,
-      h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern"))));
+  const save = async (path, body) => { try { await api(path, { method: "PUT", body }); await redraw(); } catch (err) { fail(msg, err.message); } };
+  const two = input.people.length === 2;
+  const joint = h("select", { "aria-label": "Veranlagung", onchange: () => save(`/planning/tax-year/${ui.year}`, { joint: joint.value === "1" }) },
+    h("option", { value: "1", selected: input.joint }, "gemeinsam"), h("option", { value: "0", selected: !input.joint }, "getrennt (einzeln)"));
+  const other = two ? simulate({ ...input, joint: !input.joint }) : null;
+  const row = (label, value, note = null, strong = false) => h("div", { class: `item-line ${strong ? "work-total" : ""}` },
+    h("div", { class: "item-main" }, h(strong ? "strong" : "span", {}, label), h("strong", { class: "amt" }, value)), note ? h("small", { class: "quiet" }, note) : null);
+  const full = (eur) => `${Math.round(eur).toLocaleString("de-DE")} €`;
+  const classes = input.people.map((p) => p.cls).sort().join();
+  const odd = two && !["4,4", "3,5"].includes(classes) && classes !== "1,1";
+  const noGross = input.people.filter((p) => !p.gross).map((p) => p.name);
+  return h("details", { class: "item-group sim-box", open: true },
+    h("summary", {}, h("strong", {}, `Simulation ${ui.year}`), h("span", { class: "amt" }, `${refundWord(sim.refund)} ${euroRound(sim.refund)}`)),
+    h("div", { class: "plan-form" }, two ? field("Veranlagung", joint) : null,
+      input.people.map((p) => {
+        const cls = h("select", { "aria-label": `Steuerklasse ${p.name}`, onchange: () => save(`/planning/work/${p.id}/${ui.year}`, { tax_class: Number(cls.value) }) },
+          Object.entries(TAX_CLASSES).map(([k, l]) => h("option", { value: k, selected: Number(k) === p.cls }, l)));
+        return field(`Steuerklasse ${p.name}`, cls);
+      })),
+    odd ? h("p", { class: "quiet" }, "Hinweis: Ehepaare haben sonst IV/IV oder III/V.") : null,
+    noGross.length ? h("p", { class: "quiet" }, `Ohne Bruttogehalt ${ui.year}: ${noGross.join(", ")}. Bitte im Reiter „Einnahmen“ eintragen.`) : null,
+    sim.people.map((p) => {
+      const edit = h("div", { hidden: true });
+      const inp = euroInput(p.estimated ? null : Math.round(p.withheld * 100), "Einbehaltene Lohnsteuer");
+      return h("div", { class: "item-line tax-line" },
+        h("button", { type: "button", class: "expense-tap", onclick: () => {
+          edit.hidden = !edit.hidden;
+          if (!edit.hidden) edit.replaceChildren(h("form", { class: "receipt-review plan-form", onsubmit: (ev) => {
+            ev.preventDefault();
+            const cents = parseEuro(inp.value);
+            if (Number.isNaN(cents) || cents < 0) return fail(msg, "Bitte den Betrag prüfen.");
+            save(`/planning/work/${p.id}/${ui.year}`, { withheld_cents: cents });
+          } }, field("Einbehaltene Lohnsteuer im Jahr", inp, "Zeile 4 der Lohnsteuerbescheinigung; leer = Schätzung der App"),
+            h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern"))));
+        } }, h("span", { class: "what" }, `Lohnsteuer ${p.name}`, h("span", { class: "tag" }, p.estimated ? "geschätzt" : "eingetragen")), h("strong", { class: "amt" }, full(p.withheld))),
+        h("small", { class: "quiet" }, `Klasse ${TAX_CLASSES[p.cls]} · Brutto ${full(p.gross)} · antippen für den genauen Betrag`), edit);
+    }),
+    sim.parts.flatMap((part) => {
+      const who = sim.parts.length > 1 ? ` ${sim.people.find((p) => p.id === part.ids[0]).name}` : "";
+      return [row(`Einkommensteuer im Jahr${who}`, `− ${full(part.tax)}`, `zu versteuern ${full(part.taxable)}${part.kidsBetter ? " · mit Kinderfreibetrag statt Kindergeld" : ""}`),
+        row(`${refundWord(part.refund)}${who}`, euroRound(part.refund), null, true)];
+    }),
+    sim.parts.length > 1 ? row("Zusammen", `${refundWord(sim.refund)} ${euroRound(sim.refund)}`, null, true) : null,
+    other ? h("p", { class: "quiet" }, `Zum Vergleich ${input.joint ? "getrennt" : "gemeinsam"} veranlagt: ${refundWord(other.refund)} ${euroRound(other.refund)}.`) : null,
+    msg,
+    h("details", { class: "sim-notes" }, h("summary", {}, "Was die App annimmt"),
+      h("p", { class: "quiet" }, "Lohnsteuer minus Einkommensteuer des Jahres. Brutto aus „Einnahmen“, Renten- und Krankenversicherung pauschal vom Brutto geschätzt (eine private Krankenversicherung kann abweichen). "
+        + "Werbungskosten zählen über 1.230 € je Person, Kinderbetreuung zu 80 % bis 4.800 € je Kind, außergewöhnliche Belastungen erst über dem Eigenanteil, haushaltsnahe Leistungen zu 20 %. "
+        + "Versicherungen und Riester zählen nicht mit: Der Höchstbetrag ist durch die Krankenversicherung meist ausgeschöpft, bei Riester kommt es auf die Zulagen an. "
+        + "Nicht enthalten: Kirchensteuer, Soli, Elterngeld und andere Einkünfte. "
+        + `Eine Schätzung, keine Steuerberatung.${ui.year !== taxYear(ui.year) ? ` Für ${ui.year} rechnet sie vorläufig mit den Werten von ${taxYear(ui.year)}.` : ""}`)));
+}
+
+/** Einzelne Werbungskosten, Sonderausgaben usw., die keine Ausgabe und keine Fixkosten sind (z. B. Zinsen Studienkredit). */
+function extraTaxForm({ data, redraw }, profile, e, onCancel) {
+  const name = h("input", { value: e?.name ?? "", placeholder: "z. B. Zinsen Studienkredit", "aria-label": "Bezeichnung", maxlength: 120 });
+  const amount = euroInput(e?.cents ?? null, "Betrag im Jahr");
+  const kind = h("select", { "aria-label": "Steuerart" }, Object.entries(TAX_KINDS).map(([k, l]) => h("option", { value: k, selected: k === (e?.kind ?? "werbung") }, l)));
+  // Zinsen des Jahres aus dem Tilgungsplan der Studien- und Bildungskredite dieser Person übernehmen
+  const loans = e ? [] : data.loans.filter((l) => /studi|bildung/i.test(l.name)
+    && !data.profiles.some((p) => p.id !== profile.id && l.name.toLowerCase().includes(p.name.toLowerCase())))
+    .map((l) => ({ name: `Zinsen ${l.name}`, cents: loanInterest(l, ui.year) })).filter((l) => l.cents > 0);
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(amount.value);
+    if (!name.value.trim() || !cents || Number.isNaN(cents) || cents < 0) return fail(msg, "Bitte Bezeichnung und Betrag eintragen.");
+    try {
+      await api(e ? `/planning/tax-extras/${e.id}` : "/planning/tax-extras", { method: e ? "PATCH" : "POST",
+        body: { profile_id: profile.id, year: ui.year, name: name.value.trim(), kind: kind.value, amount_cents: cents } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    loans.length ? h("div", { class: "field" }, h("span", {}, "Aus „Schulden“ übernehmen"), h("div", { class: "chips" }, loans.map((l) =>
+      h("button", { type: "button", class: "chip", onclick: () => { name.value = l.name; amount.value = euroIn(l.cents); } }, `${l.name}: ${fullEuro(l.cents)}`))),
+      h("small", { class: "quiet" }, "laut Tilgungsplan der App; genauer ist die Zinsbescheinigung der Bank")) : null,
+    field("Bezeichnung", name), field(`Betrag ${ui.year}`, amount, "€, nur was steuerlich zählt (bei Krediten die Zinsen, nicht die Tilgung)"),
+    field("Steuerart", kind, "Studienkredit: Zinsen fürs Zweitstudium (z. B. Master) oder nach einer Ausbildung sind Werbungskosten, fürs Erststudium Sonderausgaben (höchstens 6.000 €)"), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      e ? confirmButton("Löschen", "Eintrag löschen?", async () => { await api(`/planning/tax-extras/${e.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}
+
+/** Zinsen eines Kredits in einem Kalenderjahr aus dem Tilgungsplan (interest_cents läuft dort auf). */
+function loanInterest(loan, year) {
+  const until = (date) => (loan.schedule ?? []).filter((p) => p.date <= date).at(-1)?.interest_cents ?? 0;
+  return until(`${year}-12-31`) - until(`${year - 1}-12-31`);
 }
 
 /** Analysen: mögliche Werbungskosten und Sonderausgaben je Person (weitere Steuerarten nur, wenn es welche gibt). */
@@ -788,15 +883,16 @@ function taxView(root, ctx) {
   const { data } = ctx;
   const people = taxPeople(data);
   const all = people.flatMap((x) => x.entries);
-  const euroRound = (c) => `ca. ${Math.round(c / 100).toLocaleString("de-DE")} €`;
+  const input = data.work ? taxInput(data) : null;
+  const sim = input?.people.length ? simulate(input) : null;
   const open = new Set(all.filter((e) => !e.kind).map((e) => `${e.source}-${e.id}`)).size;
   const planned = (data.tax ?? []).reduce((s, e) => s + e.planned_cents, 0);
   root.append(
     h("p", { class: "quiet intro" }, "Alles mit dem Haken „Steuererklärung“: Ausgaben, Fixkosten und Termine des Jahres. Eintrag antippen, um die Steuerart zu ändern. "
-      + "Es sind die vollen Beträge; was das Finanzamt davon anerkennt (Pauschbeträge, Höchstgrenzen, zumutbare Belastung), rechnet die App nur bei den Werbungskosten aus."),
+      + "Es sind die vollen Beträge; was das Finanzamt davon ungefähr anerkennt, berücksichtigt erst die Steuer-Simulation."),
     h("div", { class: "stats" }, Object.entries(TAX_KINDS).filter(([k]) => k === "werbung" || k === "sonder" || all.some((e) => e.kind === k))
       .map(([k, label]) => tile(`${label} ${ui.year}`, fullEuro(taxSum(all, k)))),
-      data.work ? tile(`Mögliche Erstattung ${ui.year}`, euroRound(people.reduce((s, x) => s + (x.refund ?? 0), 0)), "nur Werbungskosten, geschätzt", "good") : null,
+      sim ? tile(`${refundWord(sim.refund)} ${ui.year}`, euroRound(sim.refund), "Simulation, siehe unten", sim.refund >= 0 ? "good" : "bad") : null,
       open ? tile("Noch zuordnen", String(open), open === 1 ? "Eintrag ohne Steuerart" : "Einträge ohne Steuerart") : null),
     planned ? h("p", { class: "quiet" }, `Darin ${fullEuro(planned)} Fixkosten, die ${ui.year} erst noch abgebucht werden.`) : "",
     data.profiles.some((p) => p.role !== "parent") ? h("label", { class: "check tax-kids" }, h("input", { type: "checkbox", checked: ui.taxKidsApart, onchange: (ev) => {
@@ -808,14 +904,21 @@ function taxView(root, ctx) {
     root.append(h("p", { class: "quiet" }, `Für ${ui.year} ist noch nichts angehakt. Den Haken „Steuererklärung“ gibt es bei Ausgaben, bei Terminen und hier in den Fixkosten.`));
     return;
   }
-  if (data.work) root.append(rateBox(ctx));
-  for (const { profile, entries, work, refund } of people) {
+  if (sim) root.append(simulationBox(ctx, input, sim));
+  for (const { profile, entries, work } of people) {
     root.append(h("h2", {}, profile.name));
     if (work) {
-      const sum = taxSum(entries, "werbung"), missing = data.work.allowance_cents - sum;
+      const sum = taxSum(entries, "werbung"), missing = ALLOWANCE * 100 - sum;
+      // Wirkung der Werbungskosten dieser Person: Ergebnis mit und ohne sie
+      const gain = sim.refund - simulate({ ...input, people: input.people.map((p) => (p.id === profile.id ? { ...p, werbung: 0 } : p)) }).refund;
+      const extraBox = h("div", { hidden: true });
       root.append(h("div", { class: "stats" }, tile("Werbungskosten", fullEuro(sum), missing > 0 ? `noch ${fullEuro(missing)} bis über den Pauschbetrag` : `${fullEuro(-missing)} über dem Pauschbetrag`),
-        tile("Mögliche Erstattung", euroRound(refund), missing >= 0 ? "Pauschbetrag gilt schon ohne Nachweis" : `bei ${String(data.work.rate_percent).replace(".", ",")} % Steuersatz`)),
-      workBox(ctx, profile, work));
+        tile("Erstattung dadurch", euroRound(gain), missing >= 0 ? "Pauschbetrag gilt schon ohne Nachweis" : "Anteil der Werbungskosten")),
+      workBox(ctx, profile, work),
+      h("button", { type: "button", class: "btn secondary small tax-add", onclick: () => {
+        extraBox.hidden = !extraBox.hidden;
+        if (!extraBox.hidden) extraBox.replaceChildren(extraTaxForm(ctx, profile, null, () => { extraBox.hidden = true; }));
+      } }, "＋ Einzelne Werbungskosten / Sonderausgaben"), extraBox);
     }
     if (!entries.length) { root.append(h("p", { class: "quiet" }, "Keine Einträge.")); continue; }
     root.append(h("div", { class: "item-groups" }, [null, ...Object.keys(TAX_KINDS)].map((kind) => {
@@ -829,20 +932,27 @@ function taxView(root, ctx) {
   }
 }
 
-function taxLine({ data, redraw }, e) {
+function taxLine(ctx, e) {
+  const { data, redraw } = ctx;
   if (e.source === "work") {
     return h("div", { class: "item-line tax-line" }, h("div", { class: "item-main" }, h("span", {}, e.name, h("span", { class: "tag" }, "berechnet")), h("strong", { class: "amt" }, fullEuro(e.share))),
       h("small", { class: "quiet" }, e.note));
   }
   const edit = h("div", { hidden: true });
   const names = Object.keys(e.persons).map((pid) => data.profiles.find((p) => p.id === Number(pid))?.name).filter(Boolean);
-  const info = [e.date ? de(e.date) : INTERVALS[e.interval], e.source === "expense" && e.category !== e.name ? e.category : null,
+  const info = [e.date ? de(e.date) : e.source === "manual" ? `im Jahr ${ui.year}` : INTERVALS[e.interval], e.source === "expense" && e.category !== e.name ? e.category : null,
     e.cents !== null && e.share !== e.cents ? `Anteil von ${fullEuro(e.cents)}` : null,
     e.skip ? "zählt nicht, steckt in der Entfernungspauschale" : null,
+    e.kind === "sonder" && specialRule(e) === "nein" ? "in der Simulation nicht gezählt" : null,
     e.source === "item" && names.length === data.profiles.length ? null : `für ${names.join(", ")}`, e.note].filter(Boolean).join(" · ");
   const toggle = () => {
     edit.hidden = !edit.hidden;
     if (edit.hidden) return;
+    if (e.source === "manual") {
+      const profile = data.profiles.find((p) => String(p.id) === Object.keys(e.persons)[0]);
+      edit.replaceChildren(extraTaxForm(ctx, profile, e, () => { edit.hidden = true; }));
+      return;
+    }
     const msg = errorBox();
     const select = h("select", { "aria-label": `Steuerart für ${e.name}`, onchange: async () => {
       try {
@@ -855,7 +965,7 @@ function taxLine({ data, redraw }, e) {
   };
   return h("div", { class: "item-line tax-line" },
     h("button", { type: "button", class: "expense-tap", onclick: toggle },
-      h("span", { class: "what" }, soft(e.name), h("span", { class: "tag" }, { item: "Fixkosten", expense: "Ausgabe", event: "Termin" }[e.source])),
+      h("span", { class: "what" }, soft(e.name), h("span", { class: "tag" }, { item: "Fixkosten", expense: "Ausgabe", event: "Termin", manual: "einzeln" }[e.source])),
       e.cents !== null ? h("strong", { class: "amt" }, fullEuro(e.share)) : null),
     h("small", { class: "quiet" }, info), edit);
 }

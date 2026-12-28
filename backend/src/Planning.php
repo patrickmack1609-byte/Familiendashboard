@@ -120,8 +120,7 @@ final class Planning
             'outlook' => $outlook,
             'trend' => $this->trend($items, $loans),
             'tax' => $this->taxEntries($year, $items),
-            'work' => (new WorkTax($this->pdo))->overview($year, array_map(fn ($p) => (int) $p['id'], $this->parents()),
-                array_map(fn ($list) => array_sum(array_column($list, 'gross_cents')), $salaryMonths)),
+            'work' => (new WorkTax($this->pdo))->overview($year, array_map(fn ($p) => (int) $p['id'], $this->parents())),
         ];
     }
 
@@ -246,6 +245,10 @@ final class Planning
             $out[] = $entry('expense', (int) $e['id'], $e['description'] !== '' ? $e['description'] : $e['category'], $e['category'], $e['tax_kind'],
                 ['date' => $e['spent_on'], 'note' => '', 'cents' => (int) $e['amount_cents'], 'planned_cents' => 0,
                     'persons' => self::equal((int) $e['amount_cents'], $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: [])))]);
+        }
+        foreach ((new WorkTax($this->pdo))->extras($year) as $x) {
+            $out[] = $entry('manual', (int) $x['id'], $x['name'], '', $x['kind'], ['date' => null, 'note' => '', 'cents' => (int) $x['amount_cents'],
+                'planned_cents' => 0, 'persons' => [(string) $x['profile_id'] => (int) $x['amount_cents']]]);
         }
         foreach ((new EventTax($this->pdo, $this->today->getTimezone()))->forYear($year) as $e) {
             $out[] = $entry('event', $e['id'], $e['title'], '', $e['tax_kind'],

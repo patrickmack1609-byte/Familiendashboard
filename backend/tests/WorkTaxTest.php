@@ -19,9 +19,8 @@ function test_bavarian_holidays(): void
     check(isset(WorkTax::holidays(2027)['2027-03-26']) && !isset(WorkTax::holidays(2027, false)['2027-08-15']));
 }
 
-function test_tax_tariff_and_commute_rates(): void
+function test_commute_rates(): void
 {
-    same([0, 1034, 30864, 115529], [WorkTax::tax(2026, 12348), WorkTax::tax(2026, 17799), WorkTax::tax(2026, 100000), WorkTax::tax(2026, 300000)]);
     same(2508, WorkTax::perOfficeDay(2026, 66), '66 × 0,38');
     same(20 * 30 + 46 * 38, WorkTax::perOfficeDay(2025, 66), 'bis 2025 erste 20 km 0,30');
     same(114, WorkTax::perOfficeDay(2026, 3.2), 'nur volle Kilometer');
@@ -60,6 +59,12 @@ function test_office_days_without_double_counting(): void
 
     // Ändern, Löschen, Prüfungen
     $id = $trip->data()['id'];
+    // Ganz erstattet: keine Kosten, die Tage gehen weiter von den Bürotagen ab
+    $office = work_of($c, $a)['office_days'];
+    $body = ['profile_id' => $a, 'place' => 'Hamburg', 'from' => '2026-12-02', 'to' => '2026-12-06', 'km' => 400];
+    $c->patch("/api/planning/trips/$id", [...$body, 'reimbursed' => true]);
+    $w = work_of($c, $a);
+    same([true, 0, 0, 3, $office], [$w['trips'][0]['reimbursed'], $w['trips'][0]['cents'], $w['trips'][0]['meal_cents'], $w['trip_days'], $w['office_days']]);
     $c->patch("/api/planning/trips/$id", ['profile_id' => $a, 'place' => 'Köln', 'from' => '2026-12-03', 'own_car' => false]);
     same(1400, work_of($c, $a)['trips'][0]['cents'], 'eintägig, Bahn');
     same(200, $c->delete("/api/planning/trips/$id")->status);
@@ -70,22 +75,45 @@ function test_office_days_without_double_counting(): void
     same(403, client($c->app)->asChild()->put("/api/planning/work/$a/2026", ['km' => 1])->status);
 }
 
-function test_trip_over_new_year_and_tax_rate(): void
+function test_trip_over_new_year(): void
 {
     [$c, $ids] = planning_setup();
     $a = $ids['parents'][0];
     $c->post('/api/planning/trips', ['profile_id' => $a, 'place' => 'Wien', 'from' => '2026-12-30', 'to' => '2027-01-02', 'km' => 100]);
     same([6000, 1400 + 2800], [work_of($c, $a)['trips'][0]['drive_cents'], work_of($c, $a)['trips'][0]['meal_cents']]);
     same([0, 2800 + 1400], [work_of($c, $a, 2027)['trips'][0]['drive_cents'], work_of($c, $a, 2027)['trips'][0]['meal_cents']]);
+}
 
-    $rate = fn () => $c->get('/api/planning?year=2026')->data()['work'];
-    same([0.0, true], [(float) $rate()['rate_percent'], $rate()['rate_auto']], 'ohne Gehalt keine Steuer');
-    for ($m = 1; $m <= 12; $m++) {
-        $c->put(sprintf('/api/planning/salaries/%d/2026-%02d', $a, $m), ['gross_cents' => 800000, 'net_cents' => 500000]);
-    }
-    check($rate()['rate_percent'] >= 28 && $rate()['rate_percent'] <= 33, (string) $rate()['rate_percent']);
-    $c->put('/api/planning/tax-rate', ['percent' => 35.5]);
-    same([35.5, false], [$rate()['rate_percent'], $rate()['rate_auto']]);
-    $c->put('/api/planning/tax-rate', ['percent' => null]);
-    same(true, $rate()['rate_auto']);
+function test_tax_class_assessment_and_single_entries(): void
+{
+    [$c, $ids] = planning_setup();
+    [$a, $b] = $ids['parents'];
+    $work = fn (int $year = 2026) => $c->get("/api/planning?year=$year")->data()['work'];
+    same([true, 4, null], [$work()['joint'], $work()['persons'][$a]['settings']['tax_class'], $work()['persons'][$a]['settings']['withheld_cents']]);
+    $c->put("/api/planning/work/$a/2026", ['tax_class' => 3, 'withheld_cents' => 987600, 'km' => 12]);
+    $c->put("/api/planning/work/$a/2026", ['sick_days' => 2]);
+    $s = $work()['persons'][$a]['settings'];
+    same([3, 987600, 2, 12.0], [$s['tax_class'], $s['withheld_cents'], $s['sick_days'], (float) $s['km']], 'nicht mitgeschickte Angaben bleiben');
+    $s = $work(2027)['persons'][$a]['settings'];
+    same([3, null], [$s['tax_class'], $s['withheld_cents']], 'Folgejahr: Klasse ja, einbehaltene Steuer nein');
+    $c->put("/api/planning/work/$a/2026", ['withheld_cents' => null]);
+    same(null, $work()['persons'][$a]['settings']['withheld_cents']);
+    same(400, $c->put("/api/planning/work/$a/2026", ['tax_class' => 7])->status);
+    same(200, $c->put('/api/planning/tax-year/2026', ['joint' => false])->status);
+    same([true, false, false], [$work(2025)['joint'], $work()['joint'], $work(2027)['joint']]);
+    same(400, $c->put('/api/planning/tax-year/2026', [])->status);
+
+    $x = ['profile_id' => $b, 'year' => 2026, 'name' => 'Zinsen Studienkredit', 'kind' => 'werbung', 'amount_cents' => 45678];
+    $r = $c->post('/api/planning/tax-extras', $x);
+    same(201, $r->status, $r->body);
+    $t = tax_entries($c)['Zinsen Studienkredit'];
+    same(['manual', 'werbung', 45678, [(string) $b => 45678]], [$t['source'], $t['kind'], $t['cents'], $t['persons']]);
+    check(!isset(tax_entries($c, 2027)['Zinsen Studienkredit']), 'nur in diesem Jahr');
+    $id = $r->data()['id'];
+    same('sonder', $c->patch("/api/planning/tax-extras/$id", ['kind' => 'sonder'] + $x)->data()['kind']);
+    same(400, $c->post('/api/planning/tax-extras', ['kind' => 'x'] + $x)->status);
+    same(400, $c->post('/api/planning/tax-extras', ['amount_cents' => 0] + $x)->status);
+    same(400, $c->post('/api/planning/tax-extras', ['profile_id' => $ids['children'][0]] + $x)->status);
+    same(200, $c->delete("/api/planning/tax-extras/$id")->status);
+    same(404, $c->delete("/api/planning/tax-extras/$id")->status);
 }

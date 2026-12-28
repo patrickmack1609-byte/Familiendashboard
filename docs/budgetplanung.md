@@ -30,7 +30,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   eine Steuerart (Werbungskosten, Sonderausgaben, außergewöhnliche Belastungen, haushaltsnahe Leistungen); Antippen
   ändert sie, ohne Treffer steht er unter „Noch zuordnen“. Ausgaben und Termine ohne Person zählen gleich auf die Eltern,
   Anteile der Kinder ebenfalls, außer „Kinder einzeln zeigen“ ist an (je Gerät). Gezeigt werden volle Beträge, ohne
-  Pauschbeträge, Höchstgrenzen oder zumutbare Belastung. Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
+  Pauschbeträge, Höchstgrenzen oder zumutbare Belastung (die berücksichtigt erst die Simulation). Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
   Haken nach `--ersetzen` weg. Daten: `tax` in GET /planning, Steuerart per `PUT /api/planning/tax`
   mit `{"source": "item|expense|event", "id", "kind"}` (`kind` leer = Vorschlag).
   **Arbeitstage je Elternteil** (`WorkTax.php`): Arbeitstage nach Wochentagen ohne gesetzliche Feiertage in Bayern (Mariä
@@ -39,10 +39,18 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   gelten im Folgejahr weiter, Urlaub und Krankheit beginnen bei 0. Berechnet werden
   Entfernungspauschale (ab 2026 0,38 € je vollem km; bis 2025 0,30 € für die ersten 20 km, danach 0,38 €; ohne eigenes Auto höchstens
   4.500 €), Homeoffice-Pauschale (6 €, höchstens 210 Tage) und Dienstreisen (0,30 € je gefahrenem km, Verpflegung
-  14/28 € im Inland, abzüglich Erstattung). Markierte „Pendelkosten“ zählen neben der Entfernungspauschale nicht mit.
-  **Mögliche Erstattung** = (Werbungskosten − 1.230 €) × Grenzsteuersatz; der Satz wird aus den Bruttogehältern mit dem
-  Splittingtarif geschätzt oder von Hand gesetzt. Neue Steuerwerte: Tarif und Sätze stehen oben in `WorkTax.php`; für Jahre
-  ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch nicht beschlossen: geplant 1.430 € Pauschbetrag).
+  14/28 € im Inland, abzüglich Teil-Erstattung). Mit dem Haken „vom Arbeitgeber erstattet“ zählt eine Dienstreise
+  nicht zu den Werbungskosten, ihre Tage gehen aber weiter von den Bürotagen ab. Markierte „Pendelkosten“ zählen neben der Entfernungspauschale nicht mit.
+  **Einzelne Beträge** ohne Ausgabe oder Fixkosten (z. B. Zinsen eines Studienkredits) je Elternteil und Jahr:
+  `POST/PATCH/DELETE /api/planning/tax-extras`; Zinsen lassen sich aus dem Tilgungsplan unter „Schulden“ übernehmen.
+  **Steuer-Simulation** (`public/steuer.js`): einbehaltene Lohnsteuer minus Einkommensteuer des Jahres = Rückerstattung
+  oder Nachzahlung. Steuerklasse (I bis VI, vorbelegt IV) je Person und Veranlagung (gemeinsam/getrennt) sind wählbar;
+  Steuerklasse gilt in Folgejahren weiter. Die Lohnsteuer wird aus dem Bruttogehalt geschätzt oder von der
+  Lohnsteuerbescheinigung eingetragen. Berücksichtigt: Arbeitnehmer- und Sonderausgaben-Pauschbetrag, Vorsorge pauschal,
+  Kinderbetreuung 80 %, Eigenanteil bei Belastungen, § 35a, Kindergeld oder Kinderfreibetrag. Nicht: Kirchensteuer, Soli,
+  Versicherungen/Riester, Elterngeld. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
+  Homeoffice-Sätze in `WorkTax.php`; für Jahre ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch
+  nicht beschlossen: geplant 1.430 € Arbeitnehmer-Pauschbetrag).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;

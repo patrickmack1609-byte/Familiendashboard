@@ -9,7 +9,8 @@ use PDO;
 /**
  * Arbeitstage der Eltern für die Steuererklärung: Bürotage = Arbeitstage laut Wochentagen ohne Feiertage (Bayern)
  * minus Homeoffice, Dienstreisen, Urlaub und Krankheit. Daraus Entfernungspauschale, Homeoffice-Pauschale und
- * Reisekosten sowie ein geschätzter Grenzsteuersatz (Splittingtarif). Alles Schätzwerte, keine Steuerberatung.
+ * Reisekosten. Dazu Steuerklasse, Veranlagung und einzelne Werbungskosten/Sonderausgaben; die Steuer selbst simuliert
+ * die Oberfläche (public/steuer.js). Alles Schätzwerte, keine Steuerberatung.
  */
 final class WorkTax
 {
@@ -22,35 +23,32 @@ final class WorkTax
     private const TRIP_KM_CENTS = 30;
     private const MEAL_PART_CENTS = 1400;
     private const MEAL_FULL_CENTS = 2800;
-    private const ALLOWANCE_CENTS = 123000;   // Arbeitnehmer-Pauschbetrag
-
-    /**
-     * Einkommensteuertarif § 32a EStG: [Grundfreibetrag, Ende Zone 2, Ende Zone 3, Ende Zone 4, a (Zone 2), a (Zone 3)].
-     * Für neue Jahre hier ergänzen; ohne Eintrag gilt das letzte bekannte Jahr.
-     */
-    private const TARIFF = [
-        2025 => [12096, 17443, 68480, 277825, 932.30, 176.64],
-        2026 => [12348, 17799, 69878, 277825, 914.51, 173.10],
-    ];
-
     public function __construct(private readonly PDO $pdo)
     {
     }
 
-    /**
-     * @param list<int> $parents
-     * @param array<int,int> $gross Brutto je Elternteil im Jahr (Cent)
-     */
-    public function overview(int $year, array $parents, array $gross): array
+    /** @param list<int> $parents */
+    public function overview(int $year, array $parents): array
     {
-        $manual = $this->pdo->query("SELECT value FROM settings WHERE key = 'tax_rate_percent'")->fetchColumn();
-        $estimate = $this->marginalRate($year, array_sum(array_map(fn ($c) => self::taxable(intdiv($c, 100)), $gross)));
         $persons = [];
         foreach ($parents as $pid) {
             $persons[(string) $pid] = $this->person($year, $pid);
         }
-        return ['year' => $year, 'allowance_cents' => self::ALLOWANCE_CENTS, 'rates_year' => max(min($year, max(array_keys(self::TARIFF))), min(array_keys(self::TARIFF))),
-            'rate_percent' => $manual !== false ? (float) $manual : $estimate, 'rate_auto' => $manual === false, 'persons' => $persons];
+        // Zusammenveranlagung: Wahl des Jahres, sonst des letzten Jahres davor
+        $stmt = $this->pdo->prepare('SELECT joint FROM tax_years WHERE year <= ? ORDER BY year DESC LIMIT 1');
+        $stmt->execute([$year]);
+        $joint = $stmt->fetchColumn();
+        return ['year' => $year, 'joint' => $joint === false || (bool) $joint, 'persons' => $persons];
+    }
+
+    public function saveJoint(int $year, array $b): array
+    {
+        $joint = $b['joint'] ?? null;
+        if (!is_bool($joint)) {
+            throw new HttpError(400, 'joint: true (gemeinsam) oder false (einzeln)');
+        }
+        $this->pdo->prepare('INSERT INTO tax_years (year, joint) VALUES (?, ?) ON CONFLICT(year) DO UPDATE SET joint = excluded.joint')->execute([$year, (int) $joint]);
+        return ['year' => $year, 'joint' => $joint];
     }
 
     private function person(int $year, int $pid): array
@@ -121,48 +119,19 @@ final class WorkTax
         return array_fill_keys($days, true);
     }
 
-    /** Einkommensteuer nach Grundtarif, volle Euro. */
-    public static function tax(int $year, int $x): int
-    {
-        [$free, $z2, $z3, $z4, $a, $b] = self::TARIFF[max(min($year, max(array_keys(self::TARIFF))), min(array_keys(self::TARIFF)))];
-        $y = ($x - $free) / 10000;
-        $z = ($x - $z2) / 10000;
-        $atZ2 = ($a * ($z2 - $free) / 10000 + 1400) * ($z2 - $free) / 10000;
-        $atZ3 = ($b * ($z3 - $z2) / 10000 + 2397) * ($z3 - $z2) / 10000 + $atZ2;
-        return (int) floor(match (true) {
-            $x <= $free => 0,
-            $x <= $z2 => ($a * $y + 1400) * $y,
-            $x <= $z3 => ($b * $z + 2397) * $z + $atZ2,
-            $x <= $z4 => 0.42 * ($x - $z3) + $atZ3,
-            default => 0.45 * ($x - $z4) + 0.42 * ($z4 - $z3) + $atZ3,
-        });
-    }
-
-    /** Grenzsteuersatz (Prozent, ganze Zahl) bei Zusammenveranlagung. */
-    public function marginalRate(int $year, int $taxable): float
-    {
-        $per = fn (int $x): int => 2 * self::tax($year, intdiv(max(0, $x), 2));
-        return round(($per($taxable) - $per($taxable - 2000)) / 2000 * 100);
-    }
-
-    /** Grobe Schätzung des zu versteuernden Einkommens: Brutto ohne Pauschbetrag, Renten- (9,3 %) und Kranken-/Pflegebeiträge (10 %). */
-    private static function taxable(int $gross): int
-    {
-        return (int) max(0, $gross - 1230 - 0.093 * min($gross, 101400) - 0.10 * min($gross, 69750));
-    }
-
     // --- Angaben je Person und Jahr ----------------------------------------------------
 
-    /** Ohne Eintrag für das Jahr gelten Wochentage und Entfernung des letzten Jahres davor weiter, Urlaub und Krankheit sind 0. */
+    /** Ohne Eintrag für das Jahr gelten Wochentage, Entfernung und Steuerklasse des letzten Jahres davor weiter, Urlaub und Krankheit sind 0. */
     private function settings(int $year, int $pid): array
     {
         $stmt = $this->pdo->prepare('SELECT * FROM work_years WHERE profile_id = ? AND year <= ? ORDER BY year DESC LIMIT 1');
         $stmt->execute([$pid, $year]);
-        $r = $stmt->fetch() ?: ['year' => 0, 'weekdays' => '[1,2,3,4,5]', 'km' => 0, 'own_car' => 1, 'assumption_day' => 1];
+        $r = $stmt->fetch() ?: ['year' => 0, 'weekdays' => '[1,2,3,4,5]', 'km' => 0, 'own_car' => 1, 'assumption_day' => 1, 'tax_class' => 4];
         $same = (int) $r['year'] === $year;
         return ['weekdays' => array_map('intval', json_decode($r['weekdays'], true) ?: []), 'km' => (float) $r['km'], 'own_car' => (bool) $r['own_car'],
             'assumption_day' => (bool) $r['assumption_day'], 'vacation_days' => $same ? (int) $r['vacation_days'] : 0,
-            'sick_days' => $same ? (int) $r['sick_days'] : 0, 'extra_home_days' => $same ? (int) $r['extra_home_days'] : 0];
+            'sick_days' => $same ? (int) $r['sick_days'] : 0, 'extra_home_days' => $same ? (int) $r['extra_home_days'] : 0,
+            'tax_class' => (int) $r['tax_class'], 'withheld_cents' => $same && $r['withheld_cents'] !== null ? (int) $r['withheld_cents'] : null];
     }
 
     public function saveSettings(int $pid, int $year, array $b): array
@@ -179,28 +148,18 @@ final class WorkTax
             $v = filter_var($b[$key] ?? $old[$key], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 366]]);
             return $v !== false ? $v : throw new HttpError(400, 'Tage bitte als ganze Zahl von 0 bis 366');
         };
-        $this->pdo->prepare('INSERT INTO work_years (profile_id, year, weekdays, km, own_car, assumption_day, vacation_days, sick_days, extra_home_days)
-            VALUES (:p, :y, :w, :k, :c, :a, :v, :s, :h) ON CONFLICT (profile_id, year) DO UPDATE SET weekdays = :w, km = :k, own_car = :c,
-            assumption_day = :a, vacation_days = :v, sick_days = :s, extra_home_days = :h')
+        $class = filter_var($b['tax_class'] ?? $old['tax_class'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 6]]);
+        $withheld = array_key_exists('withheld_cents', $b) ? $b['withheld_cents'] : $old['withheld_cents'];
+        if ($class === false || ($withheld !== null && filter_var($withheld, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) === false)) {
+            throw new HttpError(400, 'Steuerklasse 1 bis 6, Lohnsteuer in Cent oder leer');
+        }
+        $this->pdo->prepare('INSERT INTO work_years (profile_id, year, weekdays, km, own_car, assumption_day, vacation_days, sick_days, extra_home_days, tax_class, withheld_cents)
+            VALUES (:p, :y, :w, :k, :c, :a, :v, :s, :h, :t, :l) ON CONFLICT (profile_id, year) DO UPDATE SET weekdays = :w, km = :k, own_car = :c,
+            assumption_day = :a, vacation_days = :v, sick_days = :s, extra_home_days = :h, tax_class = :t, withheld_cents = :l')
             ->execute(['p' => $pid, 'y' => $year, 'w' => json_encode($days), 'k' => self::km($b['km'] ?? $old['km']),
                 'c' => (int) (bool) ($b['own_car'] ?? $old['own_car']), 'a' => (int) (bool) ($b['assumption_day'] ?? $old['assumption_day']),
-                'v' => $count('vacation_days'), 's' => $count('sick_days'), 'h' => $count('extra_home_days')]);
+                'v' => $count('vacation_days'), 's' => $count('sick_days'), 'h' => $count('extra_home_days'), 't' => $class, 'l' => $withheld]);
         return $this->person($year, $pid);
-    }
-
-    /** Eigener Grenzsteuersatz in Prozent; leer = Schätzung der App. */
-    public function saveRate(mixed $percent): array
-    {
-        if ($percent === null || $percent === '') {
-            $this->pdo->exec("DELETE FROM settings WHERE key = 'tax_rate_percent'");
-            return ['rate_percent' => null];
-        }
-        $v = filter_var($percent, FILTER_VALIDATE_FLOAT);
-        if ($v === false || $v < 0 || $v > 60) {
-            throw new HttpError(400, 'Steuersatz zwischen 0 und 60 Prozent');
-        }
-        $this->pdo->prepare("INSERT INTO settings (key, value) VALUES ('tax_rate_percent', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")->execute([(string) $v]);
-        return ['rate_percent' => $v];
     }
 
     // --- Dienstreisen ------------------------------------------------------------------
@@ -220,13 +179,13 @@ final class WorkTax
                     continue;
                 }
                 $days[$day] = true;
-                if ($r['meals'] && !isset($mealDone[$day])) {
+                if ($r['meals'] && !$r['reimbursed'] && !isset($mealDone[$day])) {
                     $mealDone[$day] = true;
                     $meals += $day === $r['from_day'] || $day === $r['to_day'] ? self::MEAL_PART_CENTS : self::MEAL_FULL_CENTS;
                 }
             }
             $first = (int) substr($r['from_day'], 0, 4) === $year;
-            $drive = $first && $r['own_car'] ? (int) round(2 * $r['km'] * self::TRIP_KM_CENTS) : 0;
+            $drive = $first && $r['own_car'] && !$r['reimbursed'] ? (int) round(2 * $r['km'] * self::TRIP_KM_CENTS) : 0;
             $refund = $first ? (int) $r['refund_cents'] : 0;
             $out[] = $this->tripOut($r) + ['days' => $days, 'drive_cents' => $drive, 'meal_cents' => $meals,
                 'cents' => max(0, $drive + $meals - $refund)];
@@ -237,7 +196,7 @@ final class WorkTax
     private function tripOut(array $r): array
     {
         return ['id' => (int) $r['id'], 'profile_id' => (int) $r['profile_id'], 'place' => $r['place'], 'from' => $r['from_day'], 'to' => $r['to_day'],
-            'km' => (float) $r['km'], 'own_car' => (bool) $r['own_car'], 'meals' => (bool) $r['meals'], 'refund_cents' => (int) $r['refund_cents']];
+            'km' => (float) $r['km'], 'own_car' => (bool) $r['own_car'], 'meals' => (bool) $r['meals'], 'refund_cents' => (int) $r['refund_cents'], 'reimbursed' => (bool) $r['reimbursed']];
     }
 
     public function saveTrip(array $b, ?int $id = null): array
@@ -257,12 +216,12 @@ final class WorkTax
         if ($refund === false) {
             throw new HttpError(400, 'Erstattung in Cent, nicht negativ');
         }
-        $values = [$pid, $place, $from, $to, self::km($b['km'] ?? 0), (int) (bool) ($b['own_car'] ?? true), (int) (bool) ($b['meals'] ?? true), $refund];
+        $values = [$pid, $place, $from, $to, self::km($b['km'] ?? 0), (int) (bool) ($b['own_car'] ?? true), (int) (bool) ($b['meals'] ?? true), $refund, (int) (bool) ($b['reimbursed'] ?? false)];
         if ($id === null) {
-            $this->pdo->prepare('INSERT INTO business_trips (profile_id, place, from_day, to_day, km, own_car, meals, refund_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
+            $this->pdo->prepare('INSERT INTO business_trips (profile_id, place, from_day, to_day, km, own_car, meals, refund_cents, reimbursed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute($values);
             $id = (int) $this->pdo->lastInsertId();
         } else {
-            $stmt = $this->pdo->prepare('UPDATE business_trips SET profile_id = ?, place = ?, from_day = ?, to_day = ?, km = ?, own_car = ?, meals = ?, refund_cents = ? WHERE id = ?');
+            $stmt = $this->pdo->prepare('UPDATE business_trips SET profile_id = ?, place = ?, from_day = ?, to_day = ?, km = ?, own_car = ?, meals = ?, refund_cents = ?, reimbursed = ? WHERE id = ?');
             $stmt->execute([...$values, $id]);
             if (!$stmt->rowCount()) {
                 throw new HttpError(404, 'Dienstreise nicht gefunden');
@@ -279,6 +238,50 @@ final class WorkTax
         $stmt->execute([$id]);
         if (!$stmt->rowCount()) {
             throw new HttpError(404, 'Dienstreise nicht gefunden');
+        }
+        return ['deleted' => $id];
+    }
+
+    // --- Einzelne Werbungskosten, Sonderausgaben usw. (z. B. Zinsen Studienkredit) ------
+
+    /** @return list<array<string,mixed>> */
+    public function extras(int $year): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM tax_extras WHERE year = ? ORDER BY id');
+        $stmt->execute([$year]);
+        return $stmt->fetchAll();
+    }
+
+    public function saveExtra(array $b, ?int $id = null): array
+    {
+        $pid = (int) ($b['profile_id'] ?? 0);
+        $this->requireParent($pid);
+        $name = mb_substr(trim((string) ($b['name'] ?? '')), 0, 120);
+        $cents = filter_var($b['amount_cents'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $year = filter_var($b['year'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2000, 'max_range' => 2099]]);
+        $kind = $b['kind'] ?? null;
+        if ($name === '' || $cents === false || $year === false || !in_array($kind, Planning::TAX_KINDS, true)) {
+            throw new HttpError(400, 'Bezeichnung, Betrag, Jahr und Steuerart nötig');
+        }
+        if ($id === null) {
+            $this->pdo->prepare('INSERT INTO tax_extras (profile_id, year, name, kind, amount_cents) VALUES (?, ?, ?, ?, ?)')->execute([$pid, $year, $name, $kind, $cents]);
+            $id = (int) $this->pdo->lastInsertId();
+        } else {
+            $stmt = $this->pdo->prepare('UPDATE tax_extras SET profile_id = ?, year = ?, name = ?, kind = ?, amount_cents = ? WHERE id = ?');
+            $stmt->execute([$pid, $year, $name, $kind, $cents, $id]);
+            if (!$stmt->rowCount()) {
+                throw new HttpError(404, 'Eintrag nicht gefunden');
+            }
+        }
+        return ['id' => $id, 'profile_id' => $pid, 'year' => $year, 'name' => $name, 'kind' => $kind, 'amount_cents' => $cents];
+    }
+
+    public function deleteExtra(int $id): array
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM tax_extras WHERE id = ?');
+        $stmt->execute([$id]);
+        if (!$stmt->rowCount()) {
+            throw new HttpError(404, 'Eintrag nicht gefunden');
         }
         return ['deleted' => $id];
     }
