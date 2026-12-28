@@ -7,7 +7,7 @@ use DateTimeImmutable;
 use PDO;
 
 /**
- * Verdienstnachweise (Gehaltsabrechnungen) der Eltern als PDF auf dem Server.
+ * Verdienstnachweise (Gehaltsabrechnungen) und Lohnsteuerbescheinigungen der Eltern als PDF auf dem Server.
  *
  * Drei Wege hinein, alle landen als PDF in data/verdienstnachweise/:
  * - PDF hochladen (Eltern-App, Reiter Einnahmen der Budgetplanung)
@@ -28,6 +28,9 @@ final class Payslips
     public const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
     public const MAX_PAGES = 6;
     public const INBOX = 'Eingang';
+    /** Lohnsteuerbescheinigung: Zeile 3 und 4 statt Brutto/Netto, Monat = JJJJ-12 */
+    public const CERTIFICATE = 'bescheinigung';
+    private const TAX = ['tax_gross_cents', 'tax_cents', 'tax_gross_ytd_cents', 'tax_ytd_cents'];
 
     public function __construct(private PDO $pdo, private string $dir, private DateTimeImmutable $now)
     {
@@ -59,10 +62,11 @@ final class Payslips
         }
         $profile = $this->profile($b['profile_id'] ?? null);
         $month = self::month($b['month'] ?? null);
-        $relative = $this->write($this->folder($profile, $month), $this->baseName($profile, $month), $pdf);
-        $this->pdo->prepare('INSERT INTO payslips (profile_id, month, file, bytes, sha256, source, status, from_addr, subject, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$profile['id'] ?? null, $month, $relative, strlen($pdf), $sha, $source, 'neu',
+        $kind = self::kind($b['kind'] ?? null);
+        $relative = $this->write($this->folder($profile, $month), $this->baseName($profile, $month, $kind), $pdf);
+        $this->pdo->prepare('INSERT INTO payslips (profile_id, month, kind, file, bytes, sha256, source, status, from_addr, subject, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$profile['id'] ?? null, $month, $kind, $relative, strlen($pdf), $sha, $source, 'neu',
                 mb_substr((string) ($b['from_addr'] ?? ''), 0, 200), mb_substr((string) ($b['subject'] ?? ''), 0, 200), $this->now->format(DATE_ATOM)]);
         $id = (int) $this->pdo->lastInsertId();
         try {
@@ -78,7 +82,9 @@ final class Payslips
 
     /**
      * Person, Monat und Beträge festlegen (Prüfen in der App oder automatisch erkannt).
-     * Mit Person, Monat, Brutto und Netto wird das Gehalt des Monats eingetragen und der Nachweis gilt als erfasst.
+     * Mit Person, Monat, Brutto und Netto wird das Gehalt des Monats eingetragen und der Nachweis gilt als erfasst;
+     * eine Lohnsteuerbescheinigung braucht Person, Jahr, Bruttoarbeitslohn und Lohnsteuer und ändert kein Gehalt.
+     * Stehen nur die Lohnsteuer-Felder in $b, werden nur diese nachgetragen.
      */
     public function assign(int $id, array $b, bool $require = true): array
     {
@@ -86,25 +92,42 @@ final class Payslips
         if ($r === null) {
             throw new HttpError(404, 'Verdienstnachweis nicht gefunden');
         }
+        $tax = [];
+        foreach (self::TAX as $key) {
+            $tax[$key] = array_key_exists($key, $b) ? self::cents($b[$key]) : ($r[$key] === null ? null : (int) $r[$key]);
+        }
+        $saveTax = fn () => $this->pdo->prepare('UPDATE payslips SET tax_gross_cents = ?, tax_cents = ?, tax_gross_ytd_cents = ?, tax_ytd_cents = ? WHERE id = ?')
+            ->execute([...array_values($tax), $id]);
+        if ($b !== [] && array_diff_key($b, $tax) === []) {
+            $saveTax();
+            return $this->get($id);
+        }
+        $kind = self::kind($b['kind'] ?? $r['kind']);
+        $certificate = $kind === self::CERTIFICATE;
         $profile = array_key_exists('profile_id', $b) ? $this->profile($b['profile_id']) : $this->profile($r['profile_id']);
         $month = array_key_exists('month', $b) ? self::month($b['month']) : $r['month'];
-        $gross = self::cents($b['gross_cents'] ?? null);
-        $net = self::cents($b['net_cents'] ?? null);
-        $complete = $profile !== null && $month !== null && $gross !== null && $net !== null;
+        if ($certificate && $month !== null) {
+            $month = substr($month, 0, 4) . '-12';
+        }
+        $gross = $certificate ? null : self::cents($b['gross_cents'] ?? null);
+        $net = $certificate ? null : self::cents($b['net_cents'] ?? null);
+        $complete = $profile !== null && $month !== null
+            && ($certificate ? $tax['tax_gross_cents'] !== null && $tax['tax_cents'] !== null : $gross !== null && $net !== null);
         if ($require && !$complete) {
-            throw new HttpError(400, 'Person, Monat, Brutto und Netto angeben');
+            throw new HttpError(400, $certificate ? 'Person, Jahr, Bruttoarbeitslohn und Lohnsteuer angeben' : 'Person, Monat, Brutto und Netto angeben');
         }
         $this->pdo->beginTransaction();
         try {
             $file = $r['file'];
             // Ausgelagert: die Datei liegt auf dem Storage Share unter ihrem bisherigen Namen
-            if (!Archive::away($r, $this->dir) && ((int) ($r['profile_id'] ?? 0) !== (int) ($profile['id'] ?? 0) || $r['month'] !== $month)) {
-                $file = $this->move($r['file'], $this->folder($profile, $month), $this->baseName($profile, $month));
+            if (!Archive::away($r, $this->dir) && ((int) ($r['profile_id'] ?? 0) !== (int) ($profile['id'] ?? 0) || $r['month'] !== $month || $r['kind'] !== $kind)) {
+                $file = $this->move($r['file'], $this->folder($profile, $month), $this->baseName($profile, $month, $kind));
             }
-            $this->pdo->prepare('UPDATE payslips SET profile_id = ?, month = ?, file = ?, gross_cents = COALESCE(?, gross_cents), net_cents = COALESCE(?, net_cents),
+            $this->pdo->prepare('UPDATE payslips SET profile_id = ?, month = ?, kind = ?, file = ?, gross_cents = COALESCE(?, gross_cents), net_cents = COALESCE(?, net_cents),
                 status = ? WHERE id = ?')
-                ->execute([$profile['id'] ?? null, $month, $file, $gross, $net, $complete ? 'erfasst' : $r['status'], $id]);
-            if ($complete) {
+                ->execute([$profile['id'] ?? null, $month, $kind, $file, $gross, $net, $complete ? 'erfasst' : $r['status'], $id]);
+            $saveTax();
+            if ($complete && !$certificate) {
                 (new Planning($this->pdo, $this->now))->saveSalary((int) $profile['id'], $month,
                     ['gross_cents' => $gross, 'net_cents' => $net, 'note' => 'aus Verdienstnachweis']);
             }
@@ -246,6 +269,11 @@ final class Payslips
         return $p;
     }
 
+    private static function kind(mixed $v): string
+    {
+        return $v === self::CERTIFICATE ? self::CERTIFICATE : 'nachweis';
+    }
+
     private static function month(mixed $v): ?string
     {
         if ($v === null || $v === '') {
@@ -264,7 +292,7 @@ final class Payslips
         }
         $c = filter_var($v, FILTER_VALIDATE_INT);
         if ($c === false || $c < 0 || $c > 100_000_000) {
-            throw new HttpError(400, 'Brutto und Netto in Cent');
+            throw new HttpError(400, 'Beträge in Cent, nicht negativ');
         }
         return $c;
     }
@@ -280,11 +308,12 @@ final class Payslips
         return $profile && $month ? self::safe($profile['name']) . '/' . substr($month, 0, 4) : self::INBOX;
     }
 
-    private function baseName(?array $profile, ?string $month): string
+    private function baseName(?array $profile, ?string $month, string $kind): string
     {
+        [$when, $what] = $kind === self::CERTIFICATE ? [substr((string) $month, 0, 4), '_Lohnsteuerbescheinigung'] : [$month, '_Verdienstnachweis'];
         return $profile && $month
-            ? $month . '_Verdienstnachweis_' . self::safe($profile['name'])
-            : $this->now->format('Y-m-d') . '_Verdienstnachweis' . ($profile ? '_' . self::safe($profile['name']) : '');
+            ? $when . $what . '_' . self::safe($profile['name'])
+            : $this->now->format('Y-m-d') . $what . ($profile ? '_' . self::safe($profile['name']) : '');
     }
 
     /** Unter dem ersten freien Namen ablegen (Name.pdf, Name_2.pdf, …); 'x' verhindert Überschreiben. */
@@ -343,12 +372,12 @@ final class Payslips
         $name = $r['profile_id'] ? ($this->row('SELECT name FROM profiles WHERE id = ?', [$r['profile_id']])['name'] ?? null) : null;
         return [
             'id' => (int) $r['id'], 'profile_id' => $r['profile_id'] === null ? null : (int) $r['profile_id'], 'person' => $name,
-            'month' => $r['month'], 'gross_cents' => $r['gross_cents'] === null ? null : (int) $r['gross_cents'],
+            'kind' => $r['kind'], 'month' => $r['month'], 'gross_cents' => $r['gross_cents'] === null ? null : (int) $r['gross_cents'],
             'net_cents' => $r['net_cents'] === null ? null : (int) $r['net_cents'], 'status' => $r['status'], 'source' => $r['source'],
             'from_addr' => $r['from_addr'], 'subject' => $r['subject'], 'created_at' => $r['created_at'], 'bytes' => (int) $r['bytes'],
             'folder' => dirname((string) $r['file']), 'name' => basename((string) $r['file']), 'file' => "/api/planning/payslips/{$r['id']}/file",
             'archived' => Archive::away($r, $this->dir),
-        ];
+        ] + array_map(fn ($v) => $v === null ? null : (int) $v, array_intersect_key($r, array_flip(self::TAX)));
     }
 
     private function row(string $sql, array $params = []): ?array
@@ -415,6 +444,9 @@ final class PayslipMail
                     continue;
                 }
                 $profile = $this->payslips->parentByName($person);
+                $certificate = (bool) preg_match('/lohnsteuerbescheinigung/i', $mail['subject']);
+                $month = PayslipMailParser::monthFromText($mail['subject'])
+                    ?? ($certificate && preg_match('/\b(20\d{2})\b/', $mail['subject'], $m) ? "$m[1]-12" : null);
                 if ($mail['pdfs'] === []) {
                     $result['errors'][] = 'Mail „' . $mail['subject'] . '“ hatte keine PDF-Datei im Anhang';
                 }
@@ -422,7 +454,7 @@ final class PayslipMail
                 foreach ($mail['pdfs'] as $pdf) {
                     try {
                         $result['stored'][] = $this->payslips->store(['source' => 'mail', 'profile_id' => $profile['id'] ?? null,
-                            'month' => PayslipMailParser::monthFromText($mail['subject']), 'from_addr' => $mail['from'], 'subject' => $mail['subject']], $pdf);
+                            'month' => $month, 'kind' => $certificate ? Payslips::CERTIFICATE : null, 'from_addr' => $mail['from'], 'subject' => $mail['subject']], $pdf);
                     } catch (HttpError $e) {
                         $result['errors'][] = 'Anhang aus „' . $mail['subject'] . '“: ' . $e->getMessage();
                     } catch (\RuntimeException $e) {

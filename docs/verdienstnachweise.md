@@ -21,6 +21,17 @@ Erkannt werden die üblichen Zeilen (DATEV, Lexware, SAP, Sage …):
 - **Rückrechnungen** für frühere Monate (Differenzdarstellung) und Jahreswerte werden nicht genommen.
 - **Monat**: *Abrechnungsmonat November 2026*, *Abrechnungszeitraum 01.11.2026 – 30.11.2026*, *11/2026* …
 - **Person**: bei Mails über die Absender-Adresse, sonst über den Vornamen im Text (nur wenn genau einer passt), sonst auswählen.
+- **Lohnsteuer** (optional, für die Hochrechnung im Reiter Steuererklärung): *Steuerbrutto* und *Lohnsteuer* des Monats,
+  laufende und sonstige zusammen, dazu die Jahreswerte, wenn der Nachweis eine Jahresspalte hat. Für früher gespeicherte
+  Nachweise gibt es in der Simulation den Knopf *Lohnsteuer aus … Nachweisen lesen*.
+
+## Lohnsteuerbescheinigung
+
+Gleiche drei Wege (PDF, Foto, Mail) im Reiter **Steuererklärung**, Kasten **Lohnsteuerbescheinigung**. Gelesen werden Jahr,
+Zeile 3 (Bruttoarbeitslohn) und Zeile 4 (einbehaltene Lohnsteuer); das Gehalt ändert sich dadurch nicht. Die App erkennt am
+Text, ob es ein Nachweis oder eine Bescheinigung ist, im Formular lässt sich die *Art* umstellen. Mehrere Bescheinigungen
+einer Person im selben Jahr werden addiert (Arbeitgeberwechsel), eine korrigierte ersetzt die alte erst, wenn die alte
+gelöscht ist. Per Mail hilft der Betreff „Lohnsteuerbescheinigung 2026“.
 
 Nichts davon geht an einen fremden Dienst: Lesen und Texterkennung laufen auf dem Handy, die Dateien liegen nur auf
 eurem Strato-Server und im Backup auf dem Pi.
@@ -31,6 +42,7 @@ eurem Strato-Server und im Backup auf dem Pi.
 data/verdienstnachweise/
 ├── Name/2026/2026-11_Verdienstnachweis_Name.pdf
 ├── Name/2026/2026-11_Verdienstnachweis_Name_2.pdf    zweiter Nachweis im selben Monat (z. B. Korrektur)
+├── Name/2026/2026_Lohnsteuerbescheinigung_Name.pdf
 └── Eingang/2026-12-03_Verdienstnachweis.pdf           per Mail, Monat oder Person noch unbekannt
 ```
 

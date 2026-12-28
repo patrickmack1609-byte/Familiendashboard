@@ -3,9 +3,9 @@
 // Nachweis als PDF auf dem Server. Per Mail eingegangene Nachweise werden beim Öffnen automatisch eingetragen,
 // wenn alles sicher erkannt wurde; sonst stehen sie unter „Bitte prüfen“.
 
-import { h, api, monthField, confirmButton, homeOnly } from "./ui.js";
+import { h, api, monthField, confirmButton, homeOnly, forgetLoaded } from "./ui.js";
 import { recognize, takePhoto, compressForArchive, readPdf, MAX_PDF_BYTES, isPdf } from "./receipt.js";
-import { parsePayslip } from "./payslip.js";
+import { parsePayslip, parseTaxCertificate, isTaxCertificate } from "./payslip.js";
 import { cropDialog, readUpright } from "./scan.js";
 import { fullEuro } from "./charts.js";
 
@@ -27,6 +27,34 @@ async function blobToBase64(blob) {
   let s = "";
   for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+const TAX_FIELDS = ["tax_gross_cents", "tax_cents", "tax_gross_ytd_cents", "tax_ytd_cents"];
+const taxOf = (g) => Object.fromEntries(TAX_FIELDS.map((k) => [k, g[k] ?? null]));
+/** Verdienstnachweis oder Lohnsteuerbescheinigung? Der Text entscheidet, ohne Treffer der Kasten, in dem hochgeladen wurde. */
+const parseAny = (text, parents, certificate = false) => (isTaxCertificate(text) || (certificate && !parsePayslip(text, parents).sure) ? parseTaxCertificate(text, parents) : parsePayslip(text, parents));
+
+/**
+ * Früher gespeicherte Nachweise ohne Lohnsteuer noch einmal lesen und Lohnsteuer/Steuerbrutto nachtragen.
+ * Gehalt und Datei bleiben unverändert.
+ */
+export async function readMissingTax(year, profileId, onProgress = () => {}) {
+  const { payslips } = await api(`/planning/payslips?year=${year}`);
+  const list = payslips.filter((p) => p.kind === "nachweis" && p.status === "erfasst" && p.profile_id === profileId && p.tax_cents == null);
+  let found = 0;
+  for (const [i, p] of list.entries()) {
+    onProgress(i + 1, list.length);
+    try {
+      if (p.archived) continue;
+      const res = await fetch(p.file, { credentials: "same-origin" });
+      if (!res.ok) continue;
+      const tax = taxOf(parsePayslip((await textOf(await res.blob(), () => {})).text));
+      if (tax.tax_cents == null) continue;
+      await api(`/planning/payslips/${p.id}`, { method: "PATCH", body: tax });
+      found++;
+    } catch { /* zählt als nicht gefunden */ }
+  }
+  return { found, failed: list.length - found };
 }
 
 /** Als Netto zählt der Auszahlungsbetrag (was aufs Konto kommt); fehlt er, das gesetzliche Netto. */
@@ -62,26 +90,29 @@ export async function autoPayslips(data, year) {
     try {
       const blob = await (await fetch(p.file, { credentials: "same-origin" })).blob();
       const { text } = await textOf(blob, () => {});
-      const g = parsePayslip(text, parents);
+      const g = parseAny(text, parents, p.kind === "bescheinigung");
       const profile = p.profile_id ?? g.profile_id;
       if (!g.sure || !profile) continue;
+      const amounts = g.kind === "bescheinigung" ? {} : { gross_cents: g.gross_cents, net_cents: chosenNet(g) };
       await api(`/planning/payslips/${p.id}`, { method: "PATCH", body: {
-        profile_id: profile, month: g.month ?? p.month, gross_cents: g.gross_cents, net_cents: chosenNet(g) } });
+        profile_id: profile, month: g.month ?? p.month, kind: g.kind, ...amounts, ...taxOf(g) } });
       entered++;
     } catch { /* bleibt unter „Bitte prüfen“ */ }
   }
   return entered;
 }
 
-/** Kasten „Verdienstnachweise“ im Reiter Einnahmen. */
-export function payslipBox({ data, redraw }, year) {
+/** Kasten „Verdienstnachweise“ im Reiter Einnahmen; mit certificate der Kasten „Lohnsteuerbescheinigung“ im Reiter Steuererklärung. */
+export function payslipBox({ data, redraw }, year, { certificate = false } = {}) {
+  const WHAT = certificate ? "Lohnsteuerbescheinigung" : "Verdienstnachweis";
+  const PLURAL = certificate ? "Lohnsteuerbescheinigungen" : "Verdienstnachweise";
   const parents = data.profiles.filter((p) => p.role === "parent");
   const box = h("div", { class: "payslips" });
   const work = h("div", {});
-  const listBox = h("div", {}, h("p", { class: "quiet" }, "Verdienstnachweise werden geladen …"));
+  const listBox = h("div", {}, h("p", { class: "quiet" }, `${PLURAL} werden geladen …`));
   const mailBox = h("div", {});
   const msg = h("p", { class: "quiet", hidden: true });
-  const file = h("input", { type: "file", accept: "application/pdf,.pdf,image/jpeg,image/*", hidden: true, "aria-label": "Verdienstnachweis als PDF oder Foto" });
+  const file = h("input", { type: "file", accept: "application/pdf,.pdf,image/jpeg,image/*", hidden: true, "aria-label": `${WHAT} als PDF oder Foto` });
   let pages = [];   // Fotos (Blobs) eines Ausdrucks, eine je Seite
 
   const say = (text) => { msg.textContent = text; msg.hidden = !text; };
@@ -99,7 +130,7 @@ export function payslipBox({ data, redraw }, year) {
     const onProgress = progress(h("div", { class: "receipt-thumb pdf-thumb" }, "📄", h("small", {}, "PDF")));
     let text = "", preview = null;
     try { ({ text, preview } = await textOf(pdf, onProgress)); } catch (err) { say(`PDF nicht lesbar (${err.message}). Bitte von Hand eintragen.`); }
-    work.replaceChildren(review({ guess: parsePayslip(text, parents), preview, pdf }));
+    work.replaceChildren(review({ guess: parseAny(text, parents, certificate), preview, pdf }));
   };
 
   const fromPhotos = async () => {
@@ -113,15 +144,15 @@ export function payslipBox({ data, redraw }, year) {
         text += "\n" + up.text;
       }
     } catch (err) { say(`Texterkennung fehlgeschlagen (${err.message}). Bitte von Hand eintragen.`); }
-    work.replaceChildren(review({ guess: parsePayslip(text, parents), preview: pages[0], photos: pages }));
+    work.replaceChildren(review({ guess: parseAny(text, parents, certificate), preview: pages[0], photos: pages }));
   };
 
   const camera = async () => {
     say("");
     try {
-      const shot = await takePhoto("Verdienstnachweis flach hinlegen, ganze Seite ins Bild");
+      const shot = await takePhoto(`${WHAT} flach hinlegen, ganze Seite ins Bild`);
       if (!shot) return;
-      const photo = await cropDialog(shot, { title: "Verdienstnachweis zuschneiden" });
+      const photo = await cropDialog(shot, { title: `${WHAT} zuschneiden` });
       if (!photo) return;
       pages.push(photo);
       work.replaceChildren(h("div", { class: "receipt-progress" },
@@ -141,7 +172,7 @@ export function payslipBox({ data, redraw }, year) {
     const f = file.files?.[0];
     if (!f) return;
     if (isPdf(f)) return fromPdf(f);
-    const photo = await cropDialog(f, { title: "Verdienstnachweis zuschneiden" });
+    const photo = await cropDialog(f, { title: `${WHAT} zuschneiden` });
     file.value = "";
     if (!photo) return;
     pages = [photo];
@@ -150,11 +181,21 @@ export function payslipBox({ data, redraw }, year) {
 
   /** Prüfen-Formular: neu (pdf/photos) oder ein schon gespeicherter Nachweis (slip). */
   const review = ({ guess, preview, pdf = null, photos = null, slip = null }) => {
+    const cert = guess.kind === "bescheinigung";
     const unsure = (ok) => (ok || guess.saved ? "" : "unsure");
     const person = h("select", { "aria-label": "Wer", class: unsure(slip?.profile_id ?? guess.profile_id) },
       h("option", { value: "" }, "Wer? …"), parents.map((p) => h("option", { value: p.id, selected: p.id === (slip?.profile_id ?? guess.profile_id) }, p.name)));
     const month = monthField(guess.month ?? slip?.month ?? "", "Abrechnungsmonat", { empty: true });
     if (!guess.month && !guess.saved) month.classList.add("unsure");
+    const taxYearIn = h("input", { type: "number", min: 2000, max: 2100, class: `qty ${unsure(guess.month)}`, "aria-label": "Jahr der Bescheinigung", value: (guess.month ?? slip?.month ?? `${year}`).slice(0, 4) });
+    const euroField = (label, cents, sure = true) => h("input", { inputmode: "decimal", class: `qty ${sure ? "" : unsure(false)}`, "aria-label": label, placeholder: "0,00", value: euroIn(cents) });
+    const wage = euroField(cert ? "Bruttoarbeitslohn" : "Steuerbrutto", guess.tax_gross_cents, !cert || guess.tax_gross_cents != null);
+    const wageTax = euroField(cert ? "Einbehaltene Lohnsteuer" : "Lohnsteuer", guess.tax_cents, !cert || guess.tax_cents != null);
+    const wageYear = euroField("Steuerbrutto seit Januar", guess.tax_gross_ytd_cents), taxSoFar = euroField("Lohnsteuer seit Januar", guess.tax_ytd_cents);
+    // Falsch erkannt? Art umstellen, die Datei bleibt dieselbe
+    const kindIn = h("select", { "aria-label": "Art", onchange: () => work.replaceChildren(review({ preview, pdf, photos, slip,
+      guess: { month: guess.month, profile_id: Number(person.value) || null, kind: kindIn.value } })) },
+      h("option", { value: "nachweis", selected: !cert }, "Verdienstnachweis"), h("option", { value: "bescheinigung", selected: cert }, "Lohnsteuerbescheinigung"));
     const gross = h("input", { inputmode: "decimal", class: `qty ${unsure(guess.gross_cents != null)}`, "aria-label": "Brutto", placeholder: "0,00", value: euroIn(guess.gross_cents) });
     const startNet = slip?.net_cents ?? chosenNet(guess);
     const net = h("input", { inputmode: "decimal", class: `qty ${unsure(startNet != null)}`, "aria-label": "Netto", placeholder: "0,00", value: euroIn(startNet) });
@@ -167,18 +208,24 @@ export function payslipBox({ data, redraw }, year) {
     const save = async (ev) => {
       ev.preventDefault();
       const g = parseEuro(gross.value), n = parseEuro(net.value);
-      if (!person.value) return fail("Bitte auswählen, wessen Verdienstnachweis das ist.");
-      if (!month.value()) return fail("Bitte den Abrechnungsmonat wählen.");
-      if (g == null || n == null || Number.isNaN(g) || Number.isNaN(n)) return fail("Bitte Brutto und Netto eintragen.");
-      const body = { profile_id: Number(person.value), month: month.value(), gross_cents: g, net_cents: n };
+      const tax = { tax_gross_cents: parseEuro(wage.value), tax_cents: parseEuro(wageTax.value),
+        tax_gross_ytd_cents: cert ? null : parseEuro(wageYear.value), tax_ytd_cents: cert ? null : parseEuro(taxSoFar.value) };
+      if (!person.value) return fail(`Bitte auswählen, wessen ${cert ? "Bescheinigung" : "Verdienstnachweis"} das ist.`);
+      if (Object.values(tax).some(Number.isNaN)) return fail("Bitte die Beträge zur Lohnsteuer prüfen.");
+      if (cert && !/^20\d\d$/.test(taxYearIn.value)) return fail("Bitte das Jahr eintragen.");
+      if (cert && (tax.tax_gross_cents == null || tax.tax_cents == null)) return fail("Bitte Zeile 3 und Zeile 4 eintragen.");
+      if (!cert && !month.value()) return fail("Bitte den Abrechnungsmonat wählen.");
+      if (!cert && (g == null || n == null || Number.isNaN(g) || Number.isNaN(n))) return fail("Bitte Brutto und Netto eintragen.");
+      const body = { profile_id: Number(person.value), kind: cert ? "bescheinigung" : "nachweis", ...(cert ? { month: `${taxYearIn.value}-12` } : { month: month.value(), gross_cents: g, net_cents: n }), ...tax };
       busy.disabled = true;
       try {
         if (slip) {
           await api(`/planning/payslips/${slip.id}`, { method: "PATCH", body });
         } else if (pdf) {
-          const q = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
+          const q = new URLSearchParams(Object.entries(body).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
           const res = await fetch(`/api/planning/payslips?${q}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/pdf" }, body: pdf });
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Fehler ${res.status}`);
+          forgetLoaded();   // geht nicht über api(): gemerkten Stand der Budgetplanung verwerfen
         } else {
           const jpegs = await Promise.all(photos.map(async (p) => blobToBase64(await compressForArchive(p))));
           await api("/planning/payslips", { method: "POST", body: { ...body, pages: jpegs } });
@@ -193,10 +240,22 @@ export function payslipBox({ data, redraw }, year) {
         h("p", { class: "quiet" }, guess.saved ? "Gespeicherte Werte – alles lässt sich ändern."
           : guess.sure ? "Erkannt – bitte kurz prüfen." : "Nicht alles sicher erkannt: gelb markierte Felder bitte prüfen.")),
       h("label", { class: "field" }, h("span", {}, "Wer"), person),
-      h("div", { class: "field" }, h("span", {}, "Monat"), month),
-      h("label", { class: "field" }, h("span", {}, "Brutto"), gross, h("small", { class: "quiet" }, "Gesamtbrutto")),
-      h("label", { class: "field" }, h("span", {}, "Netto"), net, h("small", { class: "quiet" }, "Auszahlungsbetrag")),
-      choice, err,
+      h("label", { class: "field" }, h("span", {}, "Art"), kindIn),
+      ...(cert ? [
+        h("label", { class: "field" }, h("span", {}, "Jahr"), taxYearIn),
+        h("label", { class: "field" }, h("span", {}, "Bruttoarbeitslohn"), wage, h("small", { class: "quiet" }, "Zeile 3")),
+        h("label", { class: "field" }, h("span", {}, "Einbehaltene Lohnsteuer"), wageTax, h("small", { class: "quiet" }, "Zeile 4")),
+      ] : [
+        h("div", { class: "field" }, h("span", {}, "Monat"), month),
+        h("label", { class: "field" }, h("span", {}, "Brutto"), gross, h("small", { class: "quiet" }, "Gesamtbrutto")),
+        h("label", { class: "field" }, h("span", {}, "Netto"), net, h("small", { class: "quiet" }, "Auszahlungsbetrag")),
+        choice,
+        h("details", { class: "slip-tax", open: guess.tax_cents != null }, h("summary", {}, "Lohnsteuer für die Steuererklärung"),
+          h("label", { class: "field" }, h("span", {}, "Steuerbrutto"), wage),
+          h("label", { class: "field" }, h("span", {}, "Lohnsteuer"), wageTax, h("small", { class: "quiet" }, "laufende und sonstige zusammen")),
+          h("label", { class: "field" }, h("span", {}, "Steuerbrutto seit Januar"), wageYear, h("small", { class: "quiet" }, "nur wenn der Nachweis Jahreswerte zeigt")),
+          h("label", { class: "field" }, h("span", {}, "Lohnsteuer seit Januar"), taxSoFar)),
+      ]), err,
       slip?.archived ? homeOnly(slip.name) : slip ? h("p", { class: "quiet" }, h("a", { href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name} ansehen`)) : null,
       h("div", { class: "actions left" }, busy, h("button", { type: "button", class: "btn secondary", onclick: reset }, "Abbrechen"),
         slip ? confirmButton("Löschen", "Nachweis löschen?", async () => {
@@ -207,7 +266,7 @@ export function payslipBox({ data, redraw }, year) {
   /** Gespeicherten Nachweis öffnen: erfasste Werte direkt bearbeiten; noch nicht erfasste erst auslesen. */
   const openSlip = async (slip) => {
     if (slip.status === "erfasst") {
-      work.replaceChildren(review({ guess: { gross_cents: slip.gross_cents, net_cents: slip.net_cents, month: slip.month, profile_id: slip.profile_id, saved: true }, slip }));
+      work.replaceChildren(review({ guess: { kind: slip.kind, ...taxOf(slip), gross_cents: slip.gross_cents, net_cents: slip.net_cents, month: slip.month, profile_id: slip.profile_id, saved: true }, slip }));
       work.scrollIntoView?.({ block: "nearest" });
       return;
     }
@@ -217,7 +276,7 @@ export function payslipBox({ data, redraw }, year) {
       const blob = await (await fetch(slip.file, { credentials: "same-origin" })).blob();
       ({ text, preview } = await textOf(blob, onProgress));
     } catch (err) { say(`PDF nicht lesbar (${err.message}). Bitte von Hand eintragen.`); }
-    const guess = parsePayslip(text, parents);
+    const guess = parseAny(text, parents, slip.kind === "bescheinigung");
     if (slip.gross_cents != null) Object.assign(guess, { gross_cents: slip.gross_cents, net_cents: slip.net_cents });
     work.replaceChildren(review({ guess, preview, slip }));
     work.scrollIntoView?.({ block: "nearest" });
@@ -225,11 +284,12 @@ export function payslipBox({ data, redraw }, year) {
 
   const row = (slip) => h("div", { class: "row salary-row" }, h("div", { class: "main" },
     h("button", { type: "button", class: "expense-tap", onclick: () => openSlip(slip) },
-      h("span", { class: "date" }, slip.month ? MONTHS[Number(slip.month.slice(5, 7)) - 1] : "?"),
+      h("span", { class: "date" }, slip.kind === "bescheinigung" ? slip.month?.slice(0, 4) ?? "?" : slip.month ? MONTHS[Number(slip.month.slice(5, 7)) - 1] : "?"),
       h("span", { class: "what" },
         h("span", { class: `tag ${slip.status === "erfasst" ? "receipt" : "tax"}` }, slip.status === "erfasst" ? "erfasst" : "bitte prüfen"),
         ` ${slip.person ?? "Person unbekannt"}`, h("span", { class: "quiet" }, ` · ${SOURCE[slip.source] ?? slip.source}${slip.month ? "" : ` · ${monthLabel(null)}`}`)),
       h("span", { class: "amt" }, slip.gross_cents != null ? h("small", { class: "quiet" }, `brutto ${fullEuro(slip.gross_cents)} `) : null,
+        slip.kind === "bescheinigung" && slip.tax_cents != null ? [h("small", { class: "quiet" }, `brutto ${fullEuro(slip.tax_gross_cents)}`), h("small", { class: "quiet" }, "Lohnsteuer"), h("strong", {}, fullEuro(slip.tax_cents))] : null,
         slip.net_cents != null ? h("strong", {}, fullEuro(slip.net_cents)) : null)),
     slip.archived ? homeOnly(slip.name) : h("a", { class: "quiet", href: slip.file, target: "_blank", rel: "noopener" }, `📄 ${slip.name}`)));
 
@@ -264,26 +324,29 @@ export function payslipBox({ data, redraw }, year) {
       const { payslips, mail } = await api(`/planning/payslips?year=${year}`);
       showMail(mail);
       const open = payslips.filter((x) => x.status === "neu");
-      const done = payslips.filter((x) => x.status !== "neu");
+      const done = payslips.filter((x) => x.status !== "neu" && (x.kind === "bescheinigung") === certificate);
+      const twice = certificate && parents.find((p) => done.filter((x) => x.profile_id === p.id).length > 1);
       listBox.replaceChildren(...[
         open.length ? h("h3", {}, `Bitte prüfen (${open.length})`) : null,
         open.length ? h("div", { class: "list" }, open.map(row)) : null,
         h("h3", {}, `Gespeichert ${year}`),
-        done.length ? h("div", { class: "list" }, done.map(row)) : h("p", { class: "quiet" }, "Noch keine Verdienstnachweise in diesem Jahr."),
+        done.length ? h("div", { class: "list" }, done.map(row)) : h("p", { class: "quiet" }, `Noch keine ${PLURAL} für dieses Jahr.`),
+        twice ? h("p", { class: "quiet" }, `Mehrere Bescheinigungen für ${twice.name} werden zusammengezählt (Arbeitgeberwechsel). Ist eine davon eine Korrektur, bitte die alte löschen.`) : null,
       ].filter(Boolean));
     } catch (err) {
-      listBox.replaceChildren(h("p", { class: "error" }, `Verdienstnachweise nicht geladen (${err.message}).`));
+      listBox.replaceChildren(h("p", { class: "error" }, `${PLURAL} nicht geladen (${err.message}).`));
     }
   };
   load();
 
-  box.append(
-    h("h2", {}, "Verdienstnachweise"),
-    h("p", { class: "quiet" }, "PDF hochladen oder den Ausdruck fotografieren: Brutto, Netto und Monat werden auf dem Handy ausgelesen. "
+  box.append(...[
+    certificate ? null : h("h2", {}, PLURAL),
+    certificate ? h("p", { class: "quiet" }, "PDF hochladen, Ausdruck fotografieren oder per Mail schicken: Jahr, Zeile 3 und Zeile 4 werden auf dem Handy ausgelesen. "
+      + "Nach dem Prüfen rechnet die Simulation mit diesen Werten.") : h("p", { class: "quiet" }, "PDF hochladen oder den Ausdruck fotografieren: Brutto, Netto und Monat werden auf dem Handy ausgelesen. "
       + "Nach dem Prüfen wird das Gehalt eingetragen und der Nachweis als PDF auf eurem Server abgelegt."),
     h("div", { class: "receipt-start" },
       h("button", { type: "button", class: "btn", onclick: () => file.click() }, "📄 PDF hochladen"),
       h("button", { type: "button", class: "btn secondary", onclick: camera }, "📷 Ausdruck fotografieren")),
-    file, msg, work, mailBox, listBox);
+    file, msg, work, mailBox, listBox].filter(Boolean));
   return box;
 }

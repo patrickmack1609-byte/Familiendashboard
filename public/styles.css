@@ -1691,3 +1691,14 @@ span.pdf-tile { cursor: default; }
 .tax-kids { margin: 8px 0 4px; }
 .tax-line .tag { margin-left: 6px; }
 .tax-line .expense-tap { padding: 0; min-height: 32px; }
+.work-box .work-total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.work-box > .actions { margin: 6px 0; }
+.plan-form > .check { align-items: flex-start; }
+.tax-add { margin: 8px 0; }
+.sim-box > .plan-form { display: grid; gap: 8px; }
+.sim-notes > summary { cursor: pointer; font-size: .85rem; padding: 6px 0; }
+.sim-box .work-total { border-top: 1px solid var(--line); }
+.sim-box > summary { flex-wrap: wrap; }
+.sim-box > summary strong { flex: none; }
+.slip-tax > summary { cursor: pointer; padding: 6px 0; }
+.slip-tax > .field { margin-bottom: 10px; }

@@ -203,6 +203,15 @@ final class App
             ['PATCH', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveCategory($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/categories/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth,
                 fn (Planning $p) => $p->deleteCategory((int) $a['id'], is_string($r->query['move_to'] ?? null) ? $r->query['move_to'] : null))],
+            ['PUT', '#^/planning/work/(?<pid>\d+)/(?<year>20\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn () => (new WorkTax($this->pdo))->saveSettings((int) $a['pid'], (int) $a['year'], $r->json()))],
+            ['PUT', '#^/planning/tax-year/(?<year>20\d{2})$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveJoint((int) $a['year'], $r->json()))],
+            ['POST', '#^/planning/tax-extras$#', fn () => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveExtra($r->json()), 201)],
+            ['PATCH', '#^/planning/tax-extras/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveExtra($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/tax-extras/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->deleteExtra((int) $a['id']))],
+            ['POST', '#^/planning/trips$#', fn () => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json()), 201)],
+            ['PATCH', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json(), (int) $a['id']))],
+            ['DELETE', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->deleteTrip((int) $a['id']))],
             ['PUT', '#^/planning/tax$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxKind($r->json()))],
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
@@ -1727,7 +1736,8 @@ final class App
     private function uploadPayslip(Request $r): array
     {
         if (strtolower(trim(explode(';', $r->header('content-type'))[0])) === 'application/pdf') {
-            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'gross_cents', 'net_cents']));
+            $b = array_intersect_key($r->query, array_flip(['profile_id', 'month', 'kind', 'gross_cents', 'net_cents',
+                'tax_gross_cents', 'tax_cents', 'tax_gross_ytd_cents', 'tax_ytd_cents']));
             return $this->payslips()->store($b + ['source' => 'upload'], $r->body);
         }
         $b = $r->json();

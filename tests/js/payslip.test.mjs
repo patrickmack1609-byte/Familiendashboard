@@ -2,7 +2,7 @@
 // Beispieltexte sind erfunden, im Aufbau aber wie gängige Abrechnungen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePayslip, findMonth, cents } from "../../public/payslip.js";
+import { parsePayslip, parseTaxCertificate, isTaxCertificate, findMonth, cents } from "../../public/payslip.js";
 
 const PARENTS = [{ id: 1, name: "Elternteil 1" }, { id: 2, name: "Alex" }];
 
@@ -124,4 +124,46 @@ test("Monat und Beträge", () => {
   assert.equal(findMonth("nichts"), null);
   assert.equal(cents("1.234,56"), 123456);
   assert.equal(cents("12,30"), 1230);
+});
+
+test("Lohnsteuer: Monat und Jahreswerte, laufend und sonstig zusammen", () => {
+  const slip = (extra) => parsePayslip(`Entgeltabrechnung August 2026
+Gesamtbrutto 6.000,00 44.000,00
+Lfd. Steuerbrutto 5.000,00 40.000,00
+${extra}
+Pausch.StB §40(2) AG 0,00 100,00
+lfd. Lohnsteuer 800,00- 6.400,00
+Auszahlungsbetrag 4.000,00`);
+  const pick = (r) => [r.tax_gross_cents, r.tax_cents, r.tax_gross_ytd_cents, r.tax_ytd_cents];
+  assert.deepEqual(pick(slip("Son. Steuerbrutto 1.000,00 3.000,00\nsonst. Lohnsteuer 300,00- 900,00")), [600000, 110000, 4300000, 730000]);
+  assert.deepEqual(pick(slip("Son. Steuerbrutto 3.000,00\nsonst. Lohnsteuer 900,00")), [500000, 80000, 4300000, 730000], "Einmalzahlung nur in der Jahresspalte");
+});
+
+test("Lohnsteuer: wiederholter Abzug ist kein Jahreswert, DATEV-Spalten, keine Lohnsteuer", () => {
+  let r = parsePayslip("Monat 05/2026\nBrutto 2.000,00\nLohnsteuer 92,33- 92,33-\nAuszahlung 1.480,00");
+  assert.deepEqual([r.tax_cents, r.tax_ytd_cents], [9233, null]);
+  r = parsePayslip("Abrechnung Mai 2026\nGesamt-Brutto 5.200,00\nSteuer-Brutto Lohnsteuer Kirchensteuer Solidaritätszuschlag\nL 5.100,00 812,33 0,00 0,00\nAuszahlungsbetrag 3.300,00");
+  assert.deepEqual([r.tax_gross_cents, r.tax_cents], [510000, 81233]);
+  assert.equal(parsePayslip("Abrechnung Mai 2026\nBrutto 520,00\nLohnsteuerklasse 1\nAuszahlung 520,00").tax_cents, null);
+});
+
+const CERTIFICATE = `Ausdruck der elektronischen Lohnsteuerbescheinigung für 2025
+Nachstehende Daten wurden maschinell an die Finanzverwaltung übertragen.
+1. Bescheinigungszeitraum 01.01.-31.12.
+2. Zeiträume ohne Anspruch auf Arbeitslohn Anzahl „U“
+EUR Ct
+Alex Beispiel 3. Bruttoarbeitslohn einschl. Sachbezüge
+Musterweg 1 ohne 9. und 10. 62.345 67
+Identifikationsnummer 12 345 678 901 4. Einbehaltene Lohnsteuer von 3. 9.876 50
+5. Einbehaltener Solidaritätszuschlag von 3. 0 00
+11. Einbehaltene Lohnsteuer von 9. und 10. 111 00`;
+
+test("Lohnsteuerbescheinigung: Jahr, Zeile 3 und Zeile 4", () => {
+  assert.ok(isTaxCertificate(CERTIFICATE));
+  assert.ok(!isTaxCertificate("Abrechnung Dezember 2026\nHinweis: Die Lohnsteuerbescheinigung folgt im Januar"));
+  assert.deepEqual(parseTaxCertificate(CERTIFICATE, PARENTS), { kind: "bescheinigung", month: "2025-12", profile_id: 2, tax_gross_cents: 6234567, tax_cents: 987650, sure: true });
+  const comma = parseTaxCertificate(CERTIFICATE.replace("62.345 67", "62.345,67").replace("9.876 50", "9 876,50"));
+  assert.deepEqual([comma.tax_gross_cents, comma.tax_cents], [6234567, 987650]);
+  const none = parseTaxCertificate(CERTIFICATE.replace(" 9.876 50", ""));
+  assert.deepEqual([none.tax_cents, none.sure], [null, false], "nicht den Wert von Zeile 5 nehmen");
 });
