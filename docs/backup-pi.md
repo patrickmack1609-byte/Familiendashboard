@@ -1,5 +1,7 @@
 # Backup: Raspberry Pi als Hauptbackup, Dropbox als zweite Kopie
 
+> Frühere Lösung. Seit 12/2026 übernimmt Hetzner Storage Share Backup und Dateiablage: [storage-share.md](storage-share.md).
+
 Eigene Dateien (Netzlaufwerk statt Dropbox) und deren Sicherung: [familienablage.md](familienablage.md).
 
 ```

@@ -358,11 +358,11 @@ function archiveBox() {
       h("div", { class: "month-nav" },
         h("select", { "aria-label": "Jahr", onchange: (e) => load(e.target.value) }, years.map((y) => h("option", { value: y, selected: String(y) === current }, y))),
         h("span", { class: "quiet" }, `${shown.length} ${shown.length === 1 ? "Beleg" : "Belege"} · ${euro(sum)}`)),
-      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "🏠 Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Homeserver, im selben Ordner und unter demselben Namen.")] : []),
+      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "☁️ Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Storage Share, im selben Ordner und unter demselben Namen.")] : []),
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "🏠") : r.mime === "application/pdf"
+            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "☁️") : r.mime === "application/pdf"
               ? h("button", { type: "button", class: "pdf-tile", "aria-label": `Rechnung ${r.store} (PDF) ansehen`, onclick: () => showReceipt(r.image, r.name, r.mime) }, "📄", h("small", {}, "PDF"))
               : h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },

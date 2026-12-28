@@ -1,5 +1,7 @@
 # Familienablage: Netzlaufwerk auf der SSD am Pi (statt Dropbox)
 
+> Frühere Lösung. Seit 12/2026 übernimmt Hetzner Storage Share Backup und Dateiablage: [storage-share.md](storage-share.md).
+
 Die SSD am Raspberry Pi 2 wird zum **Netzlaufwerk „Familienablage“** für eure eigenen Dateien,
 getrennt vom Backup der App. Zu Hause erscheint es am Mac im Finder, am Handy in der Dateien-App.
 Unterwegs kommt ihr über **Tailscale** daran, ohne dass am Router ein Port geöffnet wird.

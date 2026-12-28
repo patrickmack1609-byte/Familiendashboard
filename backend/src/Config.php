@@ -46,6 +46,8 @@ final class Config
          * Termin-Abruf sieht nur Mails mit Termin (iCalendar), Lohn-Abruf nur die übrigen.
          */
         public readonly bool $sharedAppMailbox = false,
+        /** Backup auf Hetzner Storage Share: url, user, password, folder (leer = aus), siehe docs/storage-share.md */
+        public readonly array $storageShare = [],
     ) {
     }
 
@@ -109,6 +111,16 @@ final class Config
         return dirname($this->dbPath) . '/vapid.json';
     }
 
+    /** @return array<string,string> leer, wenn etwas fehlt oder die Adresse kein HTTPS hat */
+    private static function storageShare(mixed $c): array
+    {
+        $c = is_array($c) ? $c : [];
+        $out = ['url' => trim((string) ($c['adresse'] ?? '')), 'user' => trim((string) ($c['benutzer'] ?? '')),
+            'password' => trim((string) ($c['app_passwort'] ?? '')), 'folder' => trim((string) ($c['ordner'] ?? 'Familiendashboard'), " /")];
+        $secure = preg_match('#^(https://|http://(127\.0\.0\.1|localhost)(:|/|$))#', $out['url']) === 1;
+        return $secure && !in_array('', $out, true) ? $out : [];
+    }
+
     /** @param array<string,mixed> $c */
     public static function fromArray(array $c, string $root): self
     {
@@ -146,6 +158,7 @@ final class Config
             payslipMail: $payslipMail,
             appointmentMailbox: $appointmentMailbox,
             sharedAppMailbox: $shared,
+            storageShare: self::storageShare($c['storage_share'] ?? null),
         );
     }
 }

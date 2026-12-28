@@ -7,11 +7,11 @@ use DateTimeImmutable;
 use PDO;
 
 /**
- * Alte Dateien nur noch auf dem Homeserver (Raspberry Pi): Belege, Verdienstnachweise und Excel-Abschlüsse
+ * Alte Dateien nur noch auf dem Storage Share (Hetzner): Belege, Verdienstnachweise und Excel-Abschlüsse
  * bleiben 2 Jahre auf Strato, danach löscht sie die App hier. Beträge, Daten und Listen bleiben in der Datenbank.
  *
- * Von selbst löscht die App nichts. Der Pi meldet nach dem nächtlichen Backup die Dateien, deren Kopie er geprüft hat
- * (POST /admin/archive mit Art, id und Prüfsumme). Gelöscht wird nur, was alt genug ist UND dieselbe Prüfsumme hat.
+ * Welche Dateien weg dürfen, meldet das Backup, nachdem es die Kopien geprüft hat: ShareBackup.php (Storage Share)
+ * oder ein eigener Homeserver (POST /admin/archive mit Art, id und Prüfsumme, docs/backup-pi.md). Gelöscht wird nur, was alt genug ist UND dieselbe Prüfsumme hat.
  *
  * Es zählt das Datum des Dokuments: Kaufdatum, Ende des Abrechnungsmonats, Ende des abgeschlossenen Monats oder Jahres.
  */
@@ -25,7 +25,7 @@ final class Archive
     {
     }
 
-    /** Liegt die Datei nur noch auf dem Homeserver? (Nach dem Zurückspielen eines Backups ist sie wieder hier.) */
+    /** Liegt die Datei nur noch auf dem Storage Share? (Nach dem Zurückspielen eines Backups ist sie wieder hier.) */
     public static function away(array $row, string $dir): bool
     {
         return ($row['archived_at'] ?? null) !== null && !is_file($dir . '/' . $row['file']);
@@ -53,7 +53,7 @@ final class Archive
     }
 
     /**
-     * Vom Pi geprüfte Dateien hier löschen.
+     * Dateien mit geprüfter Kopie hier löschen.
      * @return array{released:int,bytes:int,skipped:list<string>}
      */
     public function release(mixed $files): array

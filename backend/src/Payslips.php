@@ -20,7 +20,7 @@ use PDO;
  *
  * Ablage: Name/JJJJ/JJJJ-MM_Verdienstnachweis_Name.pdf; noch nicht zugeordnete Mails in Eingang/.
  * Verdienstnachweise werden nicht automatisch gelöscht (Rente, Elterngeld, Kredite); nach 2 Jahren
- * liegt die Datei aber nur noch auf dem Homeserver (Archive.php).
+ * liegt die Datei aber nur noch auf dem Storage Share (Archive.php).
  */
 final class Payslips
 {
@@ -97,7 +97,7 @@ final class Payslips
         $this->pdo->beginTransaction();
         try {
             $file = $r['file'];
-            // Ausgelagert: die Datei liegt auf dem Homeserver unter ihrem bisherigen Namen
+            // Ausgelagert: die Datei liegt auf dem Storage Share unter ihrem bisherigen Namen
             if (!Archive::away($r, $this->dir) && ((int) ($r['profile_id'] ?? 0) !== (int) ($profile['id'] ?? 0) || $r['month'] !== $month)) {
                 $file = $this->move($r['file'], $this->folder($profile, $month), $this->baseName($profile, $month));
             }
@@ -141,7 +141,7 @@ final class Payslips
         $r = $this->row('SELECT * FROM payslips WHERE id = ?', [$id]);
         $path = $r ? $this->dir . '/' . $r['file'] : '';
         if ($r !== null && Archive::away($r, $this->dir)) {
-            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Homeserver');
+            throw new HttpError(410, 'Die Datei ist älter als ' . Archive::YEARS . ' Jahre und liegt nur noch auf dem Storage Share');
         }
         if ($r === null || !is_file($path)) {
             throw new HttpError(404, 'Verdienstnachweis nicht gefunden');

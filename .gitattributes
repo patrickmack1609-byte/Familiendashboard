@@ -1,0 +1,2 @@
+deploy/storage-share/*.ps1 -text
+deploy/storage-share/*.cmd -text

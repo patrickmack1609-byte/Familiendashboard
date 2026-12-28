@@ -223,7 +223,7 @@ final class Db
             bytes       INTEGER NOT NULL,
             sha256      TEXT NOT NULL,
             created_at  TEXT NOT NULL,
-            archived_at TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
+            archived_at TEXT                     -- Datei liegt nur noch auf dem Storage Share (Archive.php)
         );
 
         -- Gehalt je Person und Monat (brutto und netto), von Hand erfasst
@@ -299,7 +299,7 @@ final class Db
             from_addr     TEXT NOT NULL DEFAULT '',
             subject       TEXT NOT NULL DEFAULT '',
             created_at    TEXT NOT NULL,
-            archived_at   TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
+            archived_at   TEXT                     -- Datei liegt nur noch auf dem Storage Share (Archive.php)
         );
 
         -- Belege-Archiv: Fotos der Kassenzettel (Dateien in data/belege/), 10 Jahre aufbewahrt.
@@ -319,7 +319,7 @@ final class Db
             created_by    TEXT NOT NULL DEFAULT '',
             created_at    TEXT NOT NULL,
             delete_after  TEXT NOT NULL,           -- JJJJ-MM-TT, danach wird gelöscht
-            archived_at   TEXT                     -- Datei liegt nur noch auf dem Homeserver (Archive.php)
+            archived_at   TEXT                     -- Datei liegt nur noch auf dem Storage Share (Archive.php)
         );
         CREATE INDEX IF NOT EXISTS idx_receipts_delete ON receipts (delete_after);
 
@@ -358,6 +358,15 @@ final class Db
         );
 
         -- Kleine Merkwerte (z. B. wann zuletzt aufgeräumt wurde)
+        -- Geprüfte Kopien auf dem Storage Share (ShareBackup.php)
+        CREATE TABLE IF NOT EXISTS share_files (
+            kind        TEXT NOT NULL,             -- belege, verdienstnachweise, budgetplanung
+            file        TEXT NOT NULL,             -- Pfad auf Strato
+            sha256      TEXT NOT NULL,
+            path        TEXT NOT NULL,             -- Pfad im freigegebenen Ordner
+            verified_at INTEGER NOT NULL,
+            PRIMARY KEY (kind, file, sha256)
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key    TEXT PRIMARY KEY,
             value  TEXT NOT NULL

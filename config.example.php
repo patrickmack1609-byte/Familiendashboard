@@ -12,6 +12,14 @@ return [
     // Erzeugen mit:  php backend/bin/backup-schluessel.php   (hier nur den Hash eintragen)
     'backup_token_hash' => '',
 
+    // Nächtliches Backup auf Hetzner Storage Share, siehe docs/storage-share.md (leer = aus).
+    'storage_share' => [
+        'adresse' => '',       // z. B. https://nx12345.your-storageshare.de
+        'benutzer' => '',      // eigener Benutzer nur für die App, z. B. app-backup
+        'app_passwort' => '',  // dort unter Einstellungen → Sicherheit erzeugt, nicht das normale Passwort
+        'ordner' => 'Familiendashboard',
+    ],
+
     'timezone' => 'Europe/Berlin',
 
     // Eltern-PIN ohne "angemeldet bleiben" (Tablet, Küche): Sperre nach X Minuten ohne Nutzung
