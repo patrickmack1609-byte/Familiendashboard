@@ -33,6 +33,16 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   Pauschbeträge, Höchstgrenzen oder zumutbare Belastung. Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
   Haken nach `--ersetzen` weg. Daten: `tax` in GET /planning, Steuerart per `PUT /api/planning/tax`
   mit `{"source": "item|expense|event", "id", "kind"}` (`kind` leer = Vorschlag).
+  **Arbeitstage je Elternteil** (`WorkTax.php`): Arbeitstage nach Wochentagen ohne gesetzliche Feiertage in Bayern (Mariä
+  Himmelfahrt abwählbar) minus Homeoffice (Schalter im Kalender, dazu ein Feld für nicht eingetragene Tage), Dienstreisen,
+  Urlaub und Krankheit = Bürotage. Kein Tag zählt doppelt: Feiertag vor Dienstreise vor Homeoffice. Wochentage und Entfernung
+  gelten im Folgejahr weiter, Urlaub und Krankheit beginnen bei 0. Berechnet werden
+  Entfernungspauschale (ab 2026 0,38 € je vollem km; bis 2025 0,30 € für die ersten 20 km, danach 0,38 €; ohne eigenes Auto höchstens
+  4.500 €), Homeoffice-Pauschale (6 €, höchstens 210 Tage) und Dienstreisen (0,30 € je gefahrenem km, Verpflegung
+  14/28 € im Inland, abzüglich Erstattung). Markierte „Pendelkosten“ zählen neben der Entfernungspauschale nicht mit.
+  **Mögliche Erstattung** = (Werbungskosten − 1.230 €) × Grenzsteuersatz; der Satz wird aus den Bruttogehältern mit dem
+  Splittingtarif geschätzt oder von Hand gesetzt. Neue Steuerwerte: Tarif und Sätze stehen oben in `WorkTax.php`; für Jahre
+  ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch nicht beschlossen: geplant 1.430 € Pauschbetrag).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;

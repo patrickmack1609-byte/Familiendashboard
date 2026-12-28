@@ -419,6 +419,32 @@ final class Db
             PRIMARY KEY (day, profile_id)
         );
 
+        -- Arbeitstage je Elternteil und Jahr für die Steuererklärung (WorkTax.php)
+        CREATE TABLE IF NOT EXISTS work_years (
+            profile_id       INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year             INTEGER NOT NULL,
+            weekdays         TEXT NOT NULL DEFAULT '[1,2,3,4,5]',        -- JSON, 1 = Montag … 7 = Sonntag
+            km               REAL NOT NULL DEFAULT 0,                    -- einfache Entfernung zum Büro
+            own_car          INTEGER NOT NULL DEFAULT 1,                 -- 0 = Höchstbetrag 4.500 € gilt
+            assumption_day   INTEGER NOT NULL DEFAULT 1,                 -- Mariä Himmelfahrt ist am Arbeitsort Feiertag
+            vacation_days    INTEGER NOT NULL DEFAULT 0,
+            sick_days        INTEGER NOT NULL DEFAULT 0,
+            extra_home_days  INTEGER NOT NULL DEFAULT 0,                 -- Homeoffice, das nicht im Kalender steht
+            PRIMARY KEY (profile_id, year)
+        );
+
+        CREATE TABLE IF NOT EXISTS business_trips (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            place         TEXT NOT NULL,
+            from_day      TEXT NOT NULL,                                 -- JJJJ-MM-TT
+            to_day        TEXT NOT NULL,
+            km            REAL NOT NULL DEFAULT 0,                       -- einfache Entfernung
+            own_car       INTEGER NOT NULL DEFAULT 1,
+            meals         INTEGER NOT NULL DEFAULT 1,                    -- Verpflegungspauschale ansetzen
+            refund_cents  INTEGER NOT NULL DEFAULT 0                     -- vom Arbeitgeber erstattet
+        );
+
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
         CREATE TABLE IF NOT EXISTS event_reminders (
             event_id    TEXT NOT NULL,

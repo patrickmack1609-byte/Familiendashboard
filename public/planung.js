@@ -641,9 +641,136 @@ function taxPeople(data) {
     }
     for (const x of people) if (x.profile.id in shares) x.entries.push({ ...e, share: shares[x.profile.id] });
   }
+  for (const x of people) {
+    x.work = data.work?.persons[x.profile.id] ?? null;
+    if (!x.work) continue;
+    // Entfernungspauschale gilt die Fahrten zur Arbeit ab: markierte Pendelkosten zählen dann nicht zusätzlich
+    if (x.work.commute_cents) for (const e of x.entries) if (e.kind === "werbung" && e.source !== "event" && /pendel/i.test(`${e.name} ${e.category}`)) e.skip = true;
+    x.entries.push(...workEntries(x.work));
+    const over = Math.max(0, taxSum(x.entries, "werbung") - data.work.allowance_cents);
+    x.refund = Math.round((over * data.work.rate_percent) / 100);
+  }
   return people;
 }
-const taxSum = (entries, kind) => entries.reduce((s, e) => s + (e.kind === kind ? e.share : 0), 0);
+const taxSum = (entries, kind) => entries.reduce((s, e) => s + (e.kind === kind && !e.skip ? e.share : 0), 0);
+const days = (n) => `${n} ${n === 1 ? "Tag" : "Tage"}`;
+const kmText = (km) => `${km.toLocaleString("de-DE")} km`;
+const tripDates = (t) => (t.from === t.to ? de(t.from) : `${de(t.from)} bis ${de(t.to)}`);
+
+/** Aus Arbeitstagen und Dienstreisen berechnete Werbungskosten als Einträge für Liste, Summen und Grafik. */
+function workEntries(w) {
+  const line = (name, cents, note) => ({ source: "work", name, kind: "werbung", cents, share: cents, note });
+  return [
+    w.commute_cents ? line("Fahrten ins Büro", w.commute_cents, `${days(w.office_days)} · ${kmText(Math.floor(w.settings.km))} einfach`) : null,
+    w.home_cents ? line("Homeoffice-Pauschale", w.home_cents, `${days(w.home_days)}${w.home_days > 210 ? ", höchstens 210 zählen" : ""} · 6 € je Tag`) : null,
+    ...w.trips.map((t) => (t.cents ? line(`Dienstreise ${t.place}`, t.cents, tripNote(t)) : null)),
+  ].filter(Boolean);
+}
+const tripNote = (t) => [tripDates(t), t.drive_cents ? `Fahrt ${fullEuro(t.drive_cents)}` : null, t.meal_cents ? `Verpflegung ${fullEuro(t.meal_cents)}` : null,
+  t.refund_cents ? `erstattet ${fullEuro(t.refund_cents)}` : null].filter(Boolean).join(" · ");
+
+/** Arbeitstage einer Person: Rechnung der Bürotage, Angaben und Dienstreisen. */
+function workBox(ctx, profile, w) {
+  const { data } = ctx;
+  const s = w.settings;
+  const edit = h("div", { hidden: true });
+  const tripBox = h("div", { hidden: true });
+  const toggle = (box, make) => () => { box.hidden = !box.hidden; if (!box.hidden) box.replaceChildren(make()); };
+  const row = (label, n, minus = true) => (n || !minus ? h("div", { class: "item-main" }, h("span", {}, label), h("span", { class: "amt" }, `${minus ? "− " : ""}${n}`)) : null);
+  const WD = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  return h("details", { class: "item-group work-box", open: true },
+    h("summary", {}, h("strong", {}, "Arbeitstage"), h("span", { class: "amt" }, `${days(w.office_days)} im Büro`)),
+    h("div", { class: "item-line" },
+      row(`Arbeitstage ${s.weekdays.map((d) => WD[d - 1]).join(", ")} (ohne ${w.holidays} Feiertage)`, w.work_days, false),
+      row("Homeoffice laut Kalender", w.home_calendar_days - w.home_off_days),
+      row("Homeoffice, nicht im Kalender", s.extra_home_days),
+      row("Dienstreisen", w.trip_days), row("Urlaub", s.vacation_days), row("Krank", s.sick_days),
+      h("div", { class: "item-main work-total" }, h("strong", {}, "Bürotage"), h("strong", { class: "amt" }, String(w.office_days))),
+      w.home_off_days ? h("small", { class: "quiet" }, `Dazu ${days(w.home_off_days)} Homeoffice an sonst freien Wochentagen: zählt nur für die Pauschale.`) : null,
+      w.home_ignored_days ? h("small", { class: "quiet" }, `${days(w.home_ignored_days)} Homeoffice an Feiertagen oder auf Dienstreise: zählt nicht.`) : null,
+      `${ui.year}-12-31` > data.today ? h("small", { class: "quiet" }, "Kommende Tage ohne Homeoffice-Eintrag zählen schon als Bürotage.") : null,
+      s.km ? null : h("small", { class: "error" }, "Entfernung zum Büro fehlt noch: bitte unter „Angaben ändern“ eintragen.")),
+    h("div", { class: "actions left" },
+      h("button", { type: "button", class: "btn small", onclick: toggle(edit, () => workForm(ctx, profile, s, () => { edit.hidden = true; })) }, "Angaben ändern"),
+      h("button", { type: "button", class: "btn secondary small", onclick: toggle(tripBox, () => tripForm(ctx, profile, null, () => { tripBox.hidden = true; })) }, "＋ Dienstreise")),
+    edit, tripBox,
+    w.trips.map((t) => {
+      const change = h("div", { hidden: true });
+      return h("div", { class: "item-line tax-line" },
+        h("button", { type: "button", class: "expense-tap", onclick: toggle(change, () => tripForm(ctx, profile, t, () => { change.hidden = true; })) },
+          h("span", { class: "what" }, t.place, h("span", { class: "tag" }, "Dienstreise")), h("strong", { class: "amt" }, fullEuro(t.cents))),
+        h("small", { class: "quiet" }, `${tripNote(t)}${t.km ? ` · ${kmText(t.km)} einfach` : ""}`), change);
+    }));
+}
+
+const dayInput = (n, label) => h("input", { inputmode: "numeric", class: "qty", "aria-label": label, value: n || "", placeholder: "0" });
+
+function workForm({ redraw }, profile, s, onCancel) {
+  const wd = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((label, i) => [i + 1, h("input", { type: "checkbox", checked: s.weekdays.includes(i + 1) }), label]);
+  const km = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Entfernung zum Büro", value: s.km ? String(s.km).replace(".", ",") : "", placeholder: "z. B. 12,5" });
+  const vacation = dayInput(s.vacation_days, "Urlaubstage"), sick = dayInput(s.sick_days, "Kranktage"), extra = dayInput(s.extra_home_days, "Homeoffice nicht im Kalender");
+  const car = h("input", { type: "checkbox", checked: s.own_car }), assumption = h("input", { type: "checkbox", checked: s.assumption_day });
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const body = { weekdays: wd.filter(([, c]) => c.checked).map(([d]) => d), km: num(km.value || 0), vacation_days: num(vacation.value || 0),
+      sick_days: num(sick.value || 0), extra_home_days: num(extra.value || 0), own_car: car.checked, assumption_day: assumption.checked };
+    if ([body.km, body.vacation_days, body.sick_days, body.extra_home_days].includes(null)) return fail(msg, "Bitte nur Zahlen eintragen.");
+    try { await api(`/planning/work/${profile.id}/${ui.year}`, { method: "PUT", body }); await redraw(); } catch (err) { fail(msg, err.message); }
+  } },
+    field("Arbeitstage", h("div", { class: "chips" }, wd.map(([, c, label]) => h("label", { class: "check" }, c, label)))),
+    field("Entfernung zum Büro in km", km, "einfache Strecke; steuerlich zählen nur volle Kilometer"),
+    field(`Urlaubstage ${ui.year}`, vacation, "nur Tage, an denen du sonst gearbeitet hättest, auch 24. und 31.12."),
+    field(`Kranktage ${ui.year}`, sick, "nur Arbeitstage"),
+    field("Homeoffice-Tage, die nicht im Kalender stehen", extra, "z. B. aus der Zeit vor der App"),
+    h("label", { class: "check" }, car, "Fahrt mit eigenem Auto oder Leasingauto (sonst höchstens 4.500 € im Jahr)"),
+    h("label", { class: "check" }, assumption, "Mariä Himmelfahrt (15.8.) ist am Arbeitsort Feiertag"), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
+}
+
+function tripForm({ redraw }, profile, t, onCancel) {
+  const place = h("input", { value: t?.place ?? "", placeholder: "z. B. Hamburg", "aria-label": "Ort", maxlength: 120 });
+  const from = dateIn(t?.from ?? "", "von"), to = dateIn(t?.to ?? "", "bis");
+  const km = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Einfache Entfernung", value: t?.km ? String(t.km).replace(".", ",") : "", placeholder: "0" });
+  const car = h("input", { type: "checkbox", checked: t?.own_car ?? true }), meals = h("input", { type: "checkbox", checked: t?.meals ?? true });
+  const refund = euroInput(t?.refund_cents || null, "Vom Arbeitgeber erstattet");
+  const msg = errorBox();
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    const cents = parseEuro(refund.value) ?? 0, dist = num(km.value || 0);
+    if (!place.value.trim() || !from.value) return fail(msg, "Bitte Ort und Datum eintragen.");
+    if (Number.isNaN(cents) || dist === null) return fail(msg, "Bitte Entfernung und Erstattung prüfen.");
+    try {
+      await api(t ? `/planning/trips/${t.id}` : "/planning/trips", { method: t ? "PATCH" : "POST", body: { profile_id: profile.id, place: place.value.trim(),
+        from: from.value, to: to.value || from.value, km: dist, own_car: car.checked, meals: meals.checked, refund_cents: cents } });
+      await redraw();
+    } catch (err) { fail(msg, err.message); }
+  } },
+    field("Ort", place), field("von", from), field("bis", to, "leer = eintägig"), field("Einfache Entfernung in km", km),
+    h("label", { class: "check" }, car, "mit eigenem Auto gefahren (0,30 € je km, hin und zurück)"),
+    h("label", { class: "check" }, meals, "Verpflegungspauschale (eintägig nur bei über 8 Stunden; 14 €, volle Tage 28 €)"),
+    field("Vom Arbeitgeber erstattet", refund, "steuerfreie Erstattung für Fahrt und Verpflegung, wird abgezogen"), msg,
+    h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen"),
+      t ? confirmButton("Löschen", "Dienstreise löschen?", async () => { await api(`/planning/trips/${t.id}`, { method: "DELETE" }); await redraw(); }, "btn secondary") : null));
+}
+
+/** Annahmen der Hochrechnung und eigener Steuersatz. */
+function rateBox({ data, redraw }) {
+  const w = data.work;
+  const rate = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Steuersatz in Prozent", value: w.rate_auto ? "" : String(w.rate_percent).replace(".", ","), placeholder: `geschätzt ${w.rate_percent}` });
+  const msg = errorBox();
+  return h("details", { class: "item-group" }, h("summary", {}, h("strong", {}, "So rechnet die App"), h("span", { class: "amt" }, `${String(w.rate_percent).replace(".", ",")} % Steuersatz`)),
+    h("p", { class: "quiet" }, `Mögliche Erstattung = Werbungskosten über dem Pauschbetrag von ${fullEuro(w.allowance_cents)} je Person × Grenzsteuersatz. `
+      + "Den Satz schätzt die App aus euren Bruttogehältern bei gemeinsamer Veranlagung (Splitting). Nicht enthalten: Sonderausgaben und andere Steuerarten, Kirchensteuer, Soli und Kindergeld-Vergleich. "
+      + `Eine Schätzung, keine Steuerberatung.${ui.year > w.rates_year ? ` Für ${ui.year} rechnet sie vorläufig mit den Werten von ${w.rates_year}.` : ""}`),
+    h("form", { class: "plan-form", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const v = rate.value.trim() ? num(rate.value) : null;
+      if (rate.value.trim() && v === null) return fail(msg, "Bitte eine Zahl eintragen.");
+      try { await api("/planning/tax-rate", { method: "PUT", body: { percent: v } }); await redraw(); } catch (err) { fail(msg, err.message); }
+    } }, field("Eigener Steuersatz in %", rate, "leer = Schätzung der App; der Grenzsteuersatz steht in vielen Steuerprogrammen"), msg,
+      h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern"))));
+}
 
 /** Analysen: mögliche Werbungskosten und Sonderausgaben je Person (weitere Steuerarten nur, wenn es welche gibt). */
 function taxChart(data) {
@@ -653,7 +780,7 @@ function taxChart(data) {
     return h("p", { class: "quiet" }, `Mögliche Werbungskosten und Sonderausgaben ${ui.year}: noch keine zugeordneten Beträge mit Haken „Steuererklärung“.`);
   }
   return stackedColumns({ title: `Mögliche Werbungskosten und Sonderausgaben ${ui.year}`,
-    note: "Ausgaben und Fixkosten mit Haken „Steuererklärung“, volle Beträge", labels: people.map((x) => x.profile.name),
+    note: "Arbeitstage, Dienstreisen und alles mit Haken „Steuererklärung“, volle Beträge", labels: people.map((x) => x.profile.name),
     stacks: kinds.map((k) => [{ name: TAX_KINDS[k], cls: TAX_CLS[k], values: people.map((x) => taxSum(x.entries, k)) }]) });
 }
 
@@ -661,13 +788,15 @@ function taxView(root, ctx) {
   const { data } = ctx;
   const people = taxPeople(data);
   const all = people.flatMap((x) => x.entries);
+  const euroRound = (c) => `ca. ${Math.round(c / 100).toLocaleString("de-DE")} €`;
   const open = new Set(all.filter((e) => !e.kind).map((e) => `${e.source}-${e.id}`)).size;
   const planned = (data.tax ?? []).reduce((s, e) => s + e.planned_cents, 0);
   root.append(
     h("p", { class: "quiet intro" }, "Alles mit dem Haken „Steuererklärung“: Ausgaben, Fixkosten und Termine des Jahres. Eintrag antippen, um die Steuerart zu ändern. "
-      + "Es sind die vollen Beträge; was das Finanzamt davon anerkennt (Pauschbeträge, Höchstgrenzen, zumutbare Belastung), rechnet die App nicht aus."),
+      + "Es sind die vollen Beträge; was das Finanzamt davon anerkennt (Pauschbeträge, Höchstgrenzen, zumutbare Belastung), rechnet die App nur bei den Werbungskosten aus."),
     h("div", { class: "stats" }, Object.entries(TAX_KINDS).filter(([k]) => k === "werbung" || k === "sonder" || all.some((e) => e.kind === k))
       .map(([k, label]) => tile(`${label} ${ui.year}`, fullEuro(taxSum(all, k)))),
+      data.work ? tile(`Mögliche Erstattung ${ui.year}`, euroRound(people.reduce((s, x) => s + (x.refund ?? 0), 0)), "nur Werbungskosten, geschätzt", "good") : null,
       open ? tile("Noch zuordnen", String(open), open === 1 ? "Eintrag ohne Steuerart" : "Einträge ohne Steuerart") : null),
     planned ? h("p", { class: "quiet" }, `Darin ${fullEuro(planned)} Fixkosten, die ${ui.year} erst noch abgebucht werden.`) : "",
     data.profiles.some((p) => p.role !== "parent") ? h("label", { class: "check tax-kids" }, h("input", { type: "checkbox", checked: ui.taxKidsApart, onchange: (ev) => {
@@ -675,12 +804,19 @@ function taxView(root, ctx) {
       try { localStorage.setItem(TAX_KIDS_KEY, ui.taxKidsApart ? "1" : "0"); } catch { /* nur bis zum Neuladen */ }
       ctx.go();
     } }), "Kinder einzeln zeigen (sonst je zur Hälfte bei den Eltern)") : "");
-  if (!all.length) {
+  if (!all.length && !data.work) {
     root.append(h("p", { class: "quiet" }, `Für ${ui.year} ist noch nichts angehakt. Den Haken „Steuererklärung“ gibt es bei Ausgaben, bei Terminen und hier in den Fixkosten.`));
     return;
   }
-  for (const { profile, entries } of people) {
+  if (data.work) root.append(rateBox(ctx));
+  for (const { profile, entries, work, refund } of people) {
     root.append(h("h2", {}, profile.name));
+    if (work) {
+      const sum = taxSum(entries, "werbung"), missing = data.work.allowance_cents - sum;
+      root.append(h("div", { class: "stats" }, tile("Werbungskosten", fullEuro(sum), missing > 0 ? `noch ${fullEuro(missing)} bis über den Pauschbetrag` : `${fullEuro(-missing)} über dem Pauschbetrag`),
+        tile("Mögliche Erstattung", euroRound(refund), missing >= 0 ? "Pauschbetrag gilt schon ohne Nachweis" : `bei ${String(data.work.rate_percent).replace(".", ",")} % Steuersatz`)),
+      workBox(ctx, profile, work));
+    }
     if (!entries.length) { root.append(h("p", { class: "quiet" }, "Keine Einträge.")); continue; }
     root.append(h("div", { class: "item-groups" }, [null, ...Object.keys(TAX_KINDS)].map((kind) => {
       const list = entries.filter((e) => e.kind === kind);
@@ -694,10 +830,15 @@ function taxView(root, ctx) {
 }
 
 function taxLine({ data, redraw }, e) {
+  if (e.source === "work") {
+    return h("div", { class: "item-line tax-line" }, h("div", { class: "item-main" }, h("span", {}, e.name, h("span", { class: "tag" }, "berechnet")), h("strong", { class: "amt" }, fullEuro(e.share))),
+      h("small", { class: "quiet" }, e.note));
+  }
   const edit = h("div", { hidden: true });
   const names = Object.keys(e.persons).map((pid) => data.profiles.find((p) => p.id === Number(pid))?.name).filter(Boolean);
   const info = [e.date ? de(e.date) : INTERVALS[e.interval], e.source === "expense" && e.category !== e.name ? e.category : null,
     e.cents !== null && e.share !== e.cents ? `Anteil von ${fullEuro(e.cents)}` : null,
+    e.skip ? "zählt nicht, steckt in der Entfernungspauschale" : null,
     e.source === "item" && names.length === data.profiles.length ? null : `für ${names.join(", ")}`, e.note].filter(Boolean).join(" · ");
   const toggle = () => {
     edit.hidden = !edit.hidden;

@@ -1691,3 +1691,6 @@ span.pdf-tile { cursor: default; }
 .tax-kids { margin: 8px 0 4px; }
 .tax-line .tag { margin-left: 6px; }
 .tax-line .expense-tap { padding: 0; min-height: 32px; }
+.work-box .work-total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.work-box > .actions { margin: 6px 0; }
+.plan-form > .check { align-items: flex-start; }

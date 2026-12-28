@@ -120,6 +120,8 @@ final class Planning
             'outlook' => $outlook,
             'trend' => $this->trend($items, $loans),
             'tax' => $this->taxEntries($year, $items),
+            'work' => (new WorkTax($this->pdo))->overview($year, array_map(fn ($p) => (int) $p['id'], $this->parents()),
+                array_map(fn ($list) => array_sum(array_column($list, 'gross_cents')), $salaryMonths)),
         ];
     }
 
