@@ -380,7 +380,7 @@ function eventRow(e, names, profiles, onDone, onTap = null) {
     h("button", { type: "button", class: "event-tap", "aria-label": `${e.title} bearbeiten`, onclick: toggle },
       h("div", { class: "pic" }, eventPic(e)),
       h("div", { class: "main" },
-        h("strong", {}, e.title),
+        h("strong", {}, e.title, e.tax ? h("span", { class: "tag tax" }, "Steuer") : null),
         h("div", { class: "meta" }, whenOf(e), e.location ? ` · ${e.location}` : "", ` · ${who}`),
         e.description ? h("div", { class: "meta" }, e.description) : null,
         e.bring ? h("div", {}, `🎒 ${e.bring}`) : null,

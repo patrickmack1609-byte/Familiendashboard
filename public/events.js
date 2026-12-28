@@ -115,6 +115,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
   const bring = text(e?.bring, "Mitnehmen");
   const pickup = text(e?.pickup, "Wer bringt/holt?");
   const note = text(from?.note, "Notiz");
+  const tax = h("input", { type: "checkbox", checked: !!e?.tax });
   const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
   // Erinnerung aufs eigene Handy (nur Eltern-App; an der Küche gibt es kein „eigenes“ Handy)
   const remind = kitchen ? null : reminderField(e?.reminder ?? null);
@@ -132,6 +133,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
         const body = {
           title: title.value, date: date.iso(), time: time.value(), end_time: end.value(), extra_days: extraDays, location: place.value,
           profile_ids: who.filter(([, c]) => c.checked).map(([p]) => p.id), description: e?.description || "",
+          tax: tax.checked,
         };
         const saved = e
           ? await api(`/calendar/events/${e.id}`, { method: "PATCH", body })
@@ -168,6 +170,9 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
           h("span", { class: "quiet" }, "(nichts gewählt = ganze Familie)"))
       : null,
     bring, pickup, note,
+    isApp ? h("div", { class: "tax-pick" },
+      h("label", { class: "check tax-check" }, tax, "Steuererklärung"),
+      h("p", { class: "quiet hint" }, "Zum Beispiel Fahrten zum Arzt. Der Termin steht dann im Jahresabschluss (Excel) der Budgetplanung.")) : null,
     remind,
     msg,
     h("div", { class: "actions left" },

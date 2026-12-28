@@ -1009,7 +1009,7 @@ progress { accent-color: var(--accent); }
 @media (max-width: 380px) { .exp-cats .cat-row, .exp-cat-add { grid-template-columns: 1fr; } }
 
 /* Termin-Erinnerung: Auswahl im Termin-Formular und große Anzeige nach Antippen der Mitteilung */
-.remind-pick { display: grid; gap: 6px; }
+.remind-pick, .tax-pick { display: grid; gap: 6px; }
 .remind-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .remind-row select { flex: 1 1 160px; }
 .remind-custom { display: flex; align-items: center; gap: 8px; }

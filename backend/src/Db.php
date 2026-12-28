@@ -142,6 +142,17 @@ final class Db
             pickup    TEXT NOT NULL DEFAULT ''
         );
 
+        -- Termine mit Haken „Steuererklärung“ (EventTax.php), Angaben zum Termin als Kopie für den Jahresabschluss
+        CREATE TABLE IF NOT EXISTS event_tax (
+            event_id     TEXT PRIMARY KEY,
+            title        TEXT NOT NULL,
+            start_at     TEXT NOT NULL,                     -- ISO 8601 mit Zeitzone
+            end_at       TEXT NOT NULL,
+            all_day      INTEGER NOT NULL DEFAULT 0,
+            profile_ids  TEXT NOT NULL DEFAULT '[]',        -- JSON, leer = ganze Familie
+            location     TEXT NOT NULL DEFAULT ''
+        );
+
         CREATE TABLE IF NOT EXISTS budget_categories (
             id                   INTEGER PRIMARY KEY,
             name                 TEXT NOT NULL UNIQUE,

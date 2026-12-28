@@ -699,6 +699,7 @@ final class App
         $to = $from->modify("+$days day");
         $events = $this->allEvents($from, $to, $today);
         $this->reminders()->refresh($events);
+        $this->eventTax()->refresh($events);
         $rules = Images::loadRules($this->pdo);
 
         if ($profile !== null && $profile['role'] === 'child') {
@@ -726,6 +727,7 @@ final class App
         foreach ($this->rows('SELECT * FROM event_notes') as $n) {
             $notes[$n['event_id']] = $n;
         }
+        $tax = $this->eventTax()->ids();
         $mine = $profile !== null ? $this->reminders()->forProfile((int) $profile['id']) : [];
         $out = [];
         foreach ($events as $e) {
@@ -741,7 +743,7 @@ final class App
                 'birthday' => ($e->meta['kind'] ?? '') === 'birthday'
                     ? ['id' => $e->meta['birthday_id'], 'name' => $e->meta['name'], 'age' => $e->meta['age'], 'year' => $e->meta['year']] : null,
                 'note' => $n['note'] ?? '', 'bring' => $n['bring'] ?? '', 'pickup' => $n['pickup'] ?? '',
-                'reminder' => $mine[$e->id] ?? null,
+                'reminder' => $mine[$e->id] ?? null, 'tax' => isset($tax[$e->id]),
             ];
         }
         return Response::json($out);
@@ -852,6 +854,22 @@ final class App
         ];
     }
 
+    private function eventTax(): EventTax
+    {
+        return new EventTax($this->pdo, $this->tz);
+    }
+
+    /** Haken „Steuererklärung“ speichern; ohne Feld `tax` bleibt er, wie er war (ältere App-Stände). */
+    private function saveEventTax(string $eventId, array $body, array $in): void
+    {
+        $tax = $this->eventTax();
+        if (filter_var($body['tax'] ?? $tax->isSet($eventId), FILTER_VALIDATE_BOOLEAN)) {
+            $tax->save(new Event($eventId, $in['title'], $in['start'], $in['end'], $in['all_day'], $in['location'], profileIds: $in['ids']));
+        } else {
+            $tax->forget($eventId);
+        }
+    }
+
     private function eventWhen(array $in): string
     {
         $last = $in['all_day'] ? $in['end']->modify('-1 day') : $in['end'];
@@ -867,7 +885,7 @@ final class App
     {
         return Response::json(['id' => $id, 'title' => $in['title'], 'start' => $in['start']->format(DATE_ATOM),
             'end' => $in['end']->format(DATE_ATOM), 'all_day' => $in['all_day'], 'profile_ids' => $in['ids'],
-            'location' => $in['location'], 'description' => $in['description']], $status);
+            'location' => $in['location'], 'description' => $in['description'], 'tax' => $this->eventTax()->isSet($id)], $status);
     }
 
     /**
@@ -948,6 +966,7 @@ final class App
                     (int) $in['all_day'], json_encode($in['ids']), $in['location'], $in['description'], $profile['name']]);
             $id = 'app-' . $this->pdo->lastInsertId();
         }
+        $this->saveEventTax($id, $b, $in);
         $this->push()->notifyParents([
             'title' => "📅 Neuer Termin von {$profile['name']}",
             'body' => "{$in['title']} · {$this->eventWhen($in)}",
@@ -963,11 +982,13 @@ final class App
         if (!$this->rows('SELECT 1 FROM app_events WHERE id = ?', [$id])) {
             throw new HttpError(404, 'Termin nicht gefunden');
         }
-        $in = $this->eventInput($r->json());
+        $b = $r->json();
+        $in = $this->eventInput($b);
         $this->pdo->prepare('UPDATE app_events SET title = ?, start_at = ?, end_at = ?, all_day = ?, profile_ids = ?, location = ?, description = ?
             WHERE id = ?')
             ->execute([$in['title'], $in['start']->format(DATE_ATOM), $in['end']->format(DATE_ATOM), (int) $in['all_day'],
                 json_encode($in['ids']), $in['location'], $in['description'], $id]);
+        $this->saveEventTax("app-$id", $b, $in);
         $this->push()->notifyParents([
             'title' => "✏️ Termin geändert von {$profile['name']}",
             'body' => "{$in['title']} · {$this->eventWhen($in)}",
@@ -981,8 +1002,10 @@ final class App
     {
         $profile = $auth->requireParent();
         $google = $this->google() ?? throw new HttpError(404, 'Der Google-Kalender ist nicht eingerichtet');
-        $in = $this->eventInput($r->json());
+        $b = $r->json();
+        $in = $this->eventInput($b);
         $google->update($googleId, $in);
+        $this->saveEventTax("g-$googleId", $b, $in);
         $this->push()->notifyParents([
             'title' => "✏️ Termin geändert von {$profile['name']}",
             'body' => "{$in['title']} · {$this->eventWhen($in)}",
@@ -999,6 +1022,7 @@ final class App
         $google->delete($googleId, ($r->query['serie'] ?? '') === '1');
         $this->pdo->prepare('DELETE FROM event_notes WHERE event_id = ?')->execute(["g-$googleId"]);
         $this->reminders()->forget("g-$googleId");
+        $this->eventTax()->forget("g-$googleId");
         return Response::json(['deleted' => "g-$googleId"]);
     }
 
@@ -1011,6 +1035,7 @@ final class App
             throw new HttpError(404, 'Termin nicht gefunden');
         }
         $this->reminders()->forget("app-$id");
+        $this->eventTax()->forget("app-$id");
         return Response::json(['deleted' => "app-$id"]);
     }
 
@@ -1738,7 +1763,8 @@ final class App
 
     private function planExport(): PlanExport
     {
-        return new PlanExport($this->pdo, $this->config->planExportDir(), $this->today());
+        return new PlanExport($this->pdo, $this->config->planExportDir(), $this->today(),
+            fn (DateTimeImmutable $from, DateTimeImmutable $to) => $this->calendarSource($this->today())->events($from, $to));
     }
 
     /** Fehlende Monats-/Jahresabschlüsse anlegen; ein Fehler hier darf die Budgetplanung nicht blockieren. */
