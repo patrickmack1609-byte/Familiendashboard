@@ -13,7 +13,7 @@ use PDO;
  * (/api/reminders/tick), ersatzweise die normale Nutzung der App. Jeder Aufruf arbeitet nur ein kleines Stück ab,
  * der nächste macht dort weiter.
  *
- * Ablage im freigegebenen Ordner: Datenbank/JJJJ/, Belege/, Verdienstnachweise/, Budgetplanung/. Jede Datei wird nach
+ * Ablage im freigegebenen Ordner: Datenbank/JJJJ/, Belege/, Verdienstnachweise/, Budgetplanung/, Steuererklärung/JJJJ/. Jede Datei wird nach
  * dem Hochladen zurückgeladen und mit der Prüfsumme verglichen. Der Zugang soll dort nur lesen und neu anlegen dürfen;
  * die Klasse überschreibt und löscht dort nie etwas: Hat ein Name schon anderen Inhalt, bekommt die neue Datei einen Zusatz.
  *
@@ -32,6 +32,8 @@ final class ShareBackup
     private const RELEASE_PER_NIGHT = 50;
     public const SSD_MARKER = 'SSD-Kopie/letzte.txt';
     private const FOLDERS = ['belege' => 'Belege', 'verdienstnachweise' => 'Verdienstnachweise', 'budgetplanung' => 'Budgetplanung'];
+
+    private const TAX_FOLDER = 'Steuererklärung';
 
     /** @var \Closure(string,string,array<string,string>,string):array{0:int,1:string} */
     private \Closure $http;
@@ -175,10 +177,29 @@ final class ShareBackup
         if ($bytes === false || hash('sha256', $bytes) !== $item['sha256']) {
             return false;
         }
-        $stored = $this->store(self::FOLDERS[$kind] . '/' . $item['file'], $bytes);
+        $stored = $this->store(self::remotePath($kind, $item), $bytes);
         $this->pdo->prepare('INSERT OR REPLACE INTO share_files (kind, file, sha256, path, verified_at) VALUES (?, ?, ?, ?, ?)')
             ->execute([$kind, $item['file'], $item['sha256'], $stored, $this->now->getTimestamp()]);
         return true;
+    }
+
+    /**
+     * Platz auf dem Storage Share. Für die Steuer liegt alles eines Jahres zusammen: Steuererklärung/JJJJ/ mit Belegen,
+     * Lohnsteuerbescheinigungen und einer Kopie des Jahresabschlusses (Art „steuer“) je Stand.
+     */
+    private static function remotePath(string $kind, array $item): string
+    {
+        $file = $item['file'];
+        if ($kind === 'steuer') {
+            return self::TAX_FOLDER . '/' . preg_replace('/\.xlsx$/', '_Stand_' . substr($item['created_at'], 0, 10) . '.xlsx', $file);
+        }
+        if ($kind === 'belege' && preg_match('#^' . Receipts::TAX_FOLDER . '/(\d{4})/(.+)$#', $file, $m)) {
+            return self::TAX_FOLDER . "/$m[1]/Belege/$m[2]";
+        }
+        if ($kind === 'verdienstnachweise' && preg_match('#/(\d{4})/(\d{4}_Lohnsteuerbescheinigung_.+)$#', $file, $m)) {
+            return self::TAX_FOLDER . "/$m[1]/$m[2]";
+        }
+        return self::FOLDERS[$kind] . '/' . $file;
     }
 
     /** Neue Datei ablegen und zurücklesen. Vorhandenes bleibt unangetastet. @return string Pfad auf dem Storage Share */

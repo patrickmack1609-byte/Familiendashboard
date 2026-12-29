@@ -1,5 +1,7 @@
 // Ungefähre Simulation von Lohnsteuer, Einkommensteuer und Rückerstattung (Budgetplanung → Steuererklärung).
 // Alle Beträge in Euro. Vereinfacht: nur Arbeitslohn, ohne Kirchensteuer, Soli und Progressionsvorbehalt.
+// Für die Jahres-Excel rechnet backend/src/TaxSimulation.php dasselbe: Änderungen immer in beiden, danach
+// node tests/steuer-faelle.mjs (gemeinsame Prüffälle für beide Testläufe).
 
 /**
  * Werte je Jahr; für neue Jahre hier ergänzen, ohne Eintrag gilt das nächstliegende bekannte Jahr.

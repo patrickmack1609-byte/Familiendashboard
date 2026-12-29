@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { cases } from "../steuer-faelle.mjs";
 import { incomeTax, wageTax, projectYear, ownShare, specialRule, simulate, taxYear } from "../../public/steuer.js";
 
 const person = (x) => ({ id: 1, gross: 60000, cls: 4, withheld: null, ...x });
@@ -116,4 +118,9 @@ test("Hochrechnung: echte Lohnsteuer ersetzt die Schätzung und verbessert die �
   assert.ok(ytd.withheld > 6500 + 4 * 650 && ytd.withheld < 6500 + 4 * 900, String(ytd.withheld));
   // Neuer Arbeitgeber: Jahreswerte kennen nur einen Teil des Jahres und zählen nicht
   assert.equal(run({ months: year(5000, 8), slips: [slip(8, 800, { taxGrossYtd: 10000, taxYtd: 1600 })] }).taxMonths, 1);
+});
+
+test("Gemeinsame Prüffälle mit dem Server sind aktuell (sonst: node tests/steuer-faelle.mjs)", () => {
+  const stored = JSON.parse(readFileSync(new URL("../steuer-faelle.json", import.meta.url), "utf8"));
+  assert.deepEqual(JSON.parse(JSON.stringify(cases())), stored);
 });
