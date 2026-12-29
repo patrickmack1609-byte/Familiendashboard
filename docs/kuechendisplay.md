@@ -11,6 +11,15 @@
 5. **Scrollen:** In `~/.config/labwc/rc.xml` beim Eintrag `<touch …>` des Displays `mouseEmulation="no"` setzen. Der Gerätename enthält die
    USB-Buchse: Display immer in derselben Buchse lassen.
 6. `sudo reboot`, in der App mit dem Familien-Passwort anmelden (USB-Tastatur) und **🍳 Als Küchen-Display einrichten** wählen.
+7. **Neustart jede Nacht um 2:30 Uhr:** `deploy/kueche/nachts-neustart` nach `/etc/cron.d/` kopieren (Besitzer root, ohne Dateiendung).
+   Die App lädt eine neue Version erst beim nächsten Start; ohne Neustart zeigt das dauerhaft laufende Display den alten Stand.
+8. **Übersetzungsleiste aus** („German / English“ oben rechts): `sudo mkdir -p /etc/chromium/policies/managed`, dann
+   `deploy/kueche/chromium-richtlinie.json` dorthin kopieren und neu starten.
+9. **Mauszeiger aus:** Nach dem Start steht er sonst bis zum ersten Antippen im Bild. Er kommt vom Desktop (labwc), nicht von der App;
+   der Befehl legt einen durchsichtigen Zeiger an. Danach neu starten.
+   ```
+   mkdir -p ~/.icons/leer/cursors && echo WGN1chAAAAAAAAEAAQAAAAIA/f8YAAAAHAAAACQAAAACAP3/GAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAA= | base64 -d | tee ~/.icons/leer/cursors/{default,left_ptr,pointer,hand2,text,xterm} >/dev/null && printf '\nXCURSOR_THEME=leer\n' >> ~/.config/labwc/environment
+   ```
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
