@@ -54,6 +54,8 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Was wir gern kochen** (aus der Thermomix-/Cookidoo-Historie, nur Hauptgerichte): Lieblingsgerichte mit Foto
   vorne beim Essenswunsch der Kinder und Vorschläge im Essensplan (lange nicht gekocht, passt zur Jahreszeit,
   neu ausprobieren). Einzelheiten und Import: [docs/essens-vorschlaege.md](docs/essens-vorschlaege.md).
+- **Wochenplan aus Cookidoo**: Was dort eingeplant ist, steht von selbst im Essensplan; eigene Änderungen in der App bleiben.
+  Nur lesend, inoffizieller Weg. Regeln und Einrichtung: [docs/cookidoo.md](docs/cookidoo.md).
 - **KiTa-Speiseplan** (Eltern-App und Küche): Wochenansicht zum Blättern, was jedes Kind mittags in der KiTa isst; steht auch
   im Essensplan bei jedem Tag. Neue Pläne der Caterer holt die App selbst: [docs/kita-speiseplan.md](docs/kita-speiseplan.md).
 - **Termine anlegen**: Eltern tragen Termine in der App ein; der andere Elternteil bekommt eine Push-Mitteilung.

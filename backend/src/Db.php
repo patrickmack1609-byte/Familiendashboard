@@ -91,6 +91,15 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_meals_day ON meals (day);
 
+        -- Was aus dem Cookidoo-Wochenplan übernommen wurde (Cookidoo.php); meal_id leer = in der App gelöscht
+        CREATE TABLE IF NOT EXISTS cookidoo_meals (
+            day        TEXT NOT NULL,                       -- Tag in Cookidoo, JJJJ-MM-TT
+            recipe_id  TEXT NOT NULL,                       -- z. B. r781675
+            title      TEXT NOT NULL,                       -- Name in Cookidoo
+            meal_id    INTEGER UNIQUE REFERENCES meals(id) ON DELETE SET NULL,
+            PRIMARY KEY (day, recipe_id)
+        );
+
         -- KiTa-Speiseplan: Link je Kind, geholte PDFs, gelesene Tage
         CREATE TABLE IF NOT EXISTS kita_sources (
             profile_id  INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,

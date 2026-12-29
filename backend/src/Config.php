@@ -105,6 +105,12 @@ final class Config
         return $this->googleKeyFile !== '' ? $this->googleKeyFile : dirname($this->dbPath) . '/google-dienstkonto.json';
     }
 
+    /** Zugang zu Cookidoo (entsteht mit backend/bin/cookidoo-anmelden.php, nie im Git und nicht im Web) */
+    public function cookidooKeyFile(): string
+    {
+        return dirname($this->dbPath) . '/cookidoo.json';
+    }
+
     /** Schlüssel für Push-Mitteilungen (entsteht beim ersten Gebrauch). */
     public function vapidFile(): string
     {
