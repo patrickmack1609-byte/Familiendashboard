@@ -13,13 +13,18 @@
 6. `sudo reboot`, in der App mit dem Familien-Passwort anmelden (USB-Tastatur) und **🍳 Als Küchen-Display einrichten** wählen.
 7. **Neustart jede Nacht um 2:30 Uhr:** `deploy/kueche/nachts-neustart` nach `/etc/cron.d/` kopieren (Besitzer root, ohne Dateiendung).
    Die App lädt eine neue Version erst beim nächsten Start; ohne Neustart zeigt das dauerhaft laufende Display den alten Stand.
-8. **Übersetzungsleiste aus** („German / English“ oben rechts): `sudo mkdir -p /etc/chromium/policies/managed`, dann
+8. **Übersetzungsleiste aus** („German / English“ oben rechts) **und Ton für den Küchen-Timer an** (ohne vorheriges Antippen): `sudo mkdir -p /etc/chromium/policies/managed`, dann
    `deploy/kueche/chromium-richtlinie.json` dorthin kopieren und neu starten.
 9. **Mauszeiger aus:** Nach dem Start steht er sonst bis zum ersten Antippen im Bild. Er kommt vom Desktop (labwc), nicht von der App;
    der Befehl legt einen durchsichtigen Zeiger an. Danach neu starten.
    ```
    mkdir -p ~/.icons/leer/cursors && echo WGN1chAAAAAAAAEAAQAAAAIA/f8YAAAAHAAAACQAAAACAP3/GAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAA= | base64 -d | tee ~/.icons/leer/cursors/{default,left_ptr,pointer,hand2,text,xterm} >/dev/null && printf '\nXCURSOR_THEME=leer\n' >> ~/.config/labwc/environment
    ```
+10. **Ton über das Display:** Ab Werk schickt der Pi den Ton an die Kopfhörerbuchse, der Küchen-Timer bleibt dann stumm. HDMI als Ausgang
+    wählen und lauter stellen (bleibt nach einem Neustart erhalten, `wpctl status` zeigt den Ausgang mit `*`):
+    ```
+    S=$(wpctl status | grep -m1 HDMI | grep -o '[0-9]\+' | head -1); wpctl set-default $S; wpctl set-volume $S 0.8
+    ```
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 

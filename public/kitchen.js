@@ -13,6 +13,7 @@ import { homeofficeToggle, isWorkday } from "./homeoffice.js";
 import { calendarPane, viewPicker, countPicker, swipe, resetScroll, loadRange, loadBirthdays, pieces, spanOf, stepped, dateLabel, showsToday, SHORT, isView,
   splitDay, allDayChip, weekTimeline, startOfDay, plusDays as addDays } from "./calendar.js";
 import { loadKita, kitaView } from "./kita.js";
+import { startKitchenTimer } from "./timer.js";
 import { mealForm, kitchenMealGrid, SLOTS } from "./meals.js";
 
 const IDLE_CLOSE_MS = 90_000;          // Seitenleiste schließt nach 90 s ohne Berührung
@@ -43,7 +44,7 @@ let drawn = 0;      // zuletzt fertig gewordene Zeichnung
 const WALL_DATA = /^\/(profiles|calendar|birthdays|homeoffice|lists|wishes|meals|kita)\b/;
 /** Was eine Änderung an der Wand veraltet. Sperren und Ausgaben ändern am Kalender nichts, Listen nur ihre Zahl im Menü. */
 function affectedBy(path) {
-  if (/^\/(auth|push|budget|planning)\b/.test(path)) return null;
+  if (/^\/(auth|push|budget|planning|timers)\b/.test(path)) return null;
   if (/^\/(lists|shopping)\b/.test(path)) return /^\/lists\b/;
   if (state) state.dirty = true;
   if (/^\/homeoffice\b/.test(path)) return /^\/homeoffice\b/;
@@ -587,6 +588,7 @@ function touch() {
 }
 
 function startTimers() {
+  state.stopTimer = startKitchenTimer();   // Küchen-Timer (per Alexa gestellt)
   state.lastTouch = Date.now();
   state.lastRefresh = Date.now();
   document.addEventListener("pointerdown", touch, { capture: true });
@@ -620,5 +622,6 @@ function startTimers() {
 
 function stopTimers() {
   state?.timers.forEach(clearInterval);
+  state?.stopTimer?.();
   document.removeEventListener("pointerdown", touch, { capture: true });
 }
