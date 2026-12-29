@@ -77,11 +77,34 @@
           ]
         },
         {
+          "name": "ShoppingStartIntent",
+          "slots": [],
+          "samples": [
+            "Einkauf starten",
+            "Einkauf",
+            "einkaufen",
+            "Einkaufsliste",
+            "Einkaufsliste füllen",
+            "Einkaufszettel",
+            "etwas auf die Einkaufsliste",
+            "nach dem Einkauf"
+          ]
+        },
+        {
           "name": "ShoppingAddIntent",
           "slots": [
             {
               "name": "item",
-              "type": "ARTIKEL"
+              "type": "ARTIKEL",
+              "samples": [
+                "{item}",
+                "{item} bitte",
+                "noch {item}",
+                "und {item}",
+                "wir brauchen {item}",
+                "wir brauchen noch {item}",
+                "{item} auf die Einkaufsliste"
+              ]
             }
           ],
           "samples": [
@@ -1681,6 +1704,20 @@
               "prompts": {
                 "elicitation": "Elicit.Slot.name"
               }
+            }
+          ]
+        },
+        {
+          "name": "ShoppingAddIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "item",
+              "type": "ARTIKEL",
+              "confirmationRequired": false,
+              "elicitationRequired": false,
+              "prompts": {}
             }
           ]
         }

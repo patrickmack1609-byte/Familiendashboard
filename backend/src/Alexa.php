@@ -13,6 +13,8 @@ use PDO;
  *  - „Alexa, sag Familienplaner: morgen gibt es Spaghetti“      → Essensplan
  *  - „Alexa, frag Familienplaner, was es heute zu essen gibt“    → liest den Essensplan vor
  *  - „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“   → Einkaufsliste
+ *  - „Alexa, sag Familienplaner: Einkauf starten“               → fragt so lange nach Artikeln, bis „fertig“ kommt
+ *    (gedacht für eine Alexa-Routine mit kurzem Satz, z. B. „Alexa, Einkauf“)
  *  - „… hak Milch ab“, „… Badehose auf die Packliste“, „… neue Liste Urlaub“ → Listen (AlexaLists.php)
  *  - „Alexa, frag Familienplaner, was es morgen in der KiTa gibt“ → KiTa-Speiseplan
  *  - „Alexa, frag Familienplaner, was morgen ansteht“            → liest Termine des Familienkalenders vor
@@ -70,7 +72,10 @@ final class Alexa
             return match ($intent['name'] ?? '') {
                 'MealAddIntent' => $this->addMeal($slots),
                 'MealQueryIntent' => $this->queryMeals($slots),
-                'ShoppingAddIntent' => $this->done($lists->add(self::slotName($slots['item'] ?? []), '')),
+                'ShoppingStartIntent' => self::askItem('Was soll auf die Einkaufsliste?'),
+                'ShoppingAddIntent' => ($req['session']['attributes']['einkauf'] ?? false) === true
+                    ? $this->shoppingRound($lists, self::slotName($slots['item'] ?? []))
+                    : $this->done($lists->add(self::slotName($slots['item'] ?? []), '')),
                 'ListAddIntent' => $this->done($lists->add(self::slotName($slots['item'] ?? []), $list)),
                 'ListReadIntent' => $this->done($lists->read($list)),
                 'ListCheckIntent' => $this->done($lists->finish(self::slotName($slots['item'] ?? []), $list, false)),
@@ -85,6 +90,9 @@ final class Alexa
                 'TimerQueryIntent' => $this->queryTimers(),
                 'TimerCancelIntent' => $this->cancelTimer(self::slotName($slots['label'] ?? [])),
                 'TimerCancelAllIntent' => $this->cancelTimer('', true),
+                'AMAZON.FallbackIntent' => ($req['session']['attributes']['einkauf'] ?? false) === true
+                    ? self::askItem('Das habe ich nicht verstanden. Was soll auf die Einkaufsliste?')
+                    : self::say('Das habe ich nicht verstanden. Sag zum Beispiel: morgen gibt es Spaghetti.', false),
                 'AMAZON.HelpIntent' => self::say('Du kannst Essen eintragen, zum Beispiel: am Samstag zum Mittag Kaiserschmarrn. '
                     . 'Oder fragen: was gibt es morgen zu essen? Termine abfragen: was steht morgen an? '
                     . 'Einen Termin anlegen: neuer Termin Zahnarzt am Dienstag um zehn Uhr. '
@@ -406,6 +414,27 @@ final class Alexa
     private function done(string $text): array
     {
         return self::say($text, !$this->conversation, 'Noch etwas?');
+    }
+
+    /** Einkaufsrunde: eintragen und gleich weiterfragen. „Nein“/„fertig“ kann Alexa auch als Artikel verstehen. */
+    private function shoppingRound(AlexaLists $lists, string $items): array
+    {
+        if (preg_match('/^(nein|nee|nichts|nix|fertig|stopp?|ende|das ?war.?s|das war alles|das ist alles)( (danke|mehr|schon|fertig))*$/iu', $items)) {
+            return self::say('Okay, tschüss!');
+        }
+        return self::askItem($items === '' ? 'Was soll auf die Einkaufsliste?' : $lists->add($items, '') . ' Noch etwas?');
+    }
+
+    /** Nachfragen, sodass die Antwort nur aus dem Artikel bestehen darf („Milch und Eier“). */
+    private static function askItem(string $text): array
+    {
+        $out = self::say($text, false, 'Noch etwas für die Einkaufsliste? Sonst sag: fertig.');
+        $out['sessionAttributes'] = ['einkauf' => true];
+        $out['response']['directives'] = [['type' => 'Dialog.ElicitSlot', 'slotToElicit' => 'item', 'updatedIntent' => [
+            'name' => 'ShoppingAddIntent', 'confirmationStatus' => 'NONE',
+            'slots' => ['item' => ['name' => 'item', 'confirmationStatus' => 'NONE']],
+        ]]];
+        return $out;
     }
 
     private static function say(string $text, bool $end = true, string $reprompt = 'Was möchtest du eintragen?'): array

@@ -17,6 +17,7 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, frag Familienplaner, was es morgen in der Kita gibt“ | KiTa-Speiseplan aller Kinder |
 | „Alexa, frag Familienplaner, was (Name) heute isst“ | KiTa-Speiseplan eines Kindes |
 | „Alexa, sag Familienplaner: Milch und Eier auf die Einkaufsliste“ | Einkaufsliste, auch mehreres auf einmal |
+| „Alexa, sag Familienplaner: Einkauf starten“ | fragt nach Artikeln, bis „fertig“ kommt (Kurzform siehe unten) |
 | „Alexa, frag Familienplaner, was auf der Einkaufsliste steht“ | liest die offenen Einträge vor (höchstens 20) |
 | „Alexa, sag Familienplaner: hak Milch ab“ | abhaken (Einkaufsliste zuerst, dann die anderen Listen) |
 | „Alexa, sag Familienplaner: streich Milch von der Einkaufsliste“ | Eintrag löschen |
@@ -51,6 +52,17 @@ Gerichte, die nicht in der Liste des Skills stehen, kommen trotzdem an (so wie A
 Listen: Für mehrere Sachen nacheinander „Alexa, öffne Familienplaner“ sagen, dann hört Alexa nach jedem Eintrag weiter zu, bis „Nein“
 oder „Stopp“ kommt. Passt ein Name auf mehrere Einträge oder Listen, fragt Alexa nach, statt zu raten. Eigene Listennamen versteht
 Alexa besser, wenn sie im Sprachmodell unter dem Typ `LISTE` stehen. Den KiTa-Speiseplan liest Alexa so vor, wie er in der App steht.
+
+## Kurzer Satz für die Einkaufsliste (Alexa-Routine)
+
+„Alexa, setz Milch auf die Einkaufsliste“ ohne „Familienplaner“ landet nur auf Amazons eigener Liste. An die kommt die App nicht
+heran, Amazon hat den Zugang für Skills zum 1. Juli 2024 abgeschaltet. Mit einer Routine geht es trotzdem kurz:
+
+1. Alexa-App → **Mehr → Routinen → +**, Name `Einkauf`.
+2. Auslöser **Stimme/Sprache**: `Einkauf`.
+3. Aktion **Benutzerdefiniert** (Custom): `sag Familienplaner Einkauf starten`. Es muss die letzte Aktion sein.
+4. Speichern, dann „Alexa, Einkauf“ sagen. Alexa fragt „Was soll auf die Einkaufsliste?“, die Antwort ist nur noch
+   „Milch und Eier“. Danach fragt sie weiter, bis „fertig“ oder „nein“ kommt. Mehrere Artikel mit „und“ verbinden.
 
 ## Einrichten (einmalig, ca. 15 Minuten)
 
