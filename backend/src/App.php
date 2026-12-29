@@ -1182,7 +1182,8 @@ final class App
                 $this->push()->notifyParents(['title' => '📅 Neuer Termin über Alexa',
                     'body' => $title . ' · ' . $this->germanDay($start) . ($allDay ? '' : ', ' . $start->format('H:i') . ' Uhr'),
                     'url' => '/#kalender', 'tag' => "event-$id"]);
-            }, $this->timers());
+            }, $this->timers(),
+            fn (DateTimeImmutable $from, int $days) => $this->kita()->range($from->format('Y-m-d'), $days, 0));
         return Response::json($alexa->handle($data));
     }
 

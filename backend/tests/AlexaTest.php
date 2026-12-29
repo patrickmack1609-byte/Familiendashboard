@@ -59,7 +59,7 @@ function alexa_call(App $app, array $request, array $opts = []): \Familie\Respon
 {
     $body = json_encode([
         'version' => '1.0',
-        'session' => ['new' => true, 'application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]],
+        'session' => ['new' => $opts['new'] ?? true, 'application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]],
         'context' => ['System' => ['application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]]],
         'request' => $request + ['requestId' => 'r1', 'locale' => 'de-DE', 'timestamp' => gmdate('Y-m-d\TH:i:s\Z', $opts['time'] ?? time())],
     ]);

@@ -17,7 +17,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   Einstellungen koppeln. Einrichtung: [docs/handy-widget.md](docs/handy-widget.md).
 - **Alexa** (eigener privater Skill „Familienplaner“): Termine abfragen und anlegen,
   Essen in den Essensplan eintragen und vorlesen lassen,
-  Sachen auf die Einkaufsliste setzen, Timer auf dem Küchendisplay stellen. Einrichtung: [docs/alexa.md](docs/alexa.md).
+  Einkaufsliste und andere Listen pflegen, KiTa-Speiseplan vorlesen, Timer auf dem Küchendisplay stellen. Einrichtung: [docs/alexa.md](docs/alexa.md).
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
   Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.

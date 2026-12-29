@@ -86,7 +86,7 @@ export function startKitchenTimer() {
       bar.replaceChildren(...running.map((t) => h("div", { class: "timer-item", "data-id": t.id },
         h("span", { class: "timer-name" }, `⏱️ ${t.label || "Timer"}`),
         h("strong", { class: "timer-digits" }),
-        h("button", { class: "timer-stop", "aria-label": `${t.label || "Timer"} beenden`, onclick: () => dismiss([t]) }, "✕"))));
+        h("button", { class: "timer-stop", "aria-label": `${t.label || "Timer"} beenden`, onclick: () => dismiss([t]) }, "Stopp"))));
       bar.hidden = !running.length;
       bar.classList.toggle("many", running.length > 2);
       document.body.classList.toggle("has-timer", running.length > 0);

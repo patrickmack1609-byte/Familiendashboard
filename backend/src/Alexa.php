@@ -13,6 +13,8 @@ use PDO;
  *  - „Alexa, sag Familienplaner: morgen gibt es Spaghetti“      → Essensplan
  *  - „Alexa, frag Familienplaner, was es heute zu essen gibt“    → liest den Essensplan vor
  *  - „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“   → Einkaufsliste
+ *  - „… hak Milch ab“, „… Badehose auf die Packliste“, „… neue Liste Urlaub“ → Listen (AlexaLists.php)
+ *  - „Alexa, frag Familienplaner, was es morgen in der KiTa gibt“ → KiTa-Speiseplan
  *  - „Alexa, frag Familienplaner, was morgen ansteht“            → liest Termine des Familienkalenders vor
  *  - „Alexa, sag Familienplaner: neuer Termin“                   → fragt nach Was/Wann und trägt ein
  *  - „Alexa, sag Familienplaner: Timer 3 Minuten“              → Timer auf dem Küchen-Display
@@ -25,12 +27,16 @@ final class Alexa
     private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     private const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
 
+    /** Läuft ein Gespräch („öffne Familienplaner“) oder war es ein einzelner Satz? */
+    private bool $conversation = false;
+
     /**
      * @param \Closure(DateTimeImmutable,DateTimeImmutable):list<Event>|null $events Termine des Familienkalenders
+     * @param \Closure(DateTimeImmutable,int):array<string,mixed>|null $kita KiTa-Speiseplan ab Tag, Anzahl Tage (Kita::range)
      * @param \Closure(string,DateTimeImmutable,DateTimeImmutable,bool):void|null $addEvent Termin anlegen (mit Mitteilung)
      */
     public function __construct(private PDO $pdo, private DateTimeZone $tz, private DateTimeImmutable $today, private string $skillId,
-        private ?\Closure $events = null, private ?\Closure $addEvent = null, private ?Timers $timers = null)
+        private ?\Closure $events = null, private ?\Closure $addEvent = null, private ?Timers $timers = null, private ?\Closure $kita = null)
     {
     }
 
@@ -46,7 +52,7 @@ final class Alexa
             return ['version' => '1.0', 'response' => new \stdClass()];
         }
         if ($type === 'LaunchRequest') {
-            return self::say('Hallo! Sag zum Beispiel: morgen gibt es Spaghetti. Oder frag: was gibt es heute zu essen?', false);
+            return self::say('Hallo! Sag zum Beispiel: Milch auf die Einkaufsliste. Oder frag: was steht heute an?', false);
         }
         if ($type !== 'IntentRequest') {
             return self::say('Das kann ich leider nicht.');
@@ -54,14 +60,25 @@ final class Alexa
         $intent = $req['request']['intent'] ?? [];
         $slots = $intent['slots'] ?? [];
         // Neuer Termin: fehlende Angaben (Was? Wann?) fragt Alexa selbst nach (Dialog im Sprachmodell)
-        if (($intent['name'] ?? '') === 'EventAddIntent' && ($req['request']['dialogState'] ?? 'COMPLETED') !== 'COMPLETED') {
+        if (in_array($intent['name'] ?? '', ['EventAddIntent', 'ListCreateIntent'], true) && ($req['request']['dialogState'] ?? 'COMPLETED') !== 'COMPLETED') {
             return ['version' => '1.0', 'response' => ['directives' => [['type' => 'Dialog.Delegate']], 'shouldEndSession' => false]];
         }
+        $lists = new AlexaLists(new Lists($this->pdo));
+        $list = self::slotName($slots['list'] ?? []);
+        $this->conversation = ($req['session']['new'] ?? true) === false;
         try {
             return match ($intent['name'] ?? '') {
                 'MealAddIntent' => $this->addMeal($slots),
                 'MealQueryIntent' => $this->queryMeals($slots),
-                'ShoppingAddIntent' => $this->addShopping($slots),
+                'ShoppingAddIntent' => $this->done($lists->add(self::slotName($slots['item'] ?? []), '')),
+                'ListAddIntent' => $this->done($lists->add(self::slotName($slots['item'] ?? []), $list)),
+                'ListReadIntent' => $this->done($lists->read($list)),
+                'ListCheckIntent' => $this->done($lists->finish(self::slotName($slots['item'] ?? []), $list, false)),
+                'ListRemoveIntent' => $this->done($lists->finish(self::slotName($slots['item'] ?? []), $list, true)),
+                'ListClearDoneIntent' => $this->done($lists->clearDone($list)),
+                'ListCreateIntent' => $this->done($lists->create(self::slotName($slots['name'] ?? []))),
+                'ListsQueryIntent' => $this->done($lists->overview()),
+                'KitaQueryIntent' => $this->queryKita($slots),
                 'EventQueryIntent' => $this->queryEvents($slots),
                 'EventAddIntent' => $this->addEvent($slots),
                 'TimerSetIntent' => $this->startTimer($slots),
@@ -71,11 +88,14 @@ final class Alexa
                 'AMAZON.HelpIntent' => self::say('Du kannst Essen eintragen, zum Beispiel: am Samstag zum Mittag Kaiserschmarrn. '
                     . 'Oder fragen: was gibt es morgen zu essen? Termine abfragen: was steht morgen an? '
                     . 'Einen Termin anlegen: neuer Termin Zahnarzt am Dienstag um zehn Uhr. '
-                    . 'Oder etwas auf die Einkaufsliste setzen: Milch auf die Einkaufsliste. '
+                    . 'Etwas auf eine Liste setzen: Milch auf die Einkaufsliste. Oder abhaken: hak Milch ab. '
+                    . 'Eine Liste anlegen: neue Liste Urlaub. Oder fragen: was gibt es morgen in der KiTa? '
                     . 'Einen Timer auf dem Küchendisplay stellen: Timer 3 Minuten.', false),
                 'AMAZON.StopIntent', 'AMAZON.CancelIntent', 'AMAZON.NoIntent' => self::say('Tschüss!'),
                 default => self::say('Das habe ich nicht verstanden. Sag zum Beispiel: morgen gibt es Spaghetti.', false),
             };
+        } catch (AlexaQuestion $e) {
+            return self::say($e->getMessage() . ' Sag bitte den ganzen Satz noch einmal.', false, $e->getMessage());
         } catch (HttpError $e) {
             return self::say($e->getMessage());
         }
@@ -100,8 +120,12 @@ final class Alexa
 
     private function queryMeals(array $slots): array
     {
-        $day = $this->day(self::slotValue($slots['day'] ?? [])) ?? $this->today->format('Y-m-d');
         $only = self::slotId($slots['slot'] ?? []);
+        [$from, $to, $label] = $this->range(self::slotValue($slots['day'] ?? []) ?: $this->today->format('Y-m-d'));
+        if ($from !== null && $from->modify('+1 day') < $to) {
+            return $this->queryMealWeek($from, (int) $from->diff($to)->days, $only, $label);
+        }
+        $day = ($from ?? $this->today)->format('Y-m-d');
         $meals = array_filter((new Meals($this->pdo, $this->tz, $this->today))->range($day, 1)['meals'],
             fn ($m) => $only === '' || $m['slot'] === $only);
         $when = ucfirst($this->spokenDay($day));
@@ -118,15 +142,63 @@ final class Alexa
         return self::say("$when gibt es " . implode(' und ', $parts) . '.');
     }
 
-    private function addShopping(array $slots): array
+    private function queryMealWeek(DateTimeImmutable $from, int $days, string $only, string $label): array
     {
-        $item = self::slotName($slots['item'] ?? []);
-        if ($item === '') {
-            return self::say('Was soll auf die Einkaufsliste?', false);
+        $byDay = [];
+        foreach ((new Meals($this->pdo, $this->tz, $this->today))->range($from->format('Y-m-d'), $days)['meals'] as $m) {
+            if ($only === '' || $m['slot'] === $only) {
+                $byDay[$m['day']][] = ($only === '' && $m['slot'] === 'mittag' ? 'mittags ' : '') . $m['title'];
+            }
         }
-        $lists = new Lists($this->pdo);
-        $lists->addItem($lists->shoppingId(), ['title' => $item], 'Alexa');
-        return self::say("$item steht auf der Einkaufsliste.");
+        if (!$byDay) {
+            return self::say(ucfirst($label) . ' steht noch nichts im Essensplan.');
+        }
+        ksort($byDay);
+        return self::say(implode('. ', array_map(fn ($day, $names) => ucfirst($this->spokenDay($day)) . ' ' . self::join($names),
+            array_keys($byDay), $byDay)) . '.');
+    }
+
+    /** Was die Kinder in der KiTa essen: ein Tag oder (nur für ein Kind) die ganze Woche. */
+    private function queryKita(array $slots): array
+    {
+        if (!$this->kita) {
+            return self::say('Den KiTa-Speiseplan kann ich gerade nicht lesen.');
+        }
+        $value = self::slotValue($slots['day'] ?? []);
+        [$from, $to] = $value === '' ? [$this->today, $this->today->modify('+1 day')] : $this->range($value);
+        if ($from === null) {
+            return self::say('Für welchen Tag? Frag zum Beispiel: was gibt es morgen in der KiTa?', false);
+        }
+        $spoken = self::slotName($slots['child'] ?? []);
+        $data = ($this->kita)($from, (int) $from->diff($to)->days);
+        $children = $spoken === '' ? $data['children'] : self::sameName($spoken, $data['children']);
+        if (!$children) {
+            return self::say("Für $spoken kenne ich keinen KiTa-Speiseplan.");
+        }
+        $oneDay = $from->modify('+1 day') >= $to;
+        $parts = [];
+        foreach ($children as $c) {
+            $days = array_values(array_filter($data['days'], fn ($d) => $d['profile_id'] === $c['profile_id']));
+            $texts = [];
+            foreach ($days as $d) {
+                $food = self::join($d['dishes'] ?: $d['veggie']) ?: $d['note'];
+                if ($food !== '') {
+                    $texts[] = ($oneDay ? '' : $this->spokenDay($d['day']) . ' ') . $food;
+                }
+            }
+            $parts[] = $c['name'] . ': ' . ($texts ? implode('. ', $texts) : 'kein KiTa-Essen eingetragen') . '.';
+        }
+        return self::say(($oneDay ? ucfirst($this->spokenDay($from->format('Y-m-d'))) . ' in der KiTa. ' : 'In der KiTa. ') . implode(' ', $parts));
+    }
+
+    /** Vorname wie gehört („Frida“, „Valerie“): gleich, sonst höchstens zwei Buchstaben daneben. */
+    private static function sameName(string $spoken, array $children): array
+    {
+        // „Emmas“ (Genitiv) zählt auch
+        $dist = fn (array $c) => min(levenshtein(mb_strtolower($c['name']), mb_strtolower($spoken)),
+            levenshtein(mb_strtolower($c['name']) . 's', mb_strtolower($spoken)));
+        usort($children, fn ($a, $b) => $dist($a) <=> $dist($b));
+        return $children && $dist($children[0]) <= (mb_strlen($spoken) >= 5 ? 2 : 1) ? [$children[0]] : [];
     }
 
     /** Termine eines Tages, Wochenendes oder einer Woche; ohne Angabe die nächsten sieben Tage. */
@@ -325,9 +397,15 @@ final class Alexa
         return null;
     }
 
-    private static function join(array $names): string
+    public static function join(array $names, string $word = 'und'): string
     {
-        return count($names) < 2 ? (string) ($names[0] ?? '') : implode(', ', array_slice($names, 0, -1)) . ' und ' . end($names);
+        return count($names) < 2 ? (string) ($names[0] ?? '') : implode(', ', array_slice($names, 0, -1)) . " $word " . end($names);
+    }
+
+    /** Fertig. Wurde der Skill mit „öffne Familienplaner“ gestartet, hört Alexa weiter zu (mehrere Sachen nacheinander). */
+    private function done(string $text): array
+    {
+        return self::say($text, !$this->conversation, 'Noch etwas?');
     }
 
     private static function say(string $text, bool $end = true, string $reprompt = 'Was möchtest du eintragen?'): array

@@ -68,7 +68,12 @@
             "was essen wir {day} zum {slot}",
             "was gibt es zu essen",
             "was steht {day} auf dem Essensplan",
-            "was steht auf dem Essensplan"
+            "was steht auf dem Essensplan",
+            "was wir {day} essen",
+            "was wir {day} zum {slot} essen",
+            "was es {day} gibt",
+            "lies den Essensplan vor",
+            "Essensplan {day}"
           ]
         },
         {
@@ -86,7 +91,234 @@
             "{item} auf die Liste",
             "setz {item} auf die Liste",
             "wir brauchen {item}",
-            "schreib {item} auf die Einkaufsliste"
+            "schreib {item} auf die Einkaufsliste",
+            "füge {item} zur Einkaufsliste hinzu",
+            "{item} einkaufen",
+            "wir brauchen noch {item}"
+          ]
+        },
+        {
+          "name": "ListAddIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "ARTIKEL"
+            },
+            {
+              "name": "list",
+              "type": "LISTE"
+            }
+          ],
+          "samples": [
+            "{item} auf die {list}",
+            "{item} auf die {list} Liste",
+            "{item} auf die Liste {list}",
+            "{item} zur {list}",
+            "{item} zur Liste {list}",
+            "setz {item} auf die {list}",
+            "setze {item} auf die {list}",
+            "setz {item} auf die Liste {list}",
+            "setze {item} auf die Liste {list}",
+            "schreib {item} auf die {list}",
+            "schreibe {item} auf die {list}",
+            "schreib {item} auf die Liste {list}",
+            "füge {item} zur {list} hinzu",
+            "füge {item} zur Liste {list} hinzu",
+            "pack {item} auf die {list}",
+            "pack {item} auf die Liste {list}"
+          ]
+        },
+        {
+          "name": "ListReadIntent",
+          "slots": [
+            {
+              "name": "list",
+              "type": "LISTE"
+            }
+          ],
+          "samples": [
+            "was steht auf der {list}",
+            "was auf der {list} steht",
+            "was steht auf der Liste {list}",
+            "was auf der Liste {list} steht",
+            "was steht noch auf der {list}",
+            "was noch auf der {list} steht",
+            "was ist auf der {list}",
+            "was fehlt auf der {list}",
+            "lies die {list} vor",
+            "lies die Liste {list} vor",
+            "lies mir die {list} vor",
+            "{list} vorlesen",
+            "Liste {list} vorlesen"
+          ]
+        },
+        {
+          "name": "ListCheckIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "ARTIKEL"
+            },
+            {
+              "name": "list",
+              "type": "LISTE"
+            }
+          ],
+          "samples": [
+            "hak {item} ab",
+            "hake {item} ab",
+            "{item} abhaken",
+            "{item} abgehakt",
+            "{item} ist erledigt",
+            "{item} erledigt",
+            "{item} ist gekauft",
+            "hak {item} auf der {list} ab",
+            "hake {item} auf der {list} ab",
+            "hak {item} auf der Liste {list} ab",
+            "{item} auf der {list} abhaken",
+            "{item} auf der Liste {list} abhaken"
+          ]
+        },
+        {
+          "name": "ListRemoveIntent",
+          "slots": [
+            {
+              "name": "item",
+              "type": "ARTIKEL"
+            },
+            {
+              "name": "list",
+              "type": "LISTE"
+            }
+          ],
+          "samples": [
+            "streich {item}",
+            "streiche {item}",
+            "{item} streichen",
+            "streich {item} von der {list}",
+            "streiche {item} von der {list}",
+            "streich {item} von der Liste {list}",
+            "{item} von der {list} streichen",
+            "lösch {item} von der {list}",
+            "lösche {item} von der {list}",
+            "lösch {item} von der Liste {list}",
+            "lösche {item} von der Liste {list}",
+            "{item} von der {list} löschen",
+            "nimm {item} von der {list}",
+            "nimm {item} von der Liste {list}",
+            "entferne {item} von der {list}",
+            "entferne {item} von der Liste {list}"
+          ]
+        },
+        {
+          "name": "ListClearDoneIntent",
+          "slots": [
+            {
+              "name": "list",
+              "type": "LISTE"
+            }
+          ],
+          "samples": [
+            "räum die {list} auf",
+            "räume die {list} auf",
+            "räum die Liste {list} auf",
+            "{list} aufräumen",
+            "lösch alles Abgehakte von der {list}",
+            "lösche alles Abgehakte von der {list}",
+            "Abgehaktes von der {list} löschen",
+            "Erledigtes von der {list} löschen"
+          ]
+        },
+        {
+          "name": "ListCreateIntent",
+          "slots": [
+            {
+              "name": "name",
+              "type": "LISTE",
+              "samples": [
+                "{name}",
+                "sie heißt {name}",
+                "Liste {name}"
+              ]
+            }
+          ],
+          "samples": [
+            "neue Liste",
+            "neue Liste anlegen",
+            "leg eine neue Liste an",
+            "lege eine neue Liste an",
+            "erstell eine neue Liste",
+            "eine neue Liste",
+            "neue Liste {name}",
+            "neue Liste {name} anlegen",
+            "leg eine Liste {name} an",
+            "leg eine neue Liste {name} an",
+            "lege eine neue Liste {name} an",
+            "erstell eine Liste {name}",
+            "erstelle eine Liste {name}",
+            "erstell eine neue Liste {name}",
+            "erstelle eine neue Liste {name}",
+            "neue Liste mit dem Namen {name}"
+          ]
+        },
+        {
+          "name": "ListsQueryIntent",
+          "slots": [],
+          "samples": [
+            "welche Listen gibt es",
+            "welche Listen haben wir",
+            "welche Listen es gibt",
+            "was für Listen gibt es",
+            "welche Listen wir haben"
+          ]
+        },
+        {
+          "name": "KitaQueryIntent",
+          "slots": [
+            {
+              "name": "child",
+              "type": "KIND"
+            },
+            {
+              "name": "day",
+              "type": "AMAZON.DATE"
+            }
+          ],
+          "samples": [
+            "was gibt es in der Kita",
+            "was es in der Kita gibt",
+            "was gibt es {day} in der Kita",
+            "was es {day} in der Kita gibt",
+            "was gibt es {day} in der Kita zu essen",
+            "was es {day} in der Kita zu essen gibt",
+            "was gibt es {day} für {child} in der Kita",
+            "was isst {child} {day} in der Kita",
+            "was {child} {day} in der Kita isst",
+            "was bekommt {child} {day} in der Kita",
+            "was gibt es in der Kita für {child}",
+            "was gibt es im Kindergarten",
+            "was es im Kindergarten gibt",
+            "was gibt es {day} im Kindergarten",
+            "was es {day} im Kindergarten gibt",
+            "was gibt es {day} im Kindergarten zu essen",
+            "was es {day} im Kindergarten zu essen gibt",
+            "was isst {child} {day} im Kindergarten",
+            "was {child} {day} im Kindergarten isst",
+            "was isst {child}",
+            "was isst {child} {day}",
+            "was {child} {day} isst",
+            "was bekommt {child} {day} zu essen",
+            "was {child} {day} zu essen bekommt",
+            "was gibt es {day} für {child}",
+            "was es {day} für {child} gibt",
+            "was gibt es {day} für {child} zu essen",
+            "Speiseplan für {child}",
+            "Speiseplan von {child}",
+            "Speiseplan {child} {day}",
+            "Kita Speiseplan",
+            "Kita Speiseplan {day}",
+            "Kita Speiseplan für {child}",
+            "Kita Speiseplan für {child} {day}"
           ]
         },
         {
@@ -785,6 +1017,106 @@
               "name": {
                 "value": "Erdbeeren"
               }
+            },
+            {
+              "name": {
+                "value": "Milch und Eier"
+              }
+            },
+            {
+              "name": {
+                "value": "Brot und Butter"
+              }
+            },
+            {
+              "name": {
+                "value": "Milch Eier und Butter"
+              }
+            },
+            {
+              "name": {
+                "value": "zwei Liter Milch"
+              }
+            },
+            {
+              "name": {
+                "value": "Sonnencreme"
+              }
+            },
+            {
+              "name": {
+                "value": "Zahnbürste"
+              }
+            },
+            {
+              "name": {
+                "value": "Badehose"
+              }
+            },
+            {
+              "name": {
+                "value": "Badeanzug"
+              }
+            },
+            {
+              "name": {
+                "value": "Handtuch"
+              }
+            },
+            {
+              "name": {
+                "value": "Schlafanzug"
+              }
+            },
+            {
+              "name": {
+                "value": "Ladekabel"
+              }
+            },
+            {
+              "name": {
+                "value": "Kuscheltier"
+              }
+            },
+            {
+              "name": {
+                "value": "Regenjacke"
+              }
+            },
+            {
+              "name": {
+                "value": "Geschenkpapier"
+              }
+            },
+            {
+              "name": {
+                "value": "Schrauben"
+              }
+            },
+            {
+              "name": {
+                "value": "Batterien"
+              }
+            },
+            {
+              "name": {
+                "value": "Keller aufräumen"
+              }
+            },
+            {
+              "name": {
+                "value": "Blumen gießen"
+              }
+            },
+            {
+              "name": {
+                "value": "Oma anrufen"
+              }
+            },
+            {
+              "name": {
+                "value": "Paket abholen"
+              }
             }
           ]
         },
@@ -1129,6 +1461,176 @@
               }
             }
           ]
+        },
+        {
+          "name": "LISTE",
+          "values": [
+            {
+              "name": {
+                "value": "Einkaufsliste",
+                "synonyms": [
+                  "Einkauf",
+                  "Einkaufszettel"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "Packliste"
+              }
+            },
+            {
+              "name": {
+                "value": "Packliste Urlaub"
+              }
+            },
+            {
+              "name": {
+                "value": "Schwimmtasche"
+              }
+            },
+            {
+              "name": {
+                "value": "Urlaub"
+              }
+            },
+            {
+              "name": {
+                "value": "Baumarkt"
+              }
+            },
+            {
+              "name": {
+                "value": "Drogerie"
+              }
+            },
+            {
+              "name": {
+                "value": "Apotheke"
+              }
+            },
+            {
+              "name": {
+                "value": "Geschenke",
+                "synonyms": [
+                  "Geschenkeliste"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "Weihnachten",
+                "synonyms": [
+                  "Weihnachtsliste"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "Geburtstag"
+              }
+            },
+            {
+              "name": {
+                "value": "To-do-Liste",
+                "synonyms": [
+                  "To-do",
+                  "Aufgabenliste",
+                  "Aufgaben"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "Putzliste"
+              }
+            },
+            {
+              "name": {
+                "value": "Garten"
+              }
+            },
+            {
+              "name": {
+                "value": "Haushalt"
+              }
+            },
+            {
+              "name": {
+                "value": "Camping"
+              }
+            },
+            {
+              "name": {
+                "value": "Skiurlaub"
+              }
+            },
+            {
+              "name": {
+                "value": "Ausflug"
+              }
+            },
+            {
+              "name": {
+                "value": "Kindergeburtstag"
+              }
+            },
+            {
+              "name": {
+                "value": "Wochenmarkt"
+              }
+            },
+            {
+              "name": {
+                "value": "Möbelhaus"
+              }
+            },
+            {
+              "name": {
+                "value": "Arbeit"
+              }
+            },
+            {
+              "name": {
+                "value": "Schule"
+              }
+            },
+            {
+              "name": {
+                "value": "Party"
+              }
+            },
+            {
+              "name": {
+                "value": "Reiseapotheke"
+              }
+            },
+            {
+              "name": {
+                "value": "Silvester"
+              }
+            },
+            {
+              "name": {
+                "value": "Ostern"
+              }
+            }
+          ]
+        },
+        {
+          "name": "KIND",
+          "values": [
+            {
+              "name": {
+                "value": "Kind 1"
+              }
+            },
+            {
+              "name": {
+                "value": "Kind 2"
+              }
+            }
+          ]
         }
       ]
     },
@@ -1165,6 +1667,22 @@
               "prompts": {}
             }
           ]
+        },
+        {
+          "name": "ListCreateIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [
+            {
+              "name": "name",
+              "type": "LISTE",
+              "confirmationRequired": false,
+              "elicitationRequired": true,
+              "prompts": {
+                "elicitation": "Elicit.Slot.name"
+              }
+            }
+          ]
         }
       ],
       "delegationStrategy": "SKILL_RESPONSE"
@@ -1193,6 +1711,15 @@
           {
             "type": "PlainText",
             "value": "Wann ist {title}?"
+          }
+        ]
+      },
+      {
+        "id": "Elicit.Slot.name",
+        "variations": [
+          {
+            "type": "PlainText",
+            "value": "Wie soll die Liste heißen?"
           }
         ]
       }

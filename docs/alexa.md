@@ -1,4 +1,4 @@
-# Alexa: Termine, Essensplan, Einkaufsliste und Küchen-Timer per Sprache
+# Alexa: Termine, Listen, Essensplan, KiTa-Speiseplan und Küchen-Timer per Sprache
 
 Ein eigener, privater Alexa-Skill „Familienplaner“. Er läuft nur auf den Echo-Geräten, die mit
 demselben Amazon-Konto verbunden sind, mit dem du den Skill anlegst, und wird nicht veröffentlicht.
@@ -13,7 +13,17 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, sag Familienplaner: trag Pfannkuchen für Sonntag ein“ | Essensplan, Sonntag Abend |
 | „Alexa, frag Familienplaner, was es heute zu essen gibt“ | liest den Plan für heute vor |
 | „Alexa, frag Familienplaner: was essen wir morgen zum Mittag?“ | liest Mittag morgen vor |
-| „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“ | Einkaufsliste |
+| „Alexa, frag Familienplaner, was wir diese Woche essen“ | liest den Essensplan der Woche vor |
+| „Alexa, frag Familienplaner, was es morgen in der Kita gibt“ | KiTa-Speiseplan aller Kinder |
+| „Alexa, frag Familienplaner, was (Name) heute isst“ | KiTa-Speiseplan eines Kindes |
+| „Alexa, sag Familienplaner: Milch und Eier auf die Einkaufsliste“ | Einkaufsliste, auch mehreres auf einmal |
+| „Alexa, frag Familienplaner, was auf der Einkaufsliste steht“ | liest die offenen Einträge vor (höchstens 20) |
+| „Alexa, sag Familienplaner: hak Milch ab“ | abhaken (Einkaufsliste zuerst, dann die anderen Listen) |
+| „Alexa, sag Familienplaner: streich Milch von der Einkaufsliste“ | Eintrag löschen |
+| „Alexa, sag Familienplaner: räum die Einkaufsliste auf“ | alles Abgehakte löschen |
+| „Alexa, sag Familienplaner: Badehose auf die Packliste“ | andere Listen; ebenso vorlesen, abhaken, streichen |
+| „Alexa, sag Familienplaner: neue Liste Baumarkt“ | neue Liste; heißt eine Vorlage so, wird sie kopiert |
+| „Alexa, frag Familienplaner, welche Listen es gibt“ | zählt die Listen auf |
 | „Alexa, frag Familienplaner, was morgen ansteht“ | liest die Termine von morgen vor |
 | „Alexa, frag Familienplaner: welche Termine haben wir am Wochenende?“ | Samstag und Sonntag |
 | „Alexa, frag Familienplaner, was ansteht“ | die nächsten sieben Tage (höchstens 8 Termine) |
@@ -22,7 +32,7 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, sag Familienplaner: Timer 3 Minuten“ | Timer läuft groß auf dem Küchendisplay ab |
 | „Alexa, sag Familienplaner: Timer 9 Minuten für die Nudeln“ | Timer mit Namen, bis zu 6 gleichzeitig |
 | „Alexa, frag Familienplaner, wie lange der Timer noch läuft“ | sagt die Restzeit |
-| „Alexa, sag Familienplaner: Timer stoppen“ / „alle Timer stoppen“ | beendet Timer (oder ✕ am Display) |
+| „Alexa, sag Familienplaner: Timer stoppen“ / „alle Timer stoppen“ | beendet Timer (oder „Stopp“ am Display) |
 
 Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Am Ende steht „fertig!“
 groß im Bild, bis jemand auf OK tippt (höchstens 10 Minuten), dazu piept das Display bis zu 2 Minuten. Dafür braucht es einen
@@ -38,6 +48,10 @@ Schreibrecht verbunden ist, landen neue Termine im App-Kalender (wie Termine, di
 Essen: Ohne Tag gilt heute, ohne „Mittag“/„Abend“ das Abendessen. In der App steht als Eintrager „Alexa“.
 Gerichte, die nicht in der Liste des Skills stehen, kommen trotzdem an (so wie Alexa sie verstanden hat).
 
+Listen: Für mehrere Sachen nacheinander „Alexa, öffne Familienplaner“ sagen, dann hört Alexa nach jedem Eintrag weiter zu, bis „Nein“
+oder „Stopp“ kommt. Passt ein Name auf mehrere Einträge oder Listen, fragt Alexa nach, statt zu raten. Eigene Listennamen versteht
+Alexa besser, wenn sie im Sprachmodell unter dem Typ `LISTE` stehen. Den KiTa-Speiseplan liest Alexa so vor, wie er in der App steht.
+
 ## Einrichten (einmalig, ca. 15 Minuten)
 
 1. Unter <https://developer.amazon.com/alexa/console/ask> mit **demselben Amazon-Konto** anmelden,
@@ -45,7 +59,7 @@ Gerichte, die nicht in der Liste des Skills stehen, kommen trotzdem an (so wie A
 2. **Create Skill**: Name `Familienplaner`, Sprache **German (DE)**, Typ **Other → Custom**,
    Hosting **Provision your own**, Vorlage **Start from Scratch**.
 3. Links **Interaction Model → JSON Editor**: den Inhalt von `deploy/alexa/skill-de-DE.json`
-   einfügen, **Save** und **Build skill**. (Wer den Skill schon angelegt hat: nach einem Update
+   einfügen, dabei unter dem Typ `KIND` die Vornamen der Kinder eintragen (wie im Profil), **Save** und **Build skill**. (Wer den Skill schon angelegt hat: nach einem Update
    die Datei einfach erneut einfügen und neu bauen.)
 4. Links **Endpoint**: **HTTPS** wählen, Default Region `https://DEINE-DOMAIN/api/alexa`,
    darunter „My development endpoint has a certificate from a trusted certificate authority“
@@ -65,7 +79,7 @@ Beta Test** ihre E-Mail-Adresse einladen.
   werden geprüft, Anfragen älter als 150 Sekunden abgelehnt) und deren Skill-ID zu `alexa_skill_id`
   passt. Fremde Skills oder nachgebaute Anfragen bekommen „400“.
 - Ohne `alexa_skill_id` ist die Schnittstelle aus.
-- Der Skill kann eintragen sowie Essensplan und Familienkalender vorlesen. Private Termine, Ausgaben, Budgetplanung,
-  Belege und Wünsche sind über Alexa nicht erreichbar, und außer Küchen-Timern wird nichts gelöscht oder geändert.
+- Der Skill kann eintragen, Listen pflegen sowie Essensplan, KiTa-Speiseplan, Listen und Familienkalender vorlesen. Private Termine, Ausgaben, Budgetplanung,
+  Belege und Wünsche sind über Alexa nicht erreichbar, und gelöscht werden nur Küchen-Timer und einzelne Einträge auf Listen, nie Termine, Essen oder ganze Listen.
 - Amazons Zertifikat wird beim ersten Aufruf geladen und in `data/alexa-zertifikate/` gespeichert
   (dafür braucht der Server ausgehende HTTPS-Verbindungen; das prüfen wir beim ersten Test im Reiter **Test**).
