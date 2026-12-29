@@ -158,6 +158,107 @@
           ]
         },
         {
+          "name": "TimerSetIntent",
+          "slots": [
+            {
+              "name": "duration",
+              "type": "AMAZON.DURATION"
+            },
+            {
+              "name": "label",
+              "type": "TIMERNAME"
+            }
+          ],
+          "samples": [
+            "Timer",
+            "Timer stellen",
+            "stell einen Timer",
+            "{duration}",
+            "Timer {duration}",
+            "Timer auf {duration}",
+            "Timer für {duration}",
+            "{duration} Timer",
+            "einen Timer {duration}",
+            "einen Timer auf {duration}",
+            "einen Timer für {duration}",
+            "neuer Timer {duration}",
+            "Timer {duration} stellen",
+            "Timer {duration} starten",
+            "Timer auf {duration} stellen",
+            "stell einen Timer auf {duration}",
+            "stelle einen Timer auf {duration}",
+            "stell einen Timer für {duration}",
+            "stell den Timer auf {duration}",
+            "starte einen Timer für {duration}",
+            "starte einen Timer mit {duration}",
+            "Timer {duration} für {label}",
+            "Timer {duration} für die {label}",
+            "Timer {duration} für den {label}",
+            "Timer {duration} für das {label}",
+            "Timer für {label} {duration}",
+            "Timer für die {label} {duration}",
+            "{label} Timer {duration}",
+            "{label} Timer auf {duration}",
+            "stell einen Timer für {label} auf {duration}",
+            "stell einen {label} Timer auf {duration}"
+          ]
+        },
+        {
+          "name": "TimerQueryIntent",
+          "slots": [],
+          "samples": [
+            "wie lange läuft der Timer noch",
+            "wie lange der Timer noch läuft",
+            "wie lange noch",
+            "wie viel Zeit noch ist",
+            "welche Timer laufen",
+            "wie lange laufen die Timer noch",
+            "wie steht der Timer"
+          ]
+        },
+        {
+          "name": "TimerCancelIntent",
+          "slots": [
+            {
+              "name": "label",
+              "type": "TIMERNAME"
+            }
+          ],
+          "samples": [
+            "Timer aus",
+            "Timer stopp",
+            "Timer stoppen",
+            "Timer beenden",
+            "Timer löschen",
+            "Timer abbrechen",
+            "stopp den Timer",
+            "stoppe den Timer",
+            "lösch den Timer",
+            "beende den Timer",
+            "brich den Timer ab",
+            "den Timer stoppen",
+            "den Timer ausschalten",
+            "{label} Timer stoppen",
+            "{label} Timer aus",
+            "{label} Timer löschen",
+            "stopp den {label} Timer",
+            "Timer für {label} stoppen"
+          ]
+        },
+        {
+          "name": "TimerCancelAllIntent",
+          "slots": [],
+          "samples": [
+            "alle Timer stoppen",
+            "alle Timer aus",
+            "alle Timer löschen",
+            "alle Timer beenden",
+            "stopp alle Timer",
+            "stoppe alle Timer",
+            "lösch alle Timer"
+          ]
+        },
+        {
           "name": "AMAZON.HelpIntent",
           "samples": []
         },
@@ -838,6 +939,193 @@
             {
               "name": {
                 "value": "Abendessen bei Freunden"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TIMERNAME",
+          "values": [
+            {
+              "id": "nudeln",
+              "name": {
+                "value": "Nudeln",
+                "synonyms": [
+                  "Nudel",
+                  "Pasta",
+                  "Spaghetti"
+                ]
+              }
+            },
+            {
+              "id": "eier",
+              "name": {
+                "value": "Eier",
+                "synonyms": [
+                  "Ei",
+                  "Frühstücksei",
+                  "Frühstückseier"
+                ]
+              }
+            },
+            {
+              "id": "pizza",
+              "name": {
+                "value": "Pizza"
+              }
+            },
+            {
+              "id": "reis",
+              "name": {
+                "value": "Reis"
+              }
+            },
+            {
+              "id": "kartoffeln",
+              "name": {
+                "value": "Kartoffeln",
+                "synonyms": [
+                  "Kartoffel"
+                ]
+              }
+            },
+            {
+              "id": "kuchen",
+              "name": {
+                "value": "Kuchen"
+              }
+            },
+            {
+              "id": "brot",
+              "name": {
+                "value": "Brot"
+              }
+            },
+            {
+              "id": "broetchen",
+              "name": {
+                "value": "Brötchen",
+                "synonyms": [
+                  "Semmeln"
+                ]
+              }
+            },
+            {
+              "id": "plaetzchen",
+              "name": {
+                "value": "Plätzchen",
+                "synonyms": [
+                  "Kekse"
+                ]
+              }
+            },
+            {
+              "id": "ofen",
+              "name": {
+                "value": "Ofen",
+                "synonyms": [
+                  "Backofen"
+                ]
+              }
+            },
+            {
+              "id": "tee",
+              "name": {
+                "value": "Tee"
+              }
+            },
+            {
+              "id": "gemuese",
+              "name": {
+                "value": "Gemüse"
+              }
+            },
+            {
+              "id": "fleisch",
+              "name": {
+                "value": "Fleisch"
+              }
+            },
+            {
+              "id": "suppe",
+              "name": {
+                "value": "Suppe"
+              }
+            },
+            {
+              "id": "teig",
+              "name": {
+                "value": "Teig",
+                "synonyms": [
+                  "Hefeteig"
+                ]
+              }
+            },
+            {
+              "id": "fischstaebchen",
+              "name": {
+                "value": "Fischstäbchen"
+              }
+            },
+            {
+              "id": "pommes",
+              "name": {
+                "value": "Pommes"
+              }
+            },
+            {
+              "id": "auflauf",
+              "name": {
+                "value": "Auflauf"
+              }
+            },
+            {
+              "id": "zaehneputzen",
+              "name": {
+                "value": "Zähneputzen",
+                "synonyms": [
+                  "Zähne",
+                  "Zähne putzen"
+                ]
+              }
+            },
+            {
+              "id": "aufraeumen",
+              "name": {
+                "value": "Aufräumen"
+              }
+            },
+            {
+              "id": "hausaufgaben",
+              "name": {
+                "value": "Hausaufgaben"
+              }
+            },
+            {
+              "id": "pause",
+              "name": {
+                "value": "Pause"
+              }
+            },
+            {
+              "id": "waschmaschine",
+              "name": {
+                "value": "Waschmaschine",
+                "synonyms": [
+                  "Wäsche"
+                ]
+              }
+            },
+            {
+              "id": "trockner",
+              "name": {
+                "value": "Trockner"
+              }
+            },
+            {
+              "id": "spuelmaschine",
+              "name": {
+                "value": "Spülmaschine"
               }
             }
           ]

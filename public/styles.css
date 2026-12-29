@@ -1702,3 +1702,22 @@ span.pdf-tile { cursor: default; }
 .sim-box > summary strong { flex: none; }
 .slip-tax > summary { cursor: pointer; padding: 6px 0; }
 .slip-tax > .field { margin-bottom: 10px; }
+
+/* Küchen-Timer (timer.js): Leiste unten, der Kalender rückt zusammen; am Ende Vollbild */
+.kitchen-mode { --timer-h: 104px; }
+.has-timer .kitchen { height: calc(100vh - var(--timer-h)); }
+.timer-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--timer-h); display: flex; gap: 8px; padding: 0 8px 8px; z-index: 20; }
+.timer-bar[hidden], .timer-done[hidden] { display: none; }
+.timer-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 0 12px; border-radius: 20px; background: var(--grad); color: #fff; }
+.timer-name { font-size: 1.6rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-digits { font-size: 72px; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer-stop { flex: none; width: 56px; height: 56px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .22); color: #fff; font-size: 1.5rem; }
+.timer-bar.many .timer-item { gap: 4px 8px; padding: 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; }
+.timer-bar.many .timer-name { font-size: .95rem; }
+.timer-bar.many .timer-digits { font-size: 34px; grid-row: 2; }
+.timer-bar.many .timer-stop { grid-row: 1 / span 2; grid-column: 2; width: 44px; height: 44px; }
+.timer-done { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 24px; background: var(--grad); color: #fff; text-align: center; }
+.timer-done strong { font-size: 3.4rem; line-height: 1.15; }
+.timer-done .btn { min-width: 280px; min-height: 84px; font-size: 1.8rem; background: #fff; color: #141b30; }
+.timer-bell { font-size: 96px; line-height: 1; }
+@media (max-height: 520px) { .kitchen-mode { --timer-h: 84px; } .timer-digits { font-size: 58px; } }

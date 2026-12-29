@@ -15,6 +15,7 @@ use PDO;
  *  - „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“   → Einkaufsliste
  *  - „Alexa, frag Familienplaner, was morgen ansteht“            → liest Termine des Familienkalenders vor
  *  - „Alexa, sag Familienplaner: neuer Termin“                   → fragt nach Was/Wann und trägt ein
+ *  - „Alexa, sag Familienplaner: Timer 3 Minuten“              → Timer auf dem Küchen-Display
  * Private Kalender liest Alexa nie vor (sie steht in der Küche, alle hören mit).
  * Die Echtheit der Anfrage prüft AlexaVerifier; hier nur die Bedeutung.
  * Sprachmodell (Intents, Beispielsätze): deploy/alexa/skill-de-DE.json
@@ -29,7 +30,7 @@ final class Alexa
      * @param \Closure(string,DateTimeImmutable,DateTimeImmutable,bool):void|null $addEvent Termin anlegen (mit Mitteilung)
      */
     public function __construct(private PDO $pdo, private DateTimeZone $tz, private DateTimeImmutable $today, private string $skillId,
-        private ?\Closure $events = null, private ?\Closure $addEvent = null)
+        private ?\Closure $events = null, private ?\Closure $addEvent = null, private ?Timers $timers = null)
     {
     }
 
@@ -63,10 +64,15 @@ final class Alexa
                 'ShoppingAddIntent' => $this->addShopping($slots),
                 'EventQueryIntent' => $this->queryEvents($slots),
                 'EventAddIntent' => $this->addEvent($slots),
+                'TimerSetIntent' => $this->startTimer($slots),
+                'TimerQueryIntent' => $this->queryTimers(),
+                'TimerCancelIntent' => $this->cancelTimer(self::slotName($slots['label'] ?? [])),
+                'TimerCancelAllIntent' => $this->cancelTimer('', true),
                 'AMAZON.HelpIntent' => self::say('Du kannst Essen eintragen, zum Beispiel: am Samstag zum Mittag Kaiserschmarrn. '
                     . 'Oder fragen: was gibt es morgen zu essen? Termine abfragen: was steht morgen an? '
                     . 'Einen Termin anlegen: neuer Termin Zahnarzt am Dienstag um zehn Uhr. '
-                    . 'Oder etwas auf die Einkaufsliste setzen: Milch auf die Einkaufsliste.', false),
+                    . 'Oder etwas auf die Einkaufsliste setzen: Milch auf die Einkaufsliste. '
+                    . 'Einen Timer auf dem Küchendisplay stellen: Timer 3 Minuten.', false),
                 'AMAZON.StopIntent', 'AMAZON.CancelIntent', 'AMAZON.NoIntent' => self::say('Tschüss!'),
                 default => self::say('Das habe ich nicht verstanden. Sag zum Beispiel: morgen gibt es Spaghetti.', false),
             };
@@ -178,6 +184,55 @@ final class Alexa
             $time === null ? '' : ' ' . self::spokenTime($time)));
     }
 
+    private function startTimer(array $slots): array
+    {
+        $seconds = Timers::parse(self::slotValue($slots['duration'] ?? []));
+        if ($seconds === null) {
+            return self::say('Wie lange soll der Timer laufen?', false, 'Sag zum Beispiel: 3 Minuten.');
+        }
+        $label = self::slotName($slots['label'] ?? []);
+        $this->timers->start($seconds, $label);
+        return self::say(($label === '' ? 'Okay, ' : "Okay, $label: ") . Timers::spoken($seconds) . ' auf dem Küchendisplay.');
+    }
+
+    private function queryTimers(): array
+    {
+        $running = array_values(array_filter($this->timers->all(), fn ($t) => $t['remaining'] > 0));
+        if (!$running) {
+            return self::say('Auf dem Küchendisplay läuft kein Timer.');
+        }
+        return self::say('Noch ' . implode('. ', array_map(
+            fn ($t) => ($t['label'] === '' ? '' : "{$t['label']}: ") . Timers::spoken($t['remaining']), $running)) . '.');
+    }
+
+    /** Ohne Namen: erst, was gerade klingelt, sonst der einzige laufende. Bei mehreren fragt Alexa nach. */
+    private function cancelTimer(string $label, bool $all = false): array
+    {
+        $timers = $this->timers->all();
+        if ($label !== '') {
+            $hit = array_filter($timers, fn ($t) => mb_strtolower($t['label']) === mb_strtolower($label));
+            if (!$hit) {
+                return self::say("Einen Timer für $label gibt es nicht.");
+            }
+        } elseif ($all) {
+            $hit = $timers;
+        } else {
+            $hit = array_filter($timers, fn ($t) => $t['remaining'] <= 0) ?: $timers;
+            if (count($hit) > 1 && reset($hit)['remaining'] > 0) {
+                $names = array_map(fn ($t) => $t['label'] ?: 'noch ' . Timers::spoken($t['remaining']), $hit);
+                return self::say('Es laufen ' . count($hit) . ' Timer: ' . self::join($names) . '. Sag zum Beispiel: alle Timer stoppen.', false,
+                    'Sag: alle Timer stoppen. Oder tippe am Display auf den Timer.');
+            }
+        }
+        if (!$hit) {
+            return self::say('Auf dem Küchendisplay läuft kein Timer.');
+        }
+        foreach ($hit as $t) {
+            $this->timers->delete($t['id']);
+        }
+        return self::say(count($hit) === 1 ? 'Okay, der Timer ist aus.' : 'Okay, alle Timer sind aus.');
+    }
+
     /** @return array{0:?DateTimeImmutable,1:?DateTimeImmutable,2:string} [von, bis (exklusiv), „heute“/„am Wochenende“/…] */
     private function range(string $value): array
     {
@@ -275,11 +330,11 @@ final class Alexa
         return count($names) < 2 ? (string) ($names[0] ?? '') : implode(', ', array_slice($names, 0, -1)) . ' und ' . end($names);
     }
 
-    private static function say(string $text, bool $end = true): array
+    private static function say(string $text, bool $end = true, string $reprompt = 'Was möchtest du eintragen?'): array
     {
         $response = ['outputSpeech' => ['type' => 'PlainText', 'text' => $text], 'shouldEndSession' => $end];
         if (!$end) {
-            $response['reprompt'] = ['outputSpeech' => ['type' => 'PlainText', 'text' => 'Was möchtest du eintragen?']];
+            $response['reprompt'] = ['outputSpeech' => ['type' => 'PlainText', 'text' => $reprompt]];
         }
         return ['version' => '1.0', 'response' => $response];
     }

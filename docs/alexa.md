@@ -1,4 +1,4 @@
-# Alexa: Termine, Essensplan und Einkaufsliste per Sprache
+# Alexa: Termine, Essensplan, Einkaufsliste und Küchen-Timer per Sprache
 
 Ein eigener, privater Alexa-Skill „Familienplaner“. Er läuft nur auf den Echo-Geräten, die mit
 demselben Amazon-Konto verbunden sind, mit dem du den Skill anlegst, und wird nicht veröffentlicht.
@@ -19,6 +19,15 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, frag Familienplaner, was ansteht“ | die nächsten sieben Tage (höchstens 8 Termine) |
 | „Alexa, sag Familienplaner: neuer Termin Zahnarzt am Dienstag um 10 Uhr“ | Termin im Familienkalender |
 | „Alexa, sag Familienplaner: neuer Termin“ | Alexa fragt „Was für ein Termin?“ und „An welchem Tag?“ |
+| „Alexa, sag Familienplaner: Timer 3 Minuten“ | Timer läuft groß auf dem Küchendisplay ab |
+| „Alexa, sag Familienplaner: Timer 9 Minuten für die Nudeln“ | Timer mit Namen, bis zu 6 gleichzeitig |
+| „Alexa, frag Familienplaner, wie lange der Timer noch läuft“ | sagt die Restzeit |
+| „Alexa, sag Familienplaner: Timer stoppen“ / „alle Timer stoppen“ | beendet Timer (oder ✕ am Display) |
+
+Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Am Ende steht „fertig!“
+groß im Bild, bis jemand auf OK tippt (höchstens 10 Minuten), dazu piept das Display bis zu 2 Minuten. Dafür braucht es einen
+Lautsprecher am Display und auf dem Pi die Richtlinie `AutoplayAllowed` ([kuechendisplay.md](kuechendisplay.md), Punkt 8).
+Der Echo selbst klingelt nicht, das macht nur der normale Alexa-Timer („Alexa, Timer 3 Minuten“), den die App nicht sehen kann.
 
 Termine: Alexa liest nur den Familienkalender vor, nie private Termine (der Echo steht für alle hörbar
 in der Küche). Neue Termine gelten für die ganze Familie, dauern eine Stunde (ohne Uhrzeit: ganztägig),
@@ -57,6 +66,6 @@ Beta Test** ihre E-Mail-Adresse einladen.
   passt. Fremde Skills oder nachgebaute Anfragen bekommen „400“.
 - Ohne `alexa_skill_id` ist die Schnittstelle aus.
 - Der Skill kann eintragen sowie Essensplan und Familienkalender vorlesen. Private Termine, Ausgaben, Budgetplanung,
-  Belege und Wünsche sind über Alexa nicht erreichbar, und gelöscht oder geändert wird nichts.
+  Belege und Wünsche sind über Alexa nicht erreichbar, und außer Küchen-Timern wird nichts gelöscht oder geändert.
 - Amazons Zertifikat wird beim ersten Aufruf geladen und in `data/alexa-zertifikate/` gespeichert
   (dafür braucht der Server ausgehende HTTPS-Verbindungen; das prüfen wir beim ersten Test im Reiter **Test**).

@@ -376,6 +376,13 @@ final class Db
             verified_at INTEGER NOT NULL,
             PRIMARY KEY (kind, file, sha256)
         );
+        -- Küchen-Timer (Timers.php), per Alexa gestellt
+        CREATE TABLE IF NOT EXISTS timers (
+            id       INTEGER PRIMARY KEY AUTOINCREMENT,   -- nie wiederverwenden: das Display merkt sich beendete Timer
+            label    TEXT NOT NULL DEFAULT '',            -- z. B. „Nudeln“, oft leer
+            seconds  INTEGER NOT NULL,                    -- gestellte Dauer
+            ends_at  INTEGER NOT NULL                     -- Unix-Zeit
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key    TEXT PRIMARY KEY,
             value  TEXT NOT NULL

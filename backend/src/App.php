@@ -80,7 +80,7 @@ final class App
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
-            if ($request->path !== '/reminders/tick') {
+            if (!in_array($request->path, ['/reminders/tick', '/timers'], true)) {
                 $this->checkReminders();
             }
             $response = $this->route($request, $auth);
@@ -259,6 +259,16 @@ final class App
             ['GET', '#^/recipes/kid-favorites$#', fn () => $this->recipeKidFavorites($auth)],
             ['GET', '#^/recipes/suggestions$#', fn () => $this->recipeSuggestions($r, $auth)],
             ['GET', '#^/recipes/(?<id>r\d{1,9})/photo$#', fn (array $a) => $this->recipePhoto($auth, $a['id'])],
+            // Küchen-Timer: das Display fragt alle paar Sekunden nach (enabled = Alexa ist eingerichtet, sonst fragt es seltener)
+            ['GET', '#^/timers$#', function () use ($auth) {
+                $auth->requireListAccess();
+                return Response::json(['enabled' => $this->config->alexaSkillId !== '', 'timers' => $this->timers()->all()]);
+            }],
+            ['DELETE', '#^/timers/(?<id>\d+)$#', function (array $a) use ($auth) {
+                $auth->requireListAccess();
+                $this->timers()->delete((int) $a['id']);
+                return Response::json(['ok' => true]);
+            }],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Arbeitstermine aus Outlook (Termin-Postfach)
@@ -1172,8 +1182,13 @@ final class App
                 $this->push()->notifyParents(['title' => '📅 Neuer Termin über Alexa',
                     'body' => $title . ' · ' . $this->germanDay($start) . ($allDay ? '' : ', ' . $start->format('H:i') . ' Uhr'),
                     'url' => '/#kalender', 'tag' => "event-$id"]);
-            });
+            }, $this->timers());
         return Response::json($alexa->handle($data));
+    }
+
+    private function timers(): Timers
+    {
+        return new Timers($this->pdo, ($this->clock)());
     }
 
     // --- Termin-Postfach (Arbeitstermine aus Outlook) ---------------------------------------
