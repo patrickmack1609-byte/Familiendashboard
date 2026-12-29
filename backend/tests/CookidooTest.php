@@ -26,6 +26,9 @@ function cookidoo_app(array &$c, Clock $clock): App
         }
         if ($url === "$login/login-srv/login") {
             same('abc-1', $form['requestId']);
+            if ($form['password'] === 'woanders') {
+                return [302, '', 'https://andere.example/seite'];
+            }
             return $form['password'] === 'richtig' ? [302, '', "$login/weiter"] : [302, '', "$login/seite"];
         }
         if ($url === "$login/weiter") {
@@ -98,6 +101,13 @@ function test_cookidoo_login_and_first_sync(): void
         check(false, 'falsches Passwort muss auffallen');
     } catch (Familie\CookidooLoginError) {
     }
+    try {
+        $app->cookidoo()->login('a@example.org', 'woanders');
+        check(false, 'Weiterleitung auf eine fremde Seite muss abbrechen');
+    } catch (RuntimeException $e) {
+        check(str_contains($e->getMessage(), 'vertippt'), $e->getMessage());
+    }
+    same([], array_values(array_filter($c['calls'], fn ($x) => str_contains($x[1], 'andere.example'))), 'fremde Seite wird nie aufgerufen');
     check(!$app->cookidoo()->active());
     $app->cookidoo()->login('a@example.org', 'richtig');
     $file = $app->config->cookidooKeyFile();

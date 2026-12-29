@@ -98,7 +98,7 @@ final class Cookidoo
         for ($hop = 0; $hop < 10 && $target !== '' && !str_starts_with($target, self::REDIRECT); $hop++) {
             // Die laufende Anmeldung verlässt den Anmelde-Server nie
             if (!str_starts_with($target, self::LOGIN . '/')) {
-                throw new \RuntimeException('Die Anmeldung bei Cookidoo leitet unerwartet auf eine andere Seite weiter');
+                throw new \RuntimeException('Cookidoo hat die Anmeldung nicht angenommen. Meist ist E-Mail oder Passwort vertippt, bitte noch einmal versuchen');
             }
             [$status, , $target] = $this->request('GET', $target);
         }
