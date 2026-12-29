@@ -289,9 +289,11 @@ export function picture(image, alt) {
 }
 
 const CALENDAR_EMOJI = "📅";   // zeigt auf jedem Gerät fest den 17. Juli, deshalb hier ein eigenes Blatt
-/** Kleines Kalenderblatt mit Monat und Tag („DEZ 24“), so groß wie ein Emoji. */
+/** Kleines Kalenderblatt mit Monat und Tag („DEZ 24“), so groß wie ein Emoji. date: Zeitpunkt, JJJJ-MM-TT oder MM-TT. */
 export function dateIcon(date = new Date()) {
-  const d = new Date(date);
+  const day = /^(?:(\d{4})-)?(\d\d-\d\d)$/.exec(date);
+  const d = new Date(day ? `${day[1] ?? 2000}-${day[2]}T12:00` : date);   // 2000: Schaltjahr, für den 29.02.
+  if (Number.isNaN(d.getTime())) return dateIcon();   // ein falsches Datum darf nie die ganze Ansicht abbrechen
   const label = (y, size, fill, text) => svg("text", { x: 16, y, "font-size": size, fill, "text-anchor": "middle", "font-weight": 700 }, text);
   return svg("svg", { class: "date-icon", viewBox: "0 0 32 32", "aria-hidden": "true" },
     svg("rect", { x: 1, y: 2, width: 30, height: 29, rx: 6, fill: "#fff" }),
