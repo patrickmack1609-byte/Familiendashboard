@@ -76,7 +76,34 @@ function test_kitchen_wish_for_a_child(): void
     $r = $kitchen->post('/api/wishes', ['kind' => 'shopping', 'title' => 'Eis', 'image' => '🍦', 'profile_id' => $child['id']]);
     same(201, $r->status);
     same(1, count($kitchen->get('/api/wishes?status=open')->data()));
-    same(401, $kitchen->patch("/api/wishes/{$r->data()['id']}", ['status' => 'accepted'])->status, 'Entscheiden nur mit PIN');
+    // Antworten geht am Küchen-Display ohne PIN
+    $done = $kitchen->patch("/api/wishes/{$r->data()['id']}", ['status' => 'accepted']);
+    same(200, $done->status, $done->body);
+    same(['accepted', 'Küche'], [$done->data()['status'], $done->data()['decided_by']]);
+    same('Eis', $kitchen->get('/api/shopping')->data()[0]['title']);
+    $no = $kitchen->post('/api/wishes', ['kind' => 'event', 'title' => 'Kino', 'when' => 'bald', 'profile_id' => $child['id']])->data();
+    same('declined', $kitchen->patch("/api/wishes/{$no['id']}", ['status' => 'declined'])->data()['status']);
+    same(401, $kitchen->call('DELETE', "/api/wishes/{$no['id']}")->status, 'Löschen weiter nur mit PIN');
+    same(401, client($app)->patch("/api/wishes/{$no['id']}", ['status' => 'declined'])->status, 'nicht ohne Anmeldung');
+}
+
+function test_kitchen_pin_for_wishes_can_be_switched_on(): void
+{
+    $app = new_app();
+    $parent = client($app)->asParent();
+    $kitchen = client($app)->asKitchen();
+    same(false, $parent->get('/api/wishes/settings')->data()['kitchen_pin'], 'anfangs aus');
+    same(401, $kitchen->patch('/api/wishes/settings', ['kitchen_pin' => false])->status);
+    same(403, client($app)->asChild()->patch('/api/wishes/settings', ['kitchen_pin' => false])->status);
+    same(400, $parent->patch('/api/wishes/settings', ['kitchen_pin' => 'ja'])->status);
+    same(true, $parent->patch('/api/wishes/settings', ['kitchen_pin' => true])->data()['kitchen_pin']);
+
+    $wish = $kitchen->post('/api/wishes', ['kind' => 'shopping', 'title' => 'Eis', 'profile_id' => $kitchen->profile('child')['id']])->data();
+    same(401, $kitchen->patch("/api/wishes/{$wish['id']}", ['status' => 'accepted'])->status, 'jetzt mit PIN');
+    same(200, $kitchen->post('/api/auth/profile', ['profile_id' => $kitchen->profile('parent')['id'], 'pin' => TEST_PIN])->status);
+    same('Elternteil 1', $kitchen->patch("/api/wishes/{$wish['id']}", ['status' => 'accepted'])->data()['decided_by']);
+
+    same(false, $parent->patch('/api/wishes/settings', ['kitchen_pin' => false])->data()['kitchen_pin']);
 }
 
 function test_parent_adds_event_and_can_delete(): void
