@@ -59,7 +59,7 @@ function alexa_call(App $app, array $request, array $opts = []): \Familie\Respon
 {
     $body = json_encode([
         'version' => '1.0',
-        'session' => ['new' => $opts['new'] ?? true, 'application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]],
+        'session' => ['new' => $opts['new'] ?? true, 'attributes' => $opts['attributes'] ?? [], 'application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]],
         'context' => ['System' => ['application' => ['applicationId' => $opts['skill'] ?? ALEXA_SKILL]]],
         'request' => $request + ['requestId' => 'r1', 'locale' => 'de-DE', 'timestamp' => gmdate('Y-m-d\TH:i:s\Z', $opts['time'] ?? time())],
     ]);
@@ -149,6 +149,26 @@ function test_alexa_adds_to_shopping_list(): void
     same('Milch steht auf der Einkaufsliste.', speech(alexa_call($app, intent('ShoppingAddIntent', ['item' => 'milch']))));
     $items = (new Client($app))->asParent()->get('/api/shopping')->data();
     same(['Milch', 'Alexa'], [$items[0]['title'], $items[0]['added_by']]);
+}
+
+function test_alexa_shopping_round(): void
+{
+    $app = alexa_app();
+    $start = json_decode(alexa_call($app, intent('ShoppingStartIntent'))->body, true);
+    same(false, $start['response']['shouldEndSession']);
+    same(['Dialog.ElicitSlot', 'item', 'ShoppingAddIntent'], [$start['response']['directives'][0]['type'],
+        $start['response']['directives'][0]['slotToElicit'], $start['response']['directives'][0]['updatedIntent']['name']]);
+    $opts = ['new' => false, 'attributes' => $start['sessionAttributes']];
+    $next = json_decode(alexa_call($app, intent('ShoppingAddIntent', ['item' => 'milch und eier']), $opts)->body, true);
+    same('Milch und Eier stehen auf der Einkaufsliste. Noch etwas?', $next['response']['outputSpeech']['text']);
+    same([false, true], [$next['response']['shouldEndSession'], $next['sessionAttributes']['einkauf']]);
+    foreach (['nein', 'nein danke', 'fertig', "das war's", 'das wars'] as $end) {
+        same(true, json_decode(alexa_call($app, intent('ShoppingAddIntent', ['item' => $end]), $opts)->body, true)['response']['shouldEndSession'], $end);
+    }
+    same(true, json_decode(alexa_call($app, intent('AMAZON.FallbackIntent'), $opts)->body, true)['sessionAttributes']['einkauf']);
+    same(true, json_decode(alexa_call($app, intent('AMAZON.NoIntent'), $opts)->body, true)['response']['shouldEndSession']);
+    $items = (new Client($app))->asParent()->get('/api/shopping')->data();
+    same(['Eier', 'Milch'], array_column($items, 'title'));
 }
 
 function test_alexa_creates_and_reads_events(): void
