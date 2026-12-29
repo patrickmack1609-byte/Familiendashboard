@@ -413,7 +413,7 @@ async function fillPanel(panel) {
   await listsView(body, { kitchen: true, openId: p.listId, onChange: refreshBadges });
 }
 
-/** Wünsche am Küchen-Display: Kinder tippen ihr Gesicht und wünschen sich etwas. */
+/** Wünsche am Küchen-Display: Kinder tippen ihr Gesicht und wünschen sich etwas, Eltern antworten gleich hier (mit PIN nur, wenn so eingestellt). */
 async function wishPanel(body) {
   const list = h("div");
   const start = (child) => wishFlow(body, {
@@ -427,7 +427,12 @@ async function wishPanel(body) {
       h("span", { class: "wish-pic", "aria-hidden": "true" }, "⭐"),
       state.children.map((c) => h("button", { class: "wish-kid", "aria-label": `${c.name} wünscht sich etwas`, onclick: () => start(c) }, face(c, 96)))),
     list);
-  await wishesView(list, { canDecide: state.ctx.me.parent_unlocked, profiles: state.allProfiles, onChange: refreshWishBadge });
+  await wishesView(list, {
+    profiles: state.allProfiles,
+    onChange: refreshWishBadge,
+    onPin: (retry) => parentGate(body, "Wünsche beantworten nur Eltern. Wer bist du?",
+      async () => { await retry(); if (state?.panel?.kind === "wishes") await wishPanel(body); }, () => wishPanel(body)),
+  });
 }
 
 async function refreshWishBadge() {
@@ -535,11 +540,10 @@ function showPanel() {
 }
 
 async function closePanel() {
-  const wasBudget = isLocked(state.panel?.kind);
   state.panel = null;
   unmountPanel();                 // sofort weg, alles Weitere danach
-  // Ausgaben nach dem Schließen sofort wieder sperren
-  if (wasBudget && state.ctx.me.parent_unlocked) return lockBudget();
+  // Nach dem Schließen sofort wieder sperren (Ausgaben, Wünsche mit PIN)
+  if (state.ctx.me.parent_unlocked) return lockBudget();
   if (state.dirty || state.pending) redraw(); else refreshMenu();
 }
 
