@@ -20,6 +20,11 @@
    ```
    mkdir -p ~/.icons/leer/cursors && echo WGN1chAAAAAAAAEAAQAAAAIA/f8YAAAAHAAAACQAAAACAP3/GAAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAA= | base64 -d | tee ~/.icons/leer/cursors/{default,left_ptr,pointer,hand2,text,xterm} >/dev/null && printf '\nXCURSOR_THEME=leer\n' >> ~/.config/labwc/environment
    ```
+10. **Ton über das Display:** Ab Werk schickt der Pi den Ton an die Kopfhörerbuchse, der Küchen-Timer bleibt dann stumm. HDMI als Ausgang
+    wählen und lauter stellen (bleibt nach einem Neustart erhalten, `wpctl status` zeigt den Ausgang mit `*`):
+    ```
+    S=$(wpctl status | grep -m1 HDMI | grep -o '[0-9]\+' | head -1); wpctl set-default $S; wpctl set-volume $S 0.8
+    ```
 
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
