@@ -580,6 +580,9 @@ progress { accent-color: var(--accent); }
 .tag.tax { background: rgb(47 179 255 / .16); color: #2a8fd6; }
 .tag.receipt { background: rgb(34 197 94 / .16); color: #16a34a; }
 .tag.wish { background: rgb(255 196 0 / .16); color: #b98300; }
+.tag.cookidoo { margin-left: 0; }
+.meal-recipe { font-size: .85rem; }
+.cookidoo-foot { margin-top: 12px; }
 :root[data-theme="dark"] .tag.tax { color: #7cd0ff; }
 :root[data-theme="dark"] .tag.receipt { color: #6ee7a0; }
 :root[data-theme="dark"] .tag.wish { color: #ffd76a; }

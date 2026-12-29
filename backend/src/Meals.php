@@ -124,7 +124,8 @@ final class Meals
     /** @return list<array<string,mixed>> */
     private function select(string $where, array $params): array
     {
-        $stmt = $this->pdo->prepare("SELECT m.*, p.name AS wished_by_name FROM meals m LEFT JOIN profiles p ON p.id = m.wished_by $where
+        $stmt = $this->pdo->prepare("SELECT m.*, p.name AS wished_by_name, c.recipe_id, c.title AS cookidoo_title FROM meals m
+            LEFT JOIN profiles p ON p.id = m.wished_by LEFT JOIN cookidoo_meals c ON c.meal_id = m.id $where
             ORDER BY m.day, m.slot = 'abend', m.id");
         $stmt->execute($params);
         return array_map(fn (array $m) => [
@@ -132,6 +133,9 @@ final class Meals
             'note' => $m['note'], 'wish_id' => $m['wish_id'] === null ? null : (int) $m['wish_id'],
             'wished_by' => $m['wished_by'] === null ? null : (int) $m['wished_by'], 'wished_by_name' => $m['wished_by_name'],
             'created_by' => $m['created_by'],
+            // Aus Cookidoo, solange noch dasselbe Gericht dasteht (cookidoo_id: Rezeptseite)
+            'from_cookidoo' => $m['cookidoo_title'] !== null && $m['title'] === $m['cookidoo_title'],
+            'cookidoo_id' => $m['recipe_id'] !== null && Recipes::validId($m['recipe_id']) && $m['title'] === $m['cookidoo_title'] ? $m['recipe_id'] : null,
         ], $stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 

@@ -35,6 +35,8 @@ final class App
     private $mailboxFactory = null;
     /** @var \Closure|null Speisepläne laden (Tests ersetzen es) */
     public ?\Closure $kitaHttp = null;
+    /** @var \Closure|null Anfragen an Cookidoo (Tests ersetzen sie) */
+    public ?\Closure $cookidooHttp = null;
     /** @var \Closure|null Anfragen an den Storage Share (Tests ersetzen sie) */
     public ?\Closure $shareHttp = null;
 
@@ -283,6 +285,8 @@ final class App
                 return ['deleted' => (int) $a['id']];
             })],
             // KiTa-Speiseplan
+            ['GET', '#^/cookidoo$#', fn () => $this->cookidooStatus($auth)],
+            ['POST', '#^/cookidoo/sync$#', fn () => $this->cookidooStatus($auth, sync: true)],
             ['GET', '#^/kita$#', fn () => $this->kitaPlan($r, $auth)],
             ['POST', '#^/kita/check$#', fn () => $this->withKita($auth, function (Kita $k) {
                 $k->refresh(true);
@@ -1203,6 +1207,11 @@ final class App
     public function backgroundTasks(): void
     {
         $this->kita()->refresh();   // höchstens alle paar Stunden, sonst sofort fertig
+        try {
+            $this->cookidoo()->sync();   // ebenso
+        } catch (\Throwable $e) {
+            error_log('Cookidoo: ' . $e->getMessage());   // Postfach und Backup laufen trotzdem
+        }
         $cfg = $this->config->appointmentMailbox;
         if (($cfg['benutzer'] ?? '') === '') {
             return;
@@ -1319,6 +1328,25 @@ final class App
     {
         $auth->requireListAccess();
         return Response::json($action($this->meals()));
+    }
+
+    // --- Wochenplan aus Cookidoo (docs/cookidoo.md) -----------------------------------------
+
+    public function cookidoo(): Cookidoo
+    {
+        return new Cookidoo($this->pdo, $this->config->cookidooKeyFile(), $this->config->recipePhotoDir(),
+            (new DateTimeImmutable('@' . ($this->clock)()))->setTimezone($this->tz),
+            fn (array $payload) => $this->push()->notifyParents($payload), $this->cookidooHttp);
+    }
+
+    private function cookidooStatus(Auth $auth, bool $sync = false): Response
+    {
+        $auth->requireListAccess();
+        $cookidoo = $this->cookidoo();
+        if ($sync) {
+            $cookidoo->sync(manual: true);
+        }
+        return Response::json($cookidoo->status());
     }
 
     // --- KiTa-Speiseplan (Eltern und Küche) -------------------------------------------------
@@ -2072,7 +2100,8 @@ final class App
     private function recipePhoto(Auth $auth, string $id): Response
     {
         $auth->requireDevice();
-        $name = $this->recipes()->photoFile($id);
+        // Eingelesene Rezepte und Fotos aus dem Cookidoo-Wochenplan (die Nummer ist oben auf r + Ziffern geprüft)
+        $name = $this->recipes()->photoFile($id) ?? basename((glob($this->config->recipePhotoDir() . "/$id.*") ?: [''])[0]);
         $file = $name ? $this->config->recipePhotoDir() . '/' . $name : '';
         if ($file === '' || !is_file($file)) {
             throw new HttpError(404, 'Kein Foto');
