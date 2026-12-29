@@ -282,6 +282,8 @@ final class App
             ['GET', '#^/kita/files/(?<id>\d+)$#', fn (array $a) => $this->kitaFile($auth, (int) $a['id'])],
             ['POST', '#^/kita/files/(?<id>\d+)/plan$#', fn (array $a) => $this->withKita($auth, fn (Kita $k) => ['days' => $k->savePlan((int) $a['id'], $r->json())])],
             // Wünsche der Kinder
+            ['GET', '#^/wishes/settings$#', fn () => $this->wishSettings($auth)],
+            ['PATCH', '#^/wishes/settings$#', fn () => $this->saveWishSettings($r, $auth)],
             ['GET', '#^/wishes$#', fn () => $this->listWishes($r, $auth)],
             ['POST', '#^/wishes$#', fn () => $this->addWish($r, $auth)],
             ['PATCH', '#^/wishes/(?<id>\d+)$#', fn (array $a) => $this->decideWish($r, $auth, (int) $a['id'])],
@@ -1403,8 +1405,32 @@ final class App
 
     private function decideWish(Request $r, Auth $auth, int $id): Response
     {
-        $profile = $auth->requireParent();
-        return Response::json($this->wishes()->decide($id, $r->json(), (string) $profile['name']));
+        // Eltern-App oder Küchen-Display (dort ohne PIN, solange die Eltern die Abfrage nicht einschalten)
+        $by = $this->wishKitchenPin() ? (string) $auth->requireParent()['name'] : $auth->requireListAccess();
+        return Response::json($this->wishes()->decide($id, $r->json(), $by));
+    }
+
+    /** Fragt das Küchen-Display vor Ja oder Nein nach der Eltern-PIN? Voreinstellung: nein. */
+    private function wishKitchenPin(): bool
+    {
+        return ($this->rows("SELECT value FROM settings WHERE key = 'wish_kitchen_pin'")[0]['value'] ?? '0') === '1';
+    }
+
+    private function wishSettings(Auth $auth): Response
+    {
+        $auth->requireParent();
+        return Response::json(['kitchen_pin' => $this->wishKitchenPin()]);
+    }
+
+    private function saveWishSettings(Request $r, Auth $auth): Response
+    {
+        $auth->requireParent();
+        $pin = $r->json()['kitchen_pin'] ?? null;
+        if (!is_bool($pin)) {
+            throw new HttpError(400, 'kitchen_pin muss true oder false sein');
+        }
+        $this->pdo->prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('wish_kitchen_pin', ?)")->execute([$pin ? '1' : '0']);
+        return $this->wishSettings($auth);
     }
 
     private function deleteWish(Auth $auth, int $id): Response

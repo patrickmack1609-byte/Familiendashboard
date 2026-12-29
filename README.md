@@ -20,7 +20,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   Sachen auf die Einkaufsliste setzen. Einrichtung: [docs/alexa.md](docs/alexa.md).
 - **Wünsche der Kinder**: Per Stern-Knopf und Bildkacheln wünschen sich die Kinder etwas zum Einkaufen,
   eine Unternehmung oder ein Essen (heute, morgen, am Wochenende, irgendwann), auch am Küchen-Display. Eltern bekommen eine
-  Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein; das Kind sieht die Antwort als Bild.
+  Push-Mitteilung und sagen Ja (Einkaufsliste, Termin im Kalender bzw. Essensplan) oder Nein, in der App oder am Küchen-Display (PIN-Abfrage dort einschaltbar unter ⚙️, sonst ohne); das Kind sieht die Antwort als Bild.
 - **Lernspiele der Kinder** (🎮 neben dem Wunsch-Stern): Buchstaben, Zahlen und Wörter mit dem Finger in der richtigen
   Strichfolge nachspuren, entdeckte Wörter (Prospekt, Zettel) abtippen, vorlesen lassen und nachschreiben, Buchstaben
   finden, dazu Zählen, Plus, Minus, Mal und Teilen mit Bildern. Die Uhr: frei drehen, ablesen,
@@ -170,7 +170,8 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/kita/children/{id}` | Eltern | Link zum Speiseplan eines Kindes |
 | GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
 | POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
-| PATCH | `/wishes/{id}` | Eltern | `status` accepted/declined, bei Terminen `date`, `time` |
+| GET/PATCH | `/wishes/settings` | Eltern | `kitchen_pin`: Küchen-Display fragt vor Ja/Nein nach der PIN |
+| PATCH | `/wishes/{id}` | Eltern, Küche (PIN je nach Einstellung) | `status` accepted/declined, bei Terminen `date`, `time` |
 | GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |
 | POST | `/push/subscribe`, `/push/unsubscribe`, `/push/status`, `/push/test` | Eltern | Mitteilungen auf diesem Handy an/aus, Test |
 | GET/POST | `/lists` | Eltern, Küche | Alle Listen / neue Liste (`name`, `icon`, `template`, `from_id` = Kopie z. B. einer Vorlage) |
