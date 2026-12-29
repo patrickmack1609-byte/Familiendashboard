@@ -93,6 +93,7 @@ try {
             'persons' => array_map($person, $p['personen'] ?? []),
             'expense_categories' => array_values(array_filter(array_map(fn ($n) => $categories[$n] ?? null, $catNames))),
             'from_month' => $p['ab'] ?? null, 'to_month' => $p['bis'] ?? null, 'note' => $p['notiz'] ?? '', 'due_date' => $p['abbuchung'] ?? null,
+            'tax' => $p['steuer'] ?? false,
         ]);
         // Betragsänderungen: [{"ab": "01.03.2027", "betrag": 25.5}] oder mit "je_person"
         foreach ($p['aenderungen'] ?? [] as $ch) {

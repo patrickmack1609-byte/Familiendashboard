@@ -150,7 +150,8 @@ final class Db
             end_at       TEXT NOT NULL,
             all_day      INTEGER NOT NULL DEFAULT 0,
             profile_ids  TEXT NOT NULL DEFAULT '[]',        -- JSON, leer = ganze Familie
-            location     TEXT NOT NULL DEFAULT ''
+            location     TEXT NOT NULL DEFAULT '',
+            tax_kind     TEXT                               -- wie expenses.tax_kind
         );
 
         CREATE TABLE IF NOT EXISTS budget_categories (
@@ -169,6 +170,7 @@ final class Db
             created_by    INTEGER REFERENCES profiles(id),
             created_at    TEXT NOT NULL DEFAULT (datetime('now')),
             tax           INTEGER NOT NULL DEFAULT 0, -- 1 = für die Steuererklärung
+            tax_kind      TEXT,                       -- von Hand gewählte Steuerart (Planning::TAX_KINDS), NULL = Vorschlag der App
             profile_ids   TEXT NOT NULL DEFAULT '[]', -- JSON, für wen die Ausgabe ist; leer = ganze Familie
             import_key    TEXT                        -- Buchung aus dem Kontoauszug (verhindert doppeltes Übernehmen)
         );
@@ -195,6 +197,8 @@ final class Db
             to_month            TEXT,
             note                TEXT NOT NULL DEFAULT '',
             sort                INTEGER NOT NULL DEFAULT 0,
+            tax                 INTEGER NOT NULL DEFAULT 0,   -- 1 = für die Steuererklärung
+            tax_kind            TEXT,                         -- wie expenses.tax_kind
             due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich (alle 3 Jahre: JJJJ-MM-TT); leer = auf die Monate verteilt
         );
 
@@ -296,6 +300,11 @@ final class Db
             status        TEXT NOT NULL DEFAULT 'neu',   -- neu | erfasst (Brutto/Netto als Gehalt eingetragen)
             gross_cents   INTEGER,
             net_cents     INTEGER,
+            kind          TEXT NOT NULL DEFAULT 'nachweis',   -- nachweis | bescheinigung (Lohnsteuerbescheinigung, month = JJJJ-12)
+            tax_gross_cents     INTEGER,                      -- Steuerbrutto des Monats bzw. Zeile 3 der Bescheinigung
+            tax_cents           INTEGER,                      -- Lohnsteuer des Monats bzw. Zeile 4 der Bescheinigung
+            tax_gross_ytd_cents INTEGER,                      -- beides aufgelaufen seit Jahresbeginn (Spalte „Jahr“ des Nachweises)
+            tax_ytd_cents       INTEGER,
             from_addr     TEXT NOT NULL DEFAULT '',
             subject       TEXT NOT NULL DEFAULT '',
             created_at    TEXT NOT NULL,
@@ -413,6 +422,51 @@ final class Db
             profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             set_by      TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (day, profile_id)
+        );
+
+        -- Arbeitstage je Elternteil und Jahr für die Steuererklärung (WorkTax.php)
+        CREATE TABLE IF NOT EXISTS work_years (
+            profile_id       INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year             INTEGER NOT NULL,
+            weekdays         TEXT NOT NULL DEFAULT '[1,2,3,4,5]',        -- JSON, 1 = Montag … 7 = Sonntag
+            km               REAL NOT NULL DEFAULT 0,                    -- einfache Entfernung zum Büro
+            own_car          INTEGER NOT NULL DEFAULT 1,                 -- 0 = Höchstbetrag 4.500 € gilt
+            assumption_day   INTEGER NOT NULL DEFAULT 1,                 -- Mariä Himmelfahrt ist am Arbeitsort Feiertag
+            vacation_days    INTEGER NOT NULL DEFAULT 0,
+            sick_days        INTEGER NOT NULL DEFAULT 0,
+            extra_home_days  INTEGER NOT NULL DEFAULT 0,                 -- Homeoffice, das nicht im Kalender steht
+            tax_class        INTEGER NOT NULL DEFAULT 4,                 -- Steuerklasse 1 bis 6
+            withheld_cents   INTEGER,                                    -- Zeile 4 der Lohnsteuerbescheinigung von Hand, NULL = schätzen
+            wage_cents       INTEGER,                                    -- Zeile 3 (Bruttoarbeitslohn) von Hand, NULL = aus den Gehältern
+            PRIMARY KEY (profile_id, year)
+        );
+
+        CREATE TABLE IF NOT EXISTS tax_years (
+            year   INTEGER PRIMARY KEY,
+            joint  INTEGER NOT NULL DEFAULT 1                            -- 1 = Zusammenveranlagung, 0 = Einzelveranlagung
+        );
+
+        -- einzelne Werbungskosten, Sonderausgaben usw. ohne Ausgabe oder Fixkosten (z. B. Zinsen Studienkredit)
+        CREATE TABLE IF NOT EXISTS tax_extras (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year          INTEGER NOT NULL,
+            name          TEXT NOT NULL,
+            kind          TEXT NOT NULL,                                 -- Planning::TAX_KINDS
+            amount_cents  INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS business_trips (
+            id            INTEGER PRIMARY KEY,
+            profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            place         TEXT NOT NULL,
+            from_day      TEXT NOT NULL,                                 -- JJJJ-MM-TT
+            to_day        TEXT NOT NULL,
+            km            REAL NOT NULL DEFAULT 0,                       -- einfache Entfernung
+            own_car       INTEGER NOT NULL DEFAULT 1,
+            meals         INTEGER NOT NULL DEFAULT 1,                    -- Verpflegungspauschale ansetzen
+            refund_cents  INTEGER NOT NULL DEFAULT 0,                    -- vom Arbeitgeber teilweise erstattet
+            reimbursed    INTEGER NOT NULL DEFAULT 0                     -- ganz erstattet: zählt nicht zu den Werbungskosten
         );
 
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
@@ -578,6 +632,15 @@ final class Db
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
         }
+        foreach (['expenses' => ['tax_kind' => 'TEXT'], 'event_tax' => ['tax_kind' => 'TEXT'],
+            'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT']] as $t => $new) {
+            $have = in_array($t, $tables, true) ? array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name') : null;
+            foreach ($have === null ? [] : $new as $col => $type) {
+                if (!in_array($col, $have, true)) {
+                    $pdo->exec("ALTER TABLE $t ADD COLUMN $col $type");
+                }
+            }
+        }
         foreach (['receipts', 'payslips', 'plan_exports'] as $t) {
             if (in_array($t, $tables, true)
                 && !in_array('archived_at', array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name'), true)) {
@@ -598,6 +661,14 @@ final class Db
                 $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');
                 $pdo->commit();
                 $pdo->exec('PRAGMA foreign_keys = ON');
+            }
+        }
+        foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER', 'wage_cents' => 'INTEGER'],
+            'payslips' => ['kind' => "TEXT NOT NULL DEFAULT 'nachweis'", 'tax_gross_cents' => 'INTEGER', 'tax_cents' => 'INTEGER', 'tax_gross_ytd_cents' => 'INTEGER', 'tax_ytd_cents' => 'INTEGER'],
+            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
+            $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
+            foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
+                $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");
             }
         }
         if (in_array('loans', $tables, true)

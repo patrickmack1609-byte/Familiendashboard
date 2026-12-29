@@ -23,6 +23,38 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   erscheinen beim Antippen. Ausgaben ohne Haken verteilen sich hier im Verhältnis der Plan-Beträge. Im laufenden Monat zählt nur, was schon
   erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
   Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
+  *Mögliche Werbungskosten und Sonderausgaben* zeigt je Person die Beträge aus dem Reiter Steuererklärung.
+- **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im
+  Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine (ohne Betrag). Die Raten aus
+  „Schulden“ und der Posten der erfassten Ausgaben haben keinen eigenen Haken. Jeder Eintrag bekommt nach Stichworten
+  eine Steuerart (Werbungskosten, Sonderausgaben, außergewöhnliche Belastungen, haushaltsnahe Leistungen); Antippen
+  ändert sie, ohne Treffer steht er unter „Noch zuordnen“. Ausgaben und Termine ohne Person zählen gleich auf die Eltern,
+  Anteile der Kinder ebenfalls, außer „Kinder einzeln zeigen“ ist an (je Gerät). Gezeigt werden volle Beträge, ohne
+  Pauschbeträge, Höchstgrenzen oder zumutbare Belastung (die berücksichtigt erst die Simulation). Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
+  Haken nach `--ersetzen` weg. Daten: `tax` in GET /planning, Steuerart per `PUT /api/planning/tax`
+  mit `{"source": "item|expense|event", "id", "kind"}` (`kind` leer = Vorschlag).
+  **Arbeitstage je Elternteil** (`WorkTax.php`): Arbeitstage nach Wochentagen ohne gesetzliche Feiertage in Bayern (Mariä
+  Himmelfahrt abwählbar) minus Homeoffice (Schalter im Kalender, dazu ein Feld für nicht eingetragene Tage), Dienstreisen,
+  Urlaub und Krankheit = Bürotage. Kein Tag zählt doppelt: Feiertag vor Dienstreise vor Homeoffice. Wochentage und Entfernung
+  gelten im Folgejahr weiter, Urlaub und Krankheit beginnen bei 0. Berechnet werden
+  Entfernungspauschale (ab 2026 0,38 € je vollem km; bis 2025 0,30 € für die ersten 20 km, danach 0,38 €; ohne eigenes Auto höchstens
+  4.500 €), Homeoffice-Pauschale (6 €, höchstens 210 Tage) und Dienstreisen (0,30 € je gefahrenem km, Verpflegung
+  14/28 € im Inland, abzüglich Teil-Erstattung). Mit dem Haken „vom Arbeitgeber erstattet“ zählt eine Dienstreise
+  nicht zu den Werbungskosten, ihre Tage gehen aber weiter von den Bürotagen ab. Markierte „Pendelkosten“ zählen neben der Entfernungspauschale nicht mit.
+  **Einzelne Beträge** ohne Ausgabe oder Fixkosten (z. B. Zinsen eines Studienkredits) je Elternteil und Jahr:
+  `POST/PATCH/DELETE /api/planning/tax-extras`; Zinsen lassen sich aus dem Tilgungsplan unter „Schulden“ übernehmen.
+  **Steuer-Simulation** (`public/steuer.js`): einbehaltene Lohnsteuer minus Einkommensteuer des Jahres = Rückerstattung
+  oder Nachzahlung. Steuerklasse (I bis VI, vorbelegt IV) je Person und Veranlagung (gemeinsam/getrennt) sind wählbar;
+  Steuerklasse gilt in Folgejahren weiter. Bruttoarbeitslohn und einbehaltene Lohnsteuer kommen in dieser Reihenfolge aus:
+  der Lohnsteuerbescheinigung (PDF, Foto oder Mail, siehe [verdienstnachweise.md](verdienstnachweise.md)), im abgelaufenen
+  Jahr den von Hand eingetragenen Zeilen 3 und 4, sonst einer **Hochrechnung** (`projectYear`): Lohnsteuer laut
+  Verdienstnachweisen (Jahreswerte des letzten Nachweises, sonst Monatswerte), übrige Monate geschätzt und an den
+  Nachweisen ausgerichtet, kommende Monate mit dem üblichen Gehalt. Im laufenden Jahr gilt immer die Hochrechnung, solange keine
+  Bescheinigung da ist. Berücksichtigt: Arbeitnehmer- und Sonderausgaben-Pauschbetrag, Vorsorge pauschal,
+  Kinderbetreuung 80 %, Eigenanteil bei Belastungen, § 35a, Kindergeld oder Kinderfreibetrag. Nicht: Kirchensteuer, Soli, Elterngeld
+  (bewusst weggelassen) und Versicherungen/Riester. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
+  Homeoffice-Sätze in `WorkTax.php`; für Jahre ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch
+  nicht beschlossen: geplant 1.430 € Arbeitnehmer-Pauschbetrag).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
@@ -98,7 +130,9 @@ Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Beze
 Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
 darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
 gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
-zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe) und das Blatt **Termine Steuer**: alle
+zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe), das Blatt **Steuererklärung** mit allem aus
+dem gleichnamigen Reiter je Person (Summen je Steuerart, Arbeitstage, Lohnsteuer und Simulation, Dienstreisen, alle
+Einträge; Kinderkosten je zur Hälfte bei den Eltern) und das Blatt **Termine Steuer**: alle
 Termine mit dem Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), die in dem Jahr beginnen, untereinander mit Datum,
 Uhrzeit, Personen, Ort und Notiz. Haken nachträglich gesetzt? Den Jahresabschluss mit „Neu erstellen“ neu schreiben.
 Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), bleibt er mit einem Hinweis in der Liste.
@@ -106,6 +140,8 @@ Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), ble
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
   (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
   heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
+- Kommt nach Neujahr noch etwas für die Steuer dazu, z. B. die Lohnsteuerbescheinigung, schreibt die App den
+  Jahresabschluss des letzten Jahres von selbst neu (sie sieht höchstens einmal am Tag nach).
 - Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
   nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
   dem Monat vor dem ersten Öffnen nach dem Update.

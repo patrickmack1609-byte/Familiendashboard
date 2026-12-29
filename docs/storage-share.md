@@ -20,11 +20,18 @@ Strato (App) ── jede Nacht ──> Storage Share <── eigene Dateien ─�
 ```
 Familiendashboard/
 ├── Datenbank/2026/2026-12-28_familiendashboard.db     ein Stand je Nacht
-├── Belege/2026/ …, Belege/Steuererklärung/2026/ …
+├── Belege/2026/ …
 ├── Verdienstnachweise/Name/2026/ …
 ├── Budgetplanung/2026/ …
+├── Steuererklärung/2026/                              alles für die Steuer eines Jahres
+│   ├── Belege/ …                                      mit Haken „Steuererklärung“
+│   ├── 2026_Lohnsteuerbescheinigung_Name.pdf
+│   └── 2026_Jahresabschluss_Budgetplanung_Stand_2027-02-11.xlsx   darin die Blätter „Steuererklärung“ und „Termine Steuer“
 └── SSD-Kopie/letzte.txt                               schreibt das Laptop-Skript
 ```
+
+Den Ordner `Steuererklärung` legt die App selbst an. Ändert sich nach Neujahr noch etwas (z. B. kommt die
+Lohnsteuerbescheinigung), liegt dort zusätzlich ein neuer Jahresabschluss; es gilt der mit dem jüngsten Datum im Namen.
 
 Wird ein Beleg in der App gelöscht, umsortiert oder geändert, bleibt die alte Datei hier liegen. Wer sie loswerden will,
 löscht sie von Hand auf dem Storage Share. Dasselbe gilt für alte Stände der Datenbank.
@@ -112,7 +119,8 @@ in der App; statt des Links steht dort „☁️ Storage Share“, die Datei lie
 - **App-Datenbank:** Datei vom gewünschten Tag aus `Familiendashboard/Datenbank/` holen, per SFTP auf Strato als
   `familiendashboard/data/familiendashboard.db` ablegen, vorher `familiendashboard.db-wal` und `-shm` dort löschen.
 - **Belege und Nachweise:** Inhalt von `Belege/` nach `data/belege/`, `Verdienstnachweise/` nach `data/verdienstnachweise/`,
-  `Budgetplanung/` nach `data/budgetplanung/`.
+  `Budgetplanung/` nach `data/budgetplanung/`. Aus `Steuererklärung/JAHR/`: `Belege/` nach
+  `data/belege/Steuererklärung/JAHR/`, Lohnsteuerbescheinigungen nach `data/verdienstnachweise/NAME/JAHR/`.
 
 ## 8. Dropbox kündigen
 
