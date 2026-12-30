@@ -258,7 +258,7 @@ function refundStatus(list, plans, year) {
   const rules = plans.includes("barmer") ? barmer(year, bonusYears(plans)) : null;
   const extra = plans.map((id) => ZUSATZ[id]?.name).filter(Boolean);
   return h("div", { class: "refund-status" },
-    plans.length ? h("div", { class: "expected" }, row("Kommt voraussichtlich noch zurück", more.cents || !more.unknown ? `ca. ${euro(more.cents)}` : "noch offen"),
+    plans.length ? h("div", { class: "expected" }, row("Noch zu erwarten", more.cents || !more.unknown ? `ca. ${euro(more.cents)}` : "noch offen"),
       more.unknown ? h("small", { class: "quiet" }, `Dazu ${count(more.unknown)}, bei ${more.unknown === 1 ? "der" : "denen"} die App den Betrag nicht schätzen kann.`) : null,
       done.length ? row("Schon erstattet", euro(sum(done, (x) => x.refund_cents))) : null) : null,
     h("strong", { class: "advice-head" }, open.length ? "Noch nicht eingereicht" : waiting.length ? "Alles eingereicht" : "Nichts offen"),
