@@ -1712,13 +1712,42 @@ span.pdf-tile { cursor: default; }
 .timer-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--timer-h); display: flex; gap: 8px; padding: 0 8px 8px; z-index: 20; }
 .timer-bar[hidden], .timer-done[hidden] { display: none; }
 .timer-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 0 12px; border-radius: 20px; background: var(--grad); color: #fff; }
+.timer-open { display: flex; align-items: center; justify-content: center; gap: 20px; min-width: 0; min-height: 0; padding: 0; background: none; color: inherit; font: inherit; }
+.timer-pie { flex: none; width: calc(var(--timer-h) - 20px); aspect-ratio: 1; }
+.timer-plate { fill: #fff; }
+.timer-slice { fill: #16a34a; }
+.timer-pie[data-tone="soon"] .timer-slice { fill: #f97316; }
+.timer-pie[data-tone="last"] .timer-slice { fill: #dc2626; }
 .timer-name { font-size: 1.6rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .timer-digits { font-size: 72px; line-height: 1; font-variant-numeric: tabular-nums; }
 .timer-stop { flex: none; height: 60px; min-height: 0; padding: 0 24px; border: 0; border-radius: 18px; background: #fff; color: #141b30; font-size: 1.3rem; font-weight: 600; }
-.timer-bar.many .timer-item { gap: 4px 8px; padding: 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; }
-.timer-bar.many .timer-name { font-size: .95rem; }
-.timer-bar.many .timer-digits { font-size: 34px; grid-row: 2; }
-.timer-bar.many .timer-stop { grid-row: 1 / span 2; grid-column: 2; height: 52px; padding: 0 12px; font-size: 1rem; }
+/* Mehrere Timer: Name über den Ziffern, die Torte daneben */
+.timer-bar:not([data-size="one"]) .timer-open { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; justify-items: start; align-items: center; }
+.timer-bar:not([data-size="one"]) .timer-pie { grid-row: 1 / span 2; }
+.timer-bar:not([data-size="one"]) .timer-name { max-width: 100%; font-size: 1.2rem; }
+.timer-bar[data-size="two"] .timer-digits { font-size: 48px; }
+.timer-bar[data-size="three"] .timer-item { gap: 6px; padding: 0 10px; }
+.timer-bar[data-size="three"] .timer-open { column-gap: 10px; }
+.timer-bar[data-size="three"] .timer-pie { width: 68px; }
+.timer-bar[data-size="three"] .timer-digits { font-size: 34px; }
+.timer-bar[data-size="three"] .timer-stop { height: 52px; padding: 0 12px; font-size: 1rem; }
+/* Ab vier: Stopp wird zum Kreuz in der Ecke, Torte und Ziffern stehen unter dem Namen */
+.timer-bar[data-size="more"] .timer-item { position: relative; padding: 0 8px; }
+.timer-bar[data-size="more"] .timer-open { gap: 6px; }
+.timer-bar[data-size="more"] .timer-name { grid-area: 1 / 1 / auto / span 2; box-sizing: border-box; width: 100%; padding-right: 42px; font-size: 1rem; text-align: left; line-height: 34px; }
+.timer-bar[data-size="more"] .timer-pie { grid-row: 2; width: 40px; }
+.timer-bar[data-size="more"] .timer-digits { grid-row: 2; font-size: 26px; }
+.timer-bar[data-size="more"] .timer-digits.long { font-size: 21px; }
+.timer-bar[data-size="more"] .timer-stop { position: absolute; top: 4px; right: 4px; width: 42px; height: 42px; padding: 0; font-size: 1.1rem; }
+/* Groß im ganzen Bild (Leiste angetippt): einfarbig, damit der Pi beim Weiterzählen wenig zu zeichnen hat */
+.timer-big { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; gap: 48px; padding: 24px; background: #141b30; color: #fff; }
+.timer-big .timer-pie { width: min(calc(100vh - 48px), 56vw); }
+.timer-side { flex: 0 1 380px; min-width: 0; display: grid; justify-items: center; gap: 20px; }
+.timer-side .timer-name { max-width: 100%; font-size: 2rem; }
+.timer-side .timer-digits { font-size: 112px; }
+.timer-side .timer-digits.long { font-size: 80px; }
+.timer-side button { width: 260px; height: 76px; border-radius: 18px; font-size: 1.5rem; font-weight: 600; }
+.timer-back { background: #2b3658; color: #fff; }
 .timer-done { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 24px; background: var(--grad); color: #fff; text-align: center; }
 .timer-done strong { font-size: 3.4rem; line-height: 1.15; }
 .timer-done .btn { min-width: 280px; min-height: 84px; font-size: 1.8rem; background: #fff; color: #141b30; }
