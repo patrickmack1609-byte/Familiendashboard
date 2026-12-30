@@ -141,6 +141,15 @@ async function listDetail(root, id, { kitchen, back, open, changed, host = root 
       await refresh();
     } }, "✕"));
 
+  // Einkaufsliste: Überschrift je Abteilung, in der Reihenfolge des Wegs durch den Markt (sortiert der Server)
+  let section = null;
+  const rows = list.items.flatMap((i) => {
+    const name = !i.aisle ? null : i.done ? "Erledigt" : `${i.aisle.icon} ${i.aisle.name}`;
+    if (!name || name === section) return [row(i)];
+    section = name;
+    return [h("h3", { class: "aisle" }, name), row(i)];
+  });
+
   const doneCount = list.items.length - list.open_count;
   const actions = h("div", { class: "actions left" },
     !isShopping && doneCount ? h("button", { class: "btn secondary", onclick: async () => { await api(`/lists/${id}/reset`, { method: "POST" }); await refresh(); } }, "↺ Haken zurücksetzen") : null,
@@ -164,7 +173,7 @@ async function listDetail(root, id, { kitchen, back, open, changed, host = root 
     kitchen ? screenKeyboard(title) : null,
     quick,
     isShopping && !kitchen ? h("p", { class: "quiet" }, "Auch per Alexa: „Alexa, sag Familienplaner: Milch auf die Einkaufsliste.“") : null,
-    h("div", { class: "list" }, list.items.map(row)),
+    h("div", { class: "list" }, rows),
     actions,
   ].filter(Boolean));
 }
