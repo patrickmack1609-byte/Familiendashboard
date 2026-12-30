@@ -119,11 +119,11 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       onChange?.();
       await again({ month: saved.spent_on.slice(0, 7) === summary.month ? month : saved.spent_on.slice(0, 7), openCat: saved.category_id });
     }),
-    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, month: m }) => {
-      pendingInfo = `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus dem Kontoauszug übernommen`
+    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, declined, month: m, card }) => {
+      pendingInfo = !added && !skipped && declined ? `✅ Gemerkt: ${declined} × „Nein“, keine Ausgabe übernommen.` : `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus ${card ? "der Kreditkartenabrechnung" : "dem Kontoauszug"} übernommen`
         + (skipped ? ` (${skipped} waren schon übernommen)` : "") + ".";
       onChange?.();
-      await again({ month: m, openCat: null });
+      await again({ month: m ?? month, openCat: null });
     }, { profiles }),
     thisMonth ? keyboard : null,
     h("p", { class: "quiet" }, kitchen ? "Kategorie antippen für alle Einträge." : "Kategorie antippen für alle Einträge, Eintrag antippen zum Ändern."),

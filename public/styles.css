@@ -1151,7 +1151,7 @@ progress { accent-color: var(--accent); }
 .statement { margin: 0 0 12px; }
 .statement-start { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .statement-review { gap: 12px; }
-.statement-list { display: grid; gap: 8px; }
+.statement-list { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .statement-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .statement-row > input[type="checkbox"] { width: 22px; height: 22px; margin-top: 10px; flex: none; accent-color: var(--accent); }
 .statement-main { display: grid; gap: 6px; flex: 1; min-width: 0; }
@@ -1169,6 +1169,19 @@ progress { accent-color: var(--accent); }
 .statement-skip { opacity: .85; }
 .statement-row .unsure { background: #fff4c2; border-color: #e0b400; }
 :root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-why.declined::before { content: "🚫 "; }
+.statement-why.own::before { content: "🔁 "; }
+.statement-why.cardbill::before { content: "💳 "; }
+.statement-review { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.statement-review .receipt-head > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+.statement-review > *, .statement-line > * { min-width: 0; }
+.statement-bulk[hidden] { display: none; }
+.statement-ask p { margin: 0; overflow-wrap: anywhere; }
+.statement-ask progress { width: 100%; }
+.statement-ask .unsure { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .statement-ask .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-answer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.statement-answer .btn { min-width: 0; min-height: 52px; }
 .statement-skipped > summary, .statement-credits > summary { cursor: pointer; padding: 6px 0; }
 .statement-skipped[open] > .statement-list, .statement-credits[open] > .statement-list { margin-top: 8px; }
 .statement-credit { display: flex; gap: 8px; align-items: center; padding: 6px 10px; }

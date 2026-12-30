@@ -15,6 +15,7 @@ use PDO;
  *             und ob sie zu den Fixkosten der Budgetplanung gehört (Miete, Versicherungen, Kreditraten …).
  *             Dazu ein Vorschlag für die Kategorie aus früheren Ausgaben mit gleichem Namen.
  * - import(): übernimmt die bestätigten Buchungen als Ausgaben (source 'csv' = aus den Kontoumsätzen).
+ *             Ein „Nein“ (declined) wird gemerkt und in den nächsten Monaten nicht mehr gefragt.
  *             Jede Buchung hat einen Schlüssel; derselbe Auszug zweimal eingelesen ergibt keine doppelten Ausgaben.
  */
 final class Statements
@@ -22,6 +23,8 @@ final class Statements
     public const MAX_ROWS = 500;
     /** Kartenzahlungen werden oft 1 bis 3 Tage später gebucht als der Kassenzettel datiert. */
     private const SAME_DAYS = 4;
+    /** Ein „Nein“ zu einer Lastschrift gilt weiter, solange der Betrag höchstens so viel abweicht. */
+    private const DECLINED_OFF = 0.1;
     /** Wörter, die in Namen von Fixkosten zu allgemein sind, um eine Buchung daran zu erkennen. */
     private const GENERIC = ['kredit', 'rate', 'versicherung', 'vertrag', 'kosten', 'beitrag', 'sparen', 'konto', 'abo', 'gebuehr',
         'gebühr', 'monat', 'kinder', 'fahrzeug', 'und', 'oder', 'plus', 'zusatz', 'private', 'familie', 'ausgaben', 'divers'];
@@ -31,7 +34,7 @@ final class Statements
     }
 
     /**
-     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}]
+     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}], card: true bei Kreditkartenabrechnungen, issuer: Name der Bank
      * @return array{rows: list<array<string,mixed>>}
      */
     public function check(array $body): array
@@ -62,10 +65,11 @@ final class Statements
         }
         $fixed = $this->fixedCosts();
         $history = $this->categoryHistory();
+        $declined = $this->pdo->query('SELECT * FROM statement_declined')->fetchAll();
         $used = [];   // eine erfasste Ausgabe passt nur zu einer Buchung
         $out = [];
         foreach ($rows as $i => $r) {
-            $res = ['index' => $i, 'imported' => isset($keys[$hashes[$i]]), 'duplicate' => null, 'fixed' => null, 'category_id' => null];
+            $res = ['index' => $i, 'imported' => isset($keys[$hashes[$i]]), 'duplicate' => null, 'fixed' => null, 'declined' => false, 'category_id' => null];
             if (!$res['imported']) {
                 $best = null;
                 foreach ($existing as $e) {
@@ -81,7 +85,8 @@ final class Statements
                     $used[$best[1]['id']] = true;
                     $res['duplicate'] = ['id' => (int) $best[1]['id'], 'description' => $best[1]['description'], 'spent_on' => $best[1]['spent_on']];
                 }
-                $res['fixed'] = $this->matchFixed($r, $fixed);
+                $res['declined'] = (bool) array_filter($declined, fn ($d) => $d['import_key'] === $hashes[$i] || self::sameDeclined($d, $r));
+                $res['fixed'] = $this->matchFixed($r, $fixed, !empty($body['card']), self::text($body['issuer'] ?? '', 60));
             }
             $res['category_id'] = $history[self::norm($r['title'])] ?? null;
             $out[] = $res;
@@ -90,13 +95,15 @@ final class Statements
     }
 
     /**
-     * @param array<string,mixed> $body rows: [{date, amount_cents, title, key, category_id, tax?, profile_ids?}]
-     * @return array{added:int, skipped:int, ids: list<int>}
+     * @param array<string,mixed> $body rows: [{date, amount_cents, title, name?, key, category_id, tax?, profile_ids?}] (name = Name wie im Auszug),
+     *                                 declined: [{date, amount_cents, title, key, recurring?}] = „Nein“, auch ohne rows
+     * @return array{added:int, skipped:int, ids: list<int>, declined:int}
      */
     public function import(array $body, int $profileId): array
     {
         $rows = $this->rowsOf($body, true);
-        if (!$rows) {
+        $declined = isset($body['declined']) ? $this->rowsOf(['rows' => $body['declined']], false) : [];
+        if (!$rows && !$declined) {
             throw new HttpError(400, 'Keine Buchungen ausgewählt');
         }
         $cats = $this->pdo->query('SELECT id, name FROM budget_categories')->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -111,7 +118,19 @@ final class Statements
         $ids = [];
         $this->pdo->beginTransaction();
         try {
+            $remember = $this->pdo->prepare('INSERT OR REPLACE INTO statement_declined (import_key, name, amount_cents, recurring) VALUES (?, ?, ?, ?)');
+            foreach ($declined as $r) {
+                $remember->execute([self::hash($r['key']), self::norm($r['title']), $r['amount_cents'], (int) $r['recurring']]);
+            }
+            // Ein „Ja“ hebt das frühere „Nein“ zum selben Empfänger auf
+            $before = $rows ? $this->pdo->query("SELECT * FROM statement_declined WHERE name <> ''")->fetchAll() : [];
             foreach ($rows as $r) {
+                foreach ($before as $d) {
+                    if (self::sameDeclined($d, ['title' => $r['name']] + $r)) {
+                        $this->pdo->prepare("UPDATE statement_declined SET name = '' WHERE import_key = ?")->execute([$d['import_key']]);
+                    }
+                }
+                $this->pdo->prepare('DELETE FROM statement_declined WHERE import_key = ?')->execute([self::hash($r['key'])]);
                 $tax = $r['tax'] ?? App::taxByDefault($cats[$r['category_id']]);
                 $insert->execute([$r['category_id'], $r['amount_cents'], $r['title'], $r['date'], $profileId, (int) $tax, self::hash($r['key']), json_encode($r['profile_ids'])]);
                 if ($insert->rowCount()) {
@@ -124,10 +143,17 @@ final class Statements
             $this->pdo->rollBack();
             throw $e;
         }
-        return ['added' => $added, 'skipped' => count($rows) - $added, 'ids' => $ids];
+        return ['added' => $added, 'skipped' => count($rows) - $added, 'ids' => $ids, 'declined' => count($declined)];
     }
 
-    /** @return list<array{date:string,amount_cents:int,title:string,text:string,key:string,category_id:?int,tax:?bool}> */
+    /** Gilt ein gemerktes „Nein“ auch für diese Buchung? Gleicher Empfänger und gleicher Betrag, bei Lastschriften ungefähr. */
+    private static function sameDeclined(array $d, array $r): bool
+    {
+        $off = (int) $d['recurring'] ? self::DECLINED_OFF * (int) $d['amount_cents'] : 0;
+        return $d['name'] !== '' && $d['name'] === self::norm($r['title']) && abs((int) $d['amount_cents'] - $r['amount_cents']) <= $off;
+    }
+
+    /** @return list<array{date:string,amount_cents:int,title:string,name:string,recurring:bool,text:string,key:string,category_id:?int,tax:?bool}> */
     private function rowsOf(array $body, bool $withCategory): array
     {
         $rows = $body['rows'] ?? null;
@@ -159,7 +185,8 @@ final class Statements
                     throw new HttpError(400, "Buchung $n: category_id fehlt");
                 }
             }
-            $out[] = ['date' => $date, 'amount_cents' => $amount, 'title' => self::text($r['title'] ?? '', 200) ?: 'Kontoumsatz',
+            $title = self::text($r['title'] ?? '', 200) ?: 'Kontoumsatz';
+            $out[] = ['date' => $date, 'amount_cents' => $amount, 'title' => $title, 'name' => self::text($r['name'] ?? '', 200) ?: $title, 'recurring' => !empty($r['recurring']),
                 'text' => self::text($r['text'] ?? '', 600), 'key' => $key, 'category_id' => $category, 'tax' => isset($r['tax']) ? (bool) $r['tax'] : null,
                 'profile_ids' => $withCategory ? Planning::profileIds($this->pdo, $r['profile_ids'] ?? []) : []];
         }
@@ -176,42 +203,79 @@ final class Statements
         $changes = [];
         if (in_array('plan_item_changes', $tables, true)) {
             foreach ($this->pdo->query('SELECT item_id, amount_cents, amounts FROM plan_item_changes') as $c) {
-                $changes[(int) $c['item_id']][] = self::total((int) $c['amount_cents'], (string) $c['amounts']);
+                $changes[(int) $c['item_id']] = array_merge($changes[(int) $c['item_id']] ?? [], self::totals((int) $c['amount_cents'], (string) $c['amounts']));
             }
         }
         $out = [];
-        foreach ($this->pdo->query("SELECT id, name, amount_cents, amounts FROM plan_items WHERE kind = 'expense' AND split <> 'ausgaben'") as $it) {
+        foreach ($this->pdo->query("SELECT * FROM plan_items WHERE kind = 'expense' AND split <> 'ausgaben'") as $it) {
             $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', self::fold($it['name'])) ?: [],
                 fn ($w) => mb_strlen($w) >= 4 && !in_array($w, self::GENERIC, true)));
-            $amounts = array_merge([self::total((int) $it['amount_cents'], (string) $it['amounts'])], $changes[(int) $it['id']] ?? []);
-            $out[] = ['name' => $it['name'], 'words' => $words, 'amounts' => array_values(array_filter($amounts))];
+            $amounts = array_merge(self::totals((int) $it['amount_cents'], (string) $it['amounts']), $changes[(int) $it['id']] ?? []);
+            $out[] = ['name' => $it['name'], 'words' => $words, 'amounts' => array_values(array_filter($amounts)), 'loan' => ($it['loan_id'] ?? null) !== null];
         }
         return $out;
     }
 
-    private static function total(int $cents, string $amounts): int
+    /** Beträge, die auf dem Konto stehen können: zusammen und je Person (z. B. zwei Handyverträge). @return list<int> */
+    private static function totals(int $cents, string $amounts): array
     {
         $per = json_decode($amounts, true);
-        return is_array($per) && $per ? (int) array_sum(array_map('intval', $per)) : $cents;
+        if (!is_array($per) || !$per) {
+            return [$cents];
+        }
+        $per = array_map('intval', array_values($per));
+        return array_values(array_unique([(int) array_sum($per), ...$per]));
     }
 
-    /** Fixkosten-Posten, zu dem die Buchung gehört: Name kommt im Text vor, sonst gleicher Betrag. */
-    private function matchFixed(array $r, array $fixed): ?array
+    /**
+     * Fixkosten-Posten, zu dem die Buchung gehört: Name kommt im Text vor, sonst gleicher Betrag.
+     * sure: Name und ungefährer Betrag (±30 %, bei Amazon genau, sonst gälte dort jeder kleine Einkauf als „Amazon Prime“) oder der genaue
+     * Betrag passen; ein runder Betrag unter 300 € allein ist Zufall und nur ein Hinweis.
+     * Sollzinsen der Kreditkarte stecken in der Rate, wenn die Karte unter „Kredite“ steht (by: zinsen).
+     * Kreditkarte: nur Name und Betrag zusammen, denn runde Beträge kommen dort zu oft vor.
+     * @return array{name:string,by:string,sure:bool}|null
+     */
+    private function matchFixed(array $r, array $fixed, bool $card = false, string $issuer = ''): ?array
     {
         $text = self::fold($r['title'] . ' ' . $r['text']);
+        $maybe = null;
+        if ($card && preg_match('/^sollzins/u', $text)) {
+            foreach ($fixed as $f) {
+                if ($f['loan'] && preg_match('/kreditkarte|credit ?card|mastercard|visa/', self::fold($f['name']))) {
+                    $same = $issuer !== '' && str_contains(self::fold($f['name']), self::fold($issuer));
+                    if ($same || $maybe === null) {
+                        $maybe = ['name' => $f['name'], 'by' => 'zinsen', 'sure' => $same];
+                    }
+                    if ($same) {
+                        break;
+                    }
+                }
+            }
+            return $maybe;
+        }
+        $off = str_contains($text, 'amazon') ? 0 : 0.3;
         foreach ($fixed as $f) {
+            $near = (bool) array_filter($f['amounts'], fn ($a) => abs($a - $r['amount_cents']) <= $off * $a);
             foreach ($f['words'] as $w) {
                 if (preg_match('/(?<![\p{L}\p{N}])' . preg_quote($w, '/') . '/u', $text)) {
-                    return ['name' => $f['name'], 'by' => 'name'];
+                    if ($near) {
+                        return ['name' => $f['name'], 'by' => 'name', 'sure' => true];
+                    }
+                    if ($off > 0) {
+                        $maybe ??= ['name' => $f['name'], 'by' => 'name', 'sure' => false];
+                    }
                 }
             }
         }
+        if ($card) {
+            return null;
+        }
         foreach ($fixed as $f) {
             if (in_array($r['amount_cents'], $f['amounts'], true)) {
-                return ['name' => $f['name'], 'by' => 'betrag'];
+                return ['name' => $f['name'], 'by' => 'betrag', 'sure' => $r['amount_cents'] % 100 !== 0 || $r['amount_cents'] >= 30000];
             }
         }
-        return null;
+        return $maybe;
     }
 
     /** Kategorie, die zuletzt für eine Ausgabe mit diesem Namen gewählt wurde. @return array<string,int> */
