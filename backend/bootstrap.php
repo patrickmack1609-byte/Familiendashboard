@@ -9,7 +9,7 @@ if (PHP_VERSION_ID < 80100) {
     exit("Familiendashboard braucht PHP 8.1 oder neuer (im Strato-Kundenbereich unter PHP-Version einstellen).\n");
 }
 
-foreach (['Http', 'Config', 'Db', 'Images', 'Calendar', 'Birthdays', 'Reminders', 'EventTax', 'Google', 'Auth', 'Aisles', 'Lists', 'Wishes', 'Push', 'Passkeys', 'Archive', 'ShareBackup', 'Receipts', 'Products', 'Purchases', 'Statements', 'Recipes', 'Meals', 'Cookidoo', 'Kita', 'WorkTax', 'Planning', 'Xlsx', 'TaxSimulation', 'TaxSheet', 'PlanExport', 'Payslips', 'MailImport', 'AlexaVerifier', 'Timers', 'AlexaLists', 'Alexa', 'App'] as $file) {
+foreach (['Http', 'Config', 'Db', 'Images', 'Calendar', 'Birthdays', 'Reminders', 'EventTax', 'Google', 'Auth', 'Aisles', 'Lists', 'Wishes', 'Push', 'Passkeys', 'Archive', 'ShareBackup', 'Receipts', 'Products', 'Purchases', 'Statements', 'Recipes', 'Meals', 'Cookidoo', 'Kita', 'WorkTax', 'Health', 'Planning', 'Xlsx', 'TaxSimulation', 'TaxSheet', 'PlanExport', 'Payslips', 'MailImport', 'AlexaVerifier', 'Timers', 'AlexaLists', 'Alexa', 'App'] as $file) {
     require_once __DIR__ . "/src/$file.php";
 }
 

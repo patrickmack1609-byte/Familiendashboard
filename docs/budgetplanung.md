@@ -24,6 +24,23 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
   Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
   *Mögliche Werbungskosten und Sonderausgaben* zeigt je Person die Beträge aus dem Reiter Steuererklärung.
+- **Gesundheit** (`gesundheit.js`, Rechnen in `gesundheit-regeln.js`, Server `Health.php`): alle Ausgaben der Kategorien
+  Arzneimittel und medizinische Leistungen je Person, nach **Behandlungsjahr** (Kaufdatum, wenn keins eingetragen ist).
+  - **Erstattung** je Rechnung (hier oder direkt bei der Ausgabe): eingereicht, erstatteter Betrag (leer = keine Antwort,
+    0 = abgelehnt). Für die Steuer zählt nur die Differenz; Voll-Erstattetes steht mit 0 € in der Liste. Für die Steuer gilt
+    weiter das Datum der Ausgabe. In `tax` stehen dazu `paid_cents`, `refund_cents` und `health`.
+  - **Positionen**: Arztrechnung als PDF oder Foto hochladen, der Browser liest Datum, Ziffer (GOÄ/GOZ), Text, Faktor und Betrag.
+    Daraus schlägt die App die Art vor (Vorsorge, Behandlung, Rezept, Zahnersatz); sie ist änderbar. Steht auf einer
+    Vorsorge-Rechnung noch etwas anderes, gilt sie als Behandlung, und die App rät zu getrennten Rechnungen.
+  - **Einreichen oder Rückerstattung** (ARAG MedBest 0, je Person): ohne eingereichte Behandlung gibt es 900 € Pauschale
+    (Kinder 450 €) und 2 Monatsbeiträge. Vorsorge laut ARAG-Verzeichnis, Impfungen und Zahnreinigung schaden nicht, jede andere Rechnung kostet
+    alles. Deshalb gibt es nur zwei Wege: alles einreichen oder nur die Vorsorge. Von der Rückerstattung geht die Steuer ab,
+    weil sie die Sonderausgaben senkt. Beitrag, Anzahl Monatsbeiträge und Pauschale stehen je Person und gelten in Folgejahren weiter.
+    Quellen: [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
+    [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
+    Jedes Jahr prüfen: Zahl der Monatsbeiträge, Verzeichnis.
+  - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,
+    `positions`), `PUT /api/planning/health/insurance/{Person}/{Jahr}`.
 - **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im
   Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine (ohne Betrag). Die Raten aus
   „Schulden“ und der Posten der erfassten Ausgaben haben keinen eigenen Haken. Jeder Eintrag bekommt nach Stichworten

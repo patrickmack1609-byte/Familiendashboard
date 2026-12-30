@@ -1,0 +1,149 @@
+// Gesundheitskosten: Positionen einer Arztrechnung aus dem Text lesen, die Art der Rechnung vorschlagen und ausrechnen,
+// ob Einreichen oder die Rückerstattung der Versicherung mehr bringt. Nur Rechnen, keine Oberfläche (Tests: tests/js/gesundheit.test.mjs).
+
+export const ARTS = {
+  behandlung: "Behandlung",
+  rezept: "Arzneimittel auf Rezept",
+  zahnersatz: "Zahnersatz, Kieferorthopädie",
+  vorsorge: "Vorsorge oder Impfung",
+  ohne: "nicht erstattungsfähig (z. B. ohne Rezept)",
+};
+/** Erstattungssatz im MedBest 0 je Art; Vorsorge gefährdet die Rückerstattung nicht. */
+const RATES = { behandlung: 1, rezept: 1, zahnersatz: 0.9, vorsorge: 1, ohne: 0 };
+
+/** Voreinstellung ARAG MedBest 0 (arag.de, Seite „Rückerstattung“, Stand Dezember 2026); Kinder: halbe Pauschale. */
+export const MB0 = { months: 2, flat: 90000, flatChild: 45000 };
+
+// ---------- Positionen lesen ----------
+
+const MONEY = String.raw`-?(?:\d{1,3}(?:\.\d{3})+|\d{1,6}),\d{2}`;
+const LINE = new RegExp(String.raw`^(?:(\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})?)\s+)?(.*?)\s*(${MONEY})\s*(?:€|EUR)?\s*[A-Z*]?$`, "i");
+const NOT_POSITION = /summe|gesamt|betrag|übertrag|uebertrag|rechnungs?(datum|nummer|-?nr)|zu zahlen|zahlbar|überweis|iban|konto|mwst|umsatzsteuer|bereits|anzahlung|guthaben|punktwert|seite \d/i;
+const MATERIAL = /porto|versand|auslage|material|sachkosten|labor|impfstoff|serum/i;
+const cents = (t) => Math.round(Number(t.replace(/\./g, "").replace(",", ".")) * 100);
+
+function isoOf(text, fallbackYear) {
+  const [d, m, y] = text.split(".");
+  const year = y ? (y.length === 2 ? 2000 + Number(y) : Number(y)) : fallbackYear;
+  const date = new Date(Date.UTC(year, Number(m) - 1, Number(d)));
+  return year && date.getUTCMonth() === Number(m) - 1 && date.getUTCDate() === Number(d) ? date.toISOString().slice(0, 10) : null;
+}
+
+/**
+ * Positionen einer Arzt- oder Zahnarztrechnung: Zeilen mit Ziffer (GOÄ/GOZ), Bezeichnung und Betrag, dazu Auslagen ohne Ziffer.
+ * Steht das Datum nur in der ersten Zeile eines Tages, gilt es für die folgenden.
+ * @returns {{date:string|null, code:string, text:string, factor:number|null, cents:number}[]}
+ */
+export function parsePositions(text) {
+  const year = Number(text.match(/\b\d{1,2}\.\d{1,2}\.(20\d{2})\b/)?.[1]) || null;
+  const out = [];
+  let date = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/\s+/g, " ").trim();
+    const m = line.match(LINE);
+    if (!m || NOT_POSITION.test(line)) continue;
+    if (m[1]) date = isoOf(m[1], year) ?? date;
+    let rest = m[2].trim();
+    // Zahnarzt: vor der Ziffer steht oft der Zahn („36 2060 Füllung“, „17, 16 1040 …“)
+    rest = rest.replace(/^(?:(?:[1-8][1-8]|OK|UK)[, ]+)+(?=Ä?\d{4}[a-z]?\s)/i, "");
+    const c = rest.match(/^(?:(?:GOÄ|GOZ|GOA|Ziffer|Ziff\.?|Nr\.?)\s*)*(Ä\s?\d{1,4}|\d{1,5}(?:\.?H\d)?[a-z]{0,2})\s+(?=\S)/i);
+    let code = "";
+    if (c) { code = c[1].replace(/\s/g, "").toUpperCase(); rest = rest.slice(c[0].length); } else if (!MATERIAL.test(rest)) continue;
+    // Hinten: Anzahl, Faktor, Einzelbetrag
+    const tail = rest.match(/(?:\s+(?:\d+(?:[.,]\d+)?|x|€|EUR|\*))+$/i)?.[0] ?? "";
+    const factor = (tail.match(/\d+[.,]\d+/g) ?? []).map((v) => Number(v.replace(",", "."))).find((v) => v >= 0.5 && v <= 10) ?? null;
+    const name = rest.slice(0, rest.length - tail.length).trim();
+    if (!/\p{L}{3}/u.test(name)) continue;
+    out.push({ date, code, text: name.slice(0, 200), factor, cents: cents(m[3]) });
+  }
+  return out;
+}
+
+export const isMedical = (text) => /\bGO[ÄZA]\b|gebührenordnung|\bdiagnose|\bpatient|\bliquidation|zahnarzt|\barzt\b|ärzt|praxis/i.test(text);
+
+// ---------- Art der Rechnung ----------
+
+// Vorsorge nach dem Verzeichnis „Vorsorgeleistungen Tarif MedBest“ der ARAG (4.2026). anchor: daran erkennt man sie,
+// codes: was auf derselben Rechnung stehen darf, word: nur zusammen mit einem Wort wie „Vorsorge“ (die Ziffern gibt es auch bei Beschwerden).
+const G = [
+  { name: "Kinder-Vorsorge (U1 bis U9, J1)", anchor: ["25", "26"], codes: [] },
+  { name: "Schwangerschafts-Vorsorge", anchor: ["23", "24"], codes: ["415", "3613", "3511", "250", "3982", "3985", "3517", "3504", "3550", "4232", "4387", "4395", "298", "4504A"] },
+  { name: "Krebsvorsorge Frauen (ab 20, einmal im Jahr)", anchor: ["27"], codes: ["1070", "4851", "4815A", "298", "4783", "250", "3501", "3503", "3504", "3505", "3506", "418", "420"] },
+  { name: "Krebsvorsorge Männer (ab 45, einmal im Jahr)", anchor: ["28"], codes: ["250", "3501", "3503", "3504", "3505", "3506"] },
+  { name: "Gesundheits-Check (ab 35, einmal in 2 Jahren)", anchor: ["29"], codes: ["250", "651", "3560", "3562H1", "3563H1", "3564H1", "3565H1", "3583H1", "4643", "4406", "410", "420"] },
+  { name: "Hautkrebs-Vorsorge (ab 35, einmal im Jahr)", anchor: ["750"], codes: ["1", "7"], word: true },
+  { name: "Darmkrebs-Vorsorge (ab 50)", anchor: ["687", "3735A", "3736A"], codes: ["1", "261"], word: true },
+  { name: "Mammografie-Screening (ab 30)", anchor: ["5266", "5298"], codes: ["1", "60A"], word: true },
+  { name: "Osteoporose-Vorsorge (ab 50, einmal in 2 Jahren)", anchor: ["5380"], codes: ["410"], word: true },
+  { name: "Schutzimpfung", anchor: ["375", "376", "377", "378"], codes: ["1", "5"] },
+  { name: "Zahnvorsorge", anchor: ["1000", "1010", "1020", "1030", "1040"], codes: ["0010", "Ä1"] },
+];
+const VORSORGE_WORD = /vorsorge|früherkennung|screening/i;
+const VORSORGE_NAME = /\bU ?[1-9]a?\b|\bJ ?1\b|vorsorge|früherkennung|impfung|impfstoff|zahnreinigung|prophylaxe|\bPZR\b/i;
+const DENTAL_NAME = /zahnersatz|\bkrone|zahnbrücke|implantat|prothese|kieferorthop|zahnspange/i;
+// GOZ: Kronen/Brücken/Prothesen, Kieferorthopädie, Implantate
+const isDentalCode = (c) => /^\d{4}$/.test(c) && ((c >= "2200" && c <= "2320") || (c >= "5000" && c <= "5340") || (c >= "6000" && c <= "6290") || (c >= "9000" && c <= "9170"));
+const norm = (code) => code.toUpperCase().replace(/[^0-9A-ZÄ]/g, "");
+
+/**
+ * Vorschlag für die Art einer Rechnung.
+ * @returns {{art:string, why:string, other:string[], sure:boolean}} other: Positionen, die aus der Vorsorge eine Behandlung machen
+ */
+export function suggestArt({ positions = [], description = "", category = "" }) {
+  const name = `${description} ${positions.map((p) => p.text).join(" ")}`;
+  const coded = positions.filter((p) => p.code);
+  if (coded.length) {
+    const hits = G.filter((g) => coded.some((p) => g.anchor.includes(norm(p.code))) && (!g.word || VORSORGE_WORD.test(name)));
+    if (hits.length) {
+      const allowed = new Set(hits.flatMap((g) => [...g.anchor, ...g.codes]));
+      const other = coded.filter((p) => !allowed.has(norm(p.code))).map((p) => `${p.code} ${p.text}`);
+      const label = hits.map((g) => g.name).join(", ");
+      return other.length ? { art: "behandlung", why: `${label}, aber mit weiteren Leistungen`, other, sure: true } : { art: "vorsorge", why: label, other: [], sure: true };
+    }
+    if (coded.some((p) => isDentalCode(norm(p.code)))) return { art: "zahnersatz", why: "Zahnersatz oder Kieferorthopädie laut GOZ-Ziffern", other: [], sure: true };
+    return { art: "behandlung", why: "keine Vorsorge laut Ziffern", other: [], sure: true };
+  }
+  if (VORSORGE_NAME.test(description)) return { art: "vorsorge", why: "nach der Bezeichnung", other: [], sure: false };
+  if (DENTAL_NAME.test(description)) return { art: "zahnersatz", why: "nach der Bezeichnung", other: [], sure: false };
+  if (/arzneimittel|apotheke/i.test(`${category} ${description}`)) return { art: "rezept", why: "Arzneimittel: bitte prüfen, ob es dafür ein Rezept gab", other: [], sure: false };
+  return { art: "behandlung", why: "Positionen noch nicht gelesen", other: [], sure: false };
+}
+
+export const artOf = (x) => x.art ?? suggestArt(x).art;
+
+// ---------- Einreichen oder Rückerstattung ----------
+
+/** Was es ohne eingereichte Rechnungen zurück gibt (Cent): Pauschale und Monatsbeiträge. null = Angaben fehlen oder anderer Tarif. */
+export function bonusOf(insurance) {
+  if (insurance?.tariff !== "mb0" || !insurance.monthly_cents) return null;
+  return insurance.flat_cents + Math.round(insurance.monthly_cents * insurance.months);
+}
+
+/** Anteil einer Person an einem Betrag; mehrere Personen teilen sich eine Rechnung gleich (Rest-Cents bei den ersten). */
+export function shareOf(total, ids, pid) {
+  const i = ids.indexOf(pid);
+  if (i < 0 || total == null) return total == null ? null : 0;
+  return Math.floor(total / ids.length) + (i < total % ids.length ? 1 : 0);
+}
+
+/**
+ * Empfehlung für eine Person und ein Jahr. Eine einzige eingereichte Behandlung kostet die ganze Rückerstattung,
+ * deshalb gibt es nur zwei sinnvolle Wege: alles einreichen oder nur Vorsorge und Impfungen.
+ * @param invoices  [{ id, cents, refund_cents, submitted, art }] mit den Anteilen der Person
+ * @param bonus     bonusOf(); taxCost(cents) = höhere Steuer, weil die Rückerstattung die Sonderausgaben senkt
+ * @returns verdict: "leer" | "angaben" | "verloren" | "einreichen" | "behalten"
+ */
+export function advise({ invoices, bonus, taxCost = () => 0 }) {
+  const list = invoices.map((x) => ({ ...x, art: artOf(x) }));
+  const harmful = list.filter((x) => x.art !== "vorsorge" && x.art !== "ohne");
+  const expect = (x) => x.refund_cents ?? Math.round(x.cents * RATES[x.art]);
+  const claim = harmful.reduce((s, x) => s + expect(x), 0);
+  const free = list.filter((x) => x.art === "vorsorge" && !x.submitted);
+  const open = harmful.filter((x) => !x.submitted);
+  const lost = harmful.some((x) => x.submitted);
+  const net = bonus == null ? null : bonus - taxCost(bonus);
+  const verdict = lost ? "verloren" : bonus == null ? "angaben" : claim > net ? "einreichen" : harmful.length ? "behalten" : "leer";
+  const submit = verdict === "verloren" || verdict === "einreichen" ? [...free, ...open] : free;
+  return { verdict, bonus, net, claim, submit, keep: verdict === "behalten" ? open : [],
+    submitCents: submit.reduce((s, x) => s + expect(x), 0), advantage: net == null || lost ? null : Math.abs(claim - net) };
+}

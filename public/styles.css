@@ -1726,3 +1726,27 @@ span.pdf-tile { cursor: default; }
 .timer-done .btn { min-width: 280px; min-height: 84px; font-size: 1.8rem; background: #fff; color: #141b30; }
 .timer-bell { font-size: 96px; line-height: 1; }
 @media (max-height: 520px) { .kitchen-mode { --timer-h: 84px; } .timer-digits { font-size: 58px; } }
+
+/* Budgetplanung → Gesundheit */
+.advice { display: grid; gap: 8px; justify-items: start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0; min-width: 0; }
+.advice > * { max-width: 100%; min-width: 0; }
+.advice > form, .advice > div { width: 100%; }
+.advice p { margin: 0; overflow-wrap: anywhere; }
+.advice.behalten, .advice.leer { border-left-color: #16a34a; }
+.advice.einreichen, .advice.verloren { border-left-color: #2a8fd6; }
+.advice-head { font-size: 1.1rem; }
+.advice-math { display: grid; gap: 4px; }
+.tag.refund { background: rgb(34 197 94 / .16); color: #16a34a; }
+:root[data-theme="dark"] .tag.refund { color: #6ee7a0; }
+.refund-fields { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+.refund-fields[hidden] { display: none; }
+.refund-fields .field { width: 100%; }
+.refund-fields .field small { grid-column: 1 / -1; }
+.positions summary { cursor: pointer; padding: 6px 0; }
+.position { display: flex; gap: 10px; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0; }
+.position > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.position small { display: block; }
+.position .amt { flex: none; }
+.advice .plan-form { display: grid; gap: 12px; }
+.advice .plan-form[hidden] { display: none; }
+.item-group > summary > strong { min-width: 0; overflow-wrap: anywhere; }

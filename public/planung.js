@@ -5,6 +5,9 @@
 import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, dateIcon, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { simulate, projectYear, specialRule, taxYear, ALLOWANCE } from "./steuer.js";
+import { healthView } from "./gesundheit.js";
+import { receiptBox, showReceipt } from "./budget.js";
+import { isPdf, readPdf, recognize } from "./receipt.js";
 import { payslipBox, autoPayslips, readMissingTax } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -13,7 +16,7 @@ const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl:
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich", jahr3: "alle 3 Jahre" };
 const LOAN_KINDS = { kredit: "Kredit", karte: "Kreditkarte", dispo: "Dispo" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12, jahr3: 36 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden", steuer: "Steuererklärung" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden", gesundheit: "Gesundheit", steuer: "Steuererklärung" };
 // Steuerarten (Planning::TAX_KINDS), Farben wie in den übrigen Grafiken
 const TAX_KINDS = { werbung: "Werbungskosten", sonder: "Sonderausgaben", belastung: "Außergewöhnliche Belastungen", haushalt: "Haushaltsnahe Leistungen" };
 const TAX_CLS = { werbung: "s1", sonder: "s2", belastung: "s3", haushalt: "s4" };
@@ -96,7 +99,7 @@ function drawPlanning(root, path, data) {
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
   root.replaceChildren(yearNav, nav, notice ?? "", body);
-  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView, steuer: taxView };
+  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView, gesundheit: healthTab, steuer: taxView };
   views[ui.tab](body, ctx);
   // Dezember/Januar: das Nachbarjahr schon holen, damit auch der Jahreswechsel sofort da ist
   if (ui.tab === "monat" && ui.month.endsWith("-12")) preload(planningPath(ui.year + 1));
@@ -911,6 +914,29 @@ function taxChart(data) {
   return stackedColumns({ title: `Mögliche Werbungskosten und Sonderausgaben ${ui.year}`,
     note: "Arbeitstage, Dienstreisen und alles mit Haken „Steuererklärung“, volle Beträge", labels: people.map((x) => x.profile.name),
     stacks: kinds.map((k) => [{ name: TAX_KINDS[k], cls: TAX_CLS[k], values: people.map((x) => taxSum(x.entries, k)) }]) });
+}
+
+/** Reiter „Gesundheit“ (gesundheit.js) mit Steuer-Simulation, Hochladen und Belegen aus der übrigen App. */
+async function healthTab(root, ctx) {
+  const { data, redraw } = ctx;
+  const profiles = await load("/profiles");   // mit Bildern für „Für:“
+  const input = data.work ? taxInput(data) : null;
+  const kitchen = !!document.querySelector(".plan-k");
+  healthView(root, ctx, { year: ui.year, input, sim: input?.people.length ? simulate(input) : null, tile, kitchen, showReceipt, profiles,
+    uploadBox: () => {
+      const cats = data.expense_categories.filter((c) => c.health);
+      return cats.length ? receiptBox(cats, profiles, async (saved) => {
+        ui.notice = "✓ Rechnung gespeichert, sie steht auch in den Ausgaben.";
+        ui.year = Number((saved.treated_on ?? saved.spent_on).slice(0, 4));
+        await redraw();
+      }, { label: "📷 Rechnung fotografieren" }) : h("p", { class: "quiet" }, "Für Arztrechnungen bitte zuerst unter ⚙️ Einstellungen eine Kategorie „Medizinische Leistungen“ oder „Arzneimittel“ anlegen.");
+    },
+    readReceipt: async (receipt, onProgress) => {
+      const res = await fetch(receipt.url, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`Beleg nicht lesbar (Fehler ${res.status})`);
+      const blob = await res.blob();
+      return isPdf(blob) ? (await readPdf(blob, onProgress)).text : recognize(blob, onProgress, "Rechnung");
+    } });
 }
 
 function taxView(root, ctx) {

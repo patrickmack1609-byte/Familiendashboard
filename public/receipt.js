@@ -1,6 +1,8 @@
 // Kassenzettel und Rechnungen: Foto oder PDF → Text (Tesseract bzw. PDF.js, beides im Browser) → Vorschlag für eine Ausgabe.
 // Foto/PDF verlassen das Handy nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
 
+import { isMedical } from "./gesundheit-regeln.js";
+
 // Bekannte Geschäfte → Kategorie (Name der Budget-Kategorie, ohne Groß/klein; bei mehreren gilt die erste vorhandene)
 const STORES = [
   [/\brewe\b/i, "REWE", "Lebensmittel"], [/\bedeka\b/i, "EDEKA", "Lebensmittel"], [/\baldi\b/i, "ALDI", "Lebensmittel"],
@@ -307,7 +309,7 @@ export async function readPdf(file, onProgress = () => {}, what = "Rechnung") {
     const first = await renderPdfPage(pdf, 1, 600);
     const preview = await new Promise((r) => first.toBlob(r, "image/jpeg", 0.85));
     let text = "";
-    const pages = Math.min(pdf.numPages, 3);   // Endbetrag steht fast immer auf den ersten Seiten
+    const pages = Math.min(pdf.numPages, 10);
     for (let n = 1; n <= pages; n++) {
       onProgress((n - 1) / pages, `${what} wird gelesen …`);
       text += (text ? "\n" : "") + await pageText(await pdf.getPage(n));
@@ -316,6 +318,8 @@ export async function readPdf(file, onProgress = () => {}, what = "Rechnung") {
     if (scanned) {
       const big = await renderPdfPage(pdf, 1, 1800);
       text = await recognize(big, onProgress, what);
+      // Arztrechnung: die Positionen gehen oft auf den nächsten Seiten weiter
+      for (let n = 2; n <= Math.min(pages, 5) && isMedical(text); n++) text += "\n" + await recognize(await renderPdfPage(pdf, n, 1800), onProgress, `${what}, Seite ${n}`);
     }
     return { text, preview, pages: pdf.numPages, scanned };
   } finally {

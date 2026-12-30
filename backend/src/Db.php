@@ -485,6 +485,27 @@ final class Db
             reimbursed    INTEGER NOT NULL DEFAULT 0                     -- ganz erstattet: zählt nicht zu den Werbungskosten
         );
 
+        -- Krankenversicherung je Person ab einem Jahr (Health.php): was es ohne eingereichte Rechnungen zurück gibt
+        CREATE TABLE IF NOT EXISTS health_insurance (
+            profile_id     INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year           INTEGER NOT NULL,
+            tariff         TEXT NOT NULL,                                -- mb0 (ARAG MedBest 0) | andere (keine Prüfung)
+            monthly_cents  INTEGER NOT NULL DEFAULT 0,                   -- Monatsbeitrag ohne Pflegeversicherung und gesetzlichen Zuschlag
+            months         REAL NOT NULL DEFAULT 0,                      -- Beitragsrückerstattung in Monatsbeiträgen
+            flat_cents     INTEGER NOT NULL DEFAULT 0,                   -- Pauschalerstattung
+            PRIMARY KEY (profile_id, year)
+        );
+
+        -- Zusatzangaben zu Arzt- und Apothekenrechnungen (Ausgaben)
+        CREATE TABLE IF NOT EXISTS health_invoices (
+            expense_id    INTEGER PRIMARY KEY REFERENCES expenses(id) ON DELETE CASCADE,
+            treated_on    TEXT,                                          -- JJJJ-MM-TT, leer = Kaufdatum
+            art           TEXT,                                          -- Health::ARTS, leer = Vorschlag der App
+            submitted     INTEGER NOT NULL DEFAULT 0,                    -- 1 = bei der Versicherung eingereicht
+            refund_cents  INTEGER,                                       -- erstattet; leer = noch keine Antwort, 0 = abgelehnt
+            positions     TEXT NOT NULL DEFAULT '[]'                     -- JSON [{date, code, text, factor, cents}]
+        );
+
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
         CREATE TABLE IF NOT EXISTS event_reminders (
             event_id    TEXT NOT NULL,
