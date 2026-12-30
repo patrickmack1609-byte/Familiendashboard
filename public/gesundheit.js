@@ -6,7 +6,7 @@ import { stackedColumns } from "./charts.js";
 import { incomeTax, simulate, burdenCheck } from "./steuer.js";
 import { isPdf, readPdf, recognize, MAX_PDF_BYTES } from "./receipt.js";
 import { readUpright } from "./scan.js";
-import { ARTS, MB0, isAid, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf, isOtc, ZUSATZ, supplementClaims } from "./gesundheit-regeln.js";
+import { ARTS, MB0, isAid, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf, isOtc, ZUSATZ, supplementClaims, expectedRefund, benefitOf, barmer, bonusYears } from "./gesundheit-regeln.js";
 
 const de = (iso) => dateDe(new Date(`${iso}T12:00`));
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
@@ -94,7 +94,7 @@ export function healthView(root, ctx, tools) {
   if (!tools.kitchen) root.append(tools.uploadBox());
 
   const people = data.profiles.map((profile) => ({ profile, list: invoices.filter((x) => x.profile_ids.includes(profile.id)).map((x) => ({ ...x,
-    total: x.cents, cents: shareOf(x.cents, x.profile_ids, profile.id), refund_cents: shareOf(x.refund_cents, x.profile_ids, profile.id), free: other(profile.id), whole: x })) }));
+    total: x.cents, cents: shareOf(x.cents, x.profile_ids, profile.id), refund_cents: shareOf(x.refund_cents, x.profile_ids, profile.id), kasse_cents: shareOf(x.kasse_cents, x.profile_ids, profile.id), free: other(profile.id), whole: x })) }));
   const nobody = invoices.filter((x) => !x.profile_ids.length);
   const cols = [...people.filter((p) => p.list.length).map((p) => [p.profile.name, p.list]), ...(nobody.length ? [["Offen", nobody]] : [])];
   if (cols.length) {
@@ -213,7 +213,7 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
     if (!form.hidden) form.replaceChildren(insuranceForm(ctx, tools, profile, ins, () => { form.hidden = true; }));
   } }, label);
   if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung oben die ARAG-Vertragsinformation einlesen oder die Versicherung von Hand eintragen (auch gesetzlich mit Zusatzversicherung)."), edit("Versicherung eintragen", "btn small"), form);
-  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, refundStatus(list, ins.plans ?? []), edit("Versicherung ändern"), form);
+  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, refundStatus(list, ins.plans ?? [], tools.year), edit("Versicherung ändern"), form);
   const r = advise({ invoices: list, bonus: bonusOf(ins), taxCost: bonusTax(tools) });
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
   const head = { angaben: "Rückerstattung fehlt noch", leer: "Rückerstattung ist sicher", behalten: over ? "Nicht einreichen, Rückerstattung nehmen" : "Noch nicht einreichen, Rechnungen sammeln",
@@ -242,7 +242,7 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
 }
 
 /** Gesetzlich oder anders versichert, auch mit Zusatzversicherung: Stand der Erstattungen, ohne Vergleich mit einer Rückerstattung. */
-function refundStatus(list, plans) {
+function refundStatus(list, plans, year) {
   const sum = (items, fn = (x) => x.cents) => items.reduce((s, x) => s + fn(x), 0);
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
   const claims = supplementClaims(plans, list);
@@ -253,7 +253,14 @@ function refundStatus(list, plans) {
   const waiting = list.filter((x) => x.submitted && x.refund_cents === null);
   const done = list.filter((x) => x.refund_cents !== null);
   const part = (label, items, cents) => (items.length ? h("p", {}, h("strong", {}, `${label}: `), `${names(items)} (${euro(cents)})`) : null);
+  const more = expectedRefund(claims, [...open, ...waiting]);
+  const row = (label, value) => h("div", { class: "item-main" }, h("span", {}, label), h("strong", { class: "amt" }, value));
+  const rules = plans.includes("barmer") ? barmer(year, bonusYears(plans)) : null;
+  const extra = plans.map((id) => ZUSATZ[id]?.name).filter(Boolean);
   return h("div", { class: "refund-status" },
+    plans.length ? h("div", { class: "expected" }, row("Kommt voraussichtlich noch zurück", more.cents || !more.unknown ? `ca. ${euro(more.cents)}` : "noch offen"),
+      more.unknown ? h("small", { class: "quiet" }, `Dazu ${count(more.unknown)}, bei ${more.unknown === 1 ? "der" : "denen"} die App den Betrag nicht schätzen kann.`) : null,
+      done.length ? row("Schon erstattet", euro(sum(done, (x) => x.refund_cents))) : null) : null,
     h("strong", { class: "advice-head" }, open.length ? "Noch nicht eingereicht" : waiting.length ? "Alles eingereicht" : "Nichts offen"),
     plans.length ? open.map((x) => h("div", { class: "claim" }, h("strong", {}, `${x.description || x.category} (${euro(x.cents)})`),
       claims.get(x.id).map((c) => h("p", {}, `${c.name}: ${c.cents === null ? "" : `ca. ${euro(c.cents)}, `}${c.note}`))))
@@ -261,8 +268,11 @@ function refundStatus(list, plans) {
     part("Eingereicht, noch ohne Antwort", waiting, sum(waiting)),
     part("Erstattet", done, sum(done, (x) => x.refund_cents)),
     part("Keine Leistung gefunden oder Jahresbetrag ausgeschöpft", none, sum(none)),
-    h("p", { class: "quiet" }, plans.length ? `Versichert: ${plans.map((id) => ZUSATZ[id]?.name).filter(Boolean).join(", ")}. Maßgeblich ist euer Vertrag. Zahlen mehrere, bei der Rechnung die Summe eintragen, bei einer Ablehnung 0.`
-      : "Unter „Versicherung ändern“ die Zusatzversicherungen anhaken, dann zeigt die App, wer was zahlt."));
+    rules ? h("details", { class: "kasse-rules" }, h("summary", {}, `Was die Barmer ${year} zahlt`),
+      Object.values(rules).map((k) => h("p", {}, h("strong", {}, `${k.label}: `), k.note)),
+      h("p", { class: "quiet" }, "Zuzahlungsbelege sammeln: Was im Jahr über eurer Belastungsgrenze liegt, erstattet die Barmer auf Antrag.")) : null,
+    h("p", { class: "quiet" }, plans.length ? `${extra.length ? `Zusatzversichert: ${extra.join(", ")}. ` : ""}Die Beträge sind Schätzungen, maßgeblich ist euer Vertrag. Zahlen mehrere, bei der Rechnung die Summe eintragen, bei einer Ablehnung 0.`
+      : "Unter „Versicherung ändern“ Krankenkasse und Zusatzversicherungen angeben, dann zeigt die App, wer was zahlt."));
 }
 
 /** Arzneimittel ohne Rezept: eigene Summe, je Person und als Liste. */
@@ -309,7 +319,10 @@ function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
   const boxes = Object.entries(ZUSATZ).filter(([id]) => !id.startsWith("vip-")).map(([id, z]) => [id, h("input", { type: "checkbox", checked: have.includes(id) }), z.name]);
   const dental = h("select", { "aria-label": "Zahnzusatz die Bayerische" }, h("option", { value: "" }, "keine"),
     Object.entries(ZUSATZ).filter(([id]) => id.startsWith("vip-")).map(([id, z]) => h("option", { value: id, selected: have.includes(id) }, z.name.replace("die Bayerische ", ""))));
-  const extra = h("div", { class: "plan-form", hidden: tariff.value !== "andere" }, h("span", {}, "Zusatzversicherungen"),
+  const kasse = h("select", { "aria-label": "Gesetzliche Krankenkasse" }, h("option", { value: "" }, "andere"), h("option", { value: "barmer", selected: have.includes("barmer") }, "Barmer"));
+  const booklet = h("select", { "aria-label": "Bonusheft beim Zahnarzt" }, [["", "nicht lückenlos"], ["bonusheft-5", "mindestens 5 Jahre lückenlos"], ["bonusheft-10", "mindestens 10 Jahre lückenlos"]]
+    .map(([v, l]) => h("option", { value: v, selected: !!v && have.includes(v) }, l)));
+  const extra = h("div", { class: "plan-form", hidden: tariff.value !== "andere" }, field("Gesetzliche Krankenkasse", kasse), field("Bonusheft beim Zahnarzt", booklet, "bestimmt den Anteil bei Zahnersatz"), h("span", {}, "Zusatzversicherungen"),
     boxes.map(([, box, name]) => h("label", { class: "check" }, box, name)),
     field("Zahnzusatz die Bayerische", dental, "Smart, Komfort oder Prestige steht auf dem Versicherungsschein"));
   tariff.addEventListener("change", () => { more.hidden = tariff.value !== "mb0"; extra.hidden = !more.hidden; });
@@ -320,7 +333,7 @@ function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
     if ([b, f].some(Number.isNaN)) { msg.textContent = "Bitte die Beträge prüfen."; msg.hidden = false; return; }
     try {
       await api(`/planning/health/insurance/${profile.id}/${year}`, { method: "PUT", body: { tariff: tariff.value, bonus_cents: b, flat_cents: f,
-        plans: tariff.value === "andere" ? [...boxes.filter(([, box]) => box.checked).map(([id]) => id), dental.value].filter(Boolean) : [] } });
+        plans: tariff.value === "andere" ? [...boxes.filter(([, box]) => box.checked).map(([id]) => id), dental.value, kasse.value, booklet.value].filter(Boolean) : [] } });
       await redraw();
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   } }, field(`Versicherung ${profile.name} ab ${year}`, tariff), more, extra, msg,
@@ -356,6 +369,9 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
   const byRx = needsRx(x) && [null, "rezept", "ohne"].includes(x.art);
   const rx = rxCheck({ checked: x.art === "rezept", onChange: () => { money.el.hidden = byRx && !rx.on; } });
   if (byRx) rx.set(x);
+  // Gesetzlich versichert, Zahnarzt: Anteil der Kasse, damit die App die Zusatzversicherung schätzen kann
+  const dental = x.free && ["zahnersatz", "zahnbehandlung"].includes(benefitOf(x));
+  const kasse = h("input", { inputmode: "decimal", class: "qty", "aria-label": "Anteil der Krankenkasse in Euro", placeholder: "unbekannt", value: euroIn(x.kasse_cents) });
   const msg = h("p", { class: "error", hidden: true });
   const fail = (err) => { msg.textContent = err.message; msg.hidden = false; };
   const read = h("button", { type: "button", class: "btn secondary small", onclick: async () => {
@@ -373,6 +389,10 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
     try {
       const body = { art: byRx ? (rx.on ? "rezept" : null) : art.value || null, treated_on: treated.iso() || null,
         ...(byRx && !rx.on ? { submitted: false, refund_cents: null } : money.body()) };
+      if (dental) {
+        body.kasse_cents = parseCents(kasse.value);
+        if (Number.isNaN(body.kasse_cents)) throw new Error("Bitte den Anteil der Krankenkasse prüfen.");
+      }
       const ids = who.ids();
       // Bei Arzneimitteln folgt der Steuer-Haken dem Haken „auf Rezept“
       const rxChanged = byRx && rx.on !== (x.art === "rezept") && /arzneimittel/i.test(x.category);
@@ -383,7 +403,8 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
       await redraw();
     } catch (err) { fail(err); }
   } },
-    byRx ? rx.el : null, money.el, who,
+    byRx ? rx.el : null, money.el,
+    dental ? h("label", { class: "field" }, h("span", {}, "Anteil der Krankenkasse (€)"), kasse, h("small", { class: "quiet" }, "schon von der Rechnung abgezogen, steht dort oder im Heil- und Kostenplan; 0 = zahlt nichts")) : null, who,
     byRx || (x.free && isAid(x)) ? null : h("label", { class: "field" }, h("span", {}, "Art der Rechnung"), art, h("small", { class: "quiet" }, guess.why)),
     h("div", { class: "field" }, h("span", {}, "Datum der Behandlung"), treated, h("small", { class: "quiet" }, "zählt für die Rückerstattung, bei Arzneimitteln der Kauftag")),
     x.positions.length ? h("details", { class: "positions" }, h("summary", {}, `${x.positions.length} Positionen, ${euro(total)}`),

@@ -49,6 +49,12 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     eine Brille lassen sich hier auch ohne Haken „auf Rezept“ einreichen, Arzneimittel nicht.
     Unter „Versicherung ändern“ lassen sich Zusatztarife anhaken (`plans`, Regeln in `ZUSATZ` und `supplementClaims`). Die App nennt
     dann je offener Rechnung Versicherer und Betrag und zählt Jahresgrenzen mit; wo die Kasse mitzahlt, steht nur die Regel.
+    Dazu gehören die **Barmer** (`barmer(year, bonus)`, Beträge für 2026 und ab 2027) und das Bonusheft (`bonusheft-5`, `bonusheft-10`).
+    Bei Zahnarztrechnungen gibt es das Feld „Anteil der Krankenkasse“ (`kasse_cents`, auf der Rechnung schon abgezogen); damit schätzt
+    die App den Zahnersatz. Oben steht die Summe, was voraussichtlich noch zurückkommt (`expectedRefund`).
+    Quellen Barmer: [Zahnersatz](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zahngesundheit/zahnersatz-1003174), [Zahnreinigung](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zahngesundheit/professionelle-zahnreinigung-1055474),
+    [Brillen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/hilfsmittel/hilfsmittel-a-z/brillen-und-kontaktlinsen-1056020), [Zuzahlungen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zuzahlung-eigenanteil/zuzahlung-und-eigenanteil-1003100),
+    [Satzung](https://www.krankenkassen.de/download/krankenkassen-satzung/250/barmer-satzung-der-barmer-barrierefrei-19-data_21.07.26.pdf) (Impfungen, § 32), Vergleich 2026/2027: [Fachmakler](https://www.ihr-fachmakler.de/gkv-zuzahlungen-2027-zahnersatz-festzuschuss/).
     Quellen: [uni-GZ](https://www.universa.de/site/assets/files/7470/bedingungen-private_zusatzversicherung-ambulant_zahn-uni_gz.pdf) (Stand 11/2019; Hilfsmittel und Brillen
     laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse, laut § 4 (3) mit ärztlicher Verordnung), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
     (uni-SZ-E laut [Produktseite](https://www.universa.de/produkte/private-zusatzversicherung/stationaere-zusatzversicherung/) mit gleichen Leistungen),

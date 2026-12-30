@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical, parseBonusLetter, personOf, isOtc, benefitOf, supplementClaims } from "../../public/gesundheit-regeln.js";
+import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical, parseBonusLetter, personOf, isOtc, benefitOf, supplementClaims, expectedRefund, barmer } from "../../public/gesundheit-regeln.js";
 
 const DOCTOR = `Privatärztliche Liquidation
 Rechnungsdatum: 20.11.2026  Rechnungs-Nr. 4711
@@ -131,6 +131,7 @@ test("Zusatzversicherungen: wer zahlt was, mit Jahresgrenzen", () => {
   const r = supplementClaims(["uni-gz", "vip-komfort"], list);
   const cents = (id) => r.get(id).map((c) => c.cents);
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(cents), [[5000], [3000], [5000], [], [2000], [0], [null, null]]);
+  assert.deepEqual(expectedRefund(r, list.map((e) => ({ ...e, refund_cents: null }))), { cents: 15000, unknown: 1 });
   assert.match(r.get(6)[0].note, /ausgeschöpft/);
   assert.equal(benefitOf(x(8, "Chefarzt Klinikum", 1, "2026-01-01")), "klinik");
 });
@@ -139,4 +140,22 @@ test("Arzneimittel ohne Rezept", () => {
   const x = { category: "Arzneimittel", description: "Nasenspray", positions: [], art: null };
   assert.deepEqual([x, { ...x, art: "rezept" }, { ...x, description: "Impfstoff FSME" }, { ...x, category: "Medizinische Leistungen", description: "Brille" }, { ...x, category: "Medizinische Leistungen", description: "Hautarzt" }].map(isOtc),
     [true, false, false, false, false]);
+});
+
+test("Zahnersatz mit Anteil der Kasse, Barmer 2026 und 2027", () => {
+  const x = { id: 1, description: "Krone Dr. Muster", cents: 100000, kasse_cents: 50000, refund_cents: null, spent_on: "2026-05-01", treated_on: null, category: "Medizinische Leistungen", positions: [], free: true };
+  const cents = (plans, more = {}) => supplementClaims(plans, [{ ...x, ...more }]).get(1).map((c) => c.cents);
+  assert.deepEqual(cents(["vip-prestige"]), [70000], "80 % von 1.500 € minus 500 €");
+  assert.deepEqual(cents(["vip-prestige", "bonusheft-10"]), [85000]);
+  assert.deepEqual(cents(["uni-gz"]), [45000]);
+  assert.deepEqual(cents(["uni-gz"], { kasse_cents: 100000 }), [60000], "30 % von 2.000 €");
+  assert.deepEqual(cents(["uni-gz"], { kasse_cents: 400000 }), [50000], "mit der Kasse höchstens 90 %");
+  assert.deepEqual(cents(["uni-gz", "vip-prestige", "bonusheft-10"]), [45000, 55000], "zusammen nie mehr als die Rechnung");
+  assert.deepEqual(cents(["vip-prestige"], { kasse_cents: null }), [null]);
+  const filling = { description: "Zahnarzt Füllung" };
+  assert.deepEqual([cents(["vip-prestige"], { ...filling, kasse_cents: null }), cents(["vip-komfort"], { ...filling, kasse_cents: null }), cents(["vip-komfort"], { ...filling, kasse_cents: 0 }), cents(["vip-komfort"], filling)], [[100000], [null], [100000], [0]]);
+  assert.match(barmer(2026, 10).zahnersatz.note, /75 %/);
+  assert.match(barmer(2027, 10).zahnersatz.note, /65 %/);
+  assert.match(barmer(2027).arznei.note, /7,50 €/);
+  assert.deepEqual(supplementClaims(["barmer"], [{ ...x, description: "Reiseimpfung Hepatitis" }]).get(1).map((c) => [c.name, c.cents]), [["Barmer", null]]);
 });

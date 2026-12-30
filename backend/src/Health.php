@@ -32,7 +32,7 @@ final class Health
         foreach ($this->pdo->query('SELECT id FROM profiles')->fetchAll(PDO::FETCH_COLUMN) as $pid) {
             $insurance[(string) $pid] = $this->insurance((int) $pid, $year);
         }
-        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category, h.treated_on, h.art, h.submitted, h.refund_cents, h.positions,
+        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category, h.treated_on, h.art, h.submitted, h.refund_cents, h.kasse_cents, h.positions,
                 r.id AS receipt_id, r.mime AS receipt_mime, r.file AS receipt_file, r.archived_at AS receipt_archived_at
             FROM expenses e JOIN budget_categories c ON c.id = e.category_id
             LEFT JOIN health_invoices h ON h.expense_id = e.id LEFT JOIN receipts r ON r.expense_id = e.id
@@ -48,6 +48,7 @@ final class Health
                 'profile_ids' => array_map('intval', json_decode((string) $e['profile_ids'], true) ?: []),
                 'treated_on' => $e['treated_on'], 'art' => $e['art'], 'submitted' => (bool) $e['submitted'],
                 'refund_cents' => $e['refund_cents'] === null ? null : (int) $e['refund_cents'],
+                'kasse_cents' => $e['kasse_cents'] === null ? null : (int) $e['kasse_cents'],
                 'positions' => json_decode((string) ($e['positions'] ?? '[]'), true) ?: [],
                 'receipt' => $e['receipt_id'] !== null && $e['receipt_archived_at'] === null
                     ? ['url' => "/api/receipts/{$e['receipt_id']}/image", 'name' => basename((string) $e['receipt_file']), 'mime' => $e['receipt_mime']] : null];
@@ -127,15 +128,17 @@ final class Health
                 throw new HttpError(400, 'Die Erstattung kann nicht höher sein als die Rechnung');
             }
         }
+        $kasse = array_key_exists('kasse_cents', $b) ? $b['kasse_cents'] : $old['kasse_cents'];
+        $kasse = $kasse === null ? null : self::cents($kasse);
         // Was erstattet (oder abgelehnt) wurde, war auch eingereicht
         $submitted = $refund !== null || filter_var($b['submitted'] ?? $old['submitted'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $positions = array_key_exists('positions', $b) ? json_encode(self::positions($b['positions']), JSON_UNESCAPED_UNICODE) : ($old['positions'] ?? '[]');
-        $this->pdo->prepare('INSERT INTO health_invoices (expense_id, treated_on, art, submitted, refund_cents, positions) VALUES (?, ?, ?, ?, ?, ?)
+        $this->pdo->prepare('INSERT INTO health_invoices (expense_id, treated_on, art, submitted, refund_cents, positions, kasse_cents) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(expense_id) DO UPDATE SET treated_on = excluded.treated_on, art = excluded.art, submitted = excluded.submitted,
-                refund_cents = excluded.refund_cents, positions = excluded.positions')
-            ->execute([$id, $treated, $art, (int) $submitted, $refund, $positions]);
+                refund_cents = excluded.refund_cents, positions = excluded.positions, kasse_cents = excluded.kasse_cents')
+            ->execute([$id, $treated, $art, (int) $submitted, $refund, $positions, $kasse]);
         return ['id' => $id, 'treated_on' => $treated, 'art' => $art, 'submitted' => $submitted, 'refund_cents' => $refund,
-            'positions' => json_decode($positions, true)];
+            'kasse_cents' => $kasse, 'positions' => json_decode($positions, true)];
     }
 
     /** @return list<array{date:?string,code:string,text:string,factor:?float,cents:int}> */

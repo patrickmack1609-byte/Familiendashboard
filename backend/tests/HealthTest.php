@@ -96,3 +96,15 @@ function test_health_other_insurance_marks_expenses(): void
         same($want, $list[$e['id']]['health_other']);
     }
 }
+
+function test_health_share_of_statutory_insurer(): void
+{
+    [$c] = planning_setup();
+    $e = health_expense($c);
+    $put = fn (array $b) => $c->put("/api/planning/health/{$e['id']}", $b);
+    same([null, 50000, 50000, null], [$put(['submitted' => true])->data()['kasse_cents'], $put(['kasse_cents' => 50000])->data()['kasse_cents'],
+        $put(['submitted' => false])->data()['kasse_cents'], $put(['kasse_cents' => null])->data()['kasse_cents']]);
+    same(400, $put(['kasse_cents' => -1])->status);
+    $put(['kasse_cents' => 700]);
+    same([700], array_column($c->get('/api/planning?year=2026')->data()['health']['invoices'], 'kasse_cents'));
+}

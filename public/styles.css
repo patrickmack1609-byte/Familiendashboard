@@ -1763,3 +1763,6 @@ span.pdf-tile { cursor: default; }
 .claim { display: grid; gap: 2px; min-width: 0; }
 .claim strong { overflow-wrap: anywhere; }
 .otc-box .item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.expected { display: grid; gap: 4px; }
+.kasse-rules summary { cursor: pointer; padding: 6px 0; }
+.kasse-rules p { margin: 0 0 8px; }

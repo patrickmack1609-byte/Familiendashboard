@@ -493,7 +493,7 @@ final class Db
             bonus_cents    INTEGER NOT NULL DEFAULT 0,                   -- Beitragsrückerstattung laut Vertragsinformation
             flat_cents     INTEGER NOT NULL DEFAULT 0,                   -- Pauschalerstattung
             letter_on      TEXT,                                         -- Datum der Vertragsinformation, null = von Hand eingetragen
-            plans          TEXT NOT NULL DEFAULT '[]',                   -- Zusatzversicherungen, Kürzel aus gesundheit-regeln.js (ZUSATZ)
+            plans          TEXT NOT NULL DEFAULT '[]',                   -- Kasse, Bonusheft und Zusatzversicherungen, Kürzel aus gesundheit-regeln.js
             PRIMARY KEY (profile_id, year)
         );
 
@@ -504,7 +504,8 @@ final class Db
             art           TEXT,                                          -- Health::ARTS, leer = Vorschlag der App
             submitted     INTEGER NOT NULL DEFAULT 0,                    -- 1 = bei der Versicherung eingereicht
             refund_cents  INTEGER,                                       -- erstattet; leer = noch keine Antwort, 0 = abgelehnt
-            positions     TEXT NOT NULL DEFAULT '[]'                     -- JSON [{date, code, text, factor, cents}]
+            positions     TEXT NOT NULL DEFAULT '[]',                    -- JSON [{date, code, text, factor, cents}]
+            kasse_cents   INTEGER                                        -- Anteil der gesetzlichen Kasse, auf der Rechnung schon abgezogen; leer = unbekannt
         );
 
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
@@ -704,7 +705,8 @@ final class Db
         foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER', 'wage_cents' => 'INTEGER'],
             'payslips' => ['kind' => "TEXT NOT NULL DEFAULT 'nachweis'", 'tax_gross_cents' => 'INTEGER', 'tax_cents' => 'INTEGER', 'tax_gross_ytd_cents' => 'INTEGER', 'tax_ytd_cents' => 'INTEGER'],
             'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0'],
-            'health_insurance' => ['bonus_cents' => 'INTEGER NOT NULL DEFAULT 0', 'letter_on' => 'TEXT', 'plans' => "TEXT NOT NULL DEFAULT '[]'"]] as $table => $columns) {
+            'health_insurance' => ['bonus_cents' => 'INTEGER NOT NULL DEFAULT 0', 'letter_on' => 'TEXT', 'plans' => "TEXT NOT NULL DEFAULT '[]'"],
+            'health_invoices' => ['kasse_cents' => 'INTEGER']] as $table => $columns) {
             $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
             foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
                 $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");

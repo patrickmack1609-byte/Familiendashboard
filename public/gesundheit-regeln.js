@@ -160,24 +160,55 @@ export function parseBonusLetter(text) {
 
 /**
  * Zusatzversicherungen für gesetzlich Versicherte. share: Anteil, max: Höchstbetrag je Rechnung in Cent, yearly: Höchstbetrag im Jahr,
- * times: so oft im Jahr. Ohne share hängt die Leistung von der Kasse ab, dann nennt die App nur den Hinweis.
+ * times: so oft im Jahr; calc({ own, kasse, bonus }) → Cent oder null, wenn eine Angabe fehlt (own = Rechnung nach Abzug der Kasse,
+ * kasse = Anteil der Kasse oder null, bonus = 0, 5 oder 10 Jahre Bonusheft). Ohne beides nennt die App nur den Hinweis.
  * Quellen: docs/budgetplanung.md. Alte Verträge können abweichen.
  */
 const HKP = "Vor der Behandlung den Heil- und Kostenplan einreichen.";
+const NEEDS_KASSE = "Für eine Schätzung bei der Rechnung den Anteil der Krankenkasse eintragen.";
+// Anteil an den Gesamtkosten einschließlich Kasse, je nach Bonusheft
+const crown = (rates) => ({ own, kasse, bonus }) => (kasse === null ? null : Math.round((own + kasse) * rates[bonus]) - kasse);
 export const ZUSATZ = {
   "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" },
-    hilfsmittel: { share: 0.2, note: "20 %, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" }, zahnersatz: { note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` }, ausland: { note: "akute Behandlung im Ausland" } } },
+    hilfsmittel: { share: 0.2, note: "20 %, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" },
+    zahnersatz: { calc: ({ own, kasse }) => (kasse === null ? null : Math.min(Math.round((own + kasse) * 0.3), Math.round((own + kasse) * 0.9) - kasse)), note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` },
+    ausland: { note: "akute Behandlung im Ausland" } } },
   "uni-sz": { name: "uniVersa uni-SZ oder uni-SZ-E", pays: { klinik: { note: "Ein- oder Zweibettzimmer und Chefarzt; bei Verzicht darauf Tagegeld" } } },
   "vip-smart": { name: "die Bayerische V.I.P. dental Smart", pays: { zahnersatz: { note: "nur im Umfang der Regelversorgung" } } },
   "vip-komfort": { name: "die Bayerische V.I.P. dental Komfort", pays: { zahnreinigung: { share: 1, max: 5000, times: 2, note: "höchstens 50 €, zweimal im Jahr" },
-    zahnbehandlung: { note: "100 %, wenn die Kasse dafür nichts zahlt" }, zahnersatz: { note: `60 bis 70 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
+    zahnbehandlung: { calc: ({ own, kasse }) => (kasse === null ? null : kasse ? 0 : own), note: "100 %, aber nur wenn die Kasse dafür nichts zahlt" },
+    zahnersatz: { calc: crown({ 0: 0.6, 5: 0.65, 10: 0.7 }), note: `60 bis 70 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
   "vip-prestige": { name: "die Bayerische V.I.P. dental Prestige", pays: { zahnreinigung: { share: 1, max: 8000, times: 2, note: "höchstens 80 €, zweimal im Jahr" },
-    zahnbehandlung: { note: "100 %, abzüglich der Kasse" }, zahnersatz: { note: `80 bis 90 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
+    zahnbehandlung: { share: 1, note: "100 % nach Abzug der Kasse" }, zahnersatz: { calc: crown({ 0: 0.8, 5: 0.85, 10: 0.9 }), note: `80 bis 90 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
 };
+
+/** Bonusheft-Jahre aus den gespeicherten Kürzeln („bonusheft-5“, „bonusheft-10“) */
+export const bonusYears = (plans) => (plans.includes("bonusheft-10") ? 10 : plans.includes("bonusheft-5") ? 5 : 0);
+
+/**
+ * Leistungen der Barmer je Jahr. Die Beträge ändern sich zum 1. Januar 2027 (GKV-Beitragssatzstabilisierungsgesetz).
+ * submit: Kosten legt man aus und reicht sie bei der Kasse ein; alles andere rechnen Praxis, Apotheke oder Optiker direkt ab.
+ */
+export function barmer(year, bonus = 0) {
+  const late = year >= 2027;
+  const co = late ? "mindestens 7,50 €, höchstens 15 €" : "mindestens 5 €, höchstens 10 €";
+  const rate = (late ? { 0: 50, 5: 60, 10: 65 } : { 0: 60, 5: 70, 10: 75 })[bonus];
+  return {
+    zahnersatz: { label: "Zahnersatz", note: `Festzuschuss ${rate} % der Regelversorgung${bonus ? ` mit ${bonus} Jahren Bonusheft` : " ohne Bonusheft"}, die Praxis zieht ihn ab${year === 2026 ? "; ab Bewilligung 2027 sind es 10 Prozentpunkte weniger" : ""}` },
+    zahnreinigung: { label: "Zahnreinigung", note: "keine Leistung, nur Bonuspunkte; in der Schwangerschaft möglich" },
+    sehhilfe: { label: "Brille, Kontaktlinsen", note: "Brillengläser nur bei mehr als 6 Dioptrien (Hornhautverkrümmung mehr als 4) oder schwerer Sehbeeinträchtigung, Kontaktlinsen nur medizinisch begründet. Mit Rezept direkt beim Optiker, nachträglich keine Erstattung" },
+    hilfsmittel: { label: "Andere Hilfsmittel", note: `mit Rezept; Zuzahlung 10 %, ${co}` },
+    arznei: { label: "Arzneimittel auf Rezept", note: `Zuzahlung 10 %, ${co}` },
+    heilmittel: { label: "Physiotherapie und andere Heilmittel", note: `Zuzahlung 10 % und ${late ? 15 : 10} € je Verordnung` },
+    klinik: { label: "Krankenhaus", note: `Zuzahlung ${late ? 15 : 10} € am Tag, höchstens 28 Tage im Jahr` },
+    impfung: { label: "Impfungen", note: "empfohlene Impfungen; Reiseimpfungen und Malariamittel bei erhöhtem Risiko laut Ständiger Impfkommission", submit: true },
+  };
+}
 
 /** Wofür die Rechnung ist, aus Sicht der Zusatzversicherungen; null = keine davon. */
 export function benefitOf(x) {
   const name = `${x.description ?? ""} ${(x.positions ?? []).map((p) => p.text).join(" ")}`;
+  if (/impfung|impfstoff|malaria/i.test(name)) return "impfung";
   if (/ausland|urlaub/i.test(x.description ?? "")) return "ausland";
   if (/brille|optik|kontaktlinse|sehhilfe/i.test(name)) return "sehhilfe";
   if (isAid(x)) return "hilfsmittel";
@@ -189,31 +220,42 @@ export function benefitOf(x) {
 }
 
 /**
- * Was die Zusatzversicherungen zu den Rechnungen eines Jahres zahlen, in der Reihenfolge der Behandlung (für Jahresgrenzen).
- * @returns {Map<number, {name:string, cents:number|null, note:string}[]>} je Rechnung; leere Liste = keine Leistung
+ * Was Kasse und Zusatzversicherungen zu den Rechnungen eines Jahres noch zahlen, in der Reihenfolge der Behandlung (für Jahresgrenzen).
+ * @returns {Map<number, {name:string, cents:number|null, note:string}[]>} je Rechnung; leere Liste = keine Leistung, cents null = nicht schätzbar
  */
 export function supplementClaims(plans, invoices) {
-  const used = {}, out = new Map();
+  const used = {}, out = new Map(), bonus = bonusYears(plans);
   for (const x of [...invoices].sort((a, b) => (a.treated_on ?? a.spent_on).localeCompare(b.treated_on ?? b.spent_on) || a.id - b.id)) {
     const kind = artOf(x) === "ohne" ? null : benefitOf(x);
     const claims = [];
     let left = x.cents;
+    const kk = plans.includes("barmer") && kind ? barmer(Number((x.treated_on ?? x.spent_on).slice(0, 4)), bonus)[kind] : null;
+    if (kk?.submit) claims.push({ name: "Barmer", cents: null, note: kk.note });
     for (const id of plans) {
       const pay = kind && ZUSATZ[id]?.pays[kind];
       if (!pay) continue;
-      if (!pay.share) { claims.push({ name: ZUSATZ[id].name, cents: null, note: pay.note }); continue; }
+      const name = ZUSATZ[id].name;
+      if (x.refund_cents === 0) { claims.push({ name, cents: 0, note: "abgelehnt" }); continue; }   // verbraucht nichts
+      const raw = pay.calc ? pay.calc({ own: x.cents, kasse: x.kasse_cents ?? null, bonus }) : pay.share ? Math.round(x.cents * pay.share) : null;
+      if (raw === null) { claims.push({ name, cents: null, note: pay.calc ? `${pay.note}${/\.$/.test(pay.note) ? "" : "."} ${NEEDS_KASSE}` : pay.note }); continue; }
       const u = (used[`${id} ${kind}`] ??= { cents: 0, times: 0 });
       const open = pay.times && u.times >= pay.times ? 0 : pay.yearly ? pay.yearly - u.cents : Infinity;
-      const cents = Math.max(0, Math.min(left, Math.round(x.cents * pay.share), pay.max ?? Infinity, open));
-      if (x.refund_cents === 0) { claims.push({ name: ZUSATZ[id].name, cents: 0, note: "abgelehnt" }); continue; }   // verbraucht nichts
+      const cents = Math.max(0, Math.min(left, raw, pay.max ?? Infinity, open));
       u.cents += cents;
       u.times += 1;
       left -= cents;
-      claims.push({ name: ZUSATZ[id].name, cents, note: cents ? pay.note : `für dieses Jahr schon ausgeschöpft (${pay.note})` });
+      claims.push({ name, cents, note: cents || open > 0 ? pay.note : `für dieses Jahr schon ausgeschöpft (${pay.note})` });
     }
-    out.set(x.id, claims.some((c) => c.cents !== 0) ? claims.filter((c) => c.cents !== 0) : claims.map((c) => ({ ...c, cents: 0 })));
+    out.set(x.id, claims.some((c) => c.cents !== 0) ? claims.filter((c) => c.cents !== 0) : claims);
   }
   return out;
+}
+
+/** Summe der Schätzungen für noch nicht beantwortete Rechnungen; unknown = Rechnungen mit Leistung, aber ohne Betrag. */
+export function expectedRefund(claims, invoices) {
+  const list = invoices.filter((x) => x.refund_cents === null && claims.get(x.id)?.some((c) => c.cents !== 0));
+  return { cents: list.reduce((s, x) => s + claims.get(x.id).reduce((t, c) => t + (c.cents ?? 0), 0), 0),
+    unknown: list.filter((x) => claims.get(x.id).every((c) => c.cents === null)).length };
 }
 
 /** Person der App zu einem Namen im Schreiben („Paul-Emil Muster“ → Paul); null, wenn keine oder mehrere passen. */
