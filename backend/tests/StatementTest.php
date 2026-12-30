@@ -43,9 +43,9 @@ function test_card_statement_fixed_costs_need_name_and_amount(): void
     $c->post('/api/planning/items', ['name' => 'Amazon Prime', 'category' => 'Divers', 'split' => 'alle', 'amount_cents' => 899]);
     $row = fn (int $cents, string $title) => ['date' => '2026-01-06', 'amount_cents' => $cents, 'title' => $title, 'text' => $title, 'key' => "kk|$title|$cents"];
     $body = ['rows' => [$row(6396, 'Amazon'), $row(899, 'Amazon'), $row(899, 'Eisdiele')]];
-    $fixed = fn (array $b) => array_map(fn ($x) => [$x['fixed']['by'], $x['fixed']['sure']], $c->post('/api/budget/statement/check', $b)->data()['rows']);
+    $fixed = fn (array $b) => array_map(fn ($x) => $x['fixed'] ? [$x['fixed']['by'], $x['fixed']['sure']] : null, $c->post('/api/budget/statement/check', $b)->data()['rows']);
     same([null, 'Amazon Prime', null], array_map(fn ($x) => $x['fixed']['name'] ?? null, $c->post('/api/budget/statement/check', $body + ['card' => true])->data()['rows']));
-    same([['name', false], ['name', true], ['betrag', true]], $fixed($body), 'Kontoauszug: nur der Name ist unsicher');
+    same([null, ['name', true], ['betrag', true]], $fixed($body), 'Kontoauszug: auch der genaue Betrag allein');
 }
 
 function test_statement_fixed_costs_per_person_loans_and_card_interest(): void

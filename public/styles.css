@@ -1140,7 +1140,7 @@ progress { accent-color: var(--accent); }
 .statement { margin: 0 0 12px; }
 .statement-start { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .statement-review { gap: 12px; }
-.statement-list { display: grid; gap: 8px; }
+.statement-list { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .statement-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .statement-row > input[type="checkbox"] { width: 22px; height: 22px; margin-top: 10px; flex: none; accent-color: var(--accent); }
 .statement-main { display: grid; gap: 6px; flex: 1; min-width: 0; }

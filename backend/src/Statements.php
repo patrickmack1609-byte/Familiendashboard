@@ -234,7 +234,9 @@ final class Statements
                     if ($near) {
                         return ['name' => $f['name'], 'by' => 'name', 'sure' => true];
                     }
-                    $maybe ??= ['name' => $f['name'], 'by' => 'name', 'sure' => false];
+                    if ($off > 0) {
+                        $maybe ??= ['name' => $f['name'], 'by' => 'name', 'sure' => false];
+                    }
                 }
             }
         }
