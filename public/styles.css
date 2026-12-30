@@ -1158,6 +1158,14 @@ progress { accent-color: var(--accent); }
 .statement-skip { opacity: .85; }
 .statement-row .unsure { background: #fff4c2; border-color: #e0b400; }
 :root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-why.own::before { content: "🔁 "; }
+.statement-why.cardbill::before { content: "💳 "; }
+.statement-ask p { margin: 0; overflow-wrap: anywhere; }
+.statement-ask progress { width: 100%; }
+.statement-ask .unsure { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .statement-ask .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-answer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.statement-answer .btn { min-width: 0; min-height: 52px; }
 .statement-skipped > summary, .statement-credits > summary { cursor: pointer; padding: 6px 0; }
 .statement-skipped[open] > .statement-list, .statement-credits[open] > .statement-list { margin-top: 8px; }
 .statement-credit { display: flex; gap: 8px; align-items: center; padding: 6px 10px; }

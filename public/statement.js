@@ -150,14 +150,124 @@ export function titleOf(lines) {
   return name.slice(0, 60).trim();
 }
 
+// ---------- Kreditkartenabrechnung ----------
+
+const CARD_NUMBER = /\b\d{4} ?[\dX*•]{4} ?[X*•]{4} ?[\dX*•]{2,4}\b/i;   // 5249 41XX XXXX 1234
+const CARD_HEAD = /umsatzaufstellung|kreditkarten?-?\s?(abrechnung|umsatz|umsätze|konto)|abrechnungsdatum|karteninhaber/i;
+const CARD_NOISE = /^mobil bezahlter umsatz$|^kontaktlos/i;
+const CARD_END = /^kumulierter|^den fälligen betrag|^einzahlungen auf/i;
+// Hinter dem Händler steht das Land (dreistellig) und der Ort
+const CARD_PLACE = /\s+(DEU|AUT|CHE|LUX|NLD|IRL|GBR|FRA|ITA|ESP|PRT|BEL|DNK|SWE|NOR|FIN|POL|CZE|SVK|HUN|SVN|HRV|GRC|TUR|MLT|CYP|EST|LVA|LTU|ROU|BGR|LIE|USA|CAN|CHN|HKG|SGP|JPN|AUS)(\s+.*)?$/;
+
+/** Ist das eine Kreditkartenabrechnung (und kein Auszug vom Girokonto)? */
+export function isCardStatement(text) {
+  return CARD_NUMBER.test(text) && CARD_HEAD.test(text) && /kreditkarte|mastercard|\bvisa\b|american express/i.test(text);
+}
+
+/** Name des Händlers aus einer Zeile der Kreditkartenabrechnung, ohne Ort und Bestellnummern. */
+export function cardTitle(line) {
+  const s = line.replace(CARD_PLACE, "").replace(/\s+sagt danke$/i, "").trim();
+  if (/^(www\.)?(amazon|amzn)\b/i.test(s)) return /prime/i.test(s) ? "Amazon Prime" : "Amazon";
+  const pay = s.match(/^(paypal|klarna|sumup|zettle|sq)\s*\*\s*(.+)$/i);
+  if (pay) {
+    const via = { paypal: "PayPal", klarna: "Klarna", sumup: "SumUp", zettle: "Zettle", sq: "Square" }[pay[1].toLowerCase()];
+    return `${via} · ${pay[2].replace(/[_.]+/g, " ").trim()}`.slice(0, 60);
+  }
+  return s.replace(/\s+\d{3,}$/, "").replace(COMPANY, " ").replace(/\s+/g, " ").trim().slice(0, 60) || line.slice(0, 60);
+}
+
+/** Saldo-Zeile mit Vorzeichen („4.909,76-“ = Schulden) in Cent. */
+function signedAmount(text) {
+  const a = amountsIn({ text }).at(-1);
+  return a ? (a.sign === -1 ? -a.cents : a.cents) : null;
+}
+
 /**
- * Buchungen aus den Zeilen eines Kontoauszugs.
+ * Kreditkartenabrechnung: Buchungsdatum, Belegdatum, Händler mit Land und Ort, evtl. Fremdwährung mit Kurs, ganz hinten der Betrag in Euro.
+ * Als Datum gilt das Belegdatum (Tag des Einkaufs). Ohne Jahr gilt der letzte solche Tag vor dem Ende der Abrechnung.
+ * total: Rechnet Saldo Vormonat plus Buchungen gegen den neuen Saldo ({cents, ok}), null ohne Salden.
+ */
+function parseCard(pages, allText, today) {
+  const period = findPeriod(allText);
+  const billed = allText.match(/abrechnungsdatum\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i);
+  const end = period?.to ?? (billed && parseDe(billed[1])) ?? iso(today.getFullYear(), today.getMonth() + 1, today.getDate());
+  const dateOf = (d, m, y) => {
+    const month = Number(m);
+    const year = y ? fullYear(y) : Number(end.slice(0, 4)) - (month > Number(end.slice(5, 7)) ? 1 : 0);
+    return validDate(year, month, Number(d)) ? iso(year, month, Number(d)) : null;
+  };
+  const owner = (allText.match(/karteninhaber(?:\/in|in)?\s*:?\s*([\p{L} .-]+)/iu)?.[1] ?? "").toLowerCase().split(/[^\p{L}]+/u).filter((w) => w.length > 2);
+  let opening = null;
+  let closing = null;
+  const tx = [];
+  for (const rows of pages) {
+    let cur = null;
+    let lastY = null;
+    for (const row of rows) {
+      const text = row.text.replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      const amounts = amountsIn({ text });
+      const dm = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d)(?:\s+(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d))?/);
+      if (dm && amounts.length) {
+        const booked = dateOf(dm[1], dm[2], dm[3]);
+        const date = (dm[4] && dateOf(dm[4], dm[5], dm[6])) || booked;
+        const pick = amounts[amounts.length - 1];
+        const line = text.slice(dm[0].length, amounts[0].index).trim();
+        cur = null;
+        if (!date) continue;
+        const paid = /ausgleich|einzug vom|gutschrift|r[üu]ckerstattung|zahlung erhalten|einzahlung/i.test(line);
+        cur = { date, amount_cents: pick.cents, debit: pick.sign ? pick.sign === -1 : !paid, line, more: [] };
+        tx.push(cur);
+        lastY = row.y;
+        continue;
+      }
+      if (/saldo|kontostand/i.test(text) && !/zwischensaldo/i.test(text) && amounts.length) {
+        if (/vormonat|alter|letzte/i.test(text)) opening ??= signedAmount(text);
+        else closing = signedAmount(text);
+      }
+      if (!cur) continue;
+      const gap = row.y != null && lastY != null ? Math.abs(lastY - row.y) : 0;
+      if (amounts.length || CARD_END.test(text) || FOOTER.test(text) || BALANCE.test(text) || gap > 18 || cur.more.length >= 3) { cur = null; continue; }
+      if (!CARD_NOISE.test(text)) cur.more.push(text);
+      lastY = row.y;
+    }
+  }
+  // Bargeld: Die Abrechnung bucht den Betrag gleich wieder vom Girokonto ein („Einzug vom Referenzkonto für Bargeldverf.“)
+  const cashBack = tx.filter((t) => !t.debit && /bargeld/i.test(t.line)).map((t) => t.amount_cents);
+  const seen = new Map();
+  const transactions = tx.map((t) => {
+    const text = [t.line, ...t.more].join(" ");
+    let kind = t.debit ? "Kreditkarte" : "Gutschrift";
+    let title = cardTitle(t.line) || "Kreditkarte";
+    if (t.debit) {
+      const back = cashBack.indexOf(t.amount_cents);
+      if (/bargeld|geldautomat|\bATM\b|\bSB-LA\b/i.test(text) || back >= 0) {
+        if (back >= 0) cashBack.splice(back, 1);
+        kind = "Bargeld"; title = "Bargeld (Geldautomat)";
+      } else if (/^paypal/i.test(t.line) && owner.length > 1) {
+        const words = t.line.toLowerCase().split(/[^\p{L}]+/u);
+        if (words.includes(owner[0]) && words.includes(owner.at(-1))) kind = "Eigenes Konto";
+      }
+    }
+    const base = `kk|${t.date}|${t.amount_cents}|${t.debit ? "S" : "H"}|${t.line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 80)}`;
+    const n = seen.get(base) || 0;
+    seen.set(base, n + 1);
+    return { date: t.date, amount_cents: t.amount_cents, debit: t.debit, unsure: false, kind, title, text, key: `${base}|${n}` };
+  });
+  const sum = tx.reduce((s, t) => s + (t.debit ? -t.amount_cents : t.amount_cents), 0);
+  const total = opening != null && closing != null ? { cents: Math.abs(closing), ok: opening + sum === closing } : null;
+  return { card: true, period, total, transactions };
+}
+
+/**
+ * Buchungen aus den Zeilen eines Kontoauszugs (oder einer Kreditkartenabrechnung, dann mit card: true und total).
  * @param pages  Seiten mit Zeilen: [{text, y, parts?: [{x, w, s}]}] (Reihenfolge von oben nach unten)
  * @param today  für das Jahr, wenn im Auszug keins steht
  * @returns {{period:{from,to}|null, transactions:{date, amount_cents, debit, unsure, kind, title, text, key}[]}}
  */
 export function parseStatement(pages, today = new Date()) {
   const allText = pages.map((rows) => rows.map((r) => r.text).join("\n")).join("\n");
+  if (isCardStatement(allText)) return parseCard(pages, allText, today);
   let period = findPeriod(allText);
   const fallbackYear = period ? Number(period.to.slice(0, 4)) : (Number(allText.match(/\b(20\d{2})\b/)?.[1]) || today.getFullYear());
   const tx = [];

@@ -2,7 +2,7 @@
 // Die Zeilen entsprechen dem, was PDF.js aus den Beispiel-PDFs in tests/js/kontoauszuege/ liest.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseStatement, findPeriod, titleOf, kindOf } from "../../public/statement.js";
+import { parseStatement, findPeriod, titleOf, kindOf, cardTitle, isCardStatement } from "../../public/statement.js";
 
 const rows = (...lines) => lines.map((text, i) => ({ y: i * 12, text }));
 const TODAY = new Date(2026, 11, 17, 12);
@@ -79,4 +79,44 @@ test("Namen und Arten", () => {
   assert.equal(titleOf(["Überweisung", "Familienkasse"]), "Familienkasse");
   assert.equal(kindOf("Debitk. Zahlung EDEKA"), "Kartenzahlung");
   assert.equal(kindOf("Dauerauftrag Sparplan"), "Dauerauftrag");
+});
+
+const CARD = [rows("Abrechnungsdatum: 30.01.2027",
+  "Umsatzaufstellung vom 31.12.2026 bis 30.01.2027 Verfügungsrahmen", "Karteninhaber/in: Erika-Maria Muster 5.000 EUR", "Mastercard 1234 56XX XXXX 7890",
+  "Saldo Vormonat 410,20-",
+  "09.01. 30.12. Ausgleich Kreditkartensaldo vom 30.12.26 410,20+",
+  "02.01. 30.12. SPARDA-BANK MUSTER DEU SB-LA-W 300,00-", "02.01. 12.01. Einzug vom Referenzkonto für Bargeldverf. 300,00+",
+  "02.01. 31.12. REWE Musterstadt DEU Musterstadt 100,89-",
+  "07.01. 06.01. AMZN Mktp DE*AB1CD2EF3 LUX LUXEMBOURG 63,96-", "Mobil bezahlter Umsatz",
+  "09.01. 08.01. PAYPAL *erika_muster DEU 35314369001 1.000,00-", "Mobil bezahlter Umsatz",
+  "Seite: 1 von 2 Zwischensaldo 1.164,85-"),
+rows("Umsatzaufstellung vom 31.12.2026 bis 30.01.2027", "Übertrag 1.164,85-",
+  "20.01. 18.01. COFFEE HOUSE USA New York 12,50 USD 1,08 11,57-",
+  "28.01. 28.01. Belastung auf Karte 48,00-", "Kumulierter Jahresumsatz seit 10.2026 7.037,47-",
+  "Seite: 2 von 2 Saldo 1.224,42-")];
+
+test("Kreditkartenabrechnung: Belegdatum mit richtigem Jahr, Händler ohne Ort, Summe passt zum Saldo", () => {
+  const r = parseStatement(CARD, TODAY);
+  assert.equal(r.card, true);
+  assert.deepEqual(r.period, { from: "2026-12-31", to: "2027-01-30" });
+  assert.deepEqual(r.transactions.filter((t) => t.debit).map((t) => [t.date, t.amount_cents, t.title, t.kind]), [
+    ["2026-12-30", 30000, "Bargeld (Geldautomat)", "Bargeld"],
+    ["2026-12-31", 10089, "REWE Musterstadt", "Kreditkarte"],
+    ["2027-01-06", 6396, "Amazon", "Kreditkarte"],
+    ["2027-01-08", 100000, "PayPal · erika muster", "Eigenes Konto"],
+    ["2027-01-18", 1157, "COFFEE HOUSE", "Kreditkarte"],
+    ["2027-01-28", 4800, "Belastung auf Karte", "Kreditkarte"],
+  ]);
+  assert.deepEqual(r.total, { cents: 122442, ok: true });
+  const missing = parseStatement([CARD[0], CARD[1].filter((x) => !x.text.includes("COFFEE"))], TODAY);
+  assert.equal(missing.total.ok, false, "fehlende Buchung fällt auf");
+});
+
+test("Kreditkarte: Namen der Händler", () => {
+  assert.deepEqual(["dm.de sagt Danke DEU Karlsruhe", "PAYPAL *KAFFEEROEST DEU 98515551711", "WWW.AMAZON.* 9A14M9AD5 LUX LUXEMBOURG", "MCDONALDS 01172 DEU MUSTERSTADT", "Muster Retail GmbH DEU Koblenz"].map(cardTitle),
+    ["dm.de", "PayPal · KAFFEEROEST", "Amazon", "MCDONALDS", "Muster Retail"]);
+});
+
+test("Kartenzahlungen auf dem Girokonto sind keine Kreditkartenabrechnung", () => {
+  assert.equal(isCardStatement("Kontoauszug 11/2026 Kartenzahlung Debit Mastercard Karte 1234 56XX XXXX 7890"), false);
 });

@@ -1,4 +1,4 @@
-# Kontoauszug einlesen (Ausgaben)
+# Kontoauszug und Kreditkartenabrechnung einlesen (Ausgaben)
 
 Unter **Ausgaben → 🏦 Kontoauszug (PDF) einlesen** wählt ein Elternteil den Kontoauszug, wie ihn das
 Online-Banking als PDF herunterlädt. Die App liest ihn **nur im Browser** (PDF.js, gescannte Seiten per
@@ -19,6 +19,24 @@ Texterkennung), die PDF wird nicht hochgeladen und nicht gespeichert.
    Bei „Arzneimittel“ und „medizinische Leistungen“ erscheint der Haken „Steuererklärung“, schon gesetzt und abwählbar.
 4. **Übernehmen** (`POST /api/budget/statement/import`) legt die Ausgaben mit Buchungsdatum an (`source = 'csv'`,
    Spalte `import_key` = Schlüssel der Buchung, eindeutig). Danach zeigt die App den Monat des Auszugs.
+
+## Kreditkartenabrechnung
+
+**Ausgaben → 💳 Kreditkartenabrechnung (PDF) einlesen.** Ob es ein Kontoauszug oder eine Abrechnung ist, erkennt die App
+selbst (Kartennummer „1234 56XX XXXX 7890“ plus „Umsatzaufstellung“, „Karteninhaber“ usw.), beide Knöpfe nehmen beides.
+
+- **Datum** ist das Belegdatum (Tag des Einkaufs), nicht das Buchungsdatum. Das Jahr kommt aus dem Zeitraum der Abrechnung:
+  Belege vom Dezember in der Januar-Abrechnung gehören ins Vorjahr.
+- **Name** ist der Händler ohne Land, Ort und Bestellnummer (alle Schreibweisen von Amazon werden „Amazon“).
+- **Probe**: Saldo Vormonat plus alle Buchungen muss den neuen Saldo ergeben. Sonst warnt die App.
+- **Fragen**: Jede Ausgabe, die noch nicht erfasst ist, wird einzeln gefragt: übernehmen oder auslassen, dazu Name, Kategorie
+  und „Für“. Die gewählte Kategorie wird für denselben Händler gleich weiter vorgeschlagen. Mögliche Fixkosten, Bargeld und
+  PayPal-Zahlungen an den Karteninhaber selbst haben einen Hinweis. „Alle als Liste“ überspringt die Fragen.
+- Danach kommt die Liste zum Prüfen; gespeichert wird erst mit „… Ausgaben übernehmen“. Bis dahin merkt sich das Gerät die
+  Antworten (localStorage `fd-kreditkarte`), falls die App dazwischen neu lädt: dieselbe PDF noch einmal wählen.
+- Auf dem Kontoauszug vom Girokonto ist der Einzug der Kreditkartenabrechnung nicht angehakt, sonst zählten die Einkäufe doppelt.
+
+Gebaut nach der Abrechnung der MLP Banking AG (Mastercard). Andere Banken sind nicht geprüft.
 
 Schnittstellen (nur Eltern):
 

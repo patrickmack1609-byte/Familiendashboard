@@ -107,8 +107,8 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       onChange?.();
       await again({ month: saved.spent_on.slice(0, 7) === summary.month ? month : saved.spent_on.slice(0, 7), openCat: saved.category_id });
     }),
-    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, month: m }) => {
-      pendingInfo = `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus dem Kontoauszug übernommen`
+    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, month: m, card }) => {
+      pendingInfo = `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus ${card ? "der Kreditkartenabrechnung" : "dem Kontoauszug"} übernommen`
         + (skipped ? ` (${skipped} waren schon übernommen)` : "") + ".";
       onChange?.();
       await again({ month: m, openCat: null });
