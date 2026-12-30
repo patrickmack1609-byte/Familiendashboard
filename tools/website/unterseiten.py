@@ -19,7 +19,7 @@ def header(cur, tabs_on=True, brand=('index.html','Familiendashboard')):
     tabs_html=f'\n  <div class="tabs" aria-label="Bereiche">{tabs}</div>' if tabs_on else ''
     return f'''<header>
   <nav aria-label="Hauptnavigation">
-    <a class="logo" href="{brand[0]}">{APPW_LOGO if brand[1]=="Appwerkstatt" else LOGO}{brand[1]}</a>
+    <a class="logo" href="{brand[0]}">{APPW_LOGO}{brand[1]}</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
     {menu(cur)}
   </nav>{tabs_html}
@@ -81,6 +81,7 @@ def page(fn,title,desc,search,hero_h,hero_p,hero_items,hero_media,body):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Familiendashboard</title>
+{APPW_ICON}
 <meta name="claude:search" content="{search}">
 <meta name="description" content="{desc}">
 <link href="fonts/poppins.css" rel="stylesheet">
@@ -450,6 +451,7 @@ def demo_page():
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Demo zum Ausprobieren · Familiendashboard</title>
+{APPW_ICON}
 <meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite mit einer klickbaren Demo der App im Browser: Eltern am Smartphone, Kinder am Tablet und Küchendisplay, mit einer erfundenen Familie und Demodaten, die nur im Browser bleiben.">
 <meta name="description" content="Das Familiendashboard direkt im Browser ausprobieren: Eltern-App, Kinder-Ansicht und Küchendisplay mit einer erfundenen Beispielfamilie.">
 <link href="fonts/poppins.css" rel="stylesheet">
