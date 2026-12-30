@@ -31,6 +31,9 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     weiter das Datum der Ausgabe. In `tax` stehen dazu `paid_cents`, `refund_cents` und `health`.
   - **Haken „auf Rezept“** bei Arznei- und Hilfsmitteln (beim Erfassen, Ändern und hier; gespeichert als `art: "rezept"`):
     Nur mit Haken gelten sie als einreichbar. Steht auf dem Beleg etwas von einem Rezept, ist er vorgewählt.
+    Bei der Kategorie Arzneimittel folgt ihm der Haken „Steuererklärung“ (`tax_rx`, § 64 EStDV); von Hand bleibt er änderbar.
+  - **Arzneimittel ohne Rezept**: eigene Jahressumme, je Person und als Liste. Haben welche noch den Steuer-Haken (vor dieser
+    Regel erfasst), lässt er sich dort auf einmal entfernen.
   - **Positionen**: Arztrechnung als PDF oder Foto hochladen, der Browser liest Datum, Ziffer (GOÄ/GOZ), Text, Faktor und Betrag.
     Daraus schlägt die App die Art vor (Vorsorge, Behandlung, Rezept, Zahnersatz); sie ist änderbar. Steht auf einer
     Vorsorge-Rechnung noch etwas anderes, gilt sie als Behandlung, und die App rät zu getrennten Rechnungen.
@@ -43,7 +46,13 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     Jedes Jahr prüfen: Verzeichnis.
   - **Gesetzlich mit Zusatzversicherung** (Versicherung „gesetzlich oder andere“, gespeichert als `tariff: "andere"`): Rechnungen und Erstattungen
     wie bei allen, dazu eine Übersicht offen, eingereicht, erstattet statt des Vergleichs mit der Rückerstattung. Hilfsmittel wie
-    eine Brille lassen sich hier auch ohne Haken „auf Rezept“ einreichen, Arzneimittel nicht. Was der Tarif zahlt, kennt die App nicht.
+    eine Brille lassen sich hier auch ohne Haken „auf Rezept“ einreichen, Arzneimittel nicht.
+    Unter „Versicherung ändern“ lassen sich Zusatztarife anhaken (`plans`, Regeln in `ZUSATZ` und `supplementClaims`). Die App nennt
+    dann je offener Rechnung Versicherer und Betrag und zählt Jahresgrenzen mit; wo die Kasse mitzahlt, steht nur die Regel.
+    Quellen: [uni-GZ](https://www.universa.de/site/assets/files/7470/bedingungen-private_zusatzversicherung-ambulant_zahn-uni_gz.pdf) (Stand 11/2019; Hilfsmittel und Brillen
+    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
+    (uni-SZ-E laut [Produktseite](https://www.universa.de/produkte/private-zusatzversicherung/stationaere-zusatzversicherung/) mit gleichen Leistungen),
+    [V.I.P. dental](https://zahnzusatz.inovexx.de/downloads/die-bayerische/vip-dental/2016-12-01/B_273042_Fragen_und_Antworten_VIP_dental.pdf) (Stand 12/2016). V.I.P. dental Plus fehlt.
   - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser
     liest Jahr, Beitrags- und Pauschalerstattung je Person (`parseBonusLetter`), ordnet nach Vornamen zu und vergleicht mit dem
     Gesamtbetrag. Gespeichert werden nur die Beträge und das Datum des Schreibens, nicht die Datei.

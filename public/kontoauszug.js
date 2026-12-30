@@ -133,8 +133,8 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
         h("option", { value: "" }, "Kategorie …"), categories.map((cat) => h("option", { value: cat.id, selected: cat.id === l.catId }, cat.name)));
       // Steuer-Haken nur bei Kategorien mit Vorbelegung (Arzneimittel, medizinische Leistungen), dort abwählbar
       l.tax = taxCheck(l.select, categories);
-      l.taxLabel = h("label", { class: "check tax-check", hidden: !l.tax.auto() }, l.tax, "Steuererklärung");
-      l.showTax = () => { l.tax.sync(); l.taxLabel.hidden = !l.tax.auto(); };
+      l.taxLabel = h("label", { class: "check tax-check", hidden: !l.tax.offered() }, l.tax, "Steuererklärung");
+      l.showTax = () => { l.tax.sync(); l.taxLabel.hidden = !l.tax.offered(); };
       l.select.addEventListener("change", l.showTax);
       l.who = whoPick(profiles, [], { compact: true });
       l.row = h("div", { class: `statement-row ${l.why ? "statement-skip" : ""}` },

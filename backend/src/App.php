@@ -1622,6 +1622,7 @@ final class App
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
             $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
             $c['tax_default'] = self::taxByDefault($c['name']);
+            $c['tax_rx'] = self::taxWithPrescription($c['name']);
             $c['health'] = Health::isCategory($c['name']);
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
@@ -1693,7 +1694,13 @@ final class App
     /** Kategorien, deren Ausgaben immer zur Steuererklärung gehören (Haken vorbelegt, von Hand abwählbar). */
     public static function taxByDefault(string $category): bool
     {
-        return preg_match('/\b(arzneimittel|medizinische leistung(en)?)\b/iu', $category) === 1;
+        return preg_match('/\bmedizinische leistung(en)?\b/iu', $category) === 1 && !self::taxWithPrescription($category);
+    }
+
+    /** Arzneimittel: der Haken ist nur mit „auf Rezept“ vorbelegt, ohne Verordnung zählen sie steuerlich nicht (§ 64 EStDV). */
+    public static function taxWithPrescription(string $category): bool
+    {
+        return preg_match('/\barzneimittel\b/iu', $category) === 1;
     }
 
     /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string,4:bool,5:?string} zuletzt „für wen“ als JSON (null = nicht mitgeschickt) */

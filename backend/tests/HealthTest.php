@@ -84,7 +84,9 @@ function test_health_other_insurance_marks_expenses(): void
 {
     [$c, $ids] = planning_setup();
     [$a, $b] = $ids['parents'];
-    $c->put("/api/planning/health/insurance/$a/2025", ['tariff' => 'andere']);
+    $c->put("/api/planning/health/insurance/$a/2025", ['tariff' => 'andere', 'plans' => ['uni-gz', 'vip-komfort']]);
+    same(['uni-gz', 'vip-komfort'], $c->get('/api/planning?year=2026')->data()['health']['insurance'][(string) $a]['plans']);
+    same(400, $c->put("/api/planning/health/insurance/$a/2025", ['tariff' => 'andere', 'plans' => ['<b>']])->status);
     $c->put("/api/planning/health/insurance/$b/2025", ['tariff' => 'andere']);
     $c->put("/api/planning/health/insurance/$b/2026", ['tariff' => 'mb0', 'bonus_cents' => 1, 'flat_cents' => 1]);
     $e = health_expense($c);

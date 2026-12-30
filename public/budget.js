@@ -22,14 +22,14 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
   const amount = h("input", { type: kitchen ? "text" : "number", step: "0.01", min: "0", inputmode: kitchen ? "none" : "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", class: "qty" });
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
-  const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung" });
   const who = whoPick(profiles);
-  // Arznei- und Hilfsmittel: Haken „auf Rezept“
-  const rx = rxCheck();
+  // Arznei- und Hilfsmittel: Haken „auf Rezept“; bei Arzneimitteln hängt der Steuer-Haken daran
+  const rx = rxCheck({ onToggle: () => tax.followRx() });
   const showRx = () => { const c = summary.categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value } : {}); };
   desc.addEventListener("input", showRx);
   cat.addEventListener("change", showRx);
   showRx();
+  const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung", rxOn: () => rx.fits });
   let target = amount;
   const add = async (ev) => {
     ev.preventDefault();
@@ -219,13 +219,13 @@ export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassen
       value: guess.amount_cents != null ? (guess.amount_cents / 100).toFixed(2).replace(".", ",") : "" });
     const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür? (Geschäft)", value: guess.store || "" });
     const date = dateField(guess.spent_on || isoDate(new Date()), "Kaufdatum");
-    const tax = taxCheck(cat, categories);
     const who = whoPick(profiles);
-    const rx = rxCheck({ checked: mentionsRx(text) });
+    const rx = rxCheck({ checked: mentionsRx(text), onToggle: () => tax.followRx() });
     const showRx = () => { const c = categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value, positions } : {}); };
     desc.addEventListener("input", showRx);
     cat.addEventListener("change", showRx);
     showRx();
+    const tax = taxCheck(cat, categories, { rxOn: () => rx.fits });
     if (!guess.sure.date) date.classList.add("unsure");
     const msg = h("p", { class: "error", hidden: true });
     const save = async (ev) => {
@@ -304,19 +304,19 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const amount = h("input", { inputmode: "decimal", "aria-label": "Betrag in Euro", class: "qty", value: (x.amount_cents / 100).toFixed(2).replace(".", ",") });
   const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür?", value: x.description || "" });
   const date = dateField(x.spent_on, "Datum");
-  const tax = taxCheck(cat, categories, { checked: !!Number(x.tax) });
   const who = whoPick(profiles, x.profile_ids);
   // Arzneimittel und medizinische Leistungen: was die Versicherung erstattet, zählt nicht für die Steuererklärung
   const isHealth = () => !!categories.find((c) => c.id === Number(cat.value))?.health;
   const centsNow = () => Math.round((parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) || 0) * 100);
   const refund = refundFields({ submitted: !!Number(x.health_submitted), refund_cents: x.health_refund_cents ?? null, amount: centsNow });
   // Arznei- und Hilfsmittel lassen sich nur mit Rezept einreichen
-  const rx = rxCheck({ checked: x.health_art === "rezept", onChange: () => { refund.el.hidden = !isHealth() || (rx.shown && !rx.on); } });
+  const rx = rxCheck({ checked: x.health_art === "rezept", onToggle: () => tax.followRx(), onChange: () => { refund.el.hidden = !isHealth() || (rx.shown && !rx.on); } });
   const otherArt = x.health_art && !["rezept", "ohne"].includes(x.health_art); // im Reiter Gesundheit anders eingeordnet, z. B. als Impfung
   const showRefund = () => rx.set(isHealth() && !otherArt ? { category: categories.find((c) => c.id === Number(cat.value)).name, description: desc.value, free: x.health_other } : {});
   desc.addEventListener("input", showRefund);
   cat.addEventListener("change", showRefund);
   showRefund();
+  const tax = taxCheck(cat, categories, { checked: !!Number(x.tax), rxOn: () => rx.fits });
   const msg = h("p", { class: "error", hidden: true });
   const save = async (ev) => {
     ev.preventDefault();

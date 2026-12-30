@@ -6,7 +6,7 @@ import { stackedColumns } from "./charts.js";
 import { incomeTax, simulate, burdenCheck } from "./steuer.js";
 import { isPdf, readPdf, recognize, MAX_PDF_BYTES } from "./receipt.js";
 import { readUpright } from "./scan.js";
-import { ARTS, MB0, isAid, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf } from "./gesundheit-regeln.js";
+import { ARTS, MB0, isAid, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf, isOtc, ZUSATZ, supplementClaims } from "./gesundheit-regeln.js";
 
 const de = (iso) => dateDe(new Date(`${iso}T12:00`));
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
@@ -50,10 +50,11 @@ export function refundFields({ submitted = false, refund_cents = null, amount })
 }
 
 /** Haken „auf Rezept“: nur bei Arznei- und Hilfsmitteln zu sehen. set() nach jeder Änderung von Kategorie oder Bezeichnung. */
-export function rxCheck({ checked = false, onChange = () => {} } = {}) {
-  const box = h("input", { type: "checkbox", checked, onchange: () => onChange() });
+// onChange: Anzeige anpassen (auch nach set), onToggle: nur wenn der Haken selbst umgeschaltet wird; fits: Haken gesetzt oder gar nicht nötig
+export function rxCheck({ checked = false, onChange = () => {}, onToggle = () => {} } = {}) {
+  const box = h("input", { type: "checkbox", checked, onchange: () => { onChange(); onToggle(); } });
   const el = h("label", { class: "check rx-check" }, box, "auf Rezept");
-  return { el, get on() { return !el.hidden && box.checked; }, get shown() { return !el.hidden; }, set(x) { el.hidden = !needsRx(x); onChange(); } };
+  return { el, get on() { return !el.hidden && box.checked; }, get shown() { return !el.hidden; }, get fits() { return el.hidden || box.checked; }, set(x) { el.hidden = !needsRx(x); onChange(); } };
 }
 
 /** Haken „auf Rezept“ einer neuen Ausgabe speichern. */
@@ -115,7 +116,7 @@ export function healthView(root, ctx, tools) {
           list.map((x) => invoiceLine(ctx, tools, x)))
       : h("p", { class: "quiet" }, "Keine Rechnungen."));
   }
-  root.append(taxBox(data, tools));
+  root.append(otcBox(ctx, tools, people, invoices), taxBox(data, tools));
 }
 
 /** Mehr Einkommensteuer, wenn eine Rückerstattung die abziehbaren Beiträge senkt (vorsichtig: in voller Höhe). */
@@ -212,7 +213,7 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
     if (!form.hidden) form.replaceChildren(insuranceForm(ctx, tools, profile, ins, () => { form.hidden = true; }));
   } }, label);
   if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung oben die ARAG-Vertragsinformation einlesen oder die Versicherung von Hand eintragen (auch gesetzlich mit Zusatzversicherung)."), edit("Versicherung eintragen", "btn small"), form);
-  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, refundStatus(list), edit("Versicherung ändern"), form);
+  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, refundStatus(list, ins.plans ?? []), edit("Versicherung ändern"), form);
   const r = advise({ invoices: list, bonus: bonusOf(ins), taxCost: bonusTax(tools) });
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
   const head = { angaben: "Rückerstattung fehlt noch", leer: "Rückerstattung ist sicher", behalten: over ? "Nicht einreichen, Rückerstattung nehmen" : "Noch nicht einreichen, Rechnungen sammeln",
@@ -241,20 +242,56 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
 }
 
 /** Gesetzlich oder anders versichert, auch mit Zusatzversicherung: Stand der Erstattungen, ohne Vergleich mit einer Rückerstattung. */
-function refundStatus(list) {
+function refundStatus(list, plans) {
   const sum = (items, fn = (x) => x.cents) => items.reduce((s, x) => s + fn(x), 0);
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
-  const open = list.filter((x) => !x.submitted && artOf(x) !== "ohne");
+  const claims = supplementClaims(plans, list);
+  const pays = (x) => claims.get(x.id).some((c) => c.cents !== 0);
+  const left = list.filter((x) => !x.submitted && artOf(x) !== "ohne");
+  const open = plans.length ? left.filter(pays) : left;
+  const none = plans.length ? left.filter((x) => !pays(x)) : [];
   const waiting = list.filter((x) => x.submitted && x.refund_cents === null);
   const done = list.filter((x) => x.refund_cents !== null);
   const part = (label, items, cents) => (items.length ? h("p", {}, h("strong", {}, `${label}: `), `${names(items)} (${euro(cents)})`) : null);
   return h("div", { class: "refund-status" },
     h("strong", { class: "advice-head" }, open.length ? "Noch nicht eingereicht" : waiting.length ? "Alles eingereicht" : "Nichts offen"),
-    part("Einreichen, falls die Zusatzversicherung zahlt", open, sum(open)),
+    plans.length ? open.map((x) => h("div", { class: "claim" }, h("strong", {}, `${x.description || x.category} (${euro(x.cents)})`),
+      claims.get(x.id).map((c) => h("p", {}, `${c.name}: ${c.cents === null ? "" : `ca. ${euro(c.cents)}, `}${c.note}`))))
+      : part("Einreichen, falls die Zusatzversicherung zahlt", open, sum(open)),
     part("Eingereicht, noch ohne Antwort", waiting, sum(waiting)),
     part("Erstattet", done, sum(done, (x) => x.refund_cents)),
-    h("p", { class: "quiet" }, "Zahlt die Versicherung nichts, bei der Rechnung 0 eintragen. Dann ist sie erledigt."));
+    part("Keine Leistung gefunden oder Jahresbetrag ausgeschöpft", none, sum(none)),
+    h("p", { class: "quiet" }, plans.length ? `Versichert: ${plans.map((id) => ZUSATZ[id]?.name).filter(Boolean).join(", ")}. Maßgeblich ist euer Vertrag. Zahlen mehrere, bei der Rechnung die Summe eintragen, bei einer Ablehnung 0.`
+      : "Unter „Versicherung ändern“ die Zusatzversicherungen anhaken, dann zeigt die App, wer was zahlt."));
 }
+
+/** Arzneimittel ohne Rezept: eigene Summe, je Person und als Liste. */
+function otcBox({ redraw }, { year }, people, invoices) {
+  const list = invoices.filter((x) => isOtc(x));
+  const total = list.reduce((s, x) => s + x.cents, 0);
+  const row = (label, value) => h("div", { class: "item-main" }, h("span", {}, label), h("strong", { class: "amt" }, value));
+  const shares = [...people.map(({ profile, list: own }) => [profile.name, own.filter((x) => isOtc(x)).reduce((s, x) => s + x.cents, 0)]),
+    ["Ohne Person", list.filter((x) => !x.profile_ids.length).reduce((s, x) => s + x.cents, 0)]].filter(([, c]) => c);
+  const taxed = list.filter((x) => x.tax && /arzneimittel/i.test(x.category));
+  const msg = h("p", { class: "error", hidden: true });
+  const clear = h("button", { type: "button", class: "btn secondary small", onclick: async () => {
+    clear.disabled = true;
+    try {
+      for (const x of taxed) await patchExpense(x, { tax: false });
+      await redraw();
+    } catch (err) { msg.textContent = err.message; msg.hidden = false; clear.disabled = false; }
+  } }, "Steuer-Haken entfernen");
+  return h("details", { class: "item-group otc-box", open: true }, h("summary", {}, h("strong", {}, `Arzneimittel ohne Rezept ${year}`), h("span", { class: "amt" }, euro(total))),
+    list.length ? [
+      h("div", { class: "item-line" }, shares.map(([name, c]) => row(name, euro(c)))),
+      h("details", { class: "item-line" }, h("summary", {}, count(list.length)), list.map((x) => row(`${de(x.treated_on ?? x.spent_on)} ${x.description || x.category}`, euro(x.cents)))),
+      h("p", { class: "quiet" }, "Sie lassen sich nicht einreichen und zählen in der Regel nicht für die Steuer. Gab es ein Rezept, bei der Rechnung oben „auf Rezept“ anhaken."),
+      taxed.length ? h("div", { class: "item-line" }, h("p", {}, `${taxed.length === 1 ? "Eine Ausgabe hat" : `${taxed.length} Ausgaben haben`} noch den Haken „Steuererklärung“ (${euro(taxed.reduce((s, x) => s + x.cents, 0))}).`), clear, msg) : null,
+    ] : h("p", { class: "quiet" }, "Keine erfasst."));
+}
+
+const patchExpense = (x, more) => api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: x.category_id, amount_cents: x.cents, description: x.description,
+  spent_on: x.spent_on, tax: x.tax, profile_ids: x.profile_ids, ...more } });
 
 function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
   const child = profile.role !== "parent";
@@ -267,17 +304,26 @@ function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
   const more = h("div", { class: "plan-form", hidden: tariff.value !== "mb0" },
     field("Beitragsrückerstattung (€)", bonus, "steht in der jährlichen ARAG-Vertragsinformation; für 2026 sind es 2 Monatsbeiträge ohne Pflegeversicherung und gesetzlichen Zuschlag"),
     field("Pauschalerstattung (€)", flat, "ARAG MedBest 0: 900 € im Jahr, Kinder und Jugendliche die Hälfte"));
-  tariff.addEventListener("change", () => { more.hidden = tariff.value !== "mb0"; });
+  // Zusatzversicherungen; vom Zahntarif der Bayerischen gibt es genau eine Variante
+  const have = ins?.plans ?? [];
+  const boxes = Object.entries(ZUSATZ).filter(([id]) => !id.startsWith("vip-")).map(([id, z]) => [id, h("input", { type: "checkbox", checked: have.includes(id) }), z.name]);
+  const dental = h("select", { "aria-label": "Zahnzusatz die Bayerische" }, h("option", { value: "" }, "keine"),
+    Object.entries(ZUSATZ).filter(([id]) => id.startsWith("vip-")).map(([id, z]) => h("option", { value: id, selected: have.includes(id) }, z.name.replace("die Bayerische ", ""))));
+  const extra = h("div", { class: "plan-form", hidden: tariff.value !== "andere" }, h("span", {}, "Zusatzversicherungen"),
+    boxes.map(([, box, name]) => h("label", { class: "check" }, box, name)),
+    field("Zahnzusatz die Bayerische", dental, "Smart, Komfort oder Prestige steht auf dem Versicherungsschein"));
+  tariff.addEventListener("change", () => { more.hidden = tariff.value !== "mb0"; extra.hidden = !more.hidden; });
   const msg = h("p", { class: "error", hidden: true });
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
     const b = parseCents(bonus.value) ?? 0, f = parseCents(flat.value) ?? 0;
     if ([b, f].some(Number.isNaN)) { msg.textContent = "Bitte die Beträge prüfen."; msg.hidden = false; return; }
     try {
-      await api(`/planning/health/insurance/${profile.id}/${year}`, { method: "PUT", body: { tariff: tariff.value, bonus_cents: b, flat_cents: f } });
+      await api(`/planning/health/insurance/${profile.id}/${year}`, { method: "PUT", body: { tariff: tariff.value, bonus_cents: b, flat_cents: f,
+        plans: tariff.value === "andere" ? [...boxes.filter(([, box]) => box.checked).map(([id]) => id), dental.value].filter(Boolean) : [] } });
       await redraw();
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
-  } }, field(`Versicherung ${profile.name} ab ${year}`, tariff), more, msg,
+  } }, field(`Versicherung ${profile.name} ab ${year}`, tariff), more, extra, msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
 }
 
@@ -328,8 +374,10 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
       const body = { art: byRx ? (rx.on ? "rezept" : null) : art.value || null, treated_on: treated.iso() || null,
         ...(byRx && !rx.on ? { submitted: false, refund_cents: null } : money.body()) };
       const ids = who.ids();
-      if (JSON.stringify([...ids].sort()) !== JSON.stringify([...x.profile_ids].sort())) {
-        await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: x.category_id, amount_cents: x.cents, description: x.description, spent_on: x.spent_on, tax: x.tax, profile_ids: ids } });
+      // Bei Arzneimitteln folgt der Steuer-Haken dem Haken „auf Rezept“
+      const rxChanged = byRx && rx.on !== (x.art === "rezept") && /arzneimittel/i.test(x.category);
+      if (rxChanged || JSON.stringify([...ids].sort()) !== JSON.stringify([...x.profile_ids].sort())) {
+        await patchExpense(x, { profile_ids: ids, ...(rxChanged ? { tax: rx.on } : {}) });
       }
       await api(`/planning/health/${x.id}`, { method: "PUT", body });
       await redraw();

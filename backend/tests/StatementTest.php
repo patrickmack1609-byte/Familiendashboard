@@ -81,14 +81,15 @@ function test_medical_categories_are_tax_relevant_by_default(): void
         same(201, $c->post('/api/budget/categories', ['name' => $name])->status);
     }
     $cats = array_column($c->get('/api/budget')->data()['categories'], null, 'name');
-    same(['Arzneimittel', 'medizinische Leistungen'], array_keys(array_filter($cats, fn ($x) => $x['tax_default'])));
+    same(['medizinische Leistungen'], array_keys(array_filter($cats, fn ($x) => $x['tax_default'])));
+    same(['Arzneimittel'], array_keys(array_filter($cats, fn ($x) => $x['tax_rx'])), 'nur mit Rezept');
     $tax = fn (string $cat, array $more = []) => (int) $c->post('/api/budget/expenses', ['category_id' => $cats[$cat]['id'], 'amount_cents' => 100] + $more)->data()['tax'];
-    same([1, 1, 0], [$tax('Arzneimittel'), $tax('medizinische Leistungen'), $tax('Drogerie')]);
+    same([0, 1, 0], [$tax('Arzneimittel'), $tax('medizinische Leistungen'), $tax('Drogerie')]);
     // Abgewählt bleibt abgewählt, andere Kategorien weiter nur mit Haken
-    same([0, 1], [$tax('Arzneimittel', ['tax' => false]), $tax('Drogerie', ['tax' => true])]);
+    same([1, 0, 1], [$tax('Arzneimittel', ['tax' => true]), $tax('medizinische Leistungen', ['tax' => false]), $tax('Drogerie', ['tax' => true])]);
     // Kontoauszug: ohne Angabe wie die Kategorie, abgewählt ohne
     $rows = array_slice(statement_rows(), 0, 3);
-    $rows[0] += ['category_id' => $cats['Arzneimittel']['id']];
+    $rows[0] += ['category_id' => $cats['medizinische Leistungen']['id']];
     $rows[1] += ['category_id' => $cats['Arzneimittel']['id'], 'tax' => false];
     $rows[2] += ['category_id' => $cats['Drogerie']['id']];
     same(3, $c->post('/api/budget/statement/import', ['rows' => $rows])->data()['added']);

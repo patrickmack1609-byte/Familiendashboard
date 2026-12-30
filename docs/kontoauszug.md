@@ -16,7 +16,8 @@ Texterkennung), die PDF wird nicht hochgeladen und nicht gespeichert.
    Diese sind nicht angehakt, lassen sich aber anhaken. Eingänge (Gehalt, Erstattungen) werden nur angezeigt.
 3. Kategorie: zuletzt gewählte Kategorie für denselben Namen, sonst bekannte Geschäfte (wie bei Kassenzetteln).
    Für den Rest gibt es oben „Ohne Vorschlag“. Name und Kategorie sind vor dem Übernehmen änderbar.
-   Bei „Arzneimittel“ und „medizinische Leistungen“ erscheint der Haken „Steuererklärung“, schon gesetzt und abwählbar.
+   Bei „Arzneimittel“ und „medizinische Leistungen“ erscheint der Haken „Steuererklärung“, bei
+   medizinischen Leistungen schon gesetzt, bei Arzneimitteln nicht (nur mit Rezept steuerlich relevant).
 4. **Übernehmen** (`POST /api/budget/statement/import`) legt die Ausgaben mit Buchungsdatum an (`source = 'csv'`,
    Spalte `import_key` = Schlüssel der Buchung, eindeutig). Danach zeigt die App den Monat des Auszugs.
 

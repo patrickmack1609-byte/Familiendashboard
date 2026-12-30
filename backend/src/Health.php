@@ -68,7 +68,7 @@ final class Health
         $stmt = $this->pdo->prepare('SELECT * FROM health_insurance WHERE profile_id = ? AND year <= ? ORDER BY year DESC LIMIT 1');
         $stmt->execute([$pid, $year]);
         $r = $stmt->fetch();
-        return $r ? ['year' => (int) $r['year'], 'tariff' => $r['tariff'], 'flat_cents' => (int) $r['flat_cents'], 'letter_on' => $r['letter_on'],
+        return $r ? ['year' => (int) $r['year'], 'tariff' => $r['tariff'], 'flat_cents' => (int) $r['flat_cents'], 'letter_on' => $r['letter_on'], 'plans' => json_decode((string) ($r['plans'] ?? '[]'), true) ?: [],
             // Eintrag aus dem ersten Stand des Reiters: Monatsbeitrag mal Anzahl
             'bonus_cents' => (int) $r['bonus_cents'] ?: (int) round(($r['monthly_cents'] ?? 0) * ($r['months'] ?? 0))] : null;
     }
@@ -88,10 +88,14 @@ final class Health
         if ($letter !== null && !self::isDate($letter)) {
             throw new HttpError(400, 'letter_on: JJJJ-MM-TT');
         }
-        $this->pdo->prepare('INSERT INTO health_insurance (profile_id, year, tariff, bonus_cents, flat_cents, letter_on) VALUES (?, ?, ?, ?, ?, ?)
+        $plans = $b['plans'] ?? [];
+        if (!is_array($plans) || count($plans) > 10 || array_filter($plans, fn ($p) => !is_string($p) || !preg_match('/^[a-z0-9-]{2,30}$/', $p))) {
+            throw new HttpError(400, 'plans: Liste von Tarifkürzeln');
+        }
+        $this->pdo->prepare('INSERT INTO health_insurance (profile_id, year, tariff, bonus_cents, flat_cents, letter_on, plans) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(profile_id, year) DO UPDATE SET tariff = excluded.tariff, bonus_cents = excluded.bonus_cents,
-                flat_cents = excluded.flat_cents, letter_on = excluded.letter_on')
-            ->execute([$pid, $year, $tariff, self::cents($b['bonus_cents'] ?? 0), self::cents($b['flat_cents'] ?? 0), $letter]);
+                flat_cents = excluded.flat_cents, letter_on = excluded.letter_on, plans = excluded.plans')
+            ->execute([$pid, $year, $tariff, self::cents($b['bonus_cents'] ?? 0), self::cents($b['flat_cents'] ?? 0), $letter, json_encode(array_values(array_unique($plans)))]);
         return (array) $this->insurance($pid, $year);
     }
 

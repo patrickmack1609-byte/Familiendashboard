@@ -93,6 +93,8 @@ export const isAid = ({ description = "", category = "" }) => /hilfsmittel|sanit
 // free = Person mit Zusatzversicherung: die zahlt Hilfsmittel wie Brillen auch ohne Rezept
 export const needsRx = ({ positions = [], description = "", category = "", free = false }) => (isAid({ description, category }) ? !free : /arzneimittel|apotheke/i.test(`${category} ${description}`))
   && !positions.some((p) => p.code) && !VORSORGE_NAME.test(description);
+/** Arzneimittel ohne Haken „auf Rezept“ (Hilfsmittel und Impfungen nicht) */
+export const isOtc = (x) => !isAid(x) && needsRx(x) && artOf(x) === "ohne";
 /** Steht auf dem Beleg etwas von einem Rezept? (nicht „rezeptfrei“ und nicht das Grüne Rezept) */
 export const mentionsRx = (text) => /(?<!grünes\s+)\b(privat)?rezept\b|verordnung|verordnet/i.test(text);
 const norm = (code) => code.toUpperCase().replace(/[^0-9A-ZÄ]/g, "");
@@ -154,6 +156,64 @@ export function parseBonusLetter(text) {
   if (!persons.length) return null;
   const head = text.match(/(?<!\d)(\d{2})\.(\d{2})\.(20\d\d)(?!\d)/);
   return { year, date: head ? `${head[3]}-${head[2]}-${head[1]}` : null, persons, total_cents: total };
+}
+
+/**
+ * Zusatzversicherungen für gesetzlich Versicherte. share: Anteil, max: Höchstbetrag je Rechnung in Cent, yearly: Höchstbetrag im Jahr,
+ * times: so oft im Jahr. Ohne share hängt die Leistung von der Kasse ab, dann nennt die App nur den Hinweis.
+ * Quellen: docs/budgetplanung.md. Alte Verträge können abweichen.
+ */
+const HKP = "Vor der Behandlung den Heil- und Kostenplan einreichen.";
+export const ZUSATZ = {
+  "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr" },
+    hilfsmittel: { share: 0.2, note: "20 %, nach Vorleistung der Kasse" }, zahnersatz: { note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` }, ausland: { note: "akute Behandlung im Ausland" } } },
+  "uni-sz": { name: "uniVersa uni-SZ oder uni-SZ-E", pays: { klinik: { note: "Ein- oder Zweibettzimmer und Chefarzt; bei Verzicht darauf Tagegeld" } } },
+  "vip-smart": { name: "die Bayerische V.I.P. dental Smart", pays: { zahnersatz: { note: "nur im Umfang der Regelversorgung" } } },
+  "vip-komfort": { name: "die Bayerische V.I.P. dental Komfort", pays: { zahnreinigung: { share: 1, max: 5000, times: 2, note: "höchstens 50 €, zweimal im Jahr" },
+    zahnbehandlung: { note: "100 %, wenn die Kasse dafür nichts zahlt" }, zahnersatz: { note: `60 bis 70 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
+  "vip-prestige": { name: "die Bayerische V.I.P. dental Prestige", pays: { zahnreinigung: { share: 1, max: 8000, times: 2, note: "höchstens 80 €, zweimal im Jahr" },
+    zahnbehandlung: { note: "100 %, abzüglich der Kasse" }, zahnersatz: { note: `80 bis 90 % je nach Bonusheft, mit der Kasse. ${HKP}` } } },
+};
+
+/** Wofür die Rechnung ist, aus Sicht der Zusatzversicherungen; null = keine davon. */
+export function benefitOf(x) {
+  const name = `${x.description ?? ""} ${(x.positions ?? []).map((p) => p.text).join(" ")}`;
+  if (/ausland|urlaub/i.test(x.description ?? "")) return "ausland";
+  if (/brille|optik|kontaktlinse|sehhilfe/i.test(name)) return "sehhilfe";
+  if (isAid(x)) return "hilfsmittel";
+  if (/zahnreinigung|prophylaxe|\bPZR\b/i.test(name)) return "zahnreinigung";
+  if (artOf(x) === "zahnersatz") return "zahnersatz";
+  if (/zahn|dental|kieferorth/i.test(name)) return "zahnbehandlung";
+  if (/krankenhaus|klinik|stationär|wahlleistung|chefarzt/i.test(name)) return "klinik";
+  return null;
+}
+
+/**
+ * Was die Zusatzversicherungen zu den Rechnungen eines Jahres zahlen, in der Reihenfolge der Behandlung (für Jahresgrenzen).
+ * @returns {Map<number, {name:string, cents:number|null, note:string}[]>} je Rechnung; leere Liste = keine Leistung
+ */
+export function supplementClaims(plans, invoices) {
+  const used = {}, out = new Map();
+  for (const x of [...invoices].sort((a, b) => (a.treated_on ?? a.spent_on).localeCompare(b.treated_on ?? b.spent_on) || a.id - b.id)) {
+    const kind = artOf(x) === "ohne" ? null : benefitOf(x);
+    const claims = [];
+    let left = x.cents;
+    for (const id of plans) {
+      const pay = kind && ZUSATZ[id]?.pays[kind];
+      if (!pay) continue;
+      if (!pay.share) { claims.push({ name: ZUSATZ[id].name, cents: null, note: pay.note }); continue; }
+      const u = (used[`${id} ${kind}`] ??= { cents: 0, times: 0 });
+      const open = pay.times && u.times >= pay.times ? 0 : pay.yearly ? pay.yearly - u.cents : Infinity;
+      const cents = Math.max(0, Math.min(left, Math.round(x.cents * pay.share), pay.max ?? Infinity, open));
+      if (x.refund_cents === 0) { claims.push({ name: ZUSATZ[id].name, cents: 0, note: "abgelehnt" }); continue; }   // verbraucht nichts
+      u.cents += cents;
+      u.times += 1;
+      left -= cents;
+      claims.push({ name: ZUSATZ[id].name, cents, note: cents ? pay.note : `für dieses Jahr schon ausgeschöpft (${pay.note})` });
+    }
+    out.set(x.id, claims.some((c) => c.cents !== 0) ? claims.filter((c) => c.cents !== 0) : claims.map((c) => ({ ...c, cents: 0 })));
+  }
+  return out;
 }
 
 /** Person der App zu einem Namen im Schreiben („Paul-Emil Muster“ → Paul); null, wenn keine oder mehrere passen. */

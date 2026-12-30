@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical, parseBonusLetter, personOf } from "../../public/gesundheit-regeln.js";
+import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical, parseBonusLetter, personOf, isOtc, benefitOf, supplementClaims } from "../../public/gesundheit-regeln.js";
 
 const DOCTOR = `Privatärztliche Liquidation
 Rechnungsdatum: 20.11.2026  Rechnungs-Nr. 4711
@@ -122,4 +122,21 @@ Pauschalerstattung nach Tarifen
   assert.deepEqual(r.persons.map((p) => personOf(p.name, profiles)?.id), [1, 2]);
   assert.equal(personOf("Emma Muster", profiles), null);
   assert.equal(parseBonusLetter("Rechnung 12,00 Euro"), null);
+});
+
+test("Zusatzversicherungen: wer zahlt was, mit Jahresgrenzen", () => {
+  const x = (id, description, cents, spent_on, more = {}) => ({ id, description, cents, spent_on, treated_on: null, category: "Medizinische Leistungen", positions: [], free: true, ...more });
+  const list = [x(3, "Zahnreinigung", 9500, "2026-11-01"), x(1, "Brille Optik Muster", 5000, "2026-02-01"), x(2, "Kontaktlinsen", 6000, "2026-05-01"),
+    x(4, "Hautarzt", 7000, "2026-06-01"), x(5, "Einlagen Sanitätshaus", 10000, "2026-06-02"), x(6, "Brille Optik Muster", 9000, "2026-12-01"), x(7, "Krone Zahnarzt", 80000, "2026-12-02")];
+  const r = supplementClaims(["uni-gz", "vip-komfort"], list);
+  const cents = (id) => r.get(id).map((c) => c.cents);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(cents), [[5000], [3000], [5000], [], [2000], [0], [null, null]]);
+  assert.match(r.get(6)[0].note, /ausgeschöpft/);
+  assert.equal(benefitOf(x(8, "Chefarzt Klinikum", 1, "2026-01-01")), "klinik");
+});
+
+test("Arzneimittel ohne Rezept", () => {
+  const x = { category: "Arzneimittel", description: "Nasenspray", positions: [], art: null };
+  assert.deepEqual([x, { ...x, art: "rezept" }, { ...x, description: "Impfstoff FSME" }, { ...x, category: "Medizinische Leistungen", description: "Brille" }, { ...x, category: "Medizinische Leistungen", description: "Hautarzt" }].map(isOtc),
+    [true, false, false, false, false]);
 });

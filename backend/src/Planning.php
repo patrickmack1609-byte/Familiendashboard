@@ -108,7 +108,7 @@ final class Planning
             'spread' => $this->spread,
             'profiles' => $this->profiles(),
             'categories' => array_column($this->categories(), 'name'),
-            'expense_categories' => array_map(fn ($c) => $c + ['health' => Health::isCategory($c['name']), 'tax_default' => App::taxByDefault($c['name'])],
+            'expense_categories' => array_map(fn ($c) => $c + ['health' => Health::isCategory($c['name']), 'tax_default' => App::taxByDefault($c['name']), 'tax_rx' => App::taxWithPrescription($c['name'])],
                 $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll()),
             'items' => $items,
             'scenarios' => $scenarios,

@@ -37,8 +37,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
   Nach 2 Jahren liegt die Datei nur noch auf dem Storage Share ([docs/storage-share.md](docs/storage-share.md)).
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
-  Haken oder Datum, wird er umsortiert. Bei den Kategorien **„Arzneimittel“** und **„medizinische Leistungen“** ist der
-  Haken vorbelegt (auch beim Kontoauszug) und nur weg, wenn man ihn abwählt; erkannt werden sie am Namen.
+  Haken oder Datum, wird er umsortiert. Bei **„medizinische Leistungen“** ist der
+  Haken vorbelegt (auch beim Kontoauszug), bei **„Arzneimittel“** nur zusammen mit dem Haken „auf Rezept“; beides lässt sich
+  von Hand ändern, erkannt werden die Kategorien am Namen.
 - **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
   `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
   werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
