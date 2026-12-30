@@ -1750,3 +1750,7 @@ span.pdf-tile { cursor: default; }
 .advice .plan-form { display: grid; gap: 12px; }
 .advice .plan-form[hidden] { display: none; }
 .item-group > summary > strong { min-width: 0; overflow-wrap: anywhere; }
+.tag.rx { background: rgb(47 179 255 / .16); color: #2a8fd6; }
+:root[data-theme="dark"] .tag.rx { color: #7cd0ff; }
+.rx-check[hidden] { display: none; }
+.rx-check input { flex: none; width: auto; }

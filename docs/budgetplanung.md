@@ -29,6 +29,8 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   - **Erstattung** je Rechnung (hier oder direkt bei der Ausgabe): eingereicht, erstatteter Betrag (leer = keine Antwort,
     0 = abgelehnt). Für die Steuer zählt nur die Differenz; Voll-Erstattetes steht mit 0 € in der Liste. Für die Steuer gilt
     weiter das Datum der Ausgabe. In `tax` stehen dazu `paid_cents`, `refund_cents` und `health`.
+  - **Haken „auf Rezept“** bei Arznei- und Hilfsmitteln (beim Erfassen, Ändern und hier; gespeichert als `art: "rezept"`):
+    Nur mit Haken gelten sie als einreichbar. Steht auf dem Beleg etwas von einem Rezept, ist er vorgewählt.
   - **Positionen**: Arztrechnung als PDF oder Foto hochladen, der Browser liest Datum, Ziffer (GOÄ/GOZ), Text, Faktor und Betrag.
     Daraus schlägt die App die Art vor (Vorsorge, Behandlung, Rezept, Zahnersatz); sie ist änderbar. Steht auf einer
     Vorsorge-Rechnung noch etwas anderes, gilt sie als Behandlung, und die App rät zu getrennten Rechnungen.

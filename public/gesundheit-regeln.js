@@ -3,7 +3,7 @@
 
 export const ARTS = {
   behandlung: "Behandlung",
-  rezept: "Arzneimittel auf Rezept",
+  rezept: "Arznei- oder Hilfsmittel auf Rezept",
   zahnersatz: "Zahnersatz, Kieferorthopädie",
   vorsorge: "Vorsorge oder Impfung",
   ohne: "nicht erstattungsfähig (z. B. ohne Rezept)",
@@ -87,6 +87,11 @@ const VORSORGE_NAME = /\bU ?(?:[1-9]a?|10)\b|\bJ ?1\b|vorsorge|früherkennung|im
 const DENTAL_NAME = /zahnersatz|\bkrone|zahnbrücke|implantat|prothese|kieferorthop|zahnspange/i;
 // GOZ: Kronen/Brücken/Prothesen, Kieferorthopädie, Implantate
 const isDentalCode = (c) => /^\d{4}$/.test(c) && ((c >= "2200" && c <= "2320") || (c >= "5000" && c <= "5340") || (c >= "6000" && c <= "6290") || (c >= "9000" && c <= "9170"));
+/** Arznei- und Hilfsmittel zahlt die Versicherung nur auf Rezept: dafür gibt es den Haken. Impfstoff zählt als Impfung. */
+export const needsRx = ({ positions = [], description = "", category = "" }) => /arzneimittel|apotheke|hilfsmittel|sanitätshaus|optiker|brille/i.test(`${category} ${description}`)
+  && !positions.some((p) => p.code) && !VORSORGE_NAME.test(description);
+/** Steht auf dem Beleg etwas von einem Rezept? (nicht „rezeptfrei“ und nicht das Grüne Rezept) */
+export const mentionsRx = (text) => /(?<!grünes\s+)\b(privat)?rezept\b|verordnung|verordnet/i.test(text);
 const norm = (code) => code.toUpperCase().replace(/[^0-9A-ZÄ]/g, "");
 
 /**
@@ -108,8 +113,8 @@ export function suggestArt({ positions = [], description = "", category = "" }) 
     return { art: "behandlung", why: "keine Vorsorge laut Ziffern", other: [], sure: true };
   }
   if (VORSORGE_NAME.test(description)) return { art: "vorsorge", why: "nach der Bezeichnung", other: [], sure: false };
+  if (needsRx({ positions, description, category })) return { art: "ohne", why: "ohne Haken „auf Rezept“", other: [], sure: true };
   if (DENTAL_NAME.test(description)) return { art: "zahnersatz", why: "nach der Bezeichnung", other: [], sure: false };
-  if (/arzneimittel|apotheke/i.test(`${category} ${description}`)) return { art: "rezept", why: "Arzneimittel: bitte prüfen, ob es dafür ein Rezept gab", other: [], sure: false };
   return { art: "behandlung", why: "Positionen noch nicht gelesen", other: [], sure: false };
 }
 

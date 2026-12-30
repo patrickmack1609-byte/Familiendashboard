@@ -1637,7 +1637,7 @@ final class App
     {
         $auth->requireParent();
         $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime,
-             rc.archived_at AS receipt_archived_at, h.submitted AS health_submitted, h.refund_cents AS health_refund_cents FROM expenses e
+             rc.archived_at AS receipt_archived_at, h.submitted AS health_submitted, h.art AS health_art, h.refund_cents AS health_refund_cents FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
              LEFT JOIN receipts rc ON rc.expense_id = e.id LEFT JOIN health_invoices h ON h.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
