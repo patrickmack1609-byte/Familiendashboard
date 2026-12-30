@@ -6,7 +6,7 @@ Jede Person sieht nach Rolle das Wichtigste:
 - **Kinder** (gemeinsames Android-Tablet): Termine für heute, morgen und bald als große Bildkarten,
   Uhrzeit als analoge Uhr, „noch X Mal schlafen“ als Monde, Vorlesen per Tipp. Ganz ohne Lesen bedienbar.
 - **Eltern** (Smartphones): Wochenkalender mit Ort, Notizen, „Mitnehmen“ und „Wer bringt/holt?“,
-  Einkaufsliste und eigene Listen (z. B. Packlisten aus Vorlagen), **Ausgaben** je Kategorie mit Warnung ab 80 %
+  Einkaufsliste (sortiert nach dem [Weg durch den Markt](docs/einkaufsliste-laufweg.md)) und eigene Listen (z. B. Packlisten aus Vorlagen), **Ausgaben** je Kategorie mit Warnung ab 80 %
   und die **Budgetplanung** (siehe unten).
 - **Küchen-Display** (7"-Touchscreen an der Wand, ausgelegt auf 1024×600, geht auch mit 800×480 und größer): Familienkalender mit denselben Ansichten
   wie am Smartphone (Standardansicht wählbar, sonst Woche mit Stunden), Einkaufsliste

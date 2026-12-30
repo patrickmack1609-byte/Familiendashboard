@@ -172,12 +172,21 @@ final class Lists
         return $stmt->rowCount();
     }
 
-    /** @return list<array<string,mixed>> offene zuerst; Einkaufsliste: neueste oben, sonst in Reihenfolge */
-    public function items(int $listId, bool $newestFirst): array
+    /** @return list<array<string,mixed>> offene zuerst; Einkaufsliste: nach dem Weg durch den Markt (Aisles), sonst in Reihenfolge */
+    public function items(int $listId, bool $shopping): array
     {
-        $order = $newestFirst ? 'created_at DESC, id DESC' : 'id';
+        $order = $shopping ? 'created_at DESC, id DESC' : 'id';
         $rows = $this->rows("SELECT * FROM list_items WHERE list_id = ? ORDER BY done, $order", [$listId]);
-        return array_map([self::class, 'publicItem'], $rows);
+        $items = array_map([self::class, 'publicItem'], $rows);
+        if ($shopping) {
+            foreach ($items as &$item) {
+                $item['aisle'] = Aisles::of($item['title']);
+            }
+            unset($item);
+            // Innerhalb einer Abteilung bleibt es bei „neueste oben“ (usort lässt Gleiches in Reihenfolge)
+            usort($items, fn ($a, $b) => [$a['done'], $a['done'] ? 0 : $a['aisle']['rank']] <=> [$b['done'], $b['done'] ? 0 : $b['aisle']['rank']]);
+        }
+        return $items;
     }
 
     /** @return array<string,mixed> */
