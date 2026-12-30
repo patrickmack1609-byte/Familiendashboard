@@ -75,8 +75,8 @@ let audio = null;
 function tone(delay, length, volume) {
   const at = audio.currentTime + delay;
   const source = audio.createOscillator(), gain = audio.createGain();
-  source.type = "sine";
-  source.frequency.value = 2093;
+  source.type = "square";
+  source.frequency.value = 988;
   gain.gain.setValueAtTime(0, at);
   gain.gain.linearRampToValueAtTime(volume, at + 0.01);
   gain.gain.setValueAtTime(volume, at + length - 0.03);
@@ -87,15 +87,15 @@ function tone(delay, length, volume) {
 }
 
 /**
- * Drei kurze Töne, absichtlich sparsam: Das Küchendisplay hängt mit Strom am USB des Pi, ein lauter Rechteckton löste dort
- * den Überstromschutz aus und das Display startete neu. Der höhere Sinus braucht rund ein Sechstel und trägt trotzdem.
+ * Drei kurze Töne. Nicht lauter machen: Das Küchendisplay hängt mit Strom am USB des Pi, bei 80 % Lautstärke löste der Ton
+ * den Überstromschutz aus und das Display startete neu; 40 % gehen und reichen (docs/kuechendisplay.md, Punkt 10).
  */
 function beep() {
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") audio.resume().catch(() => {});
     if (audio.state !== "running") return;   // sonst kämen gestaute Töne später alle auf einmal
-    for (const i of [0, 1, 2]) tone(0.05 + i * 0.22, 0.16, 0.2);
+    for (const i of [0, 1, 2]) tone(0.05 + i * 0.22, 0.16, 0.35);
   } catch { /* kein Ton möglich */ }
 }
 
