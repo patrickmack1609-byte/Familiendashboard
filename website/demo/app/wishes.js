@@ -1,5 +1,5 @@
 // Wünsche der Kinder: per Bildkacheln wünschen (ohne Lesen), Eltern sagen Ja oder Nein.
-// Dazu die Push-Mitteilungen fürs Eltern-Handy.
+// Dazu die Push-Mitteilungen fürs Eltern-Smartphone.
 
 import { h, api, face, speak, dateField, timeField, dishPic } from "./ui.js";
 import { MEAL_CHOICES, SLOTS } from "./meals.js";
@@ -123,15 +123,16 @@ export async function openWishCount() {
 }
 
 /**
- * Liste der Wünsche für Eltern. canDecide: Ja/Nein-Knöpfe zeigen (Eltern-App oder Küche nach PIN).
+ * Liste der Wünsche mit Ja/Nein-Knöpfen, in der Eltern-App und am Küchen-Display.
+ * onPin(retry): Der Server verlangt fürs Antworten die Eltern-PIN (einstellbar); danach retry() aufrufen.
  * profiles: für Gesichter. onChange: nach einer Entscheidung.
  */
-export async function wishesView(root, { canDecide = true, profiles = [], onChange } = {}) {
+export async function wishesView(root, { profiles = [], onChange, onPin } = {}) {
   const wishes = await api("/wishes");
   const byId = Object.fromEntries(profiles.map((p) => [p.id, p]));
   const open = wishes.filter((w) => w.status === "open");
   const decided = wishes.filter((w) => w.status !== "open");
-  const refresh = async () => { onChange?.(); root.replaceChildren(); await wishesView(root, { canDecide, profiles, onChange }); };
+  const refresh = async () => { onChange?.(); root.replaceChildren(); await wishesView(root, { profiles, onChange, onPin }); };
 
   const card = (w) => {
     const kid = byId[w.profile_id];
@@ -151,6 +152,9 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
         await api(`/wishes/${w.id}`, { method: "PATCH", body });
         await refresh();
       } catch (err) {
+        if (err.code === "pin_required" || err.code === "profile_required") {
+          if (onPin) return onPin(() => decide(status));
+        }
         msg.textContent = err.message; msg.hidden = false;
       }
     };
@@ -164,11 +168,11 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
         w.status !== "open"
           ? h("div", { class: "meta" }, `${STATUS[w.status].icon} ${w.status === "accepted" ? "Ja" : "Nein"}, ${w.decided_by}`)
           : null),
-      w.status === "open" && canDecide && date
+      w.status === "open" && date
         ? h("div", { class: "add wish-date" }, date, time ?? slot, h("span", { class: "quiet" }, slot ? "kommt in den Essensplan" : "ohne Uhrzeit = ganztägig"))
         : null,
       msg,
-      w.status === "open" && canDecide
+      w.status === "open"
         ? h("div", { class: "wish-actions" },
             h("button", { class: "btn", onclick: () => decide("accepted") }, ({ shopping: "✓ Auf die Liste", meal: "✓ In den Essensplan" })[w.kind] ?? "✓ Ja, eintragen"),
             h("button", { class: "btn secondary", onclick: () => decide("declined") }, "Nein"))
@@ -178,10 +182,27 @@ export async function wishesView(root, { canDecide = true, profiles = [], onChan
   root.append(...[
     open.length ? null : h("p", { class: "quiet" }, "Gerade keine offenen Wünsche."),
     h("div", { class: "list" }, open.map(card)),
-    !canDecide && open.length ? h("p", { class: "quiet" }, "Ja oder Nein sagen Eltern mit ihrer PIN (Knopf „Ausgaben“) oder in der App.") : null,
     decided.length ? h("h2", {}, "Schon beantwortet") : null,
     h("div", { class: "list" }, decided.map(card)),
   ].filter(Boolean));
+}
+
+/** Einstellung für alle Geräte: Fragt das Küchen-Display vor Ja oder Nein nach der Eltern-PIN? */
+export async function wishSettings() {
+  let { kitchen_pin: on } = await api("/wishes/settings");
+  const msg = h("p", { class: "error", hidden: true });
+  const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-checked": String(on), "aria-label": "PIN am Küchen-Display für Wünsche",
+    onclick: async () => {
+      msg.hidden = true;
+      try {
+        on = (await api("/wishes/settings", { method: "PATCH", body: { kitchen_pin: !on } })).kitchen_pin;
+        toggle.setAttribute("aria-checked", String(on));
+      } catch (err) { msg.textContent = `Hat nicht geklappt: ${err.message}`; msg.hidden = false; }
+    } },
+    h("span", {}, "🔒 PIN am Küchen-Display"), h("span", { class: "track" }, h("span", { class: "knob", "aria-hidden": "true" })));
+  return h("div", { class: "settings-box" }, h("h2", {}, "⭐ Wünsche der Kinder"),
+    h("div", { class: "setting-row" }, toggle, h("span", { class: "quiet" },
+      "Eingeschaltet fragt das Küchen-Display nach der Eltern-PIN, bevor jemand einen Wunsch annimmt oder ablehnt.")), msg);
 }
 
 // ---------- Push-Mitteilungen ----------
@@ -240,7 +261,7 @@ export async function pushOffer() {
   const box = h("div", { class: "passkey-offer push-offer" },
     h("span", { class: "big-icon", "aria-hidden": "true" }, "🔕"),
     h("div", { class: "main" },
-      h("strong", {}, "Mitteilungen sind auf diesem Handy aus"),
+      h("strong", {}, "Mitteilungen sind auf diesem Smartphone aus"),
       h("p", { class: "quiet" }, "Wünsche der Kinder, neue Termine und Erinnerungen kommen hier nicht an."),
       msg,
       h("div", { class: "actions left" },
@@ -256,7 +277,7 @@ export async function pushOffer() {
   return box;
 }
 
-/** Bereich "Mitteilungen auf diesem Handy" für die Eltern-App. */
+/** Bereich "Mitteilungen auf diesem Smartphone" für die Eltern-App. */
 export async function pushControls() {
   const box = h("div", { class: "push-box" });
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -278,8 +299,8 @@ export async function pushControls() {
     try { on = await isRegistered(sub); } catch { on = false; }
   }
   const status = h("span", { class: "quiet" });
-  const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Mitteilungen auf diesem Handy" },
-    h("span", {}, "🔔 Mitteilungen auf diesem Handy"), h("span", { class: "track" }, h("span", { class: "knob", "aria-hidden": "true" })));
+  const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Mitteilungen auf diesem Smartphone" },
+    h("span", {}, "🔔 Mitteilungen auf diesem Smartphone"), h("span", { class: "track" }, h("span", { class: "knob", "aria-hidden": "true" })));
   const test = h("button", { type: "button", class: "btn secondary" }, "Testmitteilung");
   const paint = () => {
     toggle.setAttribute("aria-checked", String(on));

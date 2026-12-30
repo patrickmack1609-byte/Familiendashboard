@@ -190,9 +190,47 @@
   // ---------- Listen ----------
   const findList = (id) => lists.find((l) => l.id === Number(id)) ?? fail(404, "Liste nicht gefunden");
   const shopping = () => lists.find((l) => l.kind === "shopping");
+  // Einkaufsliste nach dem Laufweg im Supermarkt (wie Aisles.php, Tabelle aus demo-laufweg.js)
+  const AI = window.DEMO_AISLES;
+  const aisleIndex = new Map();
+  for (const [key, , , words] of AI.aisles) for (const w of words) aisleIndex.set(w, key);
+  const aisleWord = (word) => {
+    let best = null, score = [0, 0];
+    for (const [kw, key] of aisleIndex) {
+      const len = kw.length;
+      let end;
+      if (new RegExp(`${kw}(e|n|en|er|s|es)?$`).test(word)) {
+        if (len < 3 && !new RegExp(`^${kw}(er)?$|${kw}er$`).test(word)) continue;
+        end = word.length;
+      } else if (len >= 3 && word.startsWith(kw)) end = len;
+      else if (len >= 5 && word.lastIndexOf(kw) >= 0) end = word.lastIndexOf(kw) + len;
+      else continue;
+      if (end > score[0] || (end === score[0] && len > score[1])) { score = [end, len]; best = [kw, key]; }
+    }
+    return best;
+  };
+  const aisleMatch = (text) => {
+    let flavour = null;
+    for (const word of text.split(/[^a-z]+/).filter(Boolean).reverse()) {
+      const hit = aisleWord(word);
+      if (!hit) continue;
+      if (hit[1] !== "obst" && !AI.flavours.includes(hit[0])) return hit[1];
+      flavour ??= hit[1];
+    }
+    return flavour;
+  };
+  const aisleOf = (title) => {
+    let t = title.toLowerCase().replace(/[äöüßéèêî]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue", ß: "ss", é: "e", è: "e", ê: "e", î: "i" })[c]);
+    t = t.replace(/[^a-z0-9/,(]+/g, " ").trim();
+    let key = /\btk\b|tiefkuehl|tiefgekuehlt|tiefgefroren|\bgefroren/.test(t) ? AI.frozen : AI.phrases.find(([re]) => new RegExp(re).test(t))?.[1];
+    if (!key) key = aisleMatch(t.split(/\s(?:fuer|mit|ohne|zum|zur|aus|von|in)\s|[/,(]/)[0]) ?? aisleMatch(t) ?? AI.other;
+    const rank = AI.aisles.findIndex(([k]) => k === key);
+    return { rank, name: AI.aisles[rank][1], icon: AI.aisles[rank][2] };
+  };
   const sortItems = (l) => {
+    if (l.kind === "shopping") for (const i of l.items) i.aisle = aisleOf(i.title);
     l.items.sort((a, b) => (a.done - b.done) || (l.kind === "shopping"
-      ? (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id) : a.id - b.id));
+      ? (a.done ? 0 : a.aisle.rank - b.aisle.rank) || (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id) : a.id - b.id));
     return l.items;
   };
   const listOut = (l) => ({ ...l, items: sortItems(l).slice(), total_count: l.items.length, open_count: l.items.filter((i) => !i.done).length });
@@ -563,7 +601,13 @@
   on("PUT", /^\/kita\/children\/(\d+)$/, () => { requireParent(); toast("Demo: Den Link zum Speiseplan tragt ihr in der echten App einmal je Kind ein."); return { children: clone(kita.children) }; });
   on("GET", /^\/kita\/files\//, () => fail(404, "In der Demo gibt es keine Original-PDF."));
 
-  // Handy-Widget, Termin-Dateien, Arbeitstermine: nur in der echten App
+  // Widget, Termin-Dateien, Arbeitstermine: nur in der echten App
+  // Küchen-Timer: in der echten App per Alexa gestellt; die Demo zeigt einen laufenden Kuchen-Timer
+  const timerStart = Date.now() - 9 * 60_000;
+  let timerOn = true;
+  on("GET", /^\/timers$/, () => ({ enabled: true, timers: timerOn ? [{ id: 1, label: "Kuchen", seconds: 25 * 60, remaining: Math.max(0, Math.round((timerStart + 25 * 60_000 - Date.now()) / 1000)) }] : [] }));
+  on("DELETE", /^\/timers\/\d+$/, () => { timerOn = false; return { deleted: 1 }; });
+
   on("GET", /^\/widget\/tokens$/, () => { requireParent(); return []; });
   on("POST", /^\/widget\/tokens$/, () => fail(403, "Das Widget für den Startbildschirm lässt sich nur mit der echten App koppeln."));
   on("POST", /^\/calendar\/ics$/, () => fail(403, "Termin-Dateien (z. B. vom Friseur) übernimmt die echte App direkt vom Smartphone. In der Demo bitte von Hand eintragen."));
@@ -620,7 +664,13 @@
   on("GET", /^\/planning\/categories$/, () => { requireParent(); return clone(D.planning_categories); });
   on("GET", /^\/planning\/exports$/, ({ q }) => { requireParent(); return clone(D.planning_exports[q.get("year")] ?? { exports: [] }); });
   on("GET", /^\/planning\/exports\/(\d+)\/file$/, ({ m }) => ({ __file: `dateien/abschluss-${m[1]}.xlsx` }));
-  on("GET", /^\/planning\/payslips$/, ({ q }) => { requireParent(); return clone(D.payslips[q.get("year")] ?? { payslips: [], mail: { configured: false, address: "", last: null } }); });
+  on("GET", /^\/planning\/payslips$/, ({ q }) => {
+    requireParent();
+    // Lohn-Postfach in der Demo als eingerichtet zeigen (erfundene Adresse)
+    const r = clone(D.payslips[q.get("year")] ?? { payslips: [] });
+    r.mail = { configured: true, address: "lohn@familie-beispiel.de", last: { checked_at: new Date(DemoDate.now() - 3 * 3600_000).toISOString(), imported: 0 } };
+    return r;
+  });
   on("POST", /^\/planning\/payslips\/mail/, () => ({ fetched: 0, imported: [] }));
   on("POST", /^\/planning\/payslips$/, () => fail(403, "In der Demo werden keine Verdienstnachweise hochgeladen."));
   on("*", /^\/planning\//, ({ method, body }) => {
@@ -666,7 +716,12 @@
     if (isNew) toast(`Demo: Kathrin und Herbert würden jetzt eine Mitteilung bekommen: „⭐ Wunsch von ${child.name}“.`);
     return w;
   });
-  on("PATCH", /^\/wishes\/(\d+)$/, ({ m, body }) => decideWish(m[1], body, requireParent().name));
+  // Am Küchen-Display ohne PIN, solange die Eltern die Abfrage nicht einschalten
+  let wishKitchenPin = false;
+  on("GET", /^\/wishes\/settings$/, () => ({ kitchen_pin: wishKitchenPin }));
+  on("PATCH", /^\/wishes\/settings$/, ({ body }) => { requireParent(); wishKitchenPin = body.kitchen_pin === true; return { kitchen_pin: wishKitchenPin }; });
+  on("PATCH", /^\/wishes\/(\d+)$/, ({ m, body }) => decideWish(m[1], body, wishKitchenPin ? requireParent().name : listAccess()));
+  on("GET", /^\/cookidoo$/, () => ({ active: false }));
   on("DELETE", /^\/wishes\/(\d+)$/, ({ m }) => {
     requireParent();
     const i = wishes.findIndex((w) => w.id === Number(m[1]));

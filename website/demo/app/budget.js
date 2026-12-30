@@ -3,6 +3,8 @@
 import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick, taxCheck } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
+import { refundFields, rxCheck, savePositions, saveRx } from "./gesundheit.js";
+import { parsePositions, isMedical, mentionsRx } from "./gesundheit-regeln.js";
 import { statementBox } from "./kontoauszug.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -20,19 +22,26 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const cat = h("select", { "aria-label": "Kategorie" }, summary.categories.map((c) => h("option", { value: c.id }, c.name)));
   const amount = h("input", { type: kitchen ? "text" : "number", step: "0.01", min: "0", inputmode: kitchen ? "none" : "decimal", placeholder: "Betrag €", "aria-label": "Betrag in Euro", class: "qty" });
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
-  const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung" });
   const who = whoPick(profiles);
+  // Arznei- und Hilfsmittel: Haken „auf Rezept“; bei Arzneimitteln hängt der Steuer-Haken daran
+  const rx = rxCheck({ onToggle: () => tax.followRx() });
+  const showRx = () => { const c = summary.categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value } : {}); };
+  desc.addEventListener("input", showRx);
+  cat.addEventListener("change", showRx);
+  showRx();
+  const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung", rxOn: () => rx.fits });
   let target = amount;
   const add = async (ev) => {
     ev.preventDefault();
     const cents = Math.round(parseFloat(amount.value.replace(",", ".")) * 100);
     if (!cents) return;
-    await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked, profile_ids: who.ids() } });
+    const saved = await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked, profile_ids: who.ids() } });
+    if (rx.on) await saveRx(saved.id);
     onChange?.();
     await again({ openCat: Number(cat.value) });
   };
   const form = h("form", { class: "add", onsubmit: add }, cat, amount, desc, who,
-    h("label", { class: "check tax-check" }, tax, "Steuererklärung"), h("button", { class: "btn" }, "Ausgabe erfassen"));
+    h("label", { class: "check tax-check" }, tax, "Steuererklärung"), rx.el, h("button", { class: "btn" }, "Ausgabe erfassen"));
   // Am Touchscreen: eine Tastatur, die in das zuletzt angetippte Feld schreibt
   let keyboard = null;
   if (kitchen) {
@@ -45,7 +54,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const now = new Date();
   const thisMonth = summary.month === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   // Alle Einträge einer Kategorie im gewählten Monat (Antippen klappt auf/zu).
-  // Am Handy lässt sich jeder Eintrag antippen und nachträglich ändern.
+  // Am Smartphone lässt sich jeder Eintrag antippen und nachträglich ändern.
   const entries = async (c, box) => {
     const list = await api(`/budget/expenses?month=${summary.month}&category_id=${c.id}`);
     box.replaceChildren(list.length
@@ -63,6 +72,9 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         } },
         h("span", { class: "date" }, dateDe(new Date(`${x.spent_on}T12:00`))),
         h("span", { class: "what" }, x.description || "—", Number(x.tax) ? h("span", { class: "tag tax" }, "Steuer") : null,
+          x.health_art === "rezept" ? h("span", { class: "tag rx" }, "Rezept") : null,
+          x.health_refund_cents ? h("span", { class: "tag refund" }, x.health_refund_cents >= x.amount_cents ? "erstattet" : `${euro(x.health_refund_cents)} erstattet`)
+            : Number(x.health_submitted) ? h("span", { class: "tag refund" }, x.health_refund_cents === 0 ? "abgelehnt" : "eingereicht") : null,
           x.profile_ids.length ? h("span", { class: "tag who" }, x.profile_ids.map((id) => names[id]).filter(Boolean).join(", ")) : null,
           x.created_by_name ? h("span", { class: "quiet" }, ` · ${x.created_by_name}`) : null),
         h("strong", { class: "amt" }, euro(x.amount_cents))),
@@ -107,11 +119,11 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
       onChange?.();
       await again({ month: saved.spent_on.slice(0, 7) === summary.month ? month : saved.spent_on.slice(0, 7), openCat: saved.category_id });
     }),
-    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, month: m }) => {
-      pendingInfo = `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus dem Kontoauszug übernommen`
+    kitchen ? null : statementBox(summary.categories, async ({ added, skipped, declined, month: m, card }) => {
+      pendingInfo = !added && !skipped && declined ? `✅ Gemerkt: ${declined} × „Nein“, keine Ausgabe übernommen.` : `✅ ${added === 1 ? "1 Ausgabe" : `${added} Ausgaben`} aus ${card ? "der Kreditkartenabrechnung" : "dem Kontoauszug"} übernommen`
         + (skipped ? ` (${skipped} waren schon übernommen)` : "") + ".";
       onChange?.();
-      await again({ month: m, openCat: null });
+      await again({ month: m ?? month, openCat: null });
     }, { profiles, demo: () => window.demoStatement() }),
     thisMonth ? keyboard : null,
     h("p", { class: "quiet" }, kitchen ? "Kategorie antippen für alle Einträge." : "Kategorie antippen für alle Einträge, Eintrag antippen zum Ändern."),
@@ -124,10 +136,10 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
 }
 
 /**
- * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Handy → vorbefülltes Formular.
+ * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Smartphone → vorbefülltes Formular.
  * Gespeichert wird erst nach „Speichern“; unsichere Felder sind markiert.
  */
-function receiptBox(categories, profiles, onSaved) {
+export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassenzettel fotografieren" } = {}) {
   const box = h("div", { class: "receipt" });
   const file = h("input", { type: "file", accept: "image/*,application/pdf,.pdf", hidden: true, "aria-label": "Foto vom Kassenzettel oder Rechnung als PDF" });
   const camMsg = h("p", { class: "quiet", hidden: true });
@@ -139,7 +151,7 @@ function receiptBox(categories, profiles, onSaved) {
       const photo = shot && await cropDialog(shot, { title: "Beleg zuschneiden" });
       if (photo) await handle(photo);
     } catch (err) {
-      // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Handys
+      // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Smartphones
       camMsg.textContent = err?.name === "NotAllowedError"
         ? "Die Kamera ist für diese Seite nicht erlaubt (Einstellungen des Browsers). Du kannst ein Foto oder eine PDF hochladen."
         : "Die Kamera ließ sich nicht öffnen. Du kannst ein Foto oder eine PDF hochladen.";
@@ -147,7 +159,7 @@ function receiptBox(categories, profiles, onSaved) {
     }
   };
   const start = h("div", { class: "receipt-start" },
-    h("button", { type: "button", class: "btn", onclick: () => window.demoToast("Demo: In der echten App liest sie Foto oder PDF direkt auf dem Gerät aus. Hier bitte von Hand erfassen.") }, "📷 Kassenzettel fotografieren"),
+    h("button", { type: "button", class: "btn", onclick: () => window.demoToast("Demo: In der echten App liest sie Foto oder PDF direkt auf dem Gerät aus. Hier bitte von Hand erfassen.") }, label),
     h("button", { type: "button", class: "btn secondary", onclick: () => window.demoToast("Demo: In der echten App liest sie Foto oder PDF direkt auf dem Gerät aus. Hier bitte von Hand erfassen.") }, "📎 Foto oder PDF hochladen"));
   const reset = () => { file.value = ""; box.replaceChildren(start, camMsg, file); };
   file.addEventListener("change", async () => {
@@ -193,6 +205,12 @@ function receiptBox(categories, profiles, onSaved) {
 
   const review = (guess, text, thumb, photo, items = { key: null, lines: [] }) => {
     const pdf = isPdf(photo);
+    // Arztrechnung: Positionen merken (Reiter „Gesundheit“ in der Budgetplanung)
+    const positions = isMedical(text) ? parsePositions(text) : [];
+    if (positions.length && !guess.category_id) {
+      const health = categories.find((c) => c.health && /leistung|arzt|gesundheit/i.test(c.name)) ?? categories.find((c) => c.health);
+      if (health) guess = { ...guess, category_id: health.id };
+    }
     const check = (sure) => (sure ? "" : "unsure");
     const cat = h("select", { "aria-label": "Kategorie", class: check(guess.sure.category) },
       h("option", { value: "" }, "Kategorie wählen …"),
@@ -201,8 +219,13 @@ function receiptBox(categories, profiles, onSaved) {
       value: guess.amount_cents != null ? (guess.amount_cents / 100).toFixed(2).replace(".", ",") : "" });
     const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür? (Geschäft)", value: guess.store || "" });
     const date = dateField(guess.spent_on || isoDate(new Date()), "Kaufdatum");
-    const tax = taxCheck(cat, categories);
     const who = whoPick(profiles);
+    const rx = rxCheck({ checked: mentionsRx(text), onToggle: () => tax.followRx() });
+    const showRx = () => { const c = categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value, positions } : {}); };
+    desc.addEventListener("input", showRx);
+    cat.addEventListener("change", showRx);
+    showRx();
+    const tax = taxCheck(cat, categories, { rxOn: () => rx.fits });
     if (!guess.sure.date) date.classList.add("unsure");
     const msg = h("p", { class: "error", hidden: true });
     const save = async (ev) => {
@@ -225,13 +248,19 @@ function receiptBox(categories, profiles, onSaved) {
         } catch (err) {
           alertLater(`Ausgabe gespeichert, aber ${pdf ? "die PDF" : "das Foto"} nicht (${err.message}).`);
         }
+        const health = !!categories.find((c) => c.id === Number(cat.value))?.health;
+        if (rx.on) await saveRx(saved.id).catch((err) => alertLater(`Ausgabe gespeichert, aber der Haken „auf Rezept“ nicht (${err.message}).`));
+        let treated = null;
+        if (health && positions.length) {
+          try { await savePositions(saved.id, text); treated = positions.map((p) => p.date).filter(Boolean).sort().at(-1) ?? null; } catch (err) { alertLater(`Ausgabe gespeichert, aber die Positionen nicht (${err.message}).`); }
+        }
         // Posten merken für die Einkaufs-Vorschläge (Einkaufsliste, Kinder-Wünsche). Fehler hier stören die Ausgabe nicht.
-        if (items.lines.length) {
+        if (items.lines.length && !positions.length) {
           api("/purchases", { method: "POST", body: { key: items.key, bought_on: date.iso(), store: desc.value.trim(), total_cents: cents, lines: items.lines } })
             .catch(() => {});
         }
         reset();
-        await onSaved({ ...saved, spent_on: date.iso(), category_id: Number(cat.value) });
+        await onSaved({ ...saved, spent_on: date.iso(), treated_on: treated, category_id: Number(cat.value) });
       } catch (err) {
         msg.textContent = err.message; msg.hidden = false;
       }
@@ -248,9 +277,11 @@ function receiptBox(categories, profiles, onSaved) {
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
       who,
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
+      rx.el,
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
         : "🧾 Das Foto wird als PDF im Belege-Familiendashboard 10 Jahre aufbewahrt."),
-      items.lines.length ? h("p", { class: "quiet" }, `🛒 ${items.lines.length} Posten erkannt: Sie helfen bei den Vorschlägen für die Einkaufsliste.`) : null,
+      positions.length ? h("p", { class: "quiet" }, `🩺 ${positions.length} Positionen der Arztrechnung erkannt: Budgetplanung, Reiter „Gesundheit“.`) : null,
+      items.lines.length && !positions.length ? h("p", { class: "quiet" }, `🛒 ${items.lines.length} Posten erkannt: Sie helfen bei den Vorschlägen für die Einkaufsliste.`) : null,
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn" }, "Speichern"),
@@ -273,8 +304,19 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const amount = h("input", { inputmode: "decimal", "aria-label": "Betrag in Euro", class: "qty", value: (x.amount_cents / 100).toFixed(2).replace(".", ",") });
   const desc = h("input", { "aria-label": "Wofür?", placeholder: "Wofür?", value: x.description || "" });
   const date = dateField(x.spent_on, "Datum");
-  const tax = taxCheck(cat, categories, { checked: !!Number(x.tax) });
   const who = whoPick(profiles, x.profile_ids);
+  // Arzneimittel und medizinische Leistungen: was die Versicherung erstattet, zählt nicht für die Steuererklärung
+  const isHealth = () => !!categories.find((c) => c.id === Number(cat.value))?.health;
+  const centsNow = () => Math.round((parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) || 0) * 100);
+  const refund = refundFields({ submitted: !!Number(x.health_submitted), refund_cents: x.health_refund_cents ?? null, amount: centsNow });
+  // Arznei- und Hilfsmittel lassen sich nur mit Rezept einreichen
+  const rx = rxCheck({ checked: x.health_art === "rezept", onToggle: () => tax.followRx(), onChange: () => { refund.el.hidden = !isHealth() || (rx.shown && !rx.on); } });
+  const otherArt = x.health_art && !["rezept", "ohne"].includes(x.health_art); // im Reiter Gesundheit anders eingeordnet, z. B. als Impfung
+  const showRefund = () => rx.set(isHealth() && !otherArt ? { category: categories.find((c) => c.id === Number(cat.value)).name, description: desc.value, free: x.health_other } : {});
+  desc.addEventListener("input", showRefund);
+  cat.addEventListener("change", showRefund);
+  showRefund();
+  const tax = taxCheck(cat, categories, { checked: !!Number(x.tax), rxOn: () => rx.fits });
   const msg = h("p", { class: "error", hidden: true });
   const save = async (ev) => {
     ev.preventDefault();
@@ -282,7 +324,10 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     if (!cents) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
     if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
     try {
+      const health = !isHealth() ? null : rx.shown ? { art: rx.on ? "rezept" : null, ...(rx.on ? refund.body() : { submitted: false, refund_cents: null }) }
+        : { ...(x.health_art === "rezept" ? { art: null } : {}), ...refund.body() };
       await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
+      if (health && (health.submitted || health.art || x.health_submitted != null)) await api(`/planning/health/${x.id}`, { method: "PUT", body: health });
       await onSaved(Number(cat.value));
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   };
@@ -293,6 +338,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     who,
     h("label", { class: "check tax-check" }, tax, x.receipt_id && !x.receipt_archived ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
+    rx.el, refund.el,
     x.receipt_archived ? homeOnly(x.receipt_name) : x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
@@ -309,7 +355,7 @@ function receiptLink(src, name, mime = "") {
 }
 
 /** Beleg groß ansehen. PDFs werden in der App Seite für Seite gezeigt (ohne Skripte der PDF). */
-function showReceipt(src, name = "", mime = "") {
+export function showReceipt(src, name = "", mime = "") {
   const pdf = mime === "application/pdf" || /\.pdf$/i.test(name || "");
   const close = () => view.remove();
   const pages = h("div", { class: "receipt-pages" }, pdf ? h("p", { class: "quiet" }, "PDF wird geladen …") : h("img", { src, alt: "Kassenzettel" }));
@@ -358,11 +404,11 @@ function archiveBox() {
       h("div", { class: "month-nav" },
         h("select", { "aria-label": "Jahr", onchange: (e) => load(e.target.value) }, years.map((y) => h("option", { value: y, selected: String(y) === current }, y))),
         h("span", { class: "quiet" }, `${shown.length} ${shown.length === 1 ? "Beleg" : "Belege"} · ${euro(sum)}`)),
-      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "🏠 Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Homeserver, im selben Ordner und unter demselben Namen.")] : []),
+      ...(shown.some((r) => r.archived) ? [h("p", { class: "quiet" }, "☁️ Belege, die älter als 2 Jahre sind, liegen nur noch auf eurem Storage Share, im selben Ordner und unter demselben Namen.")] : []),
       h("p", { class: "folder-path" }, `Belege-Familiendashboard / ${taxOnly ? "Steuererklärung / " : ""}${current}`),
       shown.length
         ? h("div", { class: "list" }, shown.map((r) => h("div", { class: "row archive-row" },
-            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "🏠") : r.mime === "application/pdf"
+            r.archived ? h("span", { class: "pdf-tile", "aria-hidden": "true" }, "☁️") : r.mime === "application/pdf"
               ? h("button", { type: "button", class: "pdf-tile", "aria-label": `Rechnung ${r.store} (PDF) ansehen`, onclick: () => showReceipt(r.image, r.name, r.mime) }, "📄", h("small", {}, "PDF"))
               : h("img", { src: r.image, alt: `Beleg ${r.store}`, loading: "lazy", onclick: () => showReceipt(r.image, r.name) }),
             h("div", { class: "main" },

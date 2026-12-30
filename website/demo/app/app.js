@@ -6,7 +6,7 @@ import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
 import { calendarView, calendarSettings, onCalendarChange } from "./calendar.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
-import { kidWishBar, wishFlow, wishesView, openWishCount, pushControls, pushOffer } from "./wishes.js";
+import { kidWishBar, wishFlow, wishesView, wishSettings, openWishCount, pushControls, pushOffer } from "./wishes.js";
 import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
@@ -97,7 +97,7 @@ function renderPin(profile, { auto = true } = {}) {
       withKey ? h("button", { type: "button", class: "btn passkey-btn", onclick: bio }, "👆 Mit Fingerabdruck / Face ID") : null,
       withKey ? h("p", { class: "quiet" }, "oder PIN eingeben") : null,
       msg,
-      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)")),
+      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Smartphone)")),
     onCancel: switchProfile,
     cancelLabel: "Anderes Profil",
   }));
@@ -315,7 +315,7 @@ async function renderParent(profile) {
   if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
-  // Mitteilungen erneuern, falls das Handy sie verloren hat; sind sie aus, zum Einschalten auffordern
+  // Mitteilungen erneuern, falls das Smartphone sie verloren hat; sind sie aus, zum Einschalten auffordern
   pushOffer().then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
     kalender: calendarView,
@@ -338,7 +338,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
+      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

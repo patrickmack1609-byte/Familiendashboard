@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Familiendashboard</title>
+<link rel="icon" href="img/appwerkstatt-logo.svg" type="image/svg+xml">
 <meta name="claude:search" content="Verkaufsseite für die Familiendashboard-App: ein Familienplaner mit Rollen für Eltern und Kinder, Kalender, Einkaufslisten, Essensplan, Ausgaben und Küchendisplay. Besucher stellen im Konfigurator App, Heimserver, Küchendisplay und Wartung zusammen, sehen den Gesamtpreis und senden eine unverbindliche Anfrage. Dunkles Design mit blau-violettem Verlauf und App-Bildschirmfotos mit Demodaten.">
 <meta name="description" content="Familiendashboard: der Familienplaner für Eltern und Kinder, individuell eingerichtet. Kalender, Listen, Essensplan, Ausgaben und Küchendisplay, eure Daten bleiben bei euch.">
 <link href="fonts/poppins.css" rel="stylesheet">
@@ -12,7 +13,7 @@
 <body>
 <header>
   <nav aria-label="Hauptnavigation">
-    <a class="logo" href="index.html"><i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>Familiendashboard</a>
+    <a class="logo" href="index.html"><svg class="logo-svg" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="aw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3aa0ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#aw-g)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M19 22 10 32l9 10M45 22l9 10-9 10" stroke-width="4" opacity=".75"/><path d="M24 45 32 18l8 27M27.2 36h9.6" stroke-width="5"/></g></svg>Familiendashboard</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
     <details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
       <div class="menu-panel" role="navigation" aria-label="Menü"><details class="menu-group" open><summary>Familiendashboard</summary><div class="menu-sub"><a href="index.html" aria-current="page">Übersicht</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="lernspiele.html">Lernspiele</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html">Budgetplanung</a><a href="demo.html">Demo</a><a href="index.html#vergleich">Vergleich mit Store-Apps</a><a href="index.html#konfigurator">Paket zusammenstellen</a></div></details><hr><a href="produkte.html">Weitere Softwarelösungen</a><a href="3d-druck.html">3D-Druck</a><a href="ortung.html">Tag-Halsketten</a><a href="ueber-mich.html">Über mich</a></div>
@@ -40,7 +41,7 @@
     </div>
     <div class="stage">
       <span class="display-label">Küchendisplay · Wochenansicht</span>
-      <div class="display"><img src="img/11-kueche.webp" alt="Küchendisplay mit Wochenkalender: Kita, Schwimmkurs, Wochenmarkt und Essensplan je Tag" width="1024" height="600"></div>
+      <div class="display"><img src="img/11-kueche.webp" alt="Küchendisplay mit Wochenkalender: Kita, Schwimmkurs, Wochenmarkt und Essensplan je Tag" width="1200" height="703"></div>
       <div class="phone"><img src="img/3-kalender.webp" alt="Eltern-Ansicht am Smartphone mit Terminliste" width="600" height="1395"></div>
       <span class="phone-label">Eltern-Smartphone · Kalender</span>
     </div>
@@ -61,8 +62,8 @@
           <li>Erinnerung aufs Smartphone, mit „Mitnehmen“-Hinweis</li>
           <li>Termine über mehrere Tage, Termin-Dateien vom Arzt oder Friseur übernehmen, Datum per Monatsansicht</li>
           <li>KiTa-Speiseplan der Kinder neben eurem Essensplan</li>
-          <li>Ausgaben mit Kassenzettel-Foto oder PDF-Rechnung, Kontoauszug als PDF einlesen, Belegarchiv, Ausgaben je Person, Steuer-Haken bei Arzt und Apotheke schon gesetzt</li>
-          <li>Budgetplanung mit Gehalt, Krediten und Auswertungen</li>
+          <li>Ausgaben mit Kassenzettel-Foto oder PDF-Rechnung, Kontoauszug und Kreditkartenabrechnung als PDF einlesen, Belegarchiv, Ausgaben je Person</li>
+          <li>Budgetplanung mit Gehalt, Krediten und Auswertungen, dazu Steuererklärung vorbereiten und Arztrechnungen mit Erstattungen im Blick</li>
           <li>Für Android-Smartphones: Wochen-Widget auf dem Startbildschirm, lädt sich von selbst neu</li>
           <li>Entsperren per Fingerabdruck, Face ID oder PIN</li>
         </ul>
@@ -75,18 +76,19 @@
           <li>Profilwahl über das eigene Bild</li>
           <li>Heute und morgen als große Bilder mit Uhr, auf Wunsch vorgelesen</li>
           <li><a href="wuensche.html">Wünsche an die Eltern</a>: etwas einkaufen, unternehmen oder essen</li>
-          <li>Eltern sagen Ja oder Nein und werden sofort benachrichtigt</li>
+          <li>Eltern sagen Ja oder Nein, am Smartphone oder direkt am Küchendisplay</li>
           <li><a href="lernspiele.html">Lernspiele</a>: Buchstaben und Zahlen nachspuren, Wörter schreiben, rechnen, die Uhr lernen, Rätsel</li>
         </ul>
       </article>
       <article class="role">
-        <div class="shot"><span class="lbl">Küchendisplay · Wochenansicht</span><img src="img/11-kueche.webp" alt="Wochenansicht am Küchendisplay" loading="lazy" width="1024" height="600"></div>
+        <div class="shot"><span class="lbl">Küchendisplay · Wochenansicht</span><img src="img/11-kueche.webp" alt="Wochenansicht am Küchendisplay" loading="lazy" width="1200" height="703"></div>
         <span class="tag">Am Küchendisplay für alle</span>
         <h3>Der Familienplaner an der Wand</h3>
         <ul>
           <li>Eigenes Gerät, hängt für sich allein an der Wand, ohne Smartphone oder PC</li>
           <li>Der Familienkalender ist immer im Blick: neun Ansichten von Tag bis Monat, eure Standardansicht kommt von selbst zurück, Termine direkt anlegen</li>
           <li>Bei Bedarf Einkaufsliste, eigene Listen, Essensplan und KiTa-Speiseplan per Touch</li>
+          <li>Küchen-Timer per Alexa, groß als Torte, die auch Kinder verstehen</li>
           <li>Ausgaben und Budget nur nach Eltern-PIN, sperrt sich von selbst</li>
           <li>Als fertiges Touchdisplay für die Wand erhältlich, in 7, 10,1 oder 14 Zoll</li>
         </ul>
@@ -124,14 +126,15 @@
     <h2>Was alles drin ist</h2>
     <div class="feats">
       <div class="feat"><h3><a href="kalender.html">Familienkalender</a></h3><p>Gemeinsamer Kalender mit Google-Anbindung, Serienterminen, Zusatzinfos für Eltern und Arbeitsterminen aus Outlook oder GroupWise per Weiterleitung. Termin-Dateien vom Arzt oder Friseur übernehmt ihr mit einem Tipp, das Datum wählt ihr aus einer Monatsansicht. Der Urlaub steht als ein Termin über alle Tage drin, und jedes Gerät zeigt seine Lieblingsansicht aus neun.</p></div>
-      <div class="feat"><h3><a href="listen.html">Einkauf und Listen</a></h3><p>Einkaufsliste mit Vorschlägen aus euren Kassenbons, eigene Listen und Vorlagen, zum Beispiel die Packliste für den Urlaub.</p></div>
+      <div class="feat"><h3><a href="listen.html">Einkauf und Listen</a></h3><p>Einkaufsliste sortiert nach dem Weg durch euren Supermarkt, mit Vorschlägen aus euren Kassenbons. Dazu eigene Listen und Vorlagen, zum Beispiel die Packliste für den Urlaub. Jeder Eintrag lässt sich nachträglich ändern.</p></div>
       <div class="feat"><h3><a href="listen.html">Essensplan</a></h3><p>Mittag und Abend für die ganze Woche, Vorschläge aus eurer Rezeptsammlung, Essenswünsche der Kinder landen direkt im Plan.</p></div>
       <div class="feat"><h3><a href="listen.html">KiTa-Speiseplan</a></h3><p>Die App holt den Speiseplan von KiTa oder Schule je Kind und zeigt ihn als Woche. So passt das Abendessen zu dem, was es mittags gab.</p></div>
       <div class="feat"><h3><a href="lernspiele.html">Lernspiele</a></h3><p>Buchstaben, Zahlen und Wörter mit dem Finger nachspuren, Rechnen mit Bildern, die Uhr lernen und Rätsel. Alles wird vorgelesen, ohne Werbung und ohne Käufe in der App.</p></div>
-      <div class="feat"><h3><a href="ausgaben.html">Ausgaben und Belege</a></h3><p>Kassenzettel fotografieren, Betrag wird im Browser erkannt, Beleg wird als PDF abgelegt und auf Wunsch für die Steuererklärung markiert. Oder gleich den ganzen Kontoauszug als PDF einlesen. Auf Wunsch haltet ihr fest, für wen eine Ausgabe war. Bei Arzneimitteln und Arztkosten ist der Haken für die Steuer schon gesetzt.</p></div>
+      <div class="feat"><h3><a href="ausgaben.html">Ausgaben und Belege</a></h3><p>Kassenzettel fotografieren, Betrag wird im Browser erkannt, Beleg wird als PDF abgelegt und auf Wunsch für die Steuererklärung markiert. Oder gleich den ganzen Kontoauszug oder die Kreditkartenabrechnung als PDF einlesen: Die App fragt bei jeder neuen Ausgabe nach. Auf Wunsch haltet ihr fest, für wen eine Ausgabe war.</p></div>
       <div class="feat"><h3><a href="budgetplanung.html">Budgetplanung</a></h3><p>Monatsplan aus Gehalt, festen Posten und Krediten, mit Jahresabschluss und Auswertungen, was wohin fließt und wer welche Kosten hat.</p></div>
+      <div class="feat"><h3><a href="budgetplanung.html">Steuer und Gesundheit</a></h3><p>Alles mit dem Haken „Steuererklärung“ liegt je Person bereit, samt Bürotagen und Dienstreisen, als Liste zum Übertragen in euer Steuerprogramm. Arztrechnungen und Erstattungen habt ihr je Person im Blick. Schätzwerte zur Orientierung, keine Beratung.</p></div>
       <div class="feat"><h3>Wochen-Widget</h3><p>Für Android-Smartphones gibt es ein Widget, das die Familienwoche auf dem Startbildschirm zeigt und sich von selbst neu lädt. Auf dem iPhone gibt es kein Widget.</p></div>
-      <div class="feat"><h3>Sprachsteuerung</h3><p>Mit einem eigenen Alexa-Skill Einkaufsliste befüllen, Essen eintragen und Familientermine abfragen oder anlegen.</p></div>
+      <div class="feat"><h3>Sprachsteuerung</h3><p>Mit einem eigenen Alexa-Skill Einkaufsliste und eigene Listen füllen, Essen eintragen, den KiTa-Speiseplan abfragen, Familientermine abfragen oder anlegen und Küchen-Timer stellen, die am Küchendisplay ablaufen.</p></div>
       <div class="feat"><h3>Benachrichtigungen</h3><p>Push-Mitteilungen bei Kinderwünschen, neuen Terminen und Erinnerungen, auf Android und iPhone. Auf dem iPhone muss die App dafür auf dem Home-Bildschirm liegen.</p></div>
       <div class="feat"><h3>Hell und dunkel</h3><p>Ruhiges dunkles Design als Standard, helle Ansicht je Gerät in den Einstellungen. Die Vorlesestimme für die Kinder ist je Gerät wählbar.</p></div>
       <div class="feat"><h3>Auf euch zugeschnitten</h3><p>Namen, Profilbilder, Kategorien und Listen richten wir passend zu eurer Familie ein.</p></div>
@@ -154,7 +157,7 @@
     <div>
       <h2>Eure Daten bleiben in der Familie</h2>
       <p class="lead">Kein Abo bei einem fremden Anbieter, keine Werbung, kein Datenhandel. Die App läuft auf eurem eigenen Server zu Hause oder auf eurem eigenen Webspace.</p>
-      <p class="quiet">Texterkennung für Kassenzettel, Rechnungen und Kontoauszüge läuft direkt im Browser, ohne externen Dienst. Belege werden auf eurem Server gespeichert und lassen sich nachts automatisch sichern.</p>
+      <p class="quiet">Texterkennung für Kassenzettel, Rechnungen und Kontoauszüge läuft direkt im Browser, ohne externen Dienst. Belege werden auf eurem Server gespeichert. Auf Wunsch sichert die App jede Nacht alles in euren eigenen Cloud-Speicher, zum Beispiel eine Nextcloud.</p>
     </div>
     <div class="flow">
       <div><b>1</b><span>Smartphones, Kinder-Tablet und Küchendisplay greifen auf eure App zu</span></div>
@@ -179,7 +182,7 @@
           <tr><th scope="row">Auf eure Familie zugeschnitten</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja. </span><small>eigene Funktionen auf Anfrage</small></td><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein. </span><small>gleiche App für alle</small></td></tr>
           <tr><th scope="row">Kinder-Ansicht ohne Lesen, mit Wünschen und Lernspielen</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja</span></td><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein. </span><small>meist für Erwachsene gemacht</small></td></tr>
           <tr><th scope="row">Fertiges Küchendisplay für die Wand</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja. </span><small>7, 10,1 oder 14 Zoll</small></td><td class="neutral"><span class="mk" aria-hidden="true">○</span><span class="sr">Teilweise. </span><small>mit eigenem Tablet, selbst eingerichtet</small></td></tr>
-          <tr><th scope="row">Ausgaben, Belege und Budget in derselben App</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja</span></td><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein. </span><small>meist eine zweite App nötig</small></td></tr>
+          <tr><th scope="row">Ausgaben, Budget, Steuer und Gesundheitskosten in derselben App</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja</span></td><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein. </span><small>meist eine zweite App nötig</small></td></tr>
           <tr><th scope="row">Läuft weiter, auch wenn der Anbieter aufhört</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja. </span><small>läuft auf eurem Server</small></td><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein</span></td></tr>
           <tr><th scope="row">Persönliche Hilfe vom Entwickler</th><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja</span></td><td class="neutral"><span class="mk" aria-hidden="true">○</span><span class="sr">Teilweise. </span><small>Hilfeseiten, E-Mail oder Chat</small></td></tr>
           <tr><th scope="row">Sofort loslegen, ohne Einrichtung</th><td class="minus"><span class="mk" aria-hidden="true">✕</span><span class="sr">Nein. </span><small>erst Anfrage, Gespräch und Einrichtung</small></td><td class="plus"><span class="mk" aria-hidden="true">✓</span><span class="sr">Ja</span></td></tr>
@@ -253,6 +256,7 @@
       <details><summary>Läuft die App auf iPhone und Android?</summary><p>Ja. Die App läuft im Browser und wird auf den Startbildschirm gelegt. Für Mitteilungen auf dem iPhone muss sie dort als App abgelegt sein.</p></details>
       <details><summary>Warum gibt es die App nicht im Play Store oder App Store?</summary><p>Weil sie für jede Familie eigens gebaut wird und auf eurem eigenen Server oder Webspace läuft. Ihr öffnet sie im Browser und legt sie auf den Startbildschirm, danach startet sie wie jede andere App. Die kleine Widget-App für Android-Smartphones bekommt ihr direkt von uns.</p></details>
       <details><summary>Gibt es ein Widget für den Startbildschirm?</summary><p>Für Android-Smartphones ja: Das Widget zeigt die Termine der Woche direkt auf dem Startbildschirm und lädt sich regelmäßig von selbst neu. Für das iPhone gibt es kein Widget, dort startet ihr die App über ihr Symbol auf dem Home-Bildschirm.</p></details>
+      <details><summary>Ersetzt die App eine Steuer- oder Versicherungsberatung?</summary><p>Nein. Die App sammelt und sortiert, was ihr eintragt, und rechnet grobe Schätzwerte zur eigenen Orientierung aus. Für Beträge gibt es keine Gewähr. Die Steuererklärung macht ihr weiter selbst, mit eurem Steuerprogramm oder eurer Beratung, und was eure Versicherung erstattet, entscheidet allein sie.</p></details>
       <details><summary>Was umfasst der Wartungsvertrag?</summary><p>24 Monate lang halten wir eure App aktuell, spielen Updates ein und helfen bei Problemen. Der Preis gilt einmalig für die gesamten 24 Monate.</p></details>
       <details><summary>Ist beim Küchendisplay die Hardware dabei?</summary><p>Ja. Das smarte Küchendisplay mit Wandgehäuse und die Einrichtung sind im Preis enthalten. Ihr wählt im Konfigurator zwischen 7, 10,1 und 14 Zoll. Das Küchendisplay gibt es nur zusammen mit dem App-Basispaket, weil es die App anzeigt.</p></details>
       <details><summary>Was kostet die Domain?</summary><p>Unsere Beratung und Hilfe beim Einrichten ist kostenlos. Die Gebühren des Domainanbieters zahlt ihr direkt an den Anbieter. Das ist günstig: Eine .de-Domain kostet je nach Anbieter etwa 5 bis 15 € im Jahr, bei INWX zum Beispiel rund 5 € im Jahr (Stand Dezember 2026). Wer zusätzlich Webspace für die App braucht, bekommt kleine Hosting-Pakete mit Domain schon für wenige Euro im Monat.</p></details>

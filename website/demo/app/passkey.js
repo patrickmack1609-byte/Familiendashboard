@@ -1,4 +1,4 @@
-// Entsperren mit Fingerabdruck oder Face ID (Passkeys) am eigenen Handy der Eltern.
+// Entsperren mit Fingerabdruck oder Face ID (Passkeys) am eigenen Smartphone der Eltern.
 // Die PIN bleibt immer als Ersatz; am Küchen-Display gibt es nur die PIN.
 
 import { h, api, dateDe, confirmButton } from "./ui.js";
@@ -66,7 +66,7 @@ export async function unlockWithPasskey(profileId, remember = false) {
 /** Freundliche Meldung für Abbruch und typische Fehler. */
 export function passkeyError(err) {
   if (err?.name === "NotAllowedError" || err?.name === "AbortError") return "Abgebrochen. Du kannst es noch einmal versuchen oder die PIN nehmen.";
-  if (err?.name === "InvalidStateError") return "Auf diesem Handy ist schon ein Schlüssel eingerichtet.";
+  if (err?.name === "InvalidStateError") return "Auf diesem Smartphone ist schon ein Schlüssel eingerichtet.";
   return err?.message || "Hat nicht geklappt.";
 }
 
@@ -78,7 +78,7 @@ export async function passkeyOffer(profile, onDone) {
     h("span", { class: "big-icon", "aria-hidden": "true" }, "👆"),
     h("div", { class: "main" },
       h("strong", {}, "Nächstes Mal mit Fingerabdruck oder Face ID entsperren?"),
-      h("p", { class: "quiet" }, "Geht nur auf deinem eigenen Handy. Die PIN funktioniert weiter."),
+      h("p", { class: "quiet" }, "Geht nur auf deinem eigenen Smartphone. Die PIN funktioniert weiter."),
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn", onclick: async () => {
@@ -98,7 +98,7 @@ export async function passkeySettings(profile) {
     const msg = h("p", { class: "error", hidden: true });
     box.replaceChildren(
       h("h2", {}, "👆 Fingerabdruck / Face ID"),
-      h("p", { class: "quiet" }, "Statt der PIN auf deinem eigenen Handy. Am Küchen-Display und auf fremden Geräten bleibt die PIN."),
+      h("p", { class: "quiet" }, "Statt der PIN auf deinem eigenen Smartphone. Am Küchen-Display und auf fremden Geräten bleibt die PIN."),
       keys.length
         ? h("div", { class: "list" }, keys.map((k) => h("div", { class: "row" },
             h("div", { class: "main" }, h("strong", {}, k.name),
@@ -117,8 +117,8 @@ export async function passkeySettings(profile) {
             : h("button", { class: "btn", onclick: async () => {
                 try { await registerPasskey(profile.id); await paint(); }
                 catch (err) { msg.textContent = passkeyError(err); msg.hidden = false; }
-              } }, "Auf diesem Handy einrichten"))
-        : h("p", { class: "quiet" }, "Dieses Gerät oder dieser Browser kann das nicht (nötig: HTTPS und Fingerabdruck/Face ID am Handy)."));
+              } }, "Auf diesem Smartphone einrichten"))
+        : h("p", { class: "quiet" }, "Dieses Gerät oder dieser Browser kann das nicht (nötig: HTTPS und Fingerabdruck/Face ID am Smartphone)."));
   };
   await paint();
   return box;

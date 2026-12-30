@@ -121,9 +121,20 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .list-head h2 { margin: 0; flex: 1; }
 .tag { font-size: .75rem; background: var(--line); color: var(--quiet); padding: 2px 8px; border-radius: 99px; margin-left: 8px; vertical-align: middle; }
+.aisle { margin: 10px 0 0; font-size: .95rem; font-weight: 600; color: var(--quiet); }
+.aisle:first-child { margin-top: 0; }
 .row.item { align-items: center; }
 .row.item .main { display: flex; gap: 12px; align-items: center; cursor: pointer; }
 .row.item input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.row.item .icon-btn { flex: none; }
+.row.item .edit-btn { margin-right: -8px; }
+.row.item.changed { animation: item-changed 1.8s ease-out; }
+@keyframes item-changed { from { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } }
+.row.item-edit { flex-wrap: wrap; align-items: center; gap: 8px; }
+.item-edit input { flex: 1 1 140px; min-width: 0; }
+.item-edit .qty { flex: 0 1 100px; }
+.item-edit .btn { flex: 1 1 auto; }
+.item-edit .error, .item-edit .osk { flex: 1 1 100%; margin: 0; }
 .icon-btn { background: transparent; color: var(--quiet); font-size: 1.1rem; padding: 6px 10px; }
 .add .qty { max-width: 110px; flex: 0 1 110px; }
 .new-list-box { margin-top: 20px; }
@@ -580,6 +591,9 @@ progress { accent-color: var(--accent); }
 .tag.tax { background: rgb(47 179 255 / .16); color: #2a8fd6; }
 .tag.receipt { background: rgb(34 197 94 / .16); color: #16a34a; }
 .tag.wish { background: rgb(255 196 0 / .16); color: #b98300; }
+.tag.cookidoo { margin-left: 0; }
+.meal-recipe { font-size: .85rem; }
+.cookidoo-foot { margin-top: 12px; }
 :root[data-theme="dark"] .tag.tax { color: #7cd0ff; }
 :root[data-theme="dark"] .tag.receipt { color: #6ee7a0; }
 :root[data-theme="dark"] .tag.wish { color: #ffd76a; }
@@ -897,6 +911,8 @@ progress { accent-color: var(--accent); }
 .month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }
 .plan-exports .export-line { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .plan-exports .export-line .actions { margin: 0; gap: 6px; }
+.plan-exports .export-line .changed { display: block; }
+.plan-exports .year-open { margin-bottom: 12px; }
 
 /* Hamburger-Menü der Eltern-Ansicht */
 .menu { position: relative; flex: none; }
@@ -990,6 +1006,10 @@ progress { accent-color: var(--accent); }
 /* Fenster zum Bearbeiten eines Termins (Eltern-App) */
 .wk-modal { position: fixed; z-index: 30; overflow: auto; padding: 12px; }
 .wk-modal .k-card { max-height: calc(100dvh - 24px); overflow: auto; font-size: 1rem; }
+/* Formular im Fenster: am Handy scrollt das ganze Fenster. An der Küche scrollt das Formular selbst,
+   ohne eigene runde Ecken und mit etwas Rand, sonst schneidet es Felder und Text ab. */
+.k-card .event-form { border-radius: 0; box-shadow: none; margin-inline: -6px; padding: 6px 6px 0; }
+.wk-modal .k-card .event-form { max-height: none; overflow: visible; margin-inline: 0; padding: 0; }
 .wk-nav { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; font-size: 1.3rem; }
 
 /* Einstellungen: Kategorien der Ausgaben mit Limit */
@@ -1005,7 +1025,7 @@ progress { accent-color: var(--accent); }
 @media (max-width: 380px) { .exp-cats .cat-row, .exp-cat-add { grid-template-columns: 1fr; } }
 
 /* Termin-Erinnerung: Auswahl im Termin-Formular und große Anzeige nach Antippen der Mitteilung */
-.remind-pick { display: grid; gap: 6px; }
+.remind-pick, .tax-pick { display: grid; gap: 6px; }
 .remind-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .remind-row select { flex: 1 1 160px; }
 .remind-custom { display: flex; align-items: center; gap: 8px; }
@@ -1131,7 +1151,7 @@ progress { accent-color: var(--accent); }
 .statement { margin: 0 0 12px; }
 .statement-start { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .statement-review { gap: 12px; }
-.statement-list { display: grid; gap: 8px; }
+.statement-list { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 .statement-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
 .statement-row > input[type="checkbox"] { width: 22px; height: 22px; margin-top: 10px; flex: none; accent-color: var(--accent); }
 .statement-main { display: grid; gap: 6px; flex: 1; min-width: 0; }
@@ -1149,6 +1169,19 @@ progress { accent-color: var(--accent); }
 .statement-skip { opacity: .85; }
 .statement-row .unsure { background: #fff4c2; border-color: #e0b400; }
 :root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-why.declined::before { content: "🚫 "; }
+.statement-why.own::before { content: "🔁 "; }
+.statement-why.cardbill::before { content: "💳 "; }
+.statement-review { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.statement-review .receipt-head > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+.statement-review > *, .statement-line > * { min-width: 0; }
+.statement-bulk[hidden] { display: none; }
+.statement-ask p { margin: 0; overflow-wrap: anywhere; }
+.statement-ask progress { width: 100%; }
+.statement-ask .unsure { background: #fff4c2; border-color: #e0b400; }
+:root[data-theme="dark"] .statement-ask .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-answer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.statement-answer .btn { min-width: 0; min-height: 52px; }
 .statement-skipped > summary, .statement-credits > summary { cursor: pointer; padding: 6px 0; }
 .statement-skipped[open] > .statement-list, .statement-credits[open] > .statement-list { margin-top: 8px; }
 .statement-credit { display: flex; gap: 8px; align-items: center; padding: 6px 10px; }
@@ -1670,3 +1703,140 @@ span.pdf-tile { cursor: default; }
   .kitchen .cal-wday .cal-add { width: 36px; height: 38px; }
   .kitchen .cal-hscroll { --hour: 40px; }
 }
+
+/* Küchen-Display: Der Pi 3 zeichnet weiche Schatten langsam, auf dem dunklen Grund sieht man sie ohnehin kaum */
+.kitchen-mode :is(.k-day, .k-card, .k-panel, .k-btn, .k-new-event, .btn, .menu-panel, .row, .list-card, .settings-box, .event-form) { box-shadow: none; }
+.kitchen-mode .k-day.today { box-shadow: 0 0 0 2px var(--accent); }
+.kitchen-mode .k-wt-scroll, .kitchen-mode .k-tl-scroll { contain: strict; }
+/* Scrollende Spalten ohne runde Maske und Verlauf dahinter: weniger Arbeit je Bild für den Grafikchip */
+.kitchen-mode .k-wday { overflow: visible; min-width: 0; background: var(--card); }
+.kitchen-mode .k-wday.weekend { background: color-mix(in srgb, var(--card) 88%, #a23dff 12%); }
+.kitchen-mode .k-wt-scroll { background: inherit; }
+.kitchen-mode .k-wt-wrap { background: inherit; }
+/* Antippen sofort sichtbar machen */
+.kitchen-mode :is(.k-btn, .menu-btn, .menu-item, .k-wt-event, .k-tl-event, .k-tl-chip):active { outline: 3px solid var(--accent2); outline-offset: -3px; }
+
+/* Budgetplanung → Steuererklärung */
+.tax-kids { margin: 8px 0 4px; }
+.tax-line .tag { margin-left: 6px; }
+.tax-line .expense-tap { padding: 0; min-height: 32px; }
+.work-box .work-total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.work-box > .actions { margin: 6px 0; }
+.plan-form > .check { align-items: flex-start; }
+.tax-add { margin: 8px 0; }
+.sim-box > .plan-form { display: grid; gap: 8px; }
+.sim-notes > summary { cursor: pointer; font-size: .85rem; padding: 6px 0; }
+.sim-box .work-total { border-top: 1px solid var(--line); }
+.sim-box > summary { flex-wrap: wrap; }
+.sim-box > summary strong { flex: none; }
+.slip-tax > summary { cursor: pointer; padding: 6px 0; }
+.slip-tax > .field { margin-bottom: 10px; }
+
+/* Küchen-Timer (timer.js): Leiste unten, der Kalender rückt zusammen; am Ende Vollbild */
+.kitchen-mode { --timer-h: 104px; }
+.has-timer .kitchen { height: calc(100vh - var(--timer-h)); }
+.timer-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--timer-h); display: flex; gap: 8px; padding: 0 8px 8px; z-index: 20; }
+.timer-bar[hidden], .timer-done[hidden] { display: none; }
+.timer-item { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 0 12px; border-radius: 20px; background: var(--grad); color: #fff; }
+.timer-open { display: flex; align-items: center; justify-content: center; gap: 20px; min-width: 0; min-height: 0; padding: 0; background: none; color: inherit; font: inherit; }
+.timer-pie { flex: none; width: calc(var(--timer-h) - 20px); aspect-ratio: 1; }
+.timer-plate { fill: #fff; }
+.timer-slice { fill: #16a34a; }
+.timer-pie[data-tone="soon"] .timer-slice { fill: #f97316; }
+.timer-pie[data-tone="last"] .timer-slice { fill: #dc2626; }
+.timer-name { font-size: 1.6rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timer-digits { font-size: 72px; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer-stop { flex: none; height: 60px; min-height: 0; padding: 0 24px; border: 0; border-radius: 18px; background: #fff; color: #141b30; font-size: 1.3rem; font-weight: 600; }
+/* Mehrere Timer: Name über den Ziffern, die Torte daneben */
+.timer-bar:not([data-size="one"]) .timer-open { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 14px; justify-items: start; align-items: center; }
+.timer-bar:not([data-size="one"]) .timer-pie { grid-row: 1 / span 2; }
+.timer-bar:not([data-size="one"]) .timer-name { max-width: 100%; font-size: 1.2rem; }
+.timer-bar[data-size="two"] .timer-digits { font-size: 48px; }
+.timer-bar[data-size="three"] .timer-item { gap: 6px; padding: 0 10px; }
+.timer-bar[data-size="three"] .timer-open { column-gap: 10px; }
+.timer-bar[data-size="three"] .timer-pie { width: 68px; }
+.timer-bar[data-size="three"] .timer-digits { font-size: 34px; }
+.timer-bar[data-size="three"] .timer-stop { height: 52px; padding: 0 12px; font-size: 1rem; }
+/* Ab vier: Stopp wird zum Kreuz in der Ecke, Torte und Ziffern stehen unter dem Namen */
+.timer-bar[data-size="more"] .timer-item { position: relative; padding: 0 8px; }
+.timer-bar[data-size="more"] .timer-open { gap: 6px; }
+.timer-bar[data-size="more"] .timer-name { grid-area: 1 / 1 / auto / span 2; box-sizing: border-box; width: 100%; padding-right: 42px; font-size: 1rem; text-align: left; line-height: 34px; }
+.timer-bar[data-size="more"] .timer-pie { grid-row: 2; width: 40px; }
+.timer-bar[data-size="more"] .timer-digits { grid-row: 2; font-size: 26px; }
+.timer-bar[data-size="more"] .timer-digits.long { font-size: 21px; }
+.timer-bar[data-size="more"] .timer-stop { position: absolute; top: 4px; right: 4px; width: 42px; height: 42px; padding: 0; font-size: 1.1rem; }
+/* Groß im ganzen Bild (Leiste angetippt): einfarbig, damit der Pi beim Weiterzählen wenig zu zeichnen hat */
+.timer-big { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; gap: 48px; padding: 24px; background: #141b30; color: #fff; }
+.timer-big .timer-pie { width: min(calc(100vh - 48px), 56vw); }
+.timer-side { flex: 0 1 380px; min-width: 0; display: grid; justify-items: center; gap: 20px; }
+.timer-side .timer-name { max-width: 100%; font-size: 2rem; }
+.timer-side .timer-digits { font-size: 112px; }
+.timer-side .timer-digits.long { font-size: 80px; }
+.timer-side button { width: 260px; height: 76px; border-radius: 18px; font-size: 1.5rem; font-weight: 600; }
+.timer-back { background: #2b3658; color: #fff; }
+.timer-done { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 24px; background: var(--grad); color: #fff; text-align: center; }
+.timer-done strong { font-size: 3.4rem; line-height: 1.15; }
+.timer-done .btn { min-width: 280px; min-height: 84px; font-size: 1.8rem; background: #fff; color: #141b30; }
+.timer-bell { font-size: 96px; line-height: 1; }
+@media (max-height: 520px) { .kitchen-mode { --timer-h: 84px; } .timer-digits { font-size: 58px; } }
+
+/* Budgetplanung → Gesundheit */
+.advice { display: grid; gap: 8px; justify-items: start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0; min-width: 0; }
+.advice > * { max-width: 100%; min-width: 0; }
+.advice > form, .advice > div { width: 100%; }
+.advice p { margin: 0; overflow-wrap: anywhere; }
+.advice.behalten, .advice.leer { border-left-color: #16a34a; }
+.advice.einreichen, .advice.verloren { border-left-color: #2a8fd6; }
+.advice-head { font-size: 1.1rem; }
+.advice-math { display: grid; gap: 4px; }
+.tag.refund { background: rgb(34 197 94 / .16); color: #16a34a; }
+:root[data-theme="dark"] .tag.refund { color: #6ee7a0; }
+.refund-fields { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+.refund-fields[hidden] { display: none; }
+.refund-fields .field { width: 100%; }
+.refund-fields .field small { grid-column: 1 / -1; }
+.positions summary { cursor: pointer; padding: 6px 0; }
+.position { display: flex; gap: 10px; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0; }
+.position > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.position small { display: block; }
+.position .amt { flex: none; }
+.advice .plan-form { display: grid; gap: 12px; }
+.advice .plan-form[hidden] { display: none; }
+.item-group > summary > strong { min-width: 0; overflow-wrap: anywhere; }
+
+/* Budgetplanung → Steuererklärung: Kasten „Für Taxfix“ (taxfix.js) */
+.taxfix-box { margin: 10px 0; }
+.taxfix-box > p, .taxfix-section > p { margin: 4px 0 8px; font-size: .85rem; }
+.taxfix-section { border-top: 1px solid var(--line); }
+.taxfix-section > summary { padding: 12px 0; }
+.taxfix-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.taxfix-check { display: flex; gap: 10px; align-items: center; min-height: 44px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.taxfix-check input { flex: none; width: 22px; height: 22px; margin: 0; }
+.taxfix-row.done .taxfix-check span { text-decoration: line-through; opacity: .65; }
+.taxfix-copy { display: grid; justify-items: end; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.taxfix-copy small { font-size: .7rem; opacity: .7; }
+.taxfix-text { text-align: right; max-width: 11em; }
+.taxfix-hint, .taxfix-lines { grid-column: 1 / -1; min-width: 0; }
+.taxfix-hint small { display: block; }
+.taxfix-changed { font-weight: 600; }
+.taxfix-lines > summary, .taxfix-todo > summary { display: list-item; padding: 6px 0; font-size: .85rem; cursor: pointer; }
+.taxfix-lines .item-main { padding: 4px 0; font-size: .9rem; }
+.taxfix-lines .item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.taxfix-todo { margin-bottom: 8px; }
+.taxfix-todo ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .9rem; }
+.tag.rx { background: rgb(47 179 255 / .16); color: #2a8fd6; }
+:root[data-theme="dark"] .tag.rx { color: #7cd0ff; }
+.rx-check[hidden] { display: none; }
+.rx-check input { flex: none; width: auto; }
+.bonus-box { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0 12px; }
+.bonus-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; }
+.bonus-line small { display: block; }
+.letter-person { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.letter-person legend { padding: 0 6px; font-weight: 600; overflow-wrap: anywhere; }
+.refund-status { display: grid; gap: 8px; }
+.claim { display: grid; gap: 2px; min-width: 0; }
+.claim strong { overflow-wrap: anywhere; }
+.otc-box .item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.expected { display: grid; gap: 4px; }
+.kasse-rules summary { cursor: pointer; padding: 6px 0; }
+.kasse-rules p { margin: 0 0 8px; }

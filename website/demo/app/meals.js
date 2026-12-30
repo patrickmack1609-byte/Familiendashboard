@@ -40,7 +40,8 @@ let turns = 0;
 export async function mealPlanView(root, { week = new Date(), kitchen = false, onChange, step = 0 } = {}) {
   const turn = ++turns;
   const monday = mealMonday(week);
-  const [plan, kita, ideas] = await Promise.all([load(`/meals?from=${isoDate(monday)}&days=7`), loadKita(isoDate(monday), 7), mealSuggestions(monday)]);
+  const [plan, kita, ideas, cookidoo] = await Promise.all([load(`/meals?from=${isoDate(monday)}&days=7`), loadKita(isoDate(monday), 7), mealSuggestions(monday),
+    load("/cookidoo").catch(() => null)]);
   if (turn !== turns) return;   // inzwischen weitergeblättert
   const redraw = (w = monday) => swap(root, () => mealPlanView(root, { week: w, kitchen, onChange, step: Math.sign(w - monday) }));
   const changed = async () => { onChange?.(); await redraw(); };
@@ -74,11 +75,27 @@ export async function mealPlanView(root, { week = new Date(), kitchen = false, o
       h("button", { class: "btn secondary small", "aria-label": "Nächste Woche", onclick: () => redraw(mealAddDays(monday, 7)) }, "›"),
       thisWeek ? null : h("button", { class: "btn secondary small", onclick: () => redraw(new Date()) }, "Heute")),
     suggestionBar(ideas, monday, { kitchen, onChange: changed }) ?? "",
-    h("div", { class: "meal-week" }, Array.from({ length: 7 }, (_, i) => dayCard(i))));
+    h("div", { class: "meal-week" }, Array.from({ length: 7 }, (_, i) => dayCard(i))),
+    cookidooFoot(cookidoo, changed) ?? "");
   if (step) {   // in dieselbe Richtung vorausladen
     const next = isoDate(mealAddDays(monday, 7 * step));
     preload(`/meals?from=${next}&days=7`, kitaPath(next, 7), `/recipes/suggestions?from=${next}`);
   }
+}
+
+/** Unter dem Plan: wann zuletzt mit Cookidoo abgeglichen wurde, und gleich nochmal holen. */
+function cookidooFoot(state, onDone) {
+  if (!state?.active) return null;
+  const again = h("button", { class: "btn secondary small", onclick: async () => {
+    again.disabled = true;
+    again.textContent = "Wird geholt …";
+    try { await api("/cookidoo/sync", { method: "POST", body: {} }); } catch { /* der Stand darunter sagt, was los ist */ }
+    await onDone();
+  } }, "↻ Aus Cookidoo holen");
+  const when = state.last_ok ? new Date(state.last_ok * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : null;
+  return h("div", { class: "cookidoo-foot" },
+    state.error ? h("p", { class: "error" }, `Cookidoo: ${state.error}.`) : null,
+    h("p", { class: "quiet kita-foot" }, when ? `Zuletzt aus Cookidoo geholt: ${when} Uhr ` : "", again));
 }
 
 /**
@@ -119,7 +136,7 @@ function suggestionBar(ideas, monday, { kitchen, onChange }) {
   const row = h("div", { class: "meal-ideas-row" }, list.map(chip));
   return h("section", { class: `meal-ideas ${kitchen ? "kitchen" : ""}`, "aria-label": "Vorschläge" },
     h("div", { class: "meal-ideas-title" }, h("strong", {}, "💡 Das kochen wir gern"),
-      h("span", { class: "quiet" }, "aus eurer Thermomix-Historie – antippen zum Eintragen")),
+      h("span", { class: "quiet" }, "aus eurer Rezeptsammlung – antippen zum Eintragen")),
     row, picker);
 }
 
@@ -133,8 +150,10 @@ function mealRow(m, { kitchen, onChange }) {
       dishPic(m.image, "meal-pic"),
       h("span", { class: "meal-main" }, h("strong", {}, m.title),
         m.wished_by_name ? h("span", { class: "tag wish" }, `⭐ Wunsch von ${m.wished_by_name}`) : null,
+        m.from_cookidoo ? h("span", { class: "tag cookidoo" }, "Cookidoo") : null,
         m.note && !m.note.startsWith("Wunsch von") ? h("span", { class: "meta" }, m.note) : null)),
     confirmButton("✕", "Löschen?", async () => { await api(`/meals/${m.id}`, { method: "DELETE" }); await onChange(); }, "btn secondary small"),
+    m.cookidoo_id && !kitchen ? h("div", {}, h("a", { class: "meal-recipe", href: `https://cookidoo.de/recipes/recipe/de-DE/${m.cookidoo_id}`, target: "_blank", rel: "noopener" }, "Rezept öffnen")) : null,
     edit);
 }
 

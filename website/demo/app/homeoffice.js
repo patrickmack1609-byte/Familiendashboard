@@ -1,4 +1,4 @@
-// Homeoffice: je Tag ein Häkchen pro Elternteil (Handy der Eltern und Küchen-Display).
+// Homeoffice: je Tag ein Häkchen pro Elternteil (Smartphone der Eltern und Küchen-Display).
 
 import { h, api, load, face } from "./ui.js";
 
