@@ -120,3 +120,29 @@ test("Kreditkarte: Namen der Händler", () => {
 test("Kartenzahlungen auf dem Girokonto sind keine Kreditkartenabrechnung", () => {
   assert.equal(isCardStatement("Kontoauszug 11/2026 Kartenzahlung Debit Mastercard Karte 1234 56XX XXXX 7890"), false);
 });
+
+test("Kreditkarte mit Einkäufen ohne Vorzeichen: alter/neuer Saldo und Einzahlung sind keine Ausgaben", () => {
+  const r = parseStatement([rows("Muster Bank S.A.", "Rechnung Mastercard Gold (Kreditkartennummer: ************1234)",
+    "Abrechnung vom 04.05.2026 bis 03.06.2026 Rechnung vom 03.06.2026", "Datum Beschreibung Ort Betrag EUR", "ALTER SALDO 1.000,00",
+    "19.05.2026 EINZAHLUNG -115,00", "28.05.2026 Tankstelle Musterstadt 12,34", "03.06.2026 SOLLZINSEN 20,50", "03.06.2026 NEUER SALDO 917,84",
+    "Mindestbetrag fällig am 22.06.2026 30,00")], TODAY);
+  assert.equal(r.issuer, "Muster");
+  assert.deepEqual(r.transactions.map((t) => [t.date, t.amount_cents, t.debit, t.kind]), [["2026-05-19", 11500, false, "Gutschrift"],
+    ["2026-05-28", 1234, true, "Kreditkarte"], ["2026-06-03", 2050, true, "Zinsen"]]);
+  assert.deepEqual(r.total, { cents: 91784, ok: true });
+});
+
+test("Kontoauszug mit PN-Nummern: Empfänger als Name, Umbuchung und Kreditrate erkannt, Zeitraum aus den Kontoständen", () => {
+  const r = parseStatement([rows("Eheleute", "Erika-Maria und Max Muster", "alter Kontostand vom 30.12.2025 1.000,00 H",
+    "02.01. 02.01. EINZUGSERMAECHTIGUNG PN:931 27,06 S", "Musterleben Lebensversicherung a.G.", "ABO: 27.12.25 - 21.01.26 EREF: 1",
+    "02.01. 02.01. SEPA-Ueberweisung PN:900 200,00 S", "Erika Muster", "Konsum IBAN: DE00123456780000000000",
+    "02.01. 02.01. EINZUGSERMAECHTIGUNG PN:931 114,22 S", "KREDITBANK", "Darlehensrate 4711",
+    "13.01. 13.01. EINZUGSERMAECHTIGUNG PN:931 11,99 S", "PayPal Europe S.a.r.l. et Cie S.C.A", "1047539065883/PP.7860.PP/. Wolke International Unlimi",
+    "ted Company, Ihr Einkauf bei Wolke International Unlim", "ited Company EREF: 1047539065883",
+    "26.01. 26.01. GUTSCHRIFT PN:932 100,00 H", "Oma Muster", "neuer Kontostand vom 30.01.2026 746,73 H")], TODAY);
+  assert.deepEqual(r.period, { from: "2025-12-31", to: "2026-01-30" });
+  assert.deepEqual(r.transactions.map((t) => [t.title, t.kind, t.debit]), [["Musterleben Lebensversicherung", "Lastschrift", true],
+    ["Erika Muster", "Eigenes Konto", true], ["KREDITBANK", "Kreditrate", true],
+    ["PayPal · Wolke International Unlimited Company", "Lastschrift", true], ["Oma Muster", "Gutschrift", false]]);
+  assert.deepEqual(r.total, { cents: 74673, ok: true });
+});

@@ -96,7 +96,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     }
     let checks = { rows: [] };
     try {
-      checks = debits.length ? await api("/budget/statement/check", { method: "POST", body: { rows: debits.map(payload), card: !!read.card } }) : checks;
+      checks = debits.length ? await api("/budget/statement/check", { method: "POST", body: { rows: debits.map(payload), card: !!read.card, issuer: read.issuer } }) : checks;
     } catch (err) {
       reset();
       return fail(`Prüfen hat nicht geklappt (${err.message}).`);
@@ -111,7 +111,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     const lines = debits.map((t, i) => {
       const c = checks[i] || {};
       const why = c.imported ? "imported" : c.duplicate ? "duplicate" : t.kind === "Eigenes Konto" ? "own"
-        : c.fixed ? "fixed" : t.kind === "Bargeld" ? "cash" : !read.card && CARD_BILL.test(t.text) ? "cardbill" : "";
+        : c.fixed ? "fixed" : t.kind === "Bargeld" ? "cash" : t.kind === "Kreditrate" ? "loan" : !read.card && CARD_BILL.test(t.text) ? "cardbill" : "";
       const catId = c.category_id ?? guessCategory(t, categories);
       return { t, c, why, catId };
     });
@@ -136,9 +136,10 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     const NOTE = {
       imported: () => "schon übernommen",
       duplicate: (l) => `schon erfasst: ${l.c.duplicate.description || "Ausgabe"} vom ${shortDe(l.c.duplicate.spent_on)}`,
-      fixed: (l) => `${l.c.fixed.sure ? "Fixkosten" : "Vielleicht Fixkosten"} der Budgetplanung: ${l.c.fixed.name}`,
+      fixed: (l) => l.c.fixed.by === "zinsen" ? `Zinsen: ${l.c.fixed.sure ? "stecken schon" : "stecken vielleicht schon"} in „${l.c.fixed.name}“ (Budgetplanung)` : `${l.c.fixed.sure ? "Fixkosten" : "Vielleicht Fixkosten"} der Budgetplanung: ${l.c.fixed.name}`,
       cash: () => "Bargeld: die Einkäufe damit besser per Kassenzettel erfassen",
-      own: () => "Überweisung an dich selbst, vermutlich keine Ausgabe",
+      own: () => "Umbuchung an dich selbst, keine Ausgabe",
+      loan: () => "Kreditrate: zählt schon, wenn der Kredit in der Budgetplanung steht",
       cardbill: () => "Kreditkartenabrechnung: die Einkäufe besser einzeln aus der Abrechnung (PDF) übernehmen",
     };
     for (const l of lines) {
@@ -164,7 +165,8 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     }
     // Alles fragen, was noch nicht erfasst ist; unsichere Fälle (Bargeld, vielleicht Fixkosten) mit Hinweis.
     // Klare Fixkosten vom Girokonto stehen schon in der Budgetplanung, der Einzug der Kreditkarte in deren Abrechnung.
-    const known = (l) => ["imported", "duplicate", "cardbill"].includes(l.why) || (l.why === "fixed" && l.c.fixed.sure && !read.card);
+    const known = (l) => ["imported", "duplicate", "cardbill", "own"].includes(l.why)
+      || (l.why === "fixed" && l.c.fixed.sure && (!read.card || l.c.fixed.by === "zinsen"));
     const fresh = lines.filter((l) => !known(l));
     const skipped = lines.filter(known);
     const save = async (ev) => {
@@ -209,13 +211,13 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
             : `⚠️ Die gelesenen Buchungen ergeben nicht den neuen Saldo von ${euro(read.total.cents)}. Bitte mit der Abrechnung vergleichen.`) : null));
     const form = h("form", { class: "receipt-review statement-review", onsubmit: save },
       head(),
-      debits.length ? (fresh.length ? null : h("p", {}, "Keine neuen Ausgaben: alles schon erfasst.")) : h("p", {}, "Keine Ausgaben in dieser PDF."),
+      debits.length ? (fresh.length ? null : h("p", {}, "Keine neuen Ausgaben: alles schon erfasst, Fixkosten oder Umbuchungen.")) : h("p", {}, "Keine Ausgaben in dieser PDF."),
       missing ? h("label", { class: "field statement-bulk" }, h("span", {}, "Ohne Vorschlag"), bulk) : null,
       bulkWho ? h("div", { class: "statement-bulk" }, bulkWho, h("p", { class: "quiet" }, "Oben anhaken gilt für alle Buchungen, darunter je Buchung änderbar. Ohne Haken: ganze Familie.")) : null,
       fresh.length ? h("p", { class: "quiet" }, "Name und Kategorie lassen sich vor dem Übernehmen ändern.") : null,
       fresh.length ? h("div", { class: "statement-list" }, fresh.map((l) => l.row)) : null,
       skipped.length ? h("details", { class: "statement-skipped", open: !fresh.length },
-        h("summary", {}, `${plural(skipped.length, "Buchung", "Buchungen")} ${read.card ? "schon erfasst" : "schon erfasst oder Fixkosten"}`),
+        h("summary", {}, `${plural(skipped.length, "Buchung", "Buchungen")} ${read.card ? "schon erfasst oder keine Ausgabe" : "schon erfasst, Fixkosten oder Umbuchung"}`),
         read.card ? null : h("p", { class: "quiet" }, "Fixkosten wie Miete, Versicherungen und Kreditraten stehen schon in der Budgetplanung; dort würden sie sonst doppelt zählen. Bei Bedarf trotzdem anhaken."),
         h("div", { class: "statement-list" }, skipped.map((l) => l.row))) : null,
       credits.length ? h("details", { class: "statement-credits" },

@@ -31,7 +31,7 @@ final class Statements
     }
 
     /**
-     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}], card: true bei Kreditkartenabrechnungen
+     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}], card: true bei Kreditkartenabrechnungen, issuer: Name der Bank
      * @return array{rows: list<array<string,mixed>>}
      */
     public function check(array $body): array
@@ -81,7 +81,7 @@ final class Statements
                     $used[$best[1]['id']] = true;
                     $res['duplicate'] = ['id' => (int) $best[1]['id'], 'description' => $best[1]['description'], 'spent_on' => $best[1]['spent_on']];
                 }
-                $res['fixed'] = $this->matchFixed($r, $fixed, !empty($body['card']));
+                $res['fixed'] = $this->matchFixed($r, $fixed, !empty($body['card']), self::text($body['issuer'] ?? '', 60));
             }
             $res['category_id'] = $history[self::norm($r['title'])] ?? null;
             $out[] = $res;
@@ -176,37 +176,59 @@ final class Statements
         $changes = [];
         if (in_array('plan_item_changes', $tables, true)) {
             foreach ($this->pdo->query('SELECT item_id, amount_cents, amounts FROM plan_item_changes') as $c) {
-                $changes[(int) $c['item_id']][] = self::total((int) $c['amount_cents'], (string) $c['amounts']);
+                $changes[(int) $c['item_id']] = array_merge($changes[(int) $c['item_id']] ?? [], self::totals((int) $c['amount_cents'], (string) $c['amounts']));
             }
         }
         $out = [];
-        foreach ($this->pdo->query("SELECT id, name, amount_cents, amounts FROM plan_items WHERE kind = 'expense' AND split <> 'ausgaben'") as $it) {
+        foreach ($this->pdo->query("SELECT * FROM plan_items WHERE kind = 'expense' AND split <> 'ausgaben'") as $it) {
             $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', self::fold($it['name'])) ?: [],
                 fn ($w) => mb_strlen($w) >= 4 && !in_array($w, self::GENERIC, true)));
-            $amounts = array_merge([self::total((int) $it['amount_cents'], (string) $it['amounts'])], $changes[(int) $it['id']] ?? []);
-            $out[] = ['name' => $it['name'], 'words' => $words, 'amounts' => array_values(array_filter($amounts))];
+            $amounts = array_merge(self::totals((int) $it['amount_cents'], (string) $it['amounts']), $changes[(int) $it['id']] ?? []);
+            $out[] = ['name' => $it['name'], 'words' => $words, 'amounts' => array_values(array_filter($amounts)), 'loan' => ($it['loan_id'] ?? null) !== null];
         }
         return $out;
     }
 
-    private static function total(int $cents, string $amounts): int
+    /** Beträge, die auf dem Konto stehen können: zusammen und je Person (z. B. zwei Handyverträge). @return list<int> */
+    private static function totals(int $cents, string $amounts): array
     {
         $per = json_decode($amounts, true);
-        return is_array($per) && $per ? (int) array_sum(array_map('intval', $per)) : $cents;
+        if (!is_array($per) || !$per) {
+            return [$cents];
+        }
+        $per = array_map('intval', array_values($per));
+        return array_values(array_unique([(int) array_sum($per), ...$per]));
     }
 
     /**
      * Fixkosten-Posten, zu dem die Buchung gehört: Name kommt im Text vor, sonst gleicher Betrag.
-     * sure: Name und ungefährer Betrag (±30 %) oder der genaue Betrag passen. Sonst gälte jeder Einkauf bei Amazon als „Amazon Prime“.
+     * sure: Name und ungefährer Betrag (±30 %, bei Amazon genau, sonst gälte dort jeder kleine Einkauf als „Amazon Prime“) oder der genaue
+     * Betrag passen; ein runder Betrag unter 300 € allein ist Zufall und nur ein Hinweis.
+     * Sollzinsen der Kreditkarte stecken in der Rate, wenn die Karte unter „Kredite“ steht (by: zinsen).
      * Kreditkarte: nur Name und Betrag zusammen, denn runde Beträge kommen dort zu oft vor.
      * @return array{name:string,by:string,sure:bool}|null
      */
-    private function matchFixed(array $r, array $fixed, bool $card = false): ?array
+    private function matchFixed(array $r, array $fixed, bool $card = false, string $issuer = ''): ?array
     {
         $text = self::fold($r['title'] . ' ' . $r['text']);
         $maybe = null;
+        if ($card && preg_match('/^sollzins/u', $text)) {
+            foreach ($fixed as $f) {
+                if ($f['loan'] && preg_match('/kreditkarte|credit ?card|mastercard|visa/', self::fold($f['name']))) {
+                    $same = $issuer !== '' && str_contains(self::fold($f['name']), self::fold($issuer));
+                    if ($same || $maybe === null) {
+                        $maybe = ['name' => $f['name'], 'by' => 'zinsen', 'sure' => $same];
+                    }
+                    if ($same) {
+                        break;
+                    }
+                }
+            }
+            return $maybe;
+        }
+        $off = str_contains($text, 'amazon') ? 0 : 0.3;
         foreach ($fixed as $f) {
-            $near = (bool) array_filter($f['amounts'], fn ($a) => abs($a - $r['amount_cents']) <= 0.3 * $a);
+            $near = (bool) array_filter($f['amounts'], fn ($a) => abs($a - $r['amount_cents']) <= $off * $a);
             foreach ($f['words'] as $w) {
                 if (preg_match('/(?<![\p{L}\p{N}])' . preg_quote($w, '/') . '/u', $text)) {
                     if ($near) {
@@ -221,7 +243,7 @@ final class Statements
         }
         foreach ($fixed as $f) {
             if (in_array($r['amount_cents'], $f['amounts'], true)) {
-                return ['name' => $f['name'], 'by' => 'betrag', 'sure' => true];
+                return ['name' => $f['name'], 'by' => 'betrag', 'sure' => $r['amount_cents'] % 100 !== 0 || $r['amount_cents'] >= 30000];
             }
         }
         return $maybe;

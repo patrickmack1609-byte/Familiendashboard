@@ -42,10 +42,29 @@ function test_card_statement_fixed_costs_need_name_and_amount(): void
     $c = client()->asParent();
     $c->post('/api/planning/items', ['name' => 'Amazon Prime', 'category' => 'Divers', 'split' => 'alle', 'amount_cents' => 899]);
     $row = fn (int $cents, string $title) => ['date' => '2026-01-06', 'amount_cents' => $cents, 'title' => $title, 'text' => $title, 'key' => "kk|$title|$cents"];
-    $body = ['rows' => [$row(6396, 'Amazon'), $row(999, 'Amazon'), $row(899, 'Eisdiele')]];
+    $body = ['rows' => [$row(6396, 'Amazon'), $row(899, 'Amazon'), $row(899, 'Eisdiele')]];
     $fixed = fn (array $b) => array_map(fn ($x) => [$x['fixed']['by'], $x['fixed']['sure']], $c->post('/api/budget/statement/check', $b)->data()['rows']);
     same([null, 'Amazon Prime', null], array_map(fn ($x) => $x['fixed']['name'] ?? null, $c->post('/api/budget/statement/check', $body + ['card' => true])->data()['rows']));
     same([['name', false], ['name', true], ['betrag', true]], $fixed($body), 'Kontoauszug: nur der Name ist unsicher');
+}
+
+function test_statement_fixed_costs_per_person_loans_and_card_interest(): void
+{
+    $c = client()->asParent();
+    $pid = array_values(array_filter($c->get('/api/profiles')->data(), fn ($p) => $p['role'] === 'parent'))[0]['id'];
+    same(201, $c->post('/api/planning/items', ['name' => 'Handyverträge', 'category' => 'Divers', 'split' => 'person', 'amounts' => [$pid => 1495]])->status);
+    $c->post('/api/planning/items', ['name' => 'Abo klein', 'category' => 'Divers', 'split' => 'alle', 'amount_cents' => 1000]);
+    same(201, $c->post('/api/planning/loans', ['name' => 'Kreditkarte Musterbank', 'principal_cents' => 370000, 'payment_cents' => 11000, 'rate_percent' => 24.95,
+        'start_date' => '2026-01-01', 'first_payment' => '2026-02-01'])->status);
+    $c->get('/api/planning');
+    $row = fn (int $cents, string $title) => ['date' => '2026-06-03', 'amount_cents' => $cents, 'title' => $title, 'text' => $title, 'key' => "$title|$cents"];
+    $fixed = fn (array $rows, array $more = []) => array_column($c->post('/api/budget/statement/check', ['rows' => $rows] + $more)->data()['rows'], 'fixed');
+    $giro = $fixed([$row(1495, 'Telekom'), $row(1000, 'Eisdiele')]);
+    same(['name' => 'Handyverträge', 'by' => 'betrag', 'sure' => true], $giro[0]);
+    same(['name' => 'Abo klein', 'by' => 'betrag', 'sure' => false], $giro[1], 'runder Betrag ist nur ein Hinweis');
+    $zins = [$row(6753, 'Sollzinsen Kreditkarte')];
+    same(['name' => 'Rate Kreditkarte Musterbank', 'by' => 'zinsen', 'sure' => true], $fixed($zins, ['card' => true, 'issuer' => 'Musterbank'])[0]);
+    same(false, $fixed($zins, ['card' => true, 'issuer' => 'Andere'])[0]['sure']);
 }
 
 function test_statement_import_once(): void
