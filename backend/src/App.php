@@ -219,6 +219,9 @@ final class App
             ['PATCH', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->deleteTrip((int) $a['id']))],
             ['PUT', '#^/planning/tax-part$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxPart($r->json()))],
+            ['PUT', '#^/planning/health/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new Health($this->pdo))->saveInvoice((int) $a['id'], $r->json()))],
+            ['PUT', '#^/planning/health/insurance/(?<pid>\d+)/(?<year>20\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn () => (new Health($this->pdo))->saveInsurance((int) $a['pid'], (int) $a['year'], $r->json()))],
             ['PUT', '#^/planning/tax$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxKind($r->json()))],
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
@@ -1624,6 +1627,7 @@ final class App
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
             $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
             $c['tax_default'] = self::taxByDefault($c['name']);
+            $c['health'] = Health::isCategory($c['name']);
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1638,9 +1642,9 @@ final class App
     {
         $auth->requireParent();
         $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime,
-             rc.archived_at AS receipt_archived_at FROM expenses e
+             rc.archived_at AS receipt_archived_at, h.submitted AS health_submitted, h.refund_cents AS health_refund_cents FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
-             LEFT JOIN receipts rc ON rc.expense_id = e.id
+             LEFT JOIN receipts rc ON rc.expense_id = e.id LEFT JOIN health_invoices h ON h.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
         $params = [$this->month($r)];
         $category = $r->query['category_id'] ?? '';

@@ -3,6 +3,8 @@
 import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick, taxCheck } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
+import { refundFields, savePositions } from "./gesundheit.js";
+import { parsePositions, isMedical } from "./gesundheit-regeln.js";
 import { statementBox } from "./kontoauszug.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -63,6 +65,8 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         } },
         h("span", { class: "date" }, dateDe(new Date(`${x.spent_on}T12:00`))),
         h("span", { class: "what" }, x.description || "—", Number(x.tax) ? h("span", { class: "tag tax" }, "Steuer") : null,
+          x.health_refund_cents ? h("span", { class: "tag refund" }, x.health_refund_cents >= x.amount_cents ? "erstattet" : `${euro(x.health_refund_cents)} erstattet`)
+            : Number(x.health_submitted) ? h("span", { class: "tag refund" }, x.health_refund_cents === 0 ? "abgelehnt" : "eingereicht") : null,
           x.profile_ids.length ? h("span", { class: "tag who" }, x.profile_ids.map((id) => names[id]).filter(Boolean).join(", ")) : null,
           x.created_by_name ? h("span", { class: "quiet" }, ` · ${x.created_by_name}`) : null),
         h("strong", { class: "amt" }, euro(x.amount_cents))),
@@ -127,7 +131,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
  * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Handy → vorbefülltes Formular.
  * Gespeichert wird erst nach „Speichern“; unsichere Felder sind markiert.
  */
-function receiptBox(categories, profiles, onSaved) {
+export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassenzettel fotografieren" } = {}) {
   const box = h("div", { class: "receipt" });
   const file = h("input", { type: "file", accept: "image/*,application/pdf,.pdf", hidden: true, "aria-label": "Foto vom Kassenzettel oder Rechnung als PDF" });
   const camMsg = h("p", { class: "quiet", hidden: true });
@@ -147,7 +151,7 @@ function receiptBox(categories, profiles, onSaved) {
     }
   };
   const start = h("div", { class: "receipt-start" },
-    h("button", { type: "button", class: "btn", onclick: camera }, "📷 Kassenzettel fotografieren"),
+    h("button", { type: "button", class: "btn", onclick: camera }, label),
     h("button", { type: "button", class: "btn secondary", onclick: () => file.click() }, "📎 Foto oder PDF hochladen"));
   const reset = () => { file.value = ""; box.replaceChildren(start, camMsg, file); };
   file.addEventListener("change", async () => {
@@ -193,6 +197,12 @@ function receiptBox(categories, profiles, onSaved) {
 
   const review = (guess, text, thumb, photo, items = { key: null, lines: [] }) => {
     const pdf = isPdf(photo);
+    // Arztrechnung: Positionen merken (Reiter „Gesundheit“ in der Budgetplanung)
+    const positions = isMedical(text) ? parsePositions(text) : [];
+    if (positions.length && !guess.category_id) {
+      const health = categories.find((c) => c.health && /leistung|arzt|gesundheit/i.test(c.name)) ?? categories.find((c) => c.health);
+      if (health) guess = { ...guess, category_id: health.id };
+    }
     const check = (sure) => (sure ? "" : "unsure");
     const cat = h("select", { "aria-label": "Kategorie", class: check(guess.sure.category) },
       h("option", { value: "" }, "Kategorie wählen …"),
@@ -225,13 +235,18 @@ function receiptBox(categories, profiles, onSaved) {
         } catch (err) {
           alertLater(`Ausgabe gespeichert, aber ${pdf ? "die PDF" : "das Foto"} nicht (${err.message}).`);
         }
+        const health = !!categories.find((c) => c.id === Number(cat.value))?.health;
+        let treated = null;
+        if (health && positions.length) {
+          try { await savePositions(saved.id, text); treated = positions.map((p) => p.date).filter(Boolean).sort().at(-1) ?? null; } catch (err) { alertLater(`Ausgabe gespeichert, aber die Positionen nicht (${err.message}).`); }
+        }
         // Posten merken für die Einkaufs-Vorschläge (Einkaufsliste, Kinder-Wünsche). Fehler hier stören die Ausgabe nicht.
-        if (items.lines.length) {
+        if (items.lines.length && !positions.length) {
           api("/purchases", { method: "POST", body: { key: items.key, bought_on: date.iso(), store: desc.value.trim(), total_cents: cents, lines: items.lines } })
             .catch(() => {});
         }
         reset();
-        await onSaved({ ...saved, spent_on: date.iso(), category_id: Number(cat.value) });
+        await onSaved({ ...saved, spent_on: date.iso(), treated_on: treated, category_id: Number(cat.value) });
       } catch (err) {
         msg.textContent = err.message; msg.hidden = false;
       }
@@ -250,7 +265,8 @@ function receiptBox(categories, profiles, onSaved) {
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
         : "🧾 Das Foto wird als PDF im Belege-Familiendashboard 10 Jahre aufbewahrt."),
-      items.lines.length ? h("p", { class: "quiet" }, `🛒 ${items.lines.length} Posten erkannt: Sie helfen bei den Vorschlägen für die Einkaufsliste.`) : null,
+      positions.length ? h("p", { class: "quiet" }, `🩺 ${positions.length} Positionen der Arztrechnung erkannt: Budgetplanung, Reiter „Gesundheit“.`) : null,
+      items.lines.length && !positions.length ? h("p", { class: "quiet" }, `🛒 ${items.lines.length} Posten erkannt: Sie helfen bei den Vorschlägen für die Einkaufsliste.`) : null,
       msg,
       h("div", { class: "actions left" },
         h("button", { class: "btn" }, "Speichern"),
@@ -275,6 +291,13 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const date = dateField(x.spent_on, "Datum");
   const tax = taxCheck(cat, categories, { checked: !!Number(x.tax) });
   const who = whoPick(profiles, x.profile_ids);
+  // Arzneimittel und medizinische Leistungen: was die Versicherung erstattet, zählt nicht für die Steuererklärung
+  const isHealth = () => !!categories.find((c) => c.id === Number(cat.value))?.health;
+  const centsNow = () => Math.round((parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) || 0) * 100);
+  const refund = refundFields({ submitted: !!Number(x.health_submitted), refund_cents: x.health_refund_cents ?? null, amount: centsNow });
+  const showRefund = () => { refund.el.hidden = !isHealth(); };
+  cat.addEventListener("change", showRefund);
+  showRefund();
   const msg = h("p", { class: "error", hidden: true });
   const save = async (ev) => {
     ev.preventDefault();
@@ -282,7 +305,9 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     if (!cents) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
     if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
     try {
+      const health = isHealth() ? refund.body() : null;
       await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
+      if (health && (health.submitted || x.health_submitted != null)) await api(`/planning/health/${x.id}`, { method: "PUT", body: health });
       await onSaved(Number(cat.value));
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   };
@@ -293,6 +318,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     who,
     h("label", { class: "check tax-check" }, tax, x.receipt_id && !x.receipt_archived ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
+    refund.el,
     x.receipt_archived ? homeOnly(x.receipt_name) : x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),
@@ -309,7 +335,7 @@ function receiptLink(src, name, mime = "") {
 }
 
 /** Beleg groß ansehen. PDFs werden in der App Seite für Seite gezeigt (ohne Skripte der PDF). */
-function showReceipt(src, name = "", mime = "") {
+export function showReceipt(src, name = "", mime = "") {
   const pdf = mime === "application/pdf" || /\.pdf$/i.test(name || "");
   const close = () => view.remove();
   const pages = h("div", { class: "receipt-pages" }, pdf ? h("p", { class: "quiet" }, "PDF wird geladen …") : h("img", { src, alt: "Kassenzettel" }));

@@ -5,6 +5,10 @@
 import { h, api, load, preload, swap, euro, dateDe, confirmButton, dateField, dateIcon, monthField, kitchenViews, homeOnly } from "./ui.js";
 import { columns, stackedColumns, lines, bars, spark, timeline, fullEuro } from "./charts.js";
 import { simulate, projectYear, specialRule, taxYear, ALLOWANCE } from "./steuer.js";
+import { taxfixBox } from "./taxfix.js";
+import { healthView } from "./gesundheit.js";
+import { receiptBox, showReceipt } from "./budget.js";
+import { isPdf, readPdf, recognize } from "./receipt.js";
 import { payslipBox, autoPayslips, readMissingTax } from "./verdienst.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -13,7 +17,7 @@ const SPLITS = { alle: "gleich auf alle", erwachsene: "nur Erwachsene", auswahl:
 const INTERVALS = { monat: "monatlich", quartal: "vierteljährlich", halbjahr: "halbjährlich", jahr: "jährlich", jahr3: "alle 3 Jahre" };
 const LOAN_KINDS = { kredit: "Kredit", karte: "Kreditkarte", dispo: "Dispo" };
 const DIV = { monat: 1, quartal: 3, halbjahr: 6, jahr: 12, jahr3: 36 };
-const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden", steuer: "Steuererklärung" };
+const TABS = { monat: "Monat", jahr: "Jahr", analysen: "Analysen", posten: "Fixkosten", gehalt: "Einnahmen", kredite: "Schulden", gesundheit: "Gesundheit", steuer: "Steuererklärung" };
 // Steuerarten (Planning::TAX_KINDS), Farben wie in den übrigen Grafiken
 const TAX_KINDS = { werbung: "Werbungskosten", sonder: "Sonderausgaben", belastung: "Außergewöhnliche Belastungen", haushalt: "Haushaltsnahe Leistungen" };
 const TAX_CLS = { werbung: "s1", sonder: "s2", belastung: "s3", haushalt: "s4" };
@@ -96,7 +100,7 @@ function drawPlanning(root, path, data) {
   const notice = ui.notice ? h("p", { class: "notice", role: "status" }, ui.notice) : null;
   ui.notice = "";
   root.replaceChildren(yearNav, nav, notice ?? "", body);
-  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView, steuer: taxView };
+  const views = { monat: monthView, jahr: yearView, analysen: analysisView, posten: itemsView, gehalt: salaryView, kredite: loansView, gesundheit: healthTab, steuer: taxView };
   views[ui.tab](body, ctx);
   // Dezember/Januar: das Nachbarjahr schon holen, damit auch der Jahreswechsel sofort da ist
   if (ui.tab === "monat" && ui.month.endsWith("-12")) preload(planningPath(ui.year + 1));
@@ -923,6 +927,29 @@ function taxChart(data) {
     stacks: kinds.map((k) => [{ name: TAX_KINDS[k], cls: TAX_CLS[k], values: people.map((x) => taxSum(x.entries, k)) }]) });
 }
 
+/** Reiter „Gesundheit“ (gesundheit.js) mit Steuer-Simulation, Hochladen und Belegen aus der übrigen App. */
+async function healthTab(root, ctx) {
+  const { data, redraw } = ctx;
+  const profiles = await load("/profiles");   // mit Bildern für „Für:“
+  const input = data.work ? taxInput(data) : null;
+  const kitchen = !!document.querySelector(".plan-k");
+  healthView(root, ctx, { year: ui.year, input, sim: input?.people.length ? simulate(input) : null, tile, kitchen, showReceipt, profiles,
+    uploadBox: () => {
+      const cats = data.expense_categories.filter((c) => c.health);
+      return cats.length ? receiptBox(cats, profiles, async (saved) => {
+        ui.notice = "✓ Rechnung gespeichert, sie steht auch in den Ausgaben.";
+        ui.year = Number((saved.treated_on ?? saved.spent_on).slice(0, 4));
+        await redraw();
+      }, { label: "📷 Rechnung fotografieren" }) : h("p", { class: "quiet" }, "Für Arztrechnungen bitte zuerst unter ⚙️ Einstellungen eine Kategorie „Medizinische Leistungen“ oder „Arzneimittel“ anlegen.");
+    },
+    readReceipt: async (receipt, onProgress) => {
+      const res = await fetch(receipt.url, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`Beleg nicht lesbar (Fehler ${res.status})`);
+      const blob = await res.blob();
+      return isPdf(blob) ? (await readPdf(blob, onProgress)).text : recognize(blob, onProgress, "Rechnung");
+    } });
+}
+
 function taxView(root, ctx) {
   const { data } = ctx;
   const people = taxPeople(data);
@@ -934,6 +961,7 @@ function taxView(root, ctx) {
   root.append(
     h("p", { class: "quiet intro" }, "Alles mit dem Haken „Steuererklärung“: Ausgaben, Fixkosten und Termine des Jahres. Eintrag antippen, um die Steuerart zu ändern. "
       + "Es sind die vollen Beträge; was das Finanzamt davon ungefähr anerkennt, berücksichtigt erst die Steuer-Simulation."),
+    taxfixBox(data.taxfix, ui.year) ?? "",
     h("div", { class: "stats" }, Object.entries(TAX_KINDS).filter(([k]) => k === "werbung" || k === "sonder" || all.some((e) => e.kind === k))
       .map(([k, label]) => tile(`${label} ${ui.year}`, fullEuro(taxSum(all, k)))),
       sim ? tile(`${refundWord(sim.refund)} ${ui.year}`, euroRound(sim.refund), "Simulation, siehe unten", sim.refund >= 0 ? "good" : "bad") : null,
@@ -981,6 +1009,8 @@ function taxView(root, ctx) {
   }
 }
 
+const PART_HINT = { haushalt: "Arbeitslohn mit Mehrwertsteuer laut Rechnung, ohne Material", sonder: "Bei der Kinderbetreuung ohne Essensgeld", werbung: "z. B. der beruflich genutzte Anteil" };
+
 function taxLine(ctx, e) {
   const { data, redraw } = ctx;
   if (e.source === "work") {
@@ -990,6 +1020,7 @@ function taxLine(ctx, e) {
   const edit = h("div", { hidden: true });
   const names = Object.keys(e.persons).map((pid) => data.profiles.find((p) => p.id === Number(pid))?.name).filter(Boolean);
   const info = [e.date ? de(e.date) : e.source === "manual" ? `im Jahr ${ui.year}` : INTERVALS[e.interval], e.source === "expense" && e.category !== e.name ? e.category : null,
+    e.part_cents != null ? `zählt mit ${fullEuro(e.part_cents)} von ${fullEuro(e.full_cents)}` : null,
     e.cents !== null && e.share !== e.cents ? `Anteil von ${fullEuro(e.cents)}` : null,
     e.skip ? "zählt nicht, steckt in der Entfernungspauschale" : null,
     e.kind === "sonder" && specialRule(e) === "nein" ? "in der Simulation nicht gezählt" : null,
@@ -1010,7 +1041,18 @@ function taxLine(ctx, e) {
       } catch (err) { fail(msg, err.message); }
     } }, h("option", { value: "", selected: e.kind_auto }, `Vorschlag der App${e.kind_auto ? ` (${e.kind ? TAX_KINDS[e.kind] : "keiner"})` : ""}`),
       Object.entries(TAX_KINDS).map(([k, l]) => h("option", { value: k, selected: !e.kind_auto && e.kind === k }, l)));
-    edit.replaceChildren(h("div", { class: "receipt-review plan-form" }, field("Steuerart", select), msg));
+    // Nur ein Teil zählt (Arbeitslohn, Kita ohne Essensgeld, beruflicher Anteil); bei Arztrechnungen regelt das die Erstattung
+    const part = e.source !== "event" && !e.health && e.full_cents > 0 ? euroInput(e.part_cents, "Davon zählt für die Steuer") : null;
+    edit.replaceChildren(h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const cents = parseEuro(part?.value);
+      if (Number.isNaN(cents) || cents < 0 || cents > e.full_cents) return fail(msg, `Bitte einen Betrag bis ${fullEuro(e.full_cents)} eintragen.`);
+      try {
+        await api("/planning/tax-part", { method: "PUT", body: { source: e.source, id: e.id, year: ui.year, part_cents: cents } });
+        await redraw();
+      } catch (err) { fail(msg, err.message); }
+    } }, field("Steuerart", select), part ? field(`Davon zählt für die Steuer ${ui.year}`, part, `leer = alles (${fullEuro(e.full_cents)}). ${PART_HINT[e.kind] ?? ""}`) : null, msg,
+      part ? h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern")) : null));
   };
   return h("div", { class: "item-line tax-line" },
     h("button", { type: "button", class: "expense-tap", onclick: toggle },

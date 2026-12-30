@@ -108,7 +108,8 @@ final class Planning
             'spread' => $this->spread,
             'profiles' => $this->profiles(),
             'categories' => array_column($this->categories(), 'name'),
-            'expense_categories' => $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll(),
+            'expense_categories' => array_map(fn ($c) => $c + ['health' => Health::isCategory($c['name']), 'tax_default' => App::taxByDefault($c['name'])],
+                $this->pdo->query('SELECT id, name, monthly_limit_cents FROM budget_categories ORDER BY name')->fetchAll()),
             'items' => $items,
             'scenarios' => $scenarios,
             'salaries' => $salaryMonths,
@@ -120,6 +121,7 @@ final class Planning
             'outlook' => $outlook,
             'trend' => $this->trend($items, $loans),
             'tax' => $this->taxEntries($year, $items),
+            'health' => (new Health($this->pdo))->overview($year),
             'work' => (new WorkTax($this->pdo))->overview($year, array_map(fn ($p) => (int) $p['id'], $this->parents())),
         ];
         return $data + ['taxfix' => (new Taxfix($data))->overview()];
@@ -240,13 +242,18 @@ final class Planning
             }
         }
         $this->spread = $spread;
-        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
-            WHERE e.tax = 1 AND substr(e.spent_on, 1, 4) = ? ORDER BY e.spent_on, e.id');
+        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category, h.refund_cents FROM expenses e JOIN budget_categories c ON c.id = e.category_id
+            LEFT JOIN health_invoices h ON h.expense_id = e.id WHERE e.tax = 1 AND substr(e.spent_on, 1, 4) = ? ORDER BY e.spent_on, e.id');
         $stmt->execute([sprintf('%04d', $year)]);
         foreach ($stmt->fetchAll() as $e) {
+            // Was die Krankenversicherung erstattet, ist keine eigene Belastung: nur die Differenz zählt
+            $paid = (int) $e['amount_cents'];
+            $refund = Health::isCategory($e['category']) ? min(max(0, $paid), (int) $e['refund_cents']) : 0;
+            $euro = fn (int $c): string => number_format($c / 100, 2, ',', '.') . ' €';
             $out[] = $entry('expense', (int) $e['id'], $e['description'] !== '' ? $e['description'] : $e['category'], $e['category'], $e['tax_kind'],
-                ['date' => $e['spent_on'], 'note' => '', 'cents' => (int) $e['amount_cents'], 'planned_cents' => 0,
-                    'persons' => self::equal((int) $e['amount_cents'], $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: []))),
+                ['date' => $e['spent_on'], 'note' => $refund ? "Rechnung {$euro($paid)}, von der Versicherung erstattet {$euro($refund)}" : '',
+                    'cents' => $paid - $refund, 'paid_cents' => $paid, 'refund_cents' => $refund, 'health' => Health::isCategory($e['category']), 'planned_cents' => 0,
+                    'persons' => self::equal($paid - $refund, $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: []))),
                     'part_cents' => $e['tax_part_cents'] === null ? null : (int) $e['tax_part_cents']]);
         }
         foreach ((new WorkTax($this->pdo))->extras($year) as $x) {

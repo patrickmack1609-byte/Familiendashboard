@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical } from "../../public/gesundheit-regeln.js";
+
+const DOCTOR = `Privatärztliche Liquidation
+Rechnungsdatum: 20.11.2026  Rechnungs-Nr. 4711
+Diagnose: Bronchitis
+Datum Ziffer Bezeichnung Anz. Faktor EUR
+12.11.26 1 Beratung, auch telefonisch 1 2,300 10,72
+7 Vollständige körperliche Untersuchung 1 2,300 21,45
+14.11.26 GOÄ 5 Symptombezogene Untersuchung 2,3 x 1 10,72 €
+3550 Blutbild 1 1,15 4,02
+Porto 1,60
+Zwischensumme 48,51
+Rechnungsbetrag 48,51 EUR
+Zahlbar bis 20.12.2026 auf Konto DE00 1234`;
+
+test("Arztrechnung: Positionen mit Datum, Ziffer, Faktor und Betrag, ohne Summen", () => {
+  const p = parsePositions(DOCTOR);
+  assert.deepEqual(p.map((x) => [x.date, x.code, x.factor, x.cents]), [["2026-11-12", "1", 2.3, 1072], ["2026-11-12", "7", 2.3, 2145],
+    ["2026-11-14", "5", 2.3, 1072], ["2026-11-14", "3550", 1.15, 402], ["2026-11-14", "", null, 160]]);
+  assert.equal(p[0].text, "Beratung, auch telefonisch");
+  assert.equal(p.reduce((s, x) => s + x.cents, 0), 4851, "Summe wie auf der Rechnung");
+  assert.ok(isMedical(DOCTOR));
+  assert.ok(!isMedical("REWE Markt\nSUMME 12,00"));
+});
+
+test("Zahnarzt: Zahn vor der Ziffer, Beträge mit Tausenderpunkt", () => {
+  const p = parsePositions("03.02.2026 36 2060 Kompositfüllung einflächig 1 2,3 68,17\n17, 16 1040 Professionelle Zahnreinigung 28 2,3 101,40\n2210 Vollkrone 1 2,3 1.217,28");
+  assert.deepEqual(p.map((x) => [x.code, x.cents]), [["2060", 6817], ["1040", 10140], ["2210", 121728]]);
+  assert.equal(suggestArt({ positions: p }).art, "behandlung", "Zahnreinigung und Füllung auf einer Rechnung");
+  assert.equal(suggestArt({ positions: p.slice(2) }).art, "zahnersatz");
+  assert.equal(suggestArt({ positions: p.slice(1, 2) }).art, "vorsorge");
+});
+
+const pos = (...codes) => codes.map((code) => ({ code, text: "Leistung", cents: 1000 }));
+
+test("Art der Rechnung: Vorsorge nur ohne weitere Leistungen", () => {
+  assert.equal(suggestArt({ positions: pos("26") }).art, "vorsorge", "U-Untersuchung");
+  assert.equal(suggestArt({ positions: pos("1", "375") }).art, "vorsorge", "Impfung mit Beratung");
+  const mixed = suggestArt({ positions: pos("26", "5", "3550") });
+  assert.equal(mixed.art, "behandlung");
+  assert.deepEqual(mixed.other, ["5 Leistung", "3550 Leistung"]);
+  assert.equal(suggestArt({ positions: pos("1", "750") }).art, "behandlung", "Auflichtmikroskopie ohne das Wort Vorsorge");
+  assert.equal(suggestArt({ positions: pos("1", "7", "750"), description: "Hautkrebsvorsorge" }).art, "vorsorge");
+  assert.equal(suggestArt({ positions: pos("29", "3562.H1") }).art, "vorsorge");
+  assert.equal(suggestArt({ description: "Kinderarzt U7a" }).art, "vorsorge");
+  assert.equal(suggestArt({ description: "Kinderarzt U8" }).art, "vorsorge");
+  assert.equal(suggestArt({ description: "Apotheke", category: "Arzneimittel" }).art, "rezept");
+});
+
+test("Rückerstattung: Pauschale und Monatsbeiträge", () => {
+  assert.equal(bonusOf({ tariff: "mb0", monthly_cents: 40000, months: 2, flat_cents: 90000 }), 170000);
+  assert.equal(bonusOf({ tariff: "mb0", monthly_cents: 0, months: 2, flat_cents: 90000 }), null);
+  assert.equal(bonusOf({ tariff: "andere", monthly_cents: 40000 }), null);
+  assert.equal(bonusOf(null), null);
+});
+
+const inv = (id, cents, art, more = {}) => ({ id, cents, art, refund_cents: null, submitted: false, ...more });
+const ids = (list) => list.map((x) => x.id);
+
+test("Empfehlung: unter der Grenze nur Vorsorge einreichen, darüber alles", () => {
+  const few = advise({ invoices: [inv(1, 30000, "behandlung"), inv(2, 8000, "vorsorge"), inv(3, 1500, "ohne")], bonus: 170000, taxCost: (c) => c * 0.3 });
+  assert.equal(few.verdict, "behalten");
+  assert.deepEqual([ids(few.submit), ids(few.keep)], [[2], [1]]);
+  assert.deepEqual([few.net, few.claim, few.advantage], [119000, 30000, 89000]);
+  const many = advise({ invoices: [inv(1, 130000, "behandlung"), inv(2, 8000, "vorsorge"), inv(3, 1500, "ohne")], bonus: 170000, taxCost: (c) => c * 0.3 });
+  assert.equal(many.verdict, "einreichen");
+  assert.deepEqual(ids(many.submit), [2, 1]);
+  assert.equal(advise({ invoices: [inv(1, 100000, "zahnersatz")], bonus: 95000 }).verdict, "behalten", "nur 90 % werden erstattet");
+});
+
+test("Empfehlung: schon eingereicht, keine Rechnung, fehlende Angaben", () => {
+  const lost = advise({ invoices: [inv(1, 5000, "behandlung", { submitted: true, refund_cents: 0 }), inv(2, 3000, "rezept")], bonus: 170000 });
+  assert.equal(lost.verdict, "verloren");
+  assert.deepEqual(ids(lost.submit), [2]);
+  assert.equal(advise({ invoices: [inv(1, 8000, "vorsorge", { submitted: true, refund_cents: 8000 })], bonus: 170000 }).verdict, "leer", "Vorsorge schadet nicht");
+  assert.equal(advise({ invoices: [inv(1, 8000, "behandlung")], bonus: null }).verdict, "angaben");
+});
+
+test("Anteile gehen genau auf", () => {
+  assert.deepEqual([shareOf(1001, [3, 4], 3), shareOf(1001, [3, 4], 4), shareOf(1001, [3, 4], 1), shareOf(null, [3], 3)], [501, 500, 0, null]);
+});

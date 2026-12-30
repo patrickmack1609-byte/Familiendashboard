@@ -1728,3 +1728,48 @@ span.pdf-tile { cursor: default; }
 .timer-done .btn { min-width: 280px; min-height: 84px; font-size: 1.8rem; background: #fff; color: #141b30; }
 .timer-bell { font-size: 96px; line-height: 1; }
 @media (max-height: 520px) { .kitchen-mode { --timer-h: 84px; } .timer-digits { font-size: 58px; } }
+
+/* Budgetplanung → Gesundheit */
+.advice { display: grid; gap: 8px; justify-items: start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0; min-width: 0; }
+.advice > * { max-width: 100%; min-width: 0; }
+.advice > form, .advice > div { width: 100%; }
+.advice p { margin: 0; overflow-wrap: anywhere; }
+.advice.behalten, .advice.leer { border-left-color: #16a34a; }
+.advice.einreichen, .advice.verloren { border-left-color: #2a8fd6; }
+.advice-head { font-size: 1.1rem; }
+.advice-math { display: grid; gap: 4px; }
+.tag.refund { background: rgb(34 197 94 / .16); color: #16a34a; }
+:root[data-theme="dark"] .tag.refund { color: #6ee7a0; }
+.refund-fields { display: grid; gap: 8px; justify-items: start; min-width: 0; }
+.refund-fields[hidden] { display: none; }
+.refund-fields .field { width: 100%; }
+.refund-fields .field small { grid-column: 1 / -1; }
+.positions summary { cursor: pointer; padding: 6px 0; }
+.position { display: flex; gap: 10px; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0; }
+.position > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.position small { display: block; }
+.position .amt { flex: none; }
+.advice .plan-form { display: grid; gap: 12px; }
+.advice .plan-form[hidden] { display: none; }
+.item-group > summary > strong { min-width: 0; overflow-wrap: anywhere; }
+
+/* Budgetplanung → Steuererklärung: Kasten „Für Taxfix“ (taxfix.js) */
+.taxfix-box { margin: 10px 0; }
+.taxfix-box > p, .taxfix-section > p { margin: 4px 0 8px; font-size: .85rem; }
+.taxfix-section { border-top: 1px solid var(--line); }
+.taxfix-section > summary { padding: 12px 0; }
+.taxfix-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+.taxfix-check { display: flex; gap: 10px; align-items: center; min-height: 44px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.taxfix-check input { flex: none; width: 22px; height: 22px; margin: 0; }
+.taxfix-row.done .taxfix-check span { text-decoration: line-through; opacity: .65; }
+.taxfix-copy { display: grid; justify-items: end; min-height: 44px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.taxfix-copy small { font-size: .7rem; opacity: .7; }
+.taxfix-text { text-align: right; max-width: 11em; }
+.taxfix-hint, .taxfix-lines { grid-column: 1 / -1; min-width: 0; }
+.taxfix-hint small { display: block; }
+.taxfix-changed { font-weight: 600; }
+.taxfix-lines > summary, .taxfix-todo > summary { display: list-item; padding: 6px 0; font-size: .85rem; cursor: pointer; }
+.taxfix-lines .item-main { padding: 4px 0; font-size: .9rem; }
+.taxfix-lines .item-main > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.taxfix-todo { margin-bottom: 8px; }
+.taxfix-todo ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: .9rem; }

@@ -125,7 +125,7 @@ final class Taxfix
     {
         $rows = [];
         if (count($this->people) === 2) {
-            $rows[] = self::row('veranlagung', 'Art der Steuererklärung', $this->joint ? 'gemeinsam mit Ehepartner' : 'getrennt (einzeln)', 'text',
+            $rows[] = self::row('veranlagung', 'Veranlagung', $this->joint ? 'gemeinsam' : 'getrennt', 'text',
                 $this->joint ? 'Beide in einer Erklärung; Taxfix fragt nacheinander nach dir und deinem Partner.' : 'Jeder füllt eine eigene Erklärung aus.');
         }
         foreach ($people as $x) {
@@ -225,7 +225,7 @@ final class Taxfix
     private function costs(array $entries, array $people, ?string $who): array
     {
         $key = fn (string $name) => 'ausgaben-' . ($who ?? '') . "-$name";
-        $of = fn (string $kind) => array_filter($entries, fn ($e) => $e['kind'] === $kind && $e['cents'] !== null);
+        $of = fn (string $kind) => array_filter($entries, fn ($e) => $e['kind'] === $kind && $e['cents']);   // ohne voll Erstattetes
         $rows = [];
         foreach (self::group($of('belastung'), self::HEALTH, 'Arzt und Behandlungen') as $label => $list) {
             $rows[] = $this->money($key($label), "Krankheitskosten: $label", $list, 'Nur was ihr selbst bezahlt habt, ohne Erstattung der Krankenkasse. Den Eigenanteil rechnet Taxfix.');
