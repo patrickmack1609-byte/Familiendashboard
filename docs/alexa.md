@@ -35,7 +35,8 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, frag Familienplaner, wie lange der Timer noch läuft“ | sagt die Restzeit |
 | „Alexa, sag Familienplaner: Timer stoppen“ / „alle Timer stoppen“ | beendet Timer (oder „Stopp“ am Display) |
 
-Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Am Ende steht „fertig!“
+Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Für die Kinder leert sich
+neben den Ziffern eine Torte (erst grün, im letzten Drittel orange, zum Schluss rot); Antippen zeigt sie groß im ganzen Bild. Am Ende steht „fertig!“
 groß im Bild, bis jemand auf OK tippt (höchstens 10 Minuten), dazu piept das Display bis zu 2 Minuten. Dafür braucht es einen
 Lautsprecher am Display und auf dem Pi die Richtlinie `AutoplayAllowed` ([kuechendisplay.md](kuechendisplay.md), Punkt 8).
 Der Echo selbst klingelt nicht, das macht nur der normale Alexa-Timer („Alexa, Timer 3 Minuten“), den die App nicht sehen kann.
