@@ -31,7 +31,7 @@ final class Statements
     }
 
     /**
-     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}]
+     * @param array<string,mixed> $body rows: [{date, amount_cents, title, text, key}], card: true bei Kreditkartenabrechnungen
      * @return array{rows: list<array<string,mixed>>}
      */
     public function check(array $body): array
@@ -81,7 +81,7 @@ final class Statements
                     $used[$best[1]['id']] = true;
                     $res['duplicate'] = ['id' => (int) $best[1]['id'], 'description' => $best[1]['description'], 'spent_on' => $best[1]['spent_on']];
                 }
-                $res['fixed'] = $this->matchFixed($r, $fixed);
+                $res['fixed'] = $this->matchFixed($r, $fixed, !empty($body['card']));
             }
             $res['category_id'] = $history[self::norm($r['title'])] ?? null;
             $out[] = $res;
@@ -195,23 +195,36 @@ final class Statements
         return is_array($per) && $per ? (int) array_sum(array_map('intval', $per)) : $cents;
     }
 
-    /** Fixkosten-Posten, zu dem die Buchung gehört: Name kommt im Text vor, sonst gleicher Betrag. */
-    private function matchFixed(array $r, array $fixed): ?array
+    /**
+     * Fixkosten-Posten, zu dem die Buchung gehört: Name kommt im Text vor, sonst gleicher Betrag.
+     * sure: Name und ungefährer Betrag (±30 %) oder der genaue Betrag passen. Sonst gälte jeder Einkauf bei Amazon als „Amazon Prime“.
+     * Kreditkarte: nur Name und Betrag zusammen, denn runde Beträge kommen dort zu oft vor.
+     * @return array{name:string,by:string,sure:bool}|null
+     */
+    private function matchFixed(array $r, array $fixed, bool $card = false): ?array
     {
         $text = self::fold($r['title'] . ' ' . $r['text']);
+        $maybe = null;
         foreach ($fixed as $f) {
+            $near = (bool) array_filter($f['amounts'], fn ($a) => abs($a - $r['amount_cents']) <= 0.3 * $a);
             foreach ($f['words'] as $w) {
                 if (preg_match('/(?<![\p{L}\p{N}])' . preg_quote($w, '/') . '/u', $text)) {
-                    return ['name' => $f['name'], 'by' => 'name'];
+                    if ($near) {
+                        return ['name' => $f['name'], 'by' => 'name', 'sure' => true];
+                    }
+                    $maybe ??= ['name' => $f['name'], 'by' => 'name', 'sure' => false];
                 }
             }
         }
+        if ($card) {
+            return null;
+        }
         foreach ($fixed as $f) {
             if (in_array($r['amount_cents'], $f['amounts'], true)) {
-                return ['name' => $f['name'], 'by' => 'betrag'];
+                return ['name' => $f['name'], 'by' => 'betrag', 'sure' => true];
             }
         }
-        return null;
+        return $maybe;
     }
 
     /** Kategorie, die zuletzt für eine Ausgabe mit diesem Namen gewählt wurde. @return array<string,int> */

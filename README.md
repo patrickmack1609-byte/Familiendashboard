@@ -29,7 +29,7 @@ Jede Person sieht nach Rolle das Wichtigste:
   schwerer oder leichter. Der Lernstand liegt je Kind auf dem Gerät. Code: `public/spiele.js`, Striche in `public/buchstaben.js`.
 - **Kontoauszug einlesen** (Ausgaben): PDF aus dem Online-Banking wählen, die App liest Zeitraum und Buchungen im
   Browser, markiert schon Erfasstes, Fixkosten der Budgetplanung und Bargeld und übernimmt die bestätigten Ausgaben
-  ohne Doppelte. Bei der **Kreditkartenabrechnung** wird jede noch nicht erfasste Ausgabe einzeln gefragt
+  ohne Doppelte. Das geht auch mit der **Kreditkartenabrechnung**; jede noch nicht erfasste Ausgabe wird einzeln gefragt
   ([docs/kontoauszug.md](docs/kontoauszug.md)).
 - **Kassenzettel fotografieren** (Ausgaben): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie

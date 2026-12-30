@@ -1160,6 +1160,10 @@ progress { accent-color: var(--accent); }
 :root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
 .statement-why.own::before { content: "🔁 "; }
 .statement-why.cardbill::before { content: "💳 "; }
+.statement-review { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.statement-review .receipt-head > div:last-child { min-width: 0; overflow-wrap: anywhere; }
+.statement-review > *, .statement-line > * { min-width: 0; }
+.statement-bulk[hidden] { display: none; }
 .statement-ask p { margin: 0; overflow-wrap: anywhere; }
 .statement-ask progress { width: 100%; }
 .statement-ask .unsure { background: #fff4c2; border-color: #e0b400; }
