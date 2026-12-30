@@ -1759,3 +1759,4 @@ span.pdf-tile { cursor: default; }
 .bonus-line small { display: block; }
 .letter-person { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
 .letter-person legend { padding: 0 6px; font-weight: 600; overflow-wrap: anywhere; }
+.refund-status { display: grid; gap: 8px; }

@@ -41,6 +41,9 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     Quellen: [Bedingungsheft](https://www.arag.de/medien/pdf/bedingungen/gesundheit/arag-pkv-bedingungen.pdf) (Tarif MedBest, Ziffer 1 b, 4 und 6), [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
     [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
     Jedes Jahr prüfen: Verzeichnis.
+  - **Gesetzlich mit Zusatzversicherung** (Versicherung „gesetzlich oder andere“, gespeichert als `tariff: "andere"`): Rechnungen und Erstattungen
+    wie bei allen, dazu eine Übersicht offen, eingereicht, erstattet statt des Vergleichs mit der Rückerstattung. Hilfsmittel wie
+    eine Brille lassen sich hier auch ohne Haken „auf Rezept“ einreichen, Arzneimittel nicht. Was der Tarif zahlt, kennt die App nicht.
   - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser
     liest Jahr, Beitrags- und Pauschalerstattung je Person (`parseBonusLetter`), ordnet nach Vornamen zu und vergleicht mit dem
     Gesamtbetrag. Gespeichert werden nur die Beträge und das Datum des Schreibens, nicht die Datei.

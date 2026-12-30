@@ -313,7 +313,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   // Arznei- und Hilfsmittel lassen sich nur mit Rezept einreichen
   const rx = rxCheck({ checked: x.health_art === "rezept", onChange: () => { refund.el.hidden = !isHealth() || (rx.shown && !rx.on); } });
   const otherArt = x.health_art && !["rezept", "ohne"].includes(x.health_art); // im Reiter Gesundheit anders eingeordnet, z. B. als Impfung
-  const showRefund = () => rx.set(isHealth() && !otherArt ? { category: categories.find((c) => c.id === Number(cat.value)).name, description: desc.value } : {});
+  const showRefund = () => rx.set(isHealth() && !otherArt ? { category: categories.find((c) => c.id === Number(cat.value)).name, description: desc.value, free: x.health_other } : {});
   desc.addEventListener("input", showRefund);
   cat.addEventListener("change", showRefund);
   showRefund();

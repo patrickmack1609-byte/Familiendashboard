@@ -1651,8 +1651,10 @@ final class App
             $params[] = (int) $category;
         }
         $list = $this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params);
+        $other = (new Health($this->pdo))->otherInsured();
         foreach ($list as &$e) {
             $e['profile_ids'] = self::ids($e['profile_ids']);
+            $e['health_other'] = array_intersect($e['profile_ids'], $other) !== [];
             $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
             $e['receipt_name'] = $e['receipt_file'] ? basename($e['receipt_file']) : null;
             $e['receipt_archived'] = $e['receipt_file'] !== null

@@ -55,6 +55,13 @@ final class Health
         return ['insurance' => $insurance, 'invoices' => $invoices];
     }
 
+    /** @return list<int> Personen, die derzeit nicht im ARAG-Tarif sind (gesetzlich, Zusatzversicherung) */
+    public function otherInsured(): array
+    {
+        return array_map('intval', $this->pdo->query("SELECT i.profile_id FROM health_insurance i WHERE i.tariff = 'andere'
+            AND i.year = (SELECT MAX(year) FROM health_insurance WHERE profile_id = i.profile_id)")->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     /** Angaben des Jahres, sonst die letzten davor (Beitrag gilt weiter, bis ein neuer eingetragen ist). */
     private function insurance(int $pid, int $year): ?array
     {

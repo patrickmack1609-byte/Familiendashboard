@@ -6,7 +6,7 @@ import { stackedColumns } from "./charts.js";
 import { incomeTax, simulate, burdenCheck } from "./steuer.js";
 import { isPdf, readPdf, recognize, MAX_PDF_BYTES } from "./receipt.js";
 import { readUpright } from "./scan.js";
-import { ARTS, MB0, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf } from "./gesundheit-regeln.js";
+import { ARTS, MB0, isAid, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf } from "./gesundheit-regeln.js";
 
 const de = (iso) => dateDe(new Date(`${iso}T12:00`));
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
@@ -75,7 +75,9 @@ export async function savePositions(expenseId, text) {
 export function healthView(root, ctx, tools) {
   const { data } = ctx;
   const { tile, year } = tools;
-  const { invoices, insurance } = data.health;
+  const { insurance } = data.health;
+  const other = (pid) => insurance[pid]?.tariff === "andere";
+  const invoices = data.health.invoices.map((x) => ({ ...x, free: x.profile_ids.some(other) }));
   const today = data.today;
   const sum = (list, fn) => list.reduce((s, x) => s + fn(x), 0);
   const refund = (x) => x.refund_cents ?? 0;
@@ -91,7 +93,7 @@ export function healthView(root, ctx, tools) {
   if (!tools.kitchen) root.append(tools.uploadBox());
 
   const people = data.profiles.map((profile) => ({ profile, list: invoices.filter((x) => x.profile_ids.includes(profile.id)).map((x) => ({ ...x,
-    total: x.cents, cents: shareOf(x.cents, x.profile_ids, profile.id), refund_cents: shareOf(x.refund_cents, x.profile_ids, profile.id), whole: x })) }));
+    total: x.cents, cents: shareOf(x.cents, x.profile_ids, profile.id), refund_cents: shareOf(x.refund_cents, x.profile_ids, profile.id), free: other(profile.id), whole: x })) }));
   const nobody = invoices.filter((x) => !x.profile_ids.length);
   const cols = [...people.filter((p) => p.list.length).map((p) => [p.profile.name, p.list]), ...(nobody.length ? [["Offen", nobody]] : [])];
   if (cols.length) {
@@ -209,8 +211,8 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
     form.hidden = !form.hidden;
     if (!form.hidden) form.replaceChildren(insuranceForm(ctx, tools, profile, ins, () => { form.hidden = true; }));
   } }, label);
-  if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung oben die ARAG-Vertragsinformation einlesen oder die Versicherung von Hand eintragen."), edit("Versicherung eintragen", "btn small"), form);
-  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Andere Versicherung: keine Prüfung der Rückerstattung."), edit("Versicherung ändern"), form);
+  if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung oben die ARAG-Vertragsinformation einlesen oder die Versicherung von Hand eintragen (auch gesetzlich mit Zusatzversicherung)."), edit("Versicherung eintragen", "btn small"), form);
+  if (ins.tariff !== "mb0") return h("div", { class: "advice" }, refundStatus(list), edit("Versicherung ändern"), form);
   const r = advise({ invoices: list, bonus: bonusOf(ins), taxCost: bonusTax(tools) });
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
   const head = { angaben: "Rückerstattung fehlt noch", leer: "Rückerstattung ist sicher", behalten: over ? "Nicht einreichen, Rückerstattung nehmen" : "Noch nicht einreichen, Rechnungen sammeln",
@@ -238,9 +240,25 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
     edit("Versicherung ändern"), form);
 }
 
+/** Gesetzlich oder anders versichert, auch mit Zusatzversicherung: Stand der Erstattungen, ohne Vergleich mit einer Rückerstattung. */
+function refundStatus(list) {
+  const sum = (items, fn = (x) => x.cents) => items.reduce((s, x) => s + fn(x), 0);
+  const names = (items) => items.map((x) => x.description || x.category).join(", ");
+  const open = list.filter((x) => !x.submitted && artOf(x) !== "ohne");
+  const waiting = list.filter((x) => x.submitted && x.refund_cents === null);
+  const done = list.filter((x) => x.refund_cents !== null);
+  const part = (label, items, cents) => (items.length ? h("p", {}, h("strong", {}, `${label}: `), `${names(items)} (${euro(cents)})`) : null);
+  return h("div", { class: "refund-status" },
+    h("strong", { class: "advice-head" }, open.length ? "Noch nicht eingereicht" : waiting.length ? "Alles eingereicht" : "Nichts offen"),
+    part("Einreichen, falls die Zusatzversicherung zahlt", open, sum(open)),
+    part("Eingereicht, noch ohne Antwort", waiting, sum(waiting)),
+    part("Erstattet", done, sum(done, (x) => x.refund_cents)),
+    h("p", { class: "quiet" }, "Zahlt die Versicherung nichts, bei der Rechnung 0 eintragen. Dann ist sie erledigt."));
+}
+
 function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
   const child = profile.role !== "parent";
-  const tariff = h("select", { "aria-label": "Versicherung" }, h("option", { value: "mb0", selected: ins?.tariff !== "andere" }, "ARAG MedBest 0"), h("option", { value: "andere", selected: ins?.tariff === "andere" }, "andere oder gesetzlich"));
+  const tariff = h("select", { "aria-label": "Versicherung" }, h("option", { value: "mb0", selected: ins?.tariff !== "andere" }, "ARAG MedBest 0"), h("option", { value: "andere", selected: ins?.tariff === "andere" }, "gesetzlich oder andere, auch mit Zusatzversicherung"));
   const input = (value, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": label, value, placeholder: "0,00" });
   const mb0 = ins?.tariff === "mb0" ? ins : null;
   const bonus = input(mb0?.bonus_cents ? euroIn(mb0.bonus_cents) : "", "Beitragsrückerstattung in Euro");
@@ -269,7 +287,7 @@ function invoiceLine(ctx, tools, x) {
   const art = suggestArt(x);
   const shown = x.art ?? art.art;
   const state = x.refund_cents !== null ? (x.refund_cents === 0 ? "abgelehnt" : x.refund_cents >= x.cents ? "erstattet" : `${euro(x.refund_cents)} erstattet`) : x.submitted ? "eingereicht" : null;
-  const info = [de(x.treated_on ?? x.spent_on), needsRx(x) && shown === "ohne" ? "ohne Rezept, nicht einreichbar" : ARTS[shown], x.total !== x.cents ? `Anteil von ${euro(x.total)}` : null,
+  const info = [de(x.treated_on ?? x.spent_on), needsRx(x) && shown === "ohne" ? "ohne Rezept, nicht einreichbar" : !x.art && x.free && isAid(x) ? "Hilfsmittel" : ARTS[shown], x.total !== x.cents ? `Anteil von ${euro(x.total)}` : null,
     x.positions.length ? `${x.positions.length} Positionen` : null, x.tax ? null : "ohne Haken Steuererklärung"].filter(Boolean).join(" · ");
   return h("div", { class: "item-line tax-line" },
     h("button", { type: "button", class: "expense-tap", onclick: () => {
@@ -318,7 +336,7 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
     } catch (err) { fail(err); }
   } },
     byRx ? rx.el : null, money.el, who,
-    byRx ? null : h("label", { class: "field" }, h("span", {}, "Art der Rechnung"), art, h("small", { class: "quiet" }, guess.why)),
+    byRx || (x.free && isAid(x)) ? null : h("label", { class: "field" }, h("span", {}, "Art der Rechnung"), art, h("small", { class: "quiet" }, guess.why)),
     h("div", { class: "field" }, h("span", {}, "Datum der Behandlung"), treated, h("small", { class: "quiet" }, "zählt für die Rückerstattung, bei Arzneimitteln der Kauftag")),
     x.positions.length ? h("details", { class: "positions" }, h("summary", {}, `${x.positions.length} Positionen, ${euro(total)}`),
       total !== x.cents ? h("p", { class: "quiet" }, `Die Summe weicht um ${euro(Math.abs(total - x.cents))} von der Rechnung ab. Bitte mit dem Beleg vergleichen.`) : null,

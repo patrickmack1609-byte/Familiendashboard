@@ -59,6 +59,9 @@ test("Haken „auf Rezept“ nur bei Arznei- und Hilfsmitteln", () => {
   assert.ok(needsRx({ category: "Medizinische Leistungen", description: "Sanitätshaus Einlagen" }));
   assert.ok(!needsRx({ category: "Medizinische Leistungen", description: "Hautarzt" }));
   assert.ok(!needsRx({ category: "Arzneimittel", description: "Impfstoff FSME" }), "Impfung");
+  const brille = { category: "Medizinische Leistungen", description: "Brille Optik Muster" };
+  assert.deepEqual([needsRx(brille), needsRx({ ...brille, free: true }), needsRx({ category: "Arzneimittel", description: "Salbe", free: true })], [true, false, true], "Zusatzversicherung");
+  assert.deepEqual([suggestArt(brille).art, suggestArt({ ...brille, free: true }).art], ["ohne", "behandlung"]);
   assert.deepEqual(["Privatrezept Dr. A", "Ibuprofen rezeptfrei", "Grünes Rezept", "Ärztliche Verordnung"].map(mentionsRx), [true, false, false, true]);
   const list = [{ id: 1, cents: 5000, refund_cents: null, submitted: false, category: "Arzneimittel", description: "Apotheke", positions: [] }];
   assert.equal(advise({ invoices: list, bonus: 170000 }).verdict, "leer");

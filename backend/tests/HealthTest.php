@@ -79,3 +79,18 @@ function test_health_input_is_checked(): void
     same(404, $c->put('/api/planning/health/9999', ['submitted' => true])->status);
     check(in_array(client()->put("/api/planning/health/{$e['id']}", ['submitted' => true])->status, [401, 403], true), 'nur Eltern');
 }
+
+function test_health_other_insurance_marks_expenses(): void
+{
+    [$c, $ids] = planning_setup();
+    [$a, $b] = $ids['parents'];
+    $c->put("/api/planning/health/insurance/$a/2025", ['tariff' => 'andere']);
+    $c->put("/api/planning/health/insurance/$b/2025", ['tariff' => 'andere']);
+    $c->put("/api/planning/health/insurance/$b/2026", ['tariff' => 'mb0', 'bonus_cents' => 1, 'flat_cents' => 1]);
+    $e = health_expense($c);
+    foreach ([[$a, true], [$b, false]] as [$pid, $want]) {
+        $c->patch("/api/budget/expenses/{$e['id']}", ['category_id' => $e['category_id'], 'amount_cents' => 10000, 'description' => 'Brille', 'spent_on' => '2026-12-05', 'tax' => true, 'profile_ids' => [$pid]]);
+        $list = array_column($c->get('/api/budget/expenses?month=' . substr($e['spent_on'], 0, 7))->data(), null, 'id');
+        same($want, $list[$e['id']]['health_other']);
+    }
+}

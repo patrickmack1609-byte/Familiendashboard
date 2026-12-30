@@ -87,8 +87,11 @@ const VORSORGE_NAME = /\bU ?(?:[1-9]a?|10)\b|\bJ ?1\b|vorsorge|früherkennung|im
 const DENTAL_NAME = /zahnersatz|\bkrone|zahnbrücke|implantat|prothese|kieferorthop|zahnspange/i;
 // GOZ: Kronen/Brücken/Prothesen, Kieferorthopädie, Implantate
 const isDentalCode = (c) => /^\d{4}$/.test(c) && ((c >= "2200" && c <= "2320") || (c >= "5000" && c <= "5340") || (c >= "6000" && c <= "6290") || (c >= "9000" && c <= "9170"));
+/** Hilfsmittel wie Brille oder Einlagen, nicht aus der Apotheke */
+export const isAid = ({ description = "", category = "" }) => /hilfsmittel|sanitätshaus|optik|brille|kontaktlinse|hörgerät/i.test(`${category} ${description}`) && !/arzneimittel|apotheke/i.test(`${category} ${description}`);
 /** Arznei- und Hilfsmittel zahlt die Versicherung nur auf Rezept: dafür gibt es den Haken. Impfstoff zählt als Impfung. */
-export const needsRx = ({ positions = [], description = "", category = "" }) => /arzneimittel|apotheke|hilfsmittel|sanitätshaus|optiker|brille/i.test(`${category} ${description}`)
+// free = Person mit Zusatzversicherung: die zahlt Hilfsmittel wie Brillen auch ohne Rezept
+export const needsRx = ({ positions = [], description = "", category = "", free = false }) => (isAid({ description, category }) ? !free : /arzneimittel|apotheke/i.test(`${category} ${description}`))
   && !positions.some((p) => p.code) && !VORSORGE_NAME.test(description);
 /** Steht auf dem Beleg etwas von einem Rezept? (nicht „rezeptfrei“ und nicht das Grüne Rezept) */
 export const mentionsRx = (text) => /(?<!grünes\s+)\b(privat)?rezept\b|verordnung|verordnet/i.test(text);
@@ -98,7 +101,7 @@ const norm = (code) => code.toUpperCase().replace(/[^0-9A-ZÄ]/g, "");
  * Vorschlag für die Art einer Rechnung.
  * @returns {{art:string, why:string, other:string[], sure:boolean}} other: Positionen, die aus der Vorsorge eine Behandlung machen
  */
-export function suggestArt({ positions = [], description = "", category = "" }) {
+export function suggestArt({ positions = [], description = "", category = "", free = false }) {
   const name = `${description} ${positions.map((p) => p.text).join(" ")}`;
   const coded = positions.filter((p) => p.code);
   if (coded.length) {
@@ -113,7 +116,7 @@ export function suggestArt({ positions = [], description = "", category = "" }) 
     return { art: "behandlung", why: "keine Vorsorge laut Ziffern", other: [], sure: true };
   }
   if (VORSORGE_NAME.test(description)) return { art: "vorsorge", why: "nach der Bezeichnung", other: [], sure: false };
-  if (needsRx({ positions, description, category })) return { art: "ohne", why: "ohne Haken „auf Rezept“", other: [], sure: true };
+  if (needsRx({ positions, description, category, free })) return { art: "ohne", why: "ohne Haken „auf Rezept“", other: [], sure: true };
   if (DENTAL_NAME.test(description)) return { art: "zahnersatz", why: "nach der Bezeichnung", other: [], sure: false };
   return { art: "behandlung", why: "Positionen noch nicht gelesen", other: [], sure: false };
 }
