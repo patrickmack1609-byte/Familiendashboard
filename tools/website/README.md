@@ -14,3 +14,9 @@ Erzeugen Bilder, Videos und Unterseiten von `website/`. Nur Demodaten (`backend/
 Küche als 3D-Visualisierung (`kueche-3d/`): Blender als Python-Paket (`pip install bpy` in einer venv),
 `python scene.py A|B|C 2400 1406 <samples>` rendert drei Kamerapositionen, `python3 compose.py` baut
 daraus den Anfang des Küchen-Videos (Zugehen auf das Display) und hängt die Aufnahme der Küchenansicht an.
+
+Seit 30.12.2026 kommen Bilder und Videos aus der Klick-Demo (website/demo/app), nicht mehr aus der lokalen App:
+im Ordner `website/` `php -S 127.0.0.1:8099` starten, dann `node demo-bilder.cjs` (PNG nach /tmp/kt/neu, `H=907 O=… ONLY=phone`
+für die hohen Startseiten-Bilder), `node demo-bilder-neu.cjs` (Steuer, Gesundheit, Kreditkarte, Laufweg, Küchen-Timer, Wünsche,
+nach /tmp/kt/shots) und `node demo-videos.cjs` (nach /tmp/v). Bilder als WebP (Qualität 82) nach website/img. Das Küchen-Video
+behält die ersten 4,2 s des alten 3D-Anfangs und blendet in die neue Aufnahme über (ffmpeg xfade, Versatz 3,4 s, 0,8 s).
