@@ -181,7 +181,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET/PATCH/DELETE | `/lists/{id}` | Eltern, Küche | Liste mit Einträgen / umbenennen, Vorlage ja/nein / löschen |
 | POST | `/lists/{id}/reset` | Eltern, Küche | Alle Haken zurücksetzen |
 | POST | `/lists/{id}/items` | Eltern, Küche | Eintrag anlegen (`title`, `quantity`) |
-| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern / löschen |
+| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern (`done`, `title`, `quantity`) / löschen |
 | DELETE | `/lists/{id}/items/done` | Eltern, Küche | Erledigte entfernen |
 | GET/POST | `/shopping` | Eltern, Küche | Kurzform für die Einkaufsliste (z. B. für Alexa) |
 | PATCH/DELETE | `/shopping/{id}` | Eltern, Küche | abhaken / löschen |
