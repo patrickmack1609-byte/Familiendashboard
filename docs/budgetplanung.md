@@ -125,8 +125,9 @@ Danach lässt sich alles in der App ändern. Die Daten liegen in der SQLite-Date
 
 ## Monats- und Jahresabschluss als Excel
 
-Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab, nach jedem Jahr zusätzlich einen
-Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
+Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab. Den Jahresabschluss legt sie **nur auf
+Bestätigung** ab: Reiter **Jahr**, vergangenes Jahr wählen, unten „Jahresabschluss JJJJ ablegen“. So ist Zeit, die
+Lohnsteuerbescheinigungen und die letzten Rechnungen nachzutragen. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
 Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
 darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
 gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
@@ -140,9 +141,9 @@ Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), ble
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
   (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
   heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
-- Kommt nach Neujahr noch etwas für die Steuer dazu, z. B. die Lohnsteuerbescheinigung, schreibt die App den
-  Jahresabschluss des letzten Jahres von selbst neu (sie sieht höchstens einmal am Tag nach).
-- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
+- Ändert sich nach dem Ablegen des Jahresabschlusses noch etwas für die Steuer, steht dort ein Hinweis. Neu geschrieben
+  wird er nur mit „Neu erstellen“, nie von selbst.
+- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Monatsabschlüsse beim Öffnen der Budgetplanung an, der Pi
   nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
   dem Monat vor dem ersten Öffnen nach dem Update.
 - Abbuchungsdaten zählen wie im Monat ohne den Schalter „Monatlich umgelegt“.
