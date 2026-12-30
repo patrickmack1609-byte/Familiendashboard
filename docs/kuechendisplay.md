@@ -26,6 +26,10 @@
     S=$(wpctl status | grep -m1 HDMI | grep -o '[0-9]\+' | head -1); wpctl set-default $S; wpctl set-volume $S 0.8
     ```
 
+**Display wird schwarz und zeigt kurz die Eingänge:** `journalctl -k -b | grep over-current` prüfen. Steht dort etwas, war der Strom am
+USB-Anschluss des Pi zu knapp, meist beim ersten Ton nach einem Neustart (alle Buchsen zusammen, auch wenn `get_throttled` 0x0 zeigt). Leiser stellen
+(`wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.6`) oder das Display über einen USB-Hub mit eigenem Netzteil versorgen.
+
 Vor dem Abstecken immer `sudo shutdown -h now`.
 
 Das Display bleibt rund um die Uhr an. Die Bildausgabe nachts abzuschalten (`wlopm --off`) geht mit unserem Display nicht: Ohne
