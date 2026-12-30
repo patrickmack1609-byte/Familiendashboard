@@ -67,6 +67,11 @@ for f in gesundheit.js gesundheit-regeln.js planung.js steuer.js taxfix.js budge
   sed -i 's#Was die Barmer#Was die Krankenkasse#g; s#erstattet die Barmer#erstattet die Krankenkasse#g; s#"Barmer"#"gesetzliche Krankenkasse"#g; s#Barmer#Krankenkasse#g' "$ZIEL/$f"
   sed -i 's#Für Taxfix#Fürs Steuerprogramm#g; s#In der Reihenfolge von Taxfix#In der Reihenfolge eines üblichen Steuerprogramms#g; s#rechnet Taxfix selbst#rechnet das Steuerprogramm selbst#g; s#in Taxfix#im Steuerprogramm#g; s#Taxfix fragt#Das Steuerprogramm fragt#g; s#bei Taxfix#im Steuerprogramm#g; s#von Taxfix#des Steuerprogramms#g; s#rechnet Taxfix#rechnet das Steuerprogramm#g; s#Taxfix#Steuerprogramm#g' "$ZIEL/$f"
 done
+sed -i 's#aus eurer Thermomix-Historie#aus eurer Rezeptsammlung#g' "$ZIEL/meals.js"
+! grep -q "Thermomix" "$ZIEL/meals.js" || { echo "Thermomix noch in der Demo"; exit 1; }
+# Die Webseite schreibt immer „Smartphone“, nie „Handy“
+for f in "$ZIEL"/*.js; do case "$f" in */demo-daten.js|*/demo-api.js|*/demo-laufweg.js) continue;; esac; sed -i 's#Handys#Smartphones#g; s#Handy#Smartphone#g' "$f"; done
+! grep -l "Handy" "$ZIEL"/*.js | grep -v "demo-daten\|demo-laufweg" || { echo "Handy noch in der Demo"; exit 1; }
 ! grep -l "ARAG\|Barmer\|uniVersa\|Bayerische\|Taxfix\|MedBest" "$ZIEL"/*.js || { echo "Anbieternamen noch in der Demo"; exit 1; }
 # Vertragsinformation einlesen: nur in der echten App
 sed -i 's#onclick: () => file.click() }, "📄 Vertragsinformation einlesen")#onclick: () => window.demoToast("Demo: In der echten App liest sie die jährliche Vertragsinformation eurer Versicherung auf dem Gerät aus.") }, "📄 Vertragsinformation einlesen")#' "$ZIEL/gesundheit.js"

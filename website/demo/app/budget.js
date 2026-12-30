@@ -54,7 +54,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const now = new Date();
   const thisMonth = summary.month === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   // Alle Einträge einer Kategorie im gewählten Monat (Antippen klappt auf/zu).
-  // Am Handy lässt sich jeder Eintrag antippen und nachträglich ändern.
+  // Am Smartphone lässt sich jeder Eintrag antippen und nachträglich ändern.
   const entries = async (c, box) => {
     const list = await api(`/budget/expenses?month=${summary.month}&category_id=${c.id}`);
     box.replaceChildren(list.length
@@ -136,7 +136,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
 }
 
 /**
- * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Handy → vorbefülltes Formular.
+ * „Kassenzettel fotografieren“: Foto → Texterkennung auf dem Smartphone → vorbefülltes Formular.
  * Gespeichert wird erst nach „Speichern“; unsichere Felder sind markiert.
  */
 export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassenzettel fotografieren" } = {}) {
@@ -151,7 +151,7 @@ export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassen
       const photo = shot && await cropDialog(shot, { title: "Beleg zuschneiden" });
       if (photo) await handle(photo);
     } catch (err) {
-      // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Handys
+      // Keine Kamera oder nicht erlaubt: dann über die Fotoauswahl des Smartphones
       camMsg.textContent = err?.name === "NotAllowedError"
         ? "Die Kamera ist für diese Seite nicht erlaubt (Einstellungen des Browsers). Du kannst ein Foto oder eine PDF hochladen."
         : "Die Kamera ließ sich nicht öffnen. Du kannst ein Foto oder eine PDF hochladen.";

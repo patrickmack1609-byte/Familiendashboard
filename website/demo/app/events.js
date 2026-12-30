@@ -10,7 +10,7 @@ import { h, api, face, timeOf, isoDate, lastDayOf, dateField, timeField, screenK
  * @param profiles  alle Profile (für „Für wen?“)
  * @param onDone    nach Speichern/Löschen
  * @param onCancel  Abbrechen (optional)
- * @param kitchen   Bildschirm-Tastatur statt Handy-Tastatur
+ * @param kitchen   Bildschirm-Tastatur statt Smartphone-Tastatur
  * @param day       Datum (JJJJ-MM-TT) für einen neuen Termin, sonst heute
  * @param at        Beginn (HH:MM) für einen neuen Termin, sonst leer
  * @param kind      "birthday": bei einem neuen Eintrag gleich mit dem Geburtstag beginnen
@@ -117,7 +117,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
   const note = text(from?.note, "Notiz");
   const tax = h("input", { type: "checkbox", checked: !!e?.tax });
   const textFields = isApp ? [title, place, bring, pickup, note] : [bring, pickup, note];
-  // Erinnerung aufs eigene Handy (nur Eltern-App; an der Küche gibt es kein „eigenes“ Handy)
+  // Erinnerung aufs eigene Smartphone (nur Eltern-App; an der Küche gibt es kein „eigenes“ Smartphone)
   const remind = kitchen ? null : reminderField(e?.reminder ?? null);
 
   const save = async (ev) => {
@@ -207,7 +207,7 @@ function plusDays(iso, n) {
   return isoDate(d);
 }
 
-/** "JJJJ-MM-TT" + "HH:MM" (Ortszeit des Handys) → ISO mit Zeitzone; ohne Uhrzeit Mitternacht (ganztägig). */
+/** "JJJJ-MM-TT" + "HH:MM" (Ortszeit des Smartphones) → ISO mit Zeitzone; ohne Uhrzeit Mitternacht (ganztägig). */
 function isoStart(day, hhmm) {
   return new Date(`${day}T${hhmm || "00:00"}`).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
@@ -216,7 +216,7 @@ const REMINDER_CHOICES = [[0, "Keine"], [10, "10 Min vorher"], [15, "15 Min vorh
   [60, "1 Std vorher"], [120, "2 Std vorher"], [1440, "1 Tag vorher"], [-1, "Eigene Zeit …"]];
 const UNITS = [[1, "Minuten"], [60, "Stunden"], [1440, "Tage"]];
 
-/** Auswahl „⏰ Erinnerung aufs Handy“. .minutes() → Zahl, null (keine) oder undefined (ungültige eigene Zeit). */
+/** Auswahl „⏰ Erinnerung aufs Smartphone“. .minutes() → Zahl, null (keine) oder undefined (ungültige eigene Zeit). */
 function reminderField(current) {
   const preset = REMINDER_CHOICES.some(([m]) => m === current) ? current : (current ? -1 : 0);
   const unit = current && current % 1440 === 0 ? 1440 : current && current % 60 === 0 ? 60 : 1;
@@ -229,7 +229,7 @@ function reminderField(current) {
     if (!custom.hidden && !amount.value) amount.focus();
   } }, REMINDER_CHOICES.map(([m, l]) => h("option", { value: m, selected: m === preset }, l)));
   const el = h("div", { class: "remind-pick" },
-    h("label", { class: "remind-row" }, h("span", {}, "⏰ Erinnerung aufs Handy"), pick), custom,
+    h("label", { class: "remind-row" }, h("span", {}, "⏰ Erinnerung aufs Smartphone"), pick), custom,
     h("p", { class: "quiet hint" }, "Nur für dich. Die Mitteilung zeigt groß, was mitzunehmen ist. Ganztägig: ab 07:00 Uhr. Mitteilungen müssen in den Einstellungen eingeschaltet sein."));
   el.minutes = () => {
     const v = Number(pick.value);

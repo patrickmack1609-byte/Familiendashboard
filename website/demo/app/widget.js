@@ -1,4 +1,4 @@
-// Handy-Widget (Android-App „Familien-Widget“): App laden, dieses Handy koppeln, gekoppelte Widgets entfernen.
+// Smartphone-Widget (Android-App „Familien-Widget“): App laden, dieses Smartphone koppeln, gekoppelte Widgets entfernen.
 
 import { h, api, dateDe, confirmButton } from "./ui.js";
 
@@ -23,18 +23,18 @@ export async function widgetSettings() {
       : h("button", { class: "btn", onclick: async (ev) => {
           ev.target.disabled = true;
           try {
-            const name = android ? `Android-Handy (${dateDe(new Date())})` : `Gerät (${dateDe(new Date())})`;
+            const name = android ? `Android-Smartphone (${dateDe(new Date())})` : `Gerät (${dateDe(new Date())})`;
             await paint(await api("/widget/tokens", { method: "POST", body: { name } }));
           } catch (err) { msg.textContent = err.message; msg.hidden = false; ev.target.disabled = false; }
-        } }, "Widget mit diesem Handy koppeln");
+        } }, "Widget mit diesem Smartphone koppeln");
     box.replaceChildren(
-      h("h2", {}, "📱 Handy-Widget"),
-      h("p", {}, "Zeigt die nächsten 7 Tage aus dem Kalender auf dem Startbildschirm deines Android-Handys, ",
+      h("h2", {}, "📱 Smartphone-Widget"),
+      h("p", {}, "Zeigt die nächsten 7 Tage aus dem Kalender auf dem Startbildschirm deines Android-Smartphones, ",
         "mit Geburtstagen, Arbeitsterminen und Homeoffice. Das Widget kann nur die Woche lesen, sonst nichts."),
       h("ol", { class: "widget-steps" },
         h("li", {}, h("a", { href: "/widget/familien-widget.apk", download: "familien-widget.apk" }, "Widget-App laden"),
           " und installieren (Android fragt einmal, ob der Browser Apps installieren darf)."),
-        h("li", {}, "Hier auf „Widget mit diesem Handy koppeln“ tippen."),
+        h("li", {}, "Hier auf „Widget mit diesem Smartphone koppeln“ tippen."),
         h("li", {}, "Startbildschirm lange drücken ▸ Widgets ▸ „Familien-Widget“ hinziehen.")),
       widgets.length
         ? h("div", { class: "list" }, widgets.map((w) => h("div", { class: "row" },

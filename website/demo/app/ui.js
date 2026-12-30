@@ -1,4 +1,4 @@
-// Gemeinsame Bausteine für alle Ansichten (Handy, Tablet, Küchen-Display).
+// Gemeinsame Bausteine für alle Ansichten (Smartphone, Tablet, Küchen-Display).
 import { utterance } from "./voice.js";
 
 /** Baut DOM-Elemente sicher auf (kein innerHTML mit Daten). */

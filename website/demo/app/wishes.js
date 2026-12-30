@@ -1,5 +1,5 @@
 // Wünsche der Kinder: per Bildkacheln wünschen (ohne Lesen), Eltern sagen Ja oder Nein.
-// Dazu die Push-Mitteilungen fürs Eltern-Handy.
+// Dazu die Push-Mitteilungen fürs Eltern-Smartphone.
 
 import { h, api, face, speak, dateField, timeField, dishPic } from "./ui.js";
 import { MEAL_CHOICES, SLOTS } from "./meals.js";
@@ -261,7 +261,7 @@ export async function pushOffer() {
   const box = h("div", { class: "passkey-offer push-offer" },
     h("span", { class: "big-icon", "aria-hidden": "true" }, "🔕"),
     h("div", { class: "main" },
-      h("strong", {}, "Mitteilungen sind auf diesem Handy aus"),
+      h("strong", {}, "Mitteilungen sind auf diesem Smartphone aus"),
       h("p", { class: "quiet" }, "Wünsche der Kinder, neue Termine und Erinnerungen kommen hier nicht an."),
       msg,
       h("div", { class: "actions left" },
@@ -277,7 +277,7 @@ export async function pushOffer() {
   return box;
 }
 
-/** Bereich "Mitteilungen auf diesem Handy" für die Eltern-App. */
+/** Bereich "Mitteilungen auf diesem Smartphone" für die Eltern-App. */
 export async function pushControls() {
   const box = h("div", { class: "push-box" });
   const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -299,8 +299,8 @@ export async function pushControls() {
     try { on = await isRegistered(sub); } catch { on = false; }
   }
   const status = h("span", { class: "quiet" });
-  const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Mitteilungen auf diesem Handy" },
-    h("span", {}, "🔔 Mitteilungen auf diesem Handy"), h("span", { class: "track" }, h("span", { class: "knob", "aria-hidden": "true" })));
+  const toggle = h("button", { type: "button", class: "theme-switch", role: "switch", "aria-label": "Mitteilungen auf diesem Smartphone" },
+    h("span", {}, "🔔 Mitteilungen auf diesem Smartphone"), h("span", { class: "track" }, h("span", { class: "knob", "aria-hidden": "true" })));
   const test = h("button", { type: "button", class: "btn secondary" }, "Testmitteilung");
   const paint = () => {
     toggle.setAttribute("aria-checked", String(on));

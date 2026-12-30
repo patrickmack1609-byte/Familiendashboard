@@ -136,7 +136,7 @@ function suggestionBar(ideas, monday, { kitchen, onChange }) {
   const row = h("div", { class: "meal-ideas-row" }, list.map(chip));
   return h("section", { class: `meal-ideas ${kitchen ? "kitchen" : ""}`, "aria-label": "Vorschläge" },
     h("div", { class: "meal-ideas-title" }, h("strong", {}, "💡 Das kochen wir gern"),
-      h("span", { class: "quiet" }, "aus eurer Thermomix-Historie – antippen zum Eintragen")),
+      h("span", { class: "quiet" }, "aus eurer Rezeptsammlung – antippen zum Eintragen")),
     row, picker);
 }
 

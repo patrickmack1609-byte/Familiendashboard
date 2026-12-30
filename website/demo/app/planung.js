@@ -379,7 +379,7 @@ function expenseBox(map, data, months, title) {
         h("tr", { class: "total" }, h("th", {}, "Summe"), h("td", {}, fullEuro(total)), h("td", { class: "quiet" }, fullEuro(limit)), h("td", {}, limit ? pct(total / limit) : ""))))));
 }
 
-/** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person (je Person eine Zeile, damit es aufs Handy passt). */
+/** Wie in der Excel-Tabelle: Einkünfte, Ausgaben und Delta je Person (je Person eine Zeile, damit es aufs Smartphone passt). */
 function personTable(m, persons) {
   const cell = (c, signed = false) => h("td", { class: signed ? (c >= 0 ? "pos" : "neg") : null }, signed ? `${c >= 0 ? "+" : "−"}${fullEuro(Math.abs(c))}` : fullEuro(c));
   const sum = (k) => Object.values(m.persons).reduce((s, p) => s + p[k], 0);
@@ -414,7 +414,7 @@ function itemTable(m, data, names) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
-  // Am Handy als Liste: Posten mit Gesamtbetrag, darunter die Aufteilung auf die Personen
+  // Am Smartphone als Liste: Posten mit Gesamtbetrag, darunter die Aufteilung auf die Personen
   const short = Object.fromEntries(persons.map((p) => [p.id, p.name]));
   return h("div", { class: "item-groups" }, [...groups].map(([group, rows]) => h("details", { class: "item-group", open: true },
     h("summary", {}, h("strong", {}, group), h("span", { class: "amt" }, fullEuro(rows.reduce((s, r) => s + r.total, 0)))),
@@ -1097,7 +1097,7 @@ function fixedIncomeBox(ctx) {
     addBox);
 }
 
-/** Weiche Trennstellen an Wortfugen langer Namen (z. B. Berufsunfähigkeits-versicherung), damit sie am Handy sauber umbrechen. */
+/** Weiche Trennstellen an Wortfugen langer Namen (z. B. Berufsunfähigkeits-versicherung), damit sie am Smartphone sauber umbrechen. */
 const soft = (name) => String(name)
   .replace(/(keits|heits|ungs|schafts|tions|tags|jahres|monats)(?=[a-zäöüß]{5,})/gi, "$1\u00AD")
   .replace(/([a-zäöüß]{4})(versicherung|vorsorge|beitrag|vertrag)/g, "$1\u00AD$2");

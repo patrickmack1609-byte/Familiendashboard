@@ -37,7 +37,7 @@ LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet
  'p-kalender':'Eltern-Smartphone · Kalender','p-wuensche':'Eltern-Smartphone · Wünsche der Kinder','p-listen':'Eltern-Smartphone · Listen und Vorlagen','p-einkauf':'Eltern-Smartphone · Einkaufsliste','p-budget':'Eltern-Smartphone · Ausgaben','p-kontoauszug':'Eltern-Smartphone · Kontoauszug einlesen',
  'p-ausgaben-steuer':'Eltern-Smartphone · Ausgaben mit Steuer-Haken','p-belege-steuer':'Eltern-Smartphone · Belegordner Steuererklärung','p-bp-monat':'Eltern-Smartphone · Budgetplanung Monat','p-bp-kredite':'Eltern-Smartphone · Budgetplanung Kredite',
  'kind-heute':'Kinder-Tablet · Mein Tag','kind-wunsch':'Kinder-Tablet · Wunsch zum Einkaufen','bp-verdienst':'Budgetplanung · Einnahmen, Verdienstnachweise',
- 'p-datum':'Eltern-Smartphone · Datum aus der Monatsansicht','p-ansichten':'Eltern-Smartphone · Kalenderansicht wählen','p-mehrtaegig':'Eltern-Smartphone · Termin über mehrere Tage','p-arznei':'Eltern-Smartphone · Arzneimittel mit Steuer-Haken','kueche-ansichten':'Küchendisplay · Kalenderansicht wählen','p-steuer':'Eltern-Smartphone · Budgetplanung Steuererklärung','p-gesundheit':'Eltern-Smartphone · Budgetplanung Gesundheit','p-kreditkarte':'Eltern-Smartphone · Kreditkartenabrechnung einlesen','p-laufweg':'Eltern-Smartphone · Einkaufsliste nach Laufweg','kueche-timer':'Küchendisplay · Küchen-Timer','kueche-wunsch':'Küchendisplay · Wunsch beantworten','p-kita':'Eltern-Smartphone · KiTa-Speiseplan','kueche-kita':'Küchendisplay · KiTa-Speiseplan',
+ 'p-datum':'Eltern-Smartphone · Datum aus der Monatsansicht','p-ansichten':'Eltern-Smartphone · Kalenderansicht wählen','p-mehrtaegig':'Eltern-Smartphone · Termin über mehrere Tage','p-arznei':'Eltern-Smartphone · Arzneimittel mit Steuer-Haken','kueche-ansichten':'Küchendisplay · Kalenderansicht wählen','p-steuer':'Eltern-Smartphone · Budgetplanung Steuererklärung','p-steuer-sim':'Eltern-Smartphone · Steuererklärung, Simulation','p-steuer-tage':'Eltern-Smartphone · Steuererklärung, Arbeitstage','p-gesundheit-rat':'Eltern-Smartphone · Gesundheit, Empfehlung je Person','p-gesundheit-steuer':'Eltern-Smartphone · Gesundheit, Prüfung für die Steuer','bp-steuer':'Budgetplanung · Analysen, Steuer je Person','p-gesundheit':'Eltern-Smartphone · Budgetplanung Gesundheit','p-kreditkarte':'Eltern-Smartphone · Kreditkartenabrechnung einlesen','p-laufweg':'Eltern-Smartphone · Einkaufsliste nach Laufweg','kueche-timer':'Küchendisplay · Küchen-Timer','kueche-wunsch':'Küchendisplay · Wunsch beantworten','p-kita':'Eltern-Smartphone · KiTa-Speiseplan','kueche-kita':'Küchendisplay · KiTa-Speiseplan',
  'p-ausgaben-fuer':'Eltern-Smartphone · Ausgabe für eine Person','p-ausgaben-person':'Eltern-Smartphone · Ausgaben mit Person',
  'bp-personen':'Budgetplanung · Analysen, Ausgaben je Person','bp-einkommen':'Budgetplanung · Analysen, Kosten zum Einkommen',
  'kind-spiele':'Kinder-Tablet · Lernspiele','spiel-schreiben':'Kinder-Tablet · Buchstaben schreiben','spiel-woerter':'Kinder-Tablet · Wörter schreiben',
@@ -246,10 +246,42 @@ page('ausgaben.html','Ausgaben','Ausgaben erfassen mit dem Familiendashboard: Ka
 page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: Grafiken zu Einnahmen, Ausgaben, Fixkosten und Krediten, Steuererklärung vorbereiten, Gesundheitskosten mit Erstattungen, Gehaltsnachweise per Mail auslesen, Jahresabschluss als Excel.',
  'Unterseite der Familiendashboard-Verkaufsseite zur Budgetplanung. Zeigt die Vorbereitung der Steuererklärung, Gesundheitskosten mit Erstattungen, Grafiken zu Einnahmen und Ausgaben je Monat, aufsummiertem Saldo, Fixkosten-Hochrechnung, Kostenarten und Restschuld aller Kredite sowie Verdienstnachweise, die per Mail, PDF oder Foto ausgelesen werden. Alle Zahlen sind Demodaten.',
  'Das ganze Familienbudget in Grafiken',
- 'Die Budgetplanung rechnet aus euren Einnahmen, Fixkosten, Krediten und erfassten Ausgaben, wo ihr steht und wohin es geht. Jeden Monat, jedes Jahr und fünf Jahre voraus.',
- ['Monat, Jahr, Analysen, Fixkosten, Einnahmen, Kredite','Steuererklärung vorbereiten und Gesundheitskosten im Blick','Gehaltsnachweise per Mail, PDF oder Foto auslesen','Monats- und Jahresabschluss als Excel'],
+ 'Die Budgetplanung rechnet aus euren Einnahmen, Fixkosten, Krediten und erfassten Ausgaben, wo ihr steht und wohin es geht. Jeden Monat, jedes Jahr und fünf Jahre voraus. Dazu bereitet sie eure Steuererklärung vor und behält Arztrechnungen und Erstattungen im Blick.',
+ ['Monat, Jahr, Analysen, Fixkosten, Einnahmen, Schulden, Gesundheit, Steuererklärung','<a href="#steuer">Steuererklärung vorbereiten</a>: alles je Person, als Liste fürs Steuerprogramm','<a href="#gesundheit">Gesundheitskosten</a>: Erstattungen je Person und ob sich Einreichen lohnt','Gehaltsnachweise per Mail, PDF oder Foto auslesen','Monats- und Jahresabschluss als Excel'],
  vid('eltern','ph','Video: Eltern-App am Smartphone mit Kalender, Wünschen, Listen, Ausgaben und Budgetplanung'),
- f'''<section class="band">
+ f'''<section class="band" id="steuer">
+  <div class="wrap">
+    <h2>Die Steuererklärung bereitet sich übers Jahr selbst vor</h2>
+    <p class="lead">Im Reiter „Steuererklärung“ landet alles, was ihr im Jahr mit dem Haken „Steuererklärung“ versehen habt: Ausgaben, Fixkosten und Termine, je Person. Im Februar müsst ihr nichts mehr zusammensuchen, sondern nur noch übertragen.</p>
+    {row('Eine Liste, Zeile für Zeile zum Übertragen','Die App sortiert alles in der Reihenfolge, in der ein übliches Steuerprogramm danach fragt: über euch, euren Job, eure Ausgaben. Wert antippen kopiert ihn, danach abhaken. So seht ihr jederzeit, was schon drin ist.',
+      ['Je Person, gemeinsam oder getrennt veranlagt','„Vorher noch klären“ nennt, was noch fehlt','Werbungskosten, Sonderausgaben und außergewöhnliche Belastungen getrennt','Eigenes Blatt im Jahresabschluss und ein Steuerordner mit allen Belegen'],
+      ph('p-steuer','Liste zum Übertragen ins Steuerprogramm mit Abschnitten Über dich, Job und Ausgaben, darunter Werbungskosten und geschätzte Rückerstattung'))}
+    {row('Bürotage, Dienstreisen und Lohnsteuer','Die Bürotage zählt die App aus dem Kalender: Arbeitstage ohne Feiertage, Urlaub, Krankheit und Homeoffice. Dienstreisen tragt ihr mit Ziel und Kilometern ein. Die Lohnsteuerbescheinigung lest ihr per PDF, Foto oder Mail ein.',
+      ['Homeoffice per Antippen im Kalender','Fahrten ins Büro mit eurer Entfernung','Dienstreisen mit Verpflegung, auch teilweise erstattet','Einzelne Werbungskosten und Sonderausgaben von Hand'],
+      ph('p-steuer-tage','Werbungskosten von Kathrin mit Arbeitstagen, Urlaub, Krankheit, Bürotagen und Knopf Dienstreise'),True)}
+    {row('Wie viel ungefähr zurückkommt','Eine Simulation schätzt aus Gehalt, Steuerklasse und euren Abzügen, was ihr ungefähr zurückbekommt. Fürs laufende Jahr rechnet sie hoch und wird mit jedem Verdienstnachweis genauer. Ihr seht auch, ob getrennte Veranlagung günstiger wäre.',
+      ['Steuerklassen und Veranlagung zum Ausprobieren','Hochrechnung aus den Verdienstnachweisen','Vergleich gemeinsam oder getrennt','Grafik je Person in den Analysen'],
+      ph('p-steuer-sim','Steuer-Simulation mit Veranlagung, Steuerklassen, Lohnsteuer je Elternteil und geschätzter Rückerstattung'))}
+    <figure class="wide-chart">{chart('bp-steuer','Säulengrafik mögliche Werbungskosten, Sonderausgaben und außergewöhnliche Belastungen je Elternteil',1100,542)}</figure>
+  </div>
+</section>
+<section class="band alt" id="gesundheit">
+  <div class="wrap">
+    <h2>Arztrechnungen und Erstattungen im Griff</h2>
+    <p class="lead">Der Reiter „Gesundheit“ sammelt alle Arzt- und Apothekenrechnungen aus den Ausgaben, je Person. Ihr seht, was eingereicht ist, was erstattet wurde und was ihr selbst getragen habt.</p>
+    {row('Was erstattet ist und was noch offen','Zu jeder Rechnung haltet ihr fest, ob sie eingereicht ist und wie viel zurückkam. Die Grafik zeigt je Person, was erstattet, was noch offen und was selbst getragen ist.',
+      ['Arztrechnung als PDF oder Foto: Die App schlägt Datum und Beträge vor, ihr prüft sie','Art der Rechnung: Behandlung, Rezept, Zahnersatz, Vorsorge','Haken „auf Rezept“, Arzneimittel ohne Rezept eigens ausgewiesen','Geschätzte Summe, was voraussichtlich noch zurückkommt'],
+      ph('p-gesundheit','Reiter Gesundheit mit Summen für Rechnungen, Erstattet, Eingereicht und Selbst getragen und Grafik je Person'),True)}
+    {row('Einreichen oder lieber sammeln?','Wer einen Tarif mit Beitragsrückerstattung hat, steht jedes Jahr vor der Frage: Rechnungen einreichen oder die Rückerstattung mitnehmen? Die App vergleicht beides je Person, auch nach Steuer, und sagt, ab welchem Betrag sich das Einreichen lohnt.',
+      ['Empfehlung je Person, mit Begründung','Auch gesetzlich versichert mit Zusatzversicherungen','Jährliche Vertragsinformation einlesen','Die Regeln eurer Versicherungen richten wir für euch ein'],
+      ph('p-gesundheit-rat','Empfehlung für Lena: noch nicht einreichen, die Rückerstattung bringt mehr als das Einreichen'))}
+    {row('Bereit für die Steuererklärung','Für die Steuer zählt nur, was ihr selbst getragen habt. Die App zieht Erstattungen ab, zeigt den zumutbaren Eigenanteil und schätzt, ob sich die Kosten überhaupt auswirken. Alles landet automatisch im Reiter „Steuererklärung“.',
+      ['Erstattungen werden abgezogen','Zumutbarer Eigenanteil grob geschätzt','Arzneimittel ohne Rezept werden nicht mitgezählt'],
+      ph('p-gesundheit-steuer','Prüfung für die Steuererklärung mit selbst getragenen Gesundheitskosten und zumutbarem Eigenanteil'),True)}
+    <p class="demo">Die Steuer- und Erstattungswerte sind Schätzungen zur eigenen Orientierung. Sie ersetzen keine Steuer- oder Versicherungsberatung, und es gibt keine Gewähr für Beträge. Die Regeln eurer Tarife stellen wir mit euch zusammen ein.</p>
+  </div>
+</section>
+<section class="band">
   <div class="wrap">
     <h2>Grafiken, die sofort zeigen, wo ihr steht</h2>
     <p class="lead">Jede Grafik lässt sich antippen und auf Wunsch als Tabelle aufklappen. Alles passt aufs Smartphone, ohne seitliches Scrollen.</p>
@@ -258,8 +290,8 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
       <figure>{chart('bp-fixtrend','Liniengrafik Entwicklung der Fixkosten mit gestrichelter Hochrechnung',1100,509)}<figcaption><b>Entwicklung der Fixkosten</b>Seit Start der App bis heute, danach gestrichelt hochgerechnet: Kredite laufen aus, Verträge ändern sich, ihr seht, wann es leichter wird.</figcaption></figure>
       <figure>{chart('bp-saldo','Liniengrafik Saldo seit Jahresbeginn',1100,416)}<figcaption><b>Saldo seit Jahresbeginn</b>Wie viel bisher übrig geblieben ist, aufsummiert Monat für Monat.</figcaption></figure>
       <figure>{chart('bp-restschuld','Flächengrafik Restschuld aller Kredite',1100,416)}<figcaption><b>Restschuld aller Kredite</b>Von der Auszahlung bis zur letzten Rate, mit Markierung für heute.</figcaption></figure>
-      <figure>{chart('bp-personen','Grafik Wer hat welche Ausgaben, Beträge je Person',868,337)}<figcaption><b>Wer hat welche Ausgaben?</b>Was im Jahr auf Kathrin, Herbert, Lena und Adrian entfällt, aus den Haken „Für“ bei den Ausgaben und eurem Plan.</figcaption></figure>
-      <figure>{chart('bp-einkommen','Grafik Kosten im Verhältnis zum Einkommen je Person',868,337)}<figcaption><b>Kosten im Verhältnis zum Einkommen</b>Was jede Person kostet, neben dem, was sie einbringt. Bei Kindern zählt zum Beispiel das Kindergeld.</figcaption></figure>
+      <figure>{chart('bp-personen','Grafik Wer hat welche Ausgaben, Beträge je Person',1100,509)}<figcaption><b>Wer hat welche Ausgaben?</b>Was im Jahr auf Kathrin, Herbert, Lena und Adrian entfällt, aus den Haken „Für“ bei den Ausgaben und eurem Plan.</figcaption></figure>
+      <figure>{chart('bp-einkommen','Grafik Kosten im Verhältnis zum Einkommen je Person',1100,509)}<figcaption><b>Kosten im Verhältnis zum Einkommen</b>Was jede Person kostet, neben dem, was sie einbringt. Bei Kindern zählt zum Beispiel das Kindergeld.</figcaption></figure>
       <figure class="wide">{chart('bp-kostenarten','Balkengrafik Kostenarten im Jahr',1100,425)}<figcaption><b>Kostenarten im Jahr</b>Wohnen, Versicherung, Auto, Konsum: welcher Bereich wie viel vom Jahr ausmacht.</figcaption></figure>
     </div>
   </div>
@@ -269,7 +301,7 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
     {row('Der Monat auf einen Blick','Einnahmen, Ausgaben, Saldo, Sparquote, Kreditquote und Restschuld stehen ganz oben. Darunter seht ihr für jede Person, was sie einbringt und was auf sie entfällt.',
       ['Erfasste Ausgaben fließen automatisch ein','Fixkosten monatlich, vierteljährlich oder jährlich mit Abbuchungsmonat','Betragsänderungen mit „wirksam ab“','Ausblick fünf Jahre mit Gehaltssimulation','Monatsabschluss als Excel, der Jahresabschluss erst, wenn ihr ihn freigebt'],
       ph('p-bp-monat','Monatsübersicht der Budgetplanung mit Kennzahlen und Tabelle je Person'))}
-    {row('Kredite unter Kontrolle','Für jeden Kredit seht ihr Restschuld, schon Getilgtes, Zinsen pro Tag und das Datum, an dem ihr schuldenfrei seid. Sondertilgungen rechnet die App gleich mit ein.',
+    {row('Schulden und Kredite unter Kontrolle','Für jeden Kredit seht ihr Restschuld, schon Getilgtes, Zinsen pro Tag und das Datum, an dem ihr schuldenfrei seid. Sondertilgungen rechnet die App gleich mit ein.',
       ['Raten erscheinen automatisch in den Fixkosten','Laufzeiten aller Kredite als Balken','Hinweis, ab wann im Monat mehr frei ist'],
       ph('p-bp-kredite','Kredit-Übersicht mit Restschuld, Zinsen pro Tag und Schuldenfrei-Datum'),True)}
   </div>
@@ -278,20 +310,10 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
   <div class="wrap">
     {row('Gehaltsnachweise lesen sich selbst','Leitet eure Verdienstnachweise einfach per Mail an euer eigenes Lohn-Postfach weiter. Die App holt sie ab, liest Brutto, Netto und Monat aus und trägt das Gehalt in die Planung ein.',
       ['Per Mail, als PDF hochladen oder Ausdruck fotografieren','Nur Mails von freigegebenen Absendern werden übernommen','Ablage als PDF je Person und Jahr auf eurem Server','Auslesen im Browser, kein fremder Dienst'],
-      chart('bp-verdienst','Kasten Verdienstnachweise mit Knöpfen PDF hochladen und Ausdruck fotografieren',1100,496))}
-  </div>
-</section>
-<section class="band alt">
-  <div class="wrap">
-    {row('Die Steuererklärung liegt schon bereit','Alles, was ihr im Jahr mit dem Haken „Steuererklärung“ versehen habt, sammelt die App je Person: Ausgaben, Fixkosten und Termine. Dazu zählt sie Bürotage und Dienstreisen und bereitet alles als Liste auf, die ihr Zeile für Zeile in euer Steuerprogramm übertragt.',
-      ['Belege, Fixkosten und Termine mit Haken, je Person und Jahr','Bürotage, Homeoffice, Urlaub und Dienstreisen aus dem Kalender gezählt','Lohnsteuerbescheinigung per PDF, Foto oder Mail einlesen','Grobe Schätzung, was zurückkommen könnte, mit Hochrechnung fürs laufende Jahr','Eigenes Blatt im Jahresabschluss und ein Steuerordner mit allen Belegen'],
-      ph('p-steuer','Reiter Steuererklärung mit Liste zum Übertragen ins Steuerprogramm, Werbungskosten und geschätzter Rückerstattung'),True)}
-    {row('Arztrechnungen und Erstattungen im Griff','Alle Ausgaben für Arzneimittel und medizinische Leistungen stehen hier je Person. Ihr tragt ein, was eingereicht und was erstattet wurde, und seht, was noch offen ist. Für die Steuer zählt nur, was ihr selbst getragen habt.',
-      ['Arztrechnung als PDF oder Foto: Die App schlägt Datum und Beträge vor, ihr prüft sie','Haken „auf Rezept“, Arzneimittel ohne Rezept eigens ausgewiesen','Geschätzte Summe, was voraussichtlich noch zurückkommt','Bei Beitragsrückerstattung: Vergleich, ob sich das Einreichen lohnt','Die Regeln eurer Versicherungen richten wir für euch ein'],
-      ph('p-gesundheit','Reiter Gesundheit mit Rechnungen, Erstattungen und Grafik je Person'))}
-    <p class="demo">Die Steuer- und Erstattungswerte sind Schätzungen zur eigenen Orientierung. Sie ersetzen keine Steuer- oder Versicherungsberatung, und es gibt keine Gewähr für Beträge. Die Regeln eurer Tarife stellen wir mit euch zusammen ein.</p>
+      chart('bp-verdienst','Kasten Verdienstnachweise mit Knöpfen PDF hochladen und Ausdruck fotografieren',1100,591))}
     {DEMO}
   </div>
+</section>
 </section>''')
 
 # ---------- Weitere Softwarelösungen ----------

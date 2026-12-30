@@ -341,8 +341,8 @@ export function payslipBox({ data, redraw }, year, { certificate = false } = {})
 
   box.append(...[
     certificate ? null : h("h2", {}, PLURAL),
-    certificate ? h("p", { class: "quiet" }, "PDF hochladen, Ausdruck fotografieren oder per Mail schicken: Jahr, Zeile 3 und Zeile 4 werden auf dem Handy ausgelesen. "
-      + "Nach dem Prüfen rechnet die Simulation mit diesen Werten.") : h("p", { class: "quiet" }, "PDF hochladen oder den Ausdruck fotografieren: Brutto, Netto und Monat werden auf dem Handy ausgelesen. "
+    certificate ? h("p", { class: "quiet" }, "PDF hochladen, Ausdruck fotografieren oder per Mail schicken: Jahr, Zeile 3 und Zeile 4 werden auf dem Smartphone ausgelesen. "
+      + "Nach dem Prüfen rechnet die Simulation mit diesen Werten.") : h("p", { class: "quiet" }, "PDF hochladen oder den Ausdruck fotografieren: Brutto, Netto und Monat werden auf dem Smartphone ausgelesen. "
       + "Nach dem Prüfen wird das Gehalt eingetragen und der Nachweis als PDF auf eurem Server abgelegt."),
     h("div", { class: "receipt-start" },
       h("button", { type: "button", class: "btn", onclick: () => window.demoToast("Demo: In der echten App liest sie Foto oder PDF direkt auf dem Gerät aus. Hier bitte von Hand erfassen.") }, "📄 PDF hochladen"),

@@ -601,7 +601,7 @@
   on("PUT", /^\/kita\/children\/(\d+)$/, () => { requireParent(); toast("Demo: Den Link zum Speiseplan tragt ihr in der echten App einmal je Kind ein."); return { children: clone(kita.children) }; });
   on("GET", /^\/kita\/files\//, () => fail(404, "In der Demo gibt es keine Original-PDF."));
 
-  // Handy-Widget, Termin-Dateien, Arbeitstermine: nur in der echten App
+  // Widget, Termin-Dateien, Arbeitstermine: nur in der echten App
   // Küchen-Timer: in der echten App per Alexa gestellt; die Demo zeigt einen laufenden Kuchen-Timer
   const timerStart = Date.now() - 9 * 60_000;
   let timerOn = true;
@@ -664,7 +664,13 @@
   on("GET", /^\/planning\/categories$/, () => { requireParent(); return clone(D.planning_categories); });
   on("GET", /^\/planning\/exports$/, ({ q }) => { requireParent(); return clone(D.planning_exports[q.get("year")] ?? { exports: [] }); });
   on("GET", /^\/planning\/exports\/(\d+)\/file$/, ({ m }) => ({ __file: `dateien/abschluss-${m[1]}.xlsx` }));
-  on("GET", /^\/planning\/payslips$/, ({ q }) => { requireParent(); return clone(D.payslips[q.get("year")] ?? { payslips: [], mail: { configured: false, address: "", last: null } }); });
+  on("GET", /^\/planning\/payslips$/, ({ q }) => {
+    requireParent();
+    // Lohn-Postfach in der Demo als eingerichtet zeigen (erfundene Adresse)
+    const r = clone(D.payslips[q.get("year")] ?? { payslips: [] });
+    r.mail = { configured: true, address: "lohn@familie-beispiel.de", last: { checked_at: new Date(DemoDate.now() - 3 * 3600_000).toISOString(), imported: 0 } };
+    return r;
+  });
   on("POST", /^\/planning\/payslips\/mail/, () => ({ fetched: 0, imported: [] }));
   on("POST", /^\/planning\/payslips$/, () => fail(403, "In der Demo werden keine Verdienstnachweise hochgeladen."));
   on("*", /^\/planning\//, ({ method, body }) => {

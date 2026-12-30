@@ -1,5 +1,5 @@
 // Kassenzettel und Rechnungen: Foto oder PDF → Text (Tesseract bzw. PDF.js, beides im Browser) → Vorschlag für eine Ausgabe.
-// Foto/PDF verlassen das Handy nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
+// Foto/PDF verlassen das Smartphone nicht; gespeichert wird erst, wenn jemand den Vorschlag bestätigt.
 
 import { isMedical } from "./gesundheit-regeln.js";
 

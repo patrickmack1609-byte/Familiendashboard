@@ -97,7 +97,7 @@ function renderPin(profile, { auto = true } = {}) {
       withKey ? h("button", { type: "button", class: "btn passkey-btn", onclick: bio }, "👆 Mit Fingerabdruck / Face ID") : null,
       withKey ? h("p", { class: "quiet" }, "oder PIN eingeben") : null,
       msg,
-      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)")),
+      h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Smartphone)")),
     onCancel: switchProfile,
     cancelLabel: "Anderes Profil",
   }));
@@ -315,7 +315,7 @@ async function renderParent(profile) {
   if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
-  // Mitteilungen erneuern, falls das Handy sie verloren hat; sind sie aus, zum Einschalten auffordern
+  // Mitteilungen erneuern, falls das Smartphone sie verloren hat; sind sie aus, zum Einschalten auffordern
   pushOffer().then((el) => { if (el) title.before(el); }).catch(() => {});
   const views = {
     kalender: calendarView,
