@@ -36,7 +36,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     (Kinder 450 €) und 2 Monatsbeiträge. Vorsorge laut ARAG-Verzeichnis, Impfungen und Zahnreinigung schaden nicht, jede andere Rechnung kostet
     alles. Deshalb gibt es nur zwei Wege: alles einreichen oder nur die Vorsorge. Von der Rückerstattung geht die Steuer ab,
     weil sie die Sonderausgaben senkt. Beitrag, Anzahl Monatsbeiträge und Pauschale stehen je Person und gelten in Folgejahren weiter.
-    Quellen: [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
+    Quellen: [Bedingungsheft](https://www.arag.de/medien/pdf/bedingungen/gesundheit/arag-pkv-bedingungen.pdf) (Tarif MedBest, Ziffer 1 b, 4 und 6), [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
     [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
     Jedes Jahr prüfen: Zahl der Monatsbeiträge, Verzeichnis.
   - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,

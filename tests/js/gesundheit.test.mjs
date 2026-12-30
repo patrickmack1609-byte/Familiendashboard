@@ -45,6 +45,11 @@ test("Art der Rechnung: Vorsorge nur ohne weitere Leistungen", () => {
   assert.equal(suggestArt({ positions: pos("1", "7", "750"), description: "Hautkrebsvorsorge" }).art, "vorsorge");
   assert.equal(suggestArt({ positions: pos("29", "3562.H1") }).art, "vorsorge");
   assert.equal(suggestArt({ description: "Kinderarzt U7a" }).art, "vorsorge");
+  assert.equal(suggestArt({ positions: pos("26", "413") }).art, "vorsorge", "U3 mit Hüftscreening");
+  assert.equal(suggestArt({ positions: pos("413") }).art, "behandlung", "Hüftultraschall ohne das Wort Vorsorge");
+  assert.equal(suggestArt({ positions: pos("29", "3511", "3585.H1") }).art, "vorsorge", "Check-up mit Nierenwerten");
+  assert.equal(suggestArt({ positions: pos("0010", "Ä1") }).art, "vorsorge", "Kontrolle beim Zahnarzt");
+  assert.equal(suggestArt({ description: "Kinderarzt U11" }).art, "behandlung", "U11 steht nicht im Verzeichnis");
   assert.equal(suggestArt({ description: "Kinderarzt U8" }).art, "vorsorge");
   assert.equal(suggestArt({ description: "Apotheke", category: "Arzneimittel" }).art, "rezept");
 });

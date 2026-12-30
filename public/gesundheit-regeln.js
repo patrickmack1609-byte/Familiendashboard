@@ -11,7 +11,8 @@ export const ARTS = {
 /** Erstattungssatz im MedBest 0 je Art; Vorsorge gefährdet die Rückerstattung nicht. */
 const RATES = { behandlung: 1, rezept: 1, zahnersatz: 0.9, vorsorge: 1, ohne: 0 };
 
-/** Voreinstellung ARAG MedBest 0 (arag.de, Seite „Rückerstattung“, Stand Dezember 2026); Kinder: halbe Pauschale. */
+/** Voreinstellung ARAG MedBest 0: Pauschale laut Bedingungsheft, Monatsbeiträge laut arag.de (Seite „Rückerstattung“, Dezember 2026);
+ * Kinder bis zum Jahr vor dem 21. Geburtstag: halbe Pauschale. */
 export const MB0 = { months: 2, flat: 90000, flatChild: 45000 };
 
 // ---------- Positionen lesen ----------
@@ -63,23 +64,26 @@ export const isMedical = (text) => /\bGO[ÄZA]\b|gebührenordnung|\bdiagnose|\bp
 
 // ---------- Art der Rechnung ----------
 
-// Vorsorge nach dem Verzeichnis „Vorsorgeleistungen Tarif MedBest“ der ARAG (4.2026). anchor: daran erkennt man sie,
+// Vorsorge nach Ziffer 6 der Tarifbeschreibung MedBest (ARAG-Bedingungsheft). anchor: daran erkennt man sie,
 // codes: was auf derselben Rechnung stehen darf, word: nur zusammen mit einem Wort wie „Vorsorge“ (die Ziffern gibt es auch bei Beschwerden).
+const KIDS = ["413", "1401", "1409", "602", "250", "250A", "4030", "4035", "3789", "3790", "4078", "4079", "4210A", "3783", "4140", "3920", "3922", "3924", "3691", "3693A", "3737A", "3796A"];
 const G = [
-  { name: "Kinder-Vorsorge (U1 bis U9, J1)", anchor: ["25", "26"], codes: [] },
+  { name: "Kinder-Vorsorge (U1 bis U10, J1)", anchor: ["25", "26"], codes: KIDS },
+  { name: "Früherkennung bei Neugeborenen", anchor: ["413", "1401", "1409", "602", "4030"], codes: KIDS, word: true },
+  { name: "Chlamydien-Screening (bis 25, einmal im Jahr)", anchor: ["4504A"], codes: ["298"] },
   { name: "Schwangerschafts-Vorsorge", anchor: ["23", "24"], codes: ["415", "3613", "3511", "250", "3982", "3985", "3517", "3504", "3550", "4232", "4387", "4395", "298", "4504A"] },
   { name: "Krebsvorsorge Frauen (ab 20, einmal im Jahr)", anchor: ["27"], codes: ["1070", "4851", "4815A", "298", "4783", "250", "3501", "3503", "3504", "3505", "3506", "418", "420"] },
   { name: "Krebsvorsorge Männer (ab 45, einmal im Jahr)", anchor: ["28"], codes: ["250", "3501", "3503", "3504", "3505", "3506"] },
-  { name: "Gesundheits-Check (ab 35, einmal in 2 Jahren)", anchor: ["29"], codes: ["250", "651", "3560", "3562H1", "3563H1", "3564H1", "3565H1", "3583H1", "4643", "4406", "410", "420"] },
+  { name: "Gesundheits-Check (ab 35, einmal in 2 Jahren)", anchor: ["29"], codes: ["250", "651", "3560", "3562H1", "3563H1", "3564H1", "3565H1", "3583H1", "3585H1", "3511", "3531", "4643", "4406", "410", "420"] },
   { name: "Hautkrebs-Vorsorge (ab 35, einmal im Jahr)", anchor: ["750"], codes: ["1", "7"], word: true },
   { name: "Darmkrebs-Vorsorge (ab 50)", anchor: ["687", "3735A", "3736A"], codes: ["1", "261"], word: true },
   { name: "Mammografie-Screening (ab 30)", anchor: ["5266", "5298"], codes: ["1", "60A"], word: true },
   { name: "Osteoporose-Vorsorge (ab 50, einmal in 2 Jahren)", anchor: ["5380"], codes: ["410"], word: true },
   { name: "Schutzimpfung", anchor: ["375", "376", "377", "378"], codes: ["1", "5"] },
-  { name: "Zahnvorsorge", anchor: ["1000", "1010", "1020", "1030", "1040"], codes: ["0010", "Ä1"] },
+  { name: "Zahnvorsorge", anchor: ["0010", "1000", "1010", "1020", "1030", "1040"], codes: ["Ä1"] },
 ];
 const VORSORGE_WORD = /vorsorge|früherkennung|screening/i;
-const VORSORGE_NAME = /\bU ?[1-9]a?\b|\bJ ?1\b|vorsorge|früherkennung|impfung|impfstoff|zahnreinigung|prophylaxe|\bPZR\b/i;
+const VORSORGE_NAME = /\bU ?(?:[1-9]a?|10)\b|\bJ ?1\b|vorsorge|früherkennung|impfung|impfstoff|präventionskurs|zahnreinigung|prophylaxe|\bPZR\b/i;
 const DENTAL_NAME = /zahnersatz|\bkrone|zahnbrücke|implantat|prothese|kieferorthop|zahnspange/i;
 // GOZ: Kronen/Brücken/Prothesen, Kieferorthopädie, Implantate
 const isDentalCode = (c) => /^\d{4}$/.test(c) && ((c >= "2200" && c <= "2320") || (c >= "5000" && c <= "5340") || (c >= "6000" && c <= "6290") || (c >= "9000" && c <= "9170"));

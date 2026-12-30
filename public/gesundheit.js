@@ -253,8 +253,8 @@ function taxBox(data, { input, sim, year }) {
       b.counts > 0 ? null : h("small", { class: "quiet" }, `Bis zum Eigenanteil fehlen ca. ${full(b.own - b.total)}, vorher bringen die Kosten keine Steuerersparnis.`)));
   }
   box.append(h("details", { class: "sim-notes" }, h("summary", {}, "Was die App annimmt"),
-    h("p", { class: "quiet" }, "Eine eingereichte Behandlung oder ein eingereichtes Rezept kostet laut ARAG die ganze Rückerstattung dieser Person für das Jahr. Vorsorge aus dem ARAG-Verzeichnis, Schutzimpfungen und Zahnreinigung kosten sie nicht. "
-      + "Erwartet wird die volle Erstattung, bei Zahnersatz und Kieferorthopädie 90 %. Höchstbeträge (z. B. Brillen 600 € in 24 Monaten) prüft die App nicht; dann unter „erstattet“ den echten Betrag eintragen. "
+    h("p", { class: "quiet" }, "Eine eingereichte Behandlung oder ein eingereichtes Rezept kostet laut ARAG die ganze Rückerstattung dieser Person für das Jahr. Vorsorge aus dem Verzeichnis im Bedingungsheft (auch U10 und J1, aber nicht U11 und J2), Schutzimpfungen und Zahnreinigung kosten sie nicht. Alter und Abstände der Vorsorge prüft die App nicht. "
+      + "Erwartet wird die volle Erstattung, bei Zahnersatz und Kieferorthopädie 90 %. Höchstbeträge prüft die App nicht (Brillen 600 € in 24 Monaten, Heilpraktiker 2.000 € im Jahr, Zahnarzt in den ersten drei Kalenderjahren 1.000, 2.000 und 3.000 €); dann unter „erstattet“ den echten Betrag eintragen. "
       + "Die Rückerstattung senkt die abziehbaren Beiträge, deshalb zieht die App dafür Steuer ab. Voraussetzung für die Rückerstattung: das ganze Jahr versichert, Beiträge bis 31. Januar bezahlt und bis 1. Juli des Folgejahres nicht gekündigt. "
       + "Ob das Finanzamt Kosten anerkennt, die ihr freiwillig nicht einreicht, hat der Bundesfinanzhof offengelassen. Deshalb rechnet die Empfehlung keinen Steuervorteil dafür ein. Schätzung der App, keine Steuer- oder Versicherungsberatung.")));
   return box;
