@@ -192,12 +192,16 @@ final class App
             ['DELETE', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->deleteCategory($r, $auth, (int) $a['id'])],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
             ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
-                $this->ensurePlanExports();   // abgeschlossene Monate/Jahre als Excel ablegen (kein Cron auf Strato Basic)
+                $this->ensurePlanExports();   // abgeschlossene Monate als Excel ablegen (kein Cron auf Strato Basic)
                 $p->spread = ($r->query['spread'] ?? '') === '1';
                 return $p->overview($this->year($r));
             })],
-            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth,
-                fn () => ['exports' => $this->planExport()->list(is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null)])],
+            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth, function () use ($r) {
+                $year = is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null;
+                return ['exports' => $this->planExport()->list($year)] + ($year ? ['year' => $this->planExport()->yearState($year)] : []);
+            })],
+            // Jahresabschluss: nur auf Bestätigung der Eltern
+            ['POST', '#^/planning/exports$#', fn () => $this->withPlanning($auth, fn () => $this->planExport()->confirmYear((int) ($r->json()['year'] ?? 0)), 201)],
             ['POST', '#^/planning/exports/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->planExport()->refresh((int) $a['id']))],
             ['GET', '#^/planning/exports/(?<id>\d+)/file$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], false)],
             ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
@@ -1888,7 +1892,7 @@ final class App
             fn (DateTimeImmutable $from, DateTimeImmutable $to) => $this->calendarSource($this->today())->events($from, $to));
     }
 
-    /** Fehlende Monats-/Jahresabschlüsse anlegen; ein Fehler hier darf die Budgetplanung nicht blockieren. */
+    /** Fehlende Monatsabschlüsse anlegen (Jahresabschlüsse erst auf Bestätigung); ein Fehler hier darf die Budgetplanung nicht blockieren. */
     private function ensurePlanExports(): array
     {
         try {

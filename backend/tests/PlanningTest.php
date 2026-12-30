@@ -371,11 +371,20 @@ function test_month_and_year_exports_as_excel(): void
     $c->get('/api/planning?year=2026');
     same(1, count($c->get('/api/planning/exports')->data()['exports']));
     same(200, $c->post('/api/planning/exports/' . $list[0]['id'])->status);
-    // Jahresabschluss nach Dezember (Pi-Abruf im Januar)
-    $app = $c->app;
-    $e = new Familie\PlanExport($app->pdo, sys_get_temp_dir() . '/fd-export-' . getmypid(), new DateTimeImmutable('2027-01-03'));
-    same(['2026-12', '2026'], $e->ensure());
-    check(is_file(sys_get_temp_dir() . '/fd-export-' . getmypid() . '/2026/2026_Jahresabschluss_Budgetplanung.xlsx'), 'Jahresabschluss');
+    // Das laufende Jahr lässt sich nicht abschließen
+    same(['open' => false, 'changed' => false], $c->get('/api/planning/exports?year=2026')->data()['year']);
+    same(400, $c->post('/api/planning/exports', ['year' => 2026])->status);
+    // Januar: der Monat kommt von selbst, der Jahresabschluss erst nach Bestätigung
+    $dir = sys_get_temp_dir() . '/fd-export-' . getmypid();
+    $e = new Familie\PlanExport($c->app->pdo, $dir, new DateTimeImmutable('2027-01-03'));
+    same(['2026-12'], $e->ensure());
+    $file = "$dir/2026/2026_Jahresabschluss_Budgetplanung.xlsx";
+    check(!is_file($file), 'nicht von selbst');
+    same([true, false, false], [$e->yearState(2026)['open'], $e->yearState(2025)['open'], $e->yearState(2027)['open']]);
+    $e->confirmYear(2026);
+    check(is_file($file), 'Jahresabschluss');
+    same(['open' => false, 'changed' => false], $e->yearState(2026));
+    same([], $e->ensure());
 }
 
 function test_loan_rate_change_with_balance(): void

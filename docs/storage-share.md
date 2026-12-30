@@ -30,8 +30,9 @@ Familiendashboard/
 └── SSD-Kopie/letzte.txt                               schreibt das Laptop-Skript
 ```
 
-Den Ordner `Steuererklärung` legt die App selbst an. Ändert sich nach Neujahr noch etwas (z. B. kommt die
-Lohnsteuerbescheinigung), liegt dort zusätzlich ein neuer Jahresabschluss; es gilt der mit dem jüngsten Datum im Namen.
+Den Ordner `Steuererklärung` legt die App selbst an. Der Jahresabschluss kommt in der Nacht dazu, nachdem ihr ihn in der App
+bestätigt habt (Budgetplanung → Jahr). Schreibt ihr ihn später neu, liegt der neue Stand zusätzlich dort; es gilt der mit dem
+jüngsten Datum im Namen.
 
 Wird ein Beleg in der App gelöscht, umsortiert oder geändert, bleibt die alte Datei hier liegen. Wer sie loswerden will,
 löscht sie von Hand auf dem Storage Share. Dasselbe gilt für alte Stände der Datenbank.

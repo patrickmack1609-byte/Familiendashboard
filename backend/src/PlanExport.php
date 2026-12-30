@@ -11,7 +11,8 @@ use PDO;
  * Bezeichnung | je Person | Gesamt | Kostenart | Aufschlüsselung, darunter Summe Einkünfte, Summe Ausgaben, Delta).
  *
  * Strato Basic hat keine Cronjobs: ensure() läuft beim Öffnen der Budgetplanung und nachts vom Pi aus und legt
- * jeden abgeschlossenen Monat (und jedes abgeschlossene Jahr) einmal ab. Ablage: data/budgetplanung/JJJJ/.
+ * jeden abgeschlossenen Monat einmal ab. Den Jahresabschluss gibt es erst, wenn die Eltern ihn im Reiter Jahr
+ * bestätigen (confirmYear()). Ablage: data/budgetplanung/JJJJ/.
  */
 final class PlanExport
 {
@@ -30,8 +31,8 @@ final class PlanExport
     }
 
     /**
-     * Fehlende Abschlüsse anlegen: jeder abgeschlossene Monat seit dem Start der Funktion und jedes abgeschlossene Jahr.
-     * @return list<string> neu angelegte Zeiträume (JJJJ-MM oder JJJJ)
+     * Fehlende Monatsabschlüsse anlegen: jeder abgeschlossene Monat seit dem Start der Funktion.
+     * @return list<string> neu angelegte Monate (JJJJ-MM)
      */
     public function ensure(): array
     {
@@ -49,35 +50,50 @@ final class PlanExport
                 $this->month($ym);
                 $made[] = $ym;
             }
-            $year = substr($ym, 0, 4);
-            if (substr($ym, 5) === '12' && !isset($done[$year])) {
-                $this->year((int) $year);
-                $made[] = $year;
-            }
         }
-        $this->refreshTax($made);
         return $made;
     }
 
     /**
-     * Kommt nach Neujahr noch etwas für die Steuer dazu (z. B. die Lohnsteuerbescheinigung), den Jahresabschluss des
-     * letzten Jahres neu schreiben. Höchstens einmal am Tag nachsehen, weil dafür das ganze Jahr gerechnet wird.
-     * @param list<string> $made
+     * Jahresabschluss, den die Eltern im Reiter Jahr bestätigt haben. Von selbst legt die App ihn nie ab, weil nach
+     * Neujahr noch Lohnsteuerbescheinigungen und Rechnungen nachgetragen werden.
      */
-    private function refreshTax(array &$made): void
+    public function confirmYear(int $year): array
     {
-        $day = $this->today->format('Y-m-d');
-        $year = (int) $this->today->format('Y') - 1;
+        foreach ($this->list($year) as $e) {
+            if ($e['kind'] === 'jahr') {
+                throw new HttpError(409, "Der Jahresabschluss $year liegt schon auf dem Server");
+            }
+        }
+        if (!$this->yearOpen($year)) {
+            throw new HttpError(400, "Für $year gibt es noch keinen Jahresabschluss");
+        }
+        return $this->year($year);
+    }
+
+    /**
+     * Stand des Jahresabschlusses für den Reiter Jahr. open: Jahr ist vorbei, der Abschluss wartet auf die Bestätigung.
+     * changed: Seit dem Ablegen hat sich etwas für die Steuererklärung geändert.
+     * @return array{open:bool,changed:bool}
+     */
+    public function yearState(int $year): array
+    {
         $export = array_values(array_filter($this->list($year), fn ($e) => $e['kind'] === 'jahr'))[0] ?? null;
-        if ($export === null || $export['archived'] || $this->setting('plan_export_tax_check') === $day) {
-            return;
+        if ($export === null) {
+            return ['open' => $this->yearOpen($year), 'changed' => false];
         }
-        $this->setSetting('plan_export_tax_check', $day);
+        if ($export['archived']) {
+            return ['open' => false, 'changed' => false];
+        }
         $sheet = new TaxSheet((new Planning($this->pdo, $this->today))->overview($year), $this->today);
-        if ($sheet->signature() !== $this->setting("plan_export_tax_$year")) {
-            $this->year($year);
-            $made[] = (string) $year;
-        }
+        return ['open' => false, 'changed' => $sheet->signature() !== $this->setting("plan_export_tax_$year")];
+    }
+
+    /** Vergangenes Jahr seit dem Start der Abschlüsse. */
+    private function yearOpen(int $year): bool
+    {
+        $since = $this->setting('plan_export_since');
+        return $since !== null && $year >= (int) substr($since, 0, 4) && $year < (int) $this->today->format('Y');
     }
 
     /** @return list<array{id:int,period:string,kind:string,file:string,bytes:int,sha256:string,created_at:string,archived:bool,due:bool}> */
