@@ -37,10 +37,15 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   - **Einreichen oder Rückerstattung** (ARAG MedBest 0, je Person): ohne eingereichte Behandlung gibt es 900 € Pauschale
     (Kinder 450 €) und 2 Monatsbeiträge. Vorsorge laut ARAG-Verzeichnis, Impfungen und Zahnreinigung schaden nicht, jede andere Rechnung kostet
     alles. Deshalb gibt es nur zwei Wege: alles einreichen oder nur die Vorsorge. Von der Rückerstattung geht die Steuer ab,
-    weil sie die Sonderausgaben senkt. Beitrag, Anzahl Monatsbeiträge und Pauschale stehen je Person und gelten in Folgejahren weiter.
+    weil sie die Sonderausgaben senkt. Beitragsrückerstattung und Pauschale stehen je Person und gelten in Folgejahren weiter, bis neue da sind.
     Quellen: [Bedingungsheft](https://www.arag.de/medien/pdf/bedingungen/gesundheit/arag-pkv-bedingungen.pdf) (Tarif MedBest, Ziffer 1 b, 4 und 6), [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
     [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
-    Jedes Jahr prüfen: Zahl der Monatsbeiträge, Verzeichnis.
+    Jedes Jahr prüfen: Verzeichnis.
+  - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser
+    liest Jahr, Beitrags- und Pauschalerstattung je Person (`parseBonusLetter`), ordnet nach Vornamen zu und vergleicht mit dem
+    Gesamtbetrag. Gespeichert werden nur die Beträge und das Datum des Schreibens, nicht die Datei.
+    Laut Schreiben zählt das Behandlungsdatum, bei Arznei- und Hilfsmitteln der Tag des Bezugs. Rechnungen lassen sich auch nach der
+    Auszahlung noch einreichen, die Rückerstattung wird dann verrechnet.
   - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,
     `positions`), `PUT /api/planning/health/insurance/{Person}/{Jahr}`.
 - **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im

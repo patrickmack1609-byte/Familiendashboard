@@ -490,9 +490,9 @@ final class Db
             profile_id     INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             year           INTEGER NOT NULL,
             tariff         TEXT NOT NULL,                                -- mb0 (ARAG MedBest 0) | andere (keine Prüfung)
-            monthly_cents  INTEGER NOT NULL DEFAULT 0,                   -- Monatsbeitrag ohne Pflegeversicherung und gesetzlichen Zuschlag
-            months         REAL NOT NULL DEFAULT 0,                      -- Beitragsrückerstattung in Monatsbeiträgen
+            bonus_cents    INTEGER NOT NULL DEFAULT 0,                   -- Beitragsrückerstattung laut Vertragsinformation
             flat_cents     INTEGER NOT NULL DEFAULT 0,                   -- Pauschalerstattung
+            letter_on      TEXT,                                         -- Datum der Vertragsinformation, null = von Hand eingetragen
             PRIMARY KEY (profile_id, year)
         );
 
@@ -702,7 +702,8 @@ final class Db
         }
         foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER', 'wage_cents' => 'INTEGER'],
             'payslips' => ['kind' => "TEXT NOT NULL DEFAULT 'nachweis'", 'tax_gross_cents' => 'INTEGER', 'tax_cents' => 'INTEGER', 'tax_gross_ytd_cents' => 'INTEGER', 'tax_ytd_cents' => 'INTEGER'],
-            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
+            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0'],
+            'health_insurance' => ['bonus_cents' => 'INTEGER NOT NULL DEFAULT 0', 'letter_on' => 'TEXT']] as $table => $columns) {
             $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
             foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
                 $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");

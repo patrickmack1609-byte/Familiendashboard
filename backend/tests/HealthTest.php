@@ -60,10 +60,12 @@ function test_health_insurance_carries_over(): void
     [$a] = $ids['parents'];
     $ins = fn (int $y) => $c->get("/api/planning?year=$y")->data()['health']['insurance'][(string) $a];
     same(null, $ins(2026));
-    $body = ['tariff' => 'mb0', 'monthly_cents' => 40000, 'months' => 2, 'flat_cents' => 90000];
+    $body = ['tariff' => 'mb0', 'bonus_cents' => 80000, 'flat_cents' => 90000, 'letter_on' => '2026-02-18'];
     same(200, $c->put("/api/planning/health/insurance/$a/2026", $body)->status);
-    $c->put("/api/planning/health/insurance/$a/2028", ['monthly_cents' => 45000] + $body);
-    same([null, 40000, 40000, 45000], [$ins(2025), $ins(2026)['monthly_cents'], $ins(2027)['monthly_cents'], $ins(2028)['monthly_cents']]);
+    $c->put("/api/planning/health/insurance/$a/2028", ['bonus_cents' => 90000, 'letter_on' => null] + $body);
+    same([null, 80000, 80000, 90000], [$ins(2025), $ins(2026)['bonus_cents'], $ins(2027)['bonus_cents'], $ins(2028)['bonus_cents']]);
+    same(['2026-02-18', 2026, null], [$ins(2027)['letter_on'], $ins(2027)['year'], $ins(2028)['letter_on']]);
+    same(400, $c->put("/api/planning/health/insurance/$a/2026", ['letter_on' => '18.02.2026'] + $body)->status);
     same(400, $c->put("/api/planning/health/insurance/$a/2026", ['tariff' => 'x'])->status);
     same(404, $c->put('/api/planning/health/insurance/999/2026', $body)->status);
 }

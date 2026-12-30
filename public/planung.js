@@ -931,6 +931,7 @@ async function healthTab(root, ctx) {
         await redraw();
       }, { label: "📷 Rechnung fotografieren" }) : h("p", { class: "quiet" }, "Für Arztrechnungen bitte zuerst unter ⚙️ Einstellungen eine Kategorie „Medizinische Leistungen“ oder „Arzneimittel“ anlegen.");
     },
+    saved: async (year, text) => { ui.notice = text; ui.year = year; await redraw(); },
     readReceipt: async (receipt, onProgress) => {
       const res = await fetch(receipt.url, { credentials: "same-origin" });
       if (!res.ok) throw new Error(`Beleg nicht lesbar (Fehler ${res.status})`);

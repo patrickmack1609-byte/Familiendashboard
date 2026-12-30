@@ -13,7 +13,7 @@ const RATES = { behandlung: 1, rezept: 1, zahnersatz: 0.9, vorsorge: 1, ohne: 0 
 
 /** Voreinstellung ARAG MedBest 0: Pauschale laut Bedingungsheft, Monatsbeiträge laut arag.de (Seite „Rückerstattung“, Dezember 2026);
  * Kinder bis zum Jahr vor dem 21. Geburtstag: halbe Pauschale. */
-export const MB0 = { months: 2, flat: 90000, flatChild: 45000 };
+export const MB0 = { flat: 90000, flatChild: 45000 };
 
 // ---------- Positionen lesen ----------
 
@@ -124,8 +124,40 @@ export const artOf = (x) => x.art ?? suggestArt(x).art;
 
 /** Was es ohne eingereichte Rechnungen zurück gibt (Cent): Pauschale und Monatsbeiträge. null = Angaben fehlen oder anderer Tarif. */
 export function bonusOf(insurance) {
-  if (insurance?.tariff !== "mb0" || !insurance.monthly_cents) return null;
-  return insurance.flat_cents + Math.round(insurance.monthly_cents * insurance.months);
+  if (insurance?.tariff !== "mb0" || !insurance.bonus_cents) return null;
+  return insurance.flat_cents + insurance.bonus_cents;
+}
+
+/**
+ * Jährliche ARAG-Vertragsinformation „Mögliche Rückerstattung für JJJJ“: Beitragsrückerstattung und Pauschalerstattung je Person.
+ * @returns {{year:number, date:string|null, persons:{name:string, bonus_cents:number, flat_cents:number}[], total_cents:number|null}|null}
+ */
+export function parseBonusLetter(text) {
+  const year = Number(text.match(/mögliche\s+rückerstattung\s+für\s+(20\d\d)/i)?.[1]);
+  if (!year) return null;
+  const amount = (label) => new RegExp(String.raw`${label}\s+(?:gesamt\s+)?(${MONEY})\s*(?:€|EUR)`, "i");
+  const persons = [];
+  let total = null, before = "";
+  for (const line of text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean)) {
+    const bonus = line.match(amount("Beitragsrückerstattung")), flat = line.match(amount("Pauschalerstattung")), sum = line.match(amount("Erstattungsbetrag"));
+    if (bonus) {
+      // Name steht links in derselben Zeile, bei Fotos manchmal in der Zeile darüber
+      const name = line.slice(0, bonus.index).trim() || before;
+      persons.push({ name, bonus_cents: cents(bonus[1]), flat_cents: 0 });
+    } else if (flat && persons.length) persons.at(-1).flat_cents = cents(flat[1]);
+    else if (sum) { total = cents(sum[1]); break; }
+    before = line;
+  }
+  if (!persons.length) return null;
+  const head = text.match(/(?<!\d)(\d{2})\.(\d{2})\.(20\d\d)(?!\d)/);
+  return { year, date: head ? `${head[3]}-${head[2]}-${head[1]}` : null, persons, total_cents: total };
+}
+
+/** Person der App zu einem Namen im Schreiben („Paul-Emil Muster“ → Paul); null, wenn keine oder mehrere passen. */
+export function personOf(name, profiles) {
+  const words = name.toLowerCase().split(/[^\p{L}]+/u);
+  const hits = profiles.filter((p) => words.includes(p.name.toLowerCase().split(/[^\p{L}]+/u)[0]));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /** Anteil einer Person an einem Betrag; mehrere Personen teilen sich eine Rechnung gleich (Rest-Cents bei den ersten). */

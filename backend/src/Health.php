@@ -61,8 +61,9 @@ final class Health
         $stmt = $this->pdo->prepare('SELECT * FROM health_insurance WHERE profile_id = ? AND year <= ? ORDER BY year DESC LIMIT 1');
         $stmt->execute([$pid, $year]);
         $r = $stmt->fetch();
-        return $r ? ['year' => (int) $r['year'], 'tariff' => $r['tariff'], 'monthly_cents' => (int) $r['monthly_cents'],
-            'months' => (float) $r['months'], 'flat_cents' => (int) $r['flat_cents']] : null;
+        return $r ? ['year' => (int) $r['year'], 'tariff' => $r['tariff'], 'flat_cents' => (int) $r['flat_cents'], 'letter_on' => $r['letter_on'],
+            // Eintrag aus dem ersten Stand des Reiters: Monatsbeitrag mal Anzahl
+            'bonus_cents' => (int) $r['bonus_cents'] ?: (int) round(($r['monthly_cents'] ?? 0) * ($r['months'] ?? 0))] : null;
     }
 
     public function saveInsurance(int $pid, int $year, array $b): array
@@ -76,14 +77,14 @@ final class Health
         if (!in_array($tariff, ['mb0', 'andere'], true)) {
             throw new HttpError(400, 'tariff: mb0 oder andere');
         }
-        $months = $b['months'] ?? 0;
-        if (!is_numeric($months) || $months < 0 || $months > 12) {
-            throw new HttpError(400, 'Monatsbeiträge zwischen 0 und 12');
+        $letter = ($b['letter_on'] ?? null) ?: null;
+        if ($letter !== null && !self::isDate($letter)) {
+            throw new HttpError(400, 'letter_on: JJJJ-MM-TT');
         }
-        $this->pdo->prepare('INSERT INTO health_insurance (profile_id, year, tariff, monthly_cents, months, flat_cents) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(profile_id, year) DO UPDATE SET tariff = excluded.tariff, monthly_cents = excluded.monthly_cents,
-                months = excluded.months, flat_cents = excluded.flat_cents')
-            ->execute([$pid, $year, $tariff, self::cents($b['monthly_cents'] ?? 0), (float) $months, self::cents($b['flat_cents'] ?? 0)]);
+        $this->pdo->prepare('INSERT INTO health_insurance (profile_id, year, tariff, bonus_cents, flat_cents, letter_on) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id, year) DO UPDATE SET tariff = excluded.tariff, bonus_cents = excluded.bonus_cents,
+                flat_cents = excluded.flat_cents, letter_on = excluded.letter_on')
+            ->execute([$pid, $year, $tariff, self::cents($b['bonus_cents'] ?? 0), self::cents($b['flat_cents'] ?? 0), $letter]);
         return (array) $this->insurance($pid, $year);
     }
 

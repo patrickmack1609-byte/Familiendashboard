@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical } from "../../public/gesundheit-regeln.js";
+import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical, parseBonusLetter, personOf } from "../../public/gesundheit-regeln.js";
 
 const DOCTOR = `Privatärztliche Liquidation
 Rechnungsdatum: 20.11.2026  Rechnungs-Nr. 4711
@@ -66,9 +66,9 @@ test("Haken „auf Rezept“ nur bei Arznei- und Hilfsmitteln", () => {
 });
 
 test("Rückerstattung: Pauschale und Monatsbeiträge", () => {
-  assert.equal(bonusOf({ tariff: "mb0", monthly_cents: 40000, months: 2, flat_cents: 90000 }), 170000);
-  assert.equal(bonusOf({ tariff: "mb0", monthly_cents: 0, months: 2, flat_cents: 90000 }), null);
-  assert.equal(bonusOf({ tariff: "andere", monthly_cents: 40000 }), null);
+  assert.equal(bonusOf({ tariff: "mb0", bonus_cents: 80000, flat_cents: 90000 }), 170000);
+  assert.equal(bonusOf({ tariff: "mb0", bonus_cents: 0, flat_cents: 90000 }), null);
+  assert.equal(bonusOf({ tariff: "andere", bonus_cents: 80000 }), null);
   assert.equal(bonusOf(null), null);
 });
 
@@ -96,4 +96,27 @@ test("Empfehlung: schon eingereicht, keine Rechnung, fehlende Angaben", () => {
 
 test("Anteile gehen genau auf", () => {
   assert.deepEqual([shareOf(1001, [3, 4], 3), shareOf(1001, [3, 4], 4), shareOf(1001, [3, 4], 1), shareOf(null, [3], 3)], [501, 500, 0, null]);
+});
+
+test("ARAG-Vertragsinformation: Rückerstattung je Person", () => {
+  const text = `ARAG Kranken-
+Mögliche Rückerstattung für 2026
+18.02.2026
+Versicherte Person Mögliche Rückerstattung für 2026 Fax
+Paul-Emil Muster Beitragsrückerstattung 1.000,50 Euro (089) 000-000
+Pauschalerstattung 900,00 Euro
+Internet
+Mia Sofie Muster Beitragsrückerstattung 400,20 Euro
+Pauschalerstattung 450,00 Euro
+Erstattungsbetrag gesamt 2.750,70 Euro
+So berechnet sich Ihre Beitragsrückerstattung
+Pauschalerstattung nach Tarifen
+300 Euro 600 Euro 900 Euro`;
+  const r = parseBonusLetter(text);
+  assert.deepEqual(r, { year: 2026, date: "2026-02-18", total_cents: 275070, persons: [
+    { name: "Paul-Emil Muster", bonus_cents: 100050, flat_cents: 90000 }, { name: "Mia Sofie Muster", bonus_cents: 40020, flat_cents: 45000 }] });
+  const profiles = [{ id: 1, name: "Paul" }, { id: 2, name: "Mia" }, { id: 3, name: "Anna" }];
+  assert.deepEqual(r.persons.map((p) => personOf(p.name, profiles)?.id), [1, 2]);
+  assert.equal(personOf("Emma Muster", profiles), null);
+  assert.equal(parseBonusLetter("Rechnung 12,00 Euro"), null);
 });

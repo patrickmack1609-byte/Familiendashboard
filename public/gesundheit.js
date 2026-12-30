@@ -4,7 +4,9 @@
 import { h, api, euro, dateDe, dateField, whoPick } from "./ui.js";
 import { stackedColumns } from "./charts.js";
 import { incomeTax, simulate, burdenCheck } from "./steuer.js";
-import { ARTS, MB0, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise } from "./gesundheit-regeln.js";
+import { isPdf, readPdf, recognize, MAX_PDF_BYTES } from "./receipt.js";
+import { readUpright } from "./scan.js";
+import { ARTS, MB0, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise, parseBonusLetter, personOf } from "./gesundheit-regeln.js";
 
 const de = (iso) => dateDe(new Date(`${iso}T12:00`));
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
@@ -68,7 +70,7 @@ export async function savePositions(expenseId, text) {
 
 /**
  * ctx: { data, redraw } der Budgetplanung. tools: { input, sim } der Steuer-Simulation (oder null), year, tile, uploadBox(categories),
- * readReceipt(receipt, onProgress) → Text, showReceipt(url, name, mime), kitchen
+ * saved(year, text) → neu zeichnen mit Meldung, readReceipt(receipt, onProgress) → Text, showReceipt(url, name, mime), kitchen
  */
 export function healthView(root, ctx, tools) {
   const { data } = ctx;
@@ -97,6 +99,7 @@ export function healthView(root, ctx, tools) {
       stacks: [[["Erstattet", "s3", refund], ["Eingereicht, noch offen", "s4", pending], ["Selbst getragen", "s2", own]]
         .map(([name, cls, fn]) => ({ name, cls, values: cols.map(([, list]) => sum(list, fn)) }))] }));
   }
+  root.append(bonusBox(tools, people, insurance));
   if (nobody.length) {
     root.append(h("h2", {}, "Bitte Person zuordnen"),
       h("p", { class: "quiet" }, "Bei diesen Rechnungen fehlt unter „Für“ die Person. Erst dann zählen sie in der Prüfung mit."),
@@ -122,20 +125,98 @@ function bonusTax(tools) {
   return (cents) => Math.round((tax(part.taxable + cents / 100) - tax(part.taxable)) * 100);
 }
 
+/** Mögliche Rückerstattung je Person und das Hochladen der jährlichen ARAG-Vertragsinformation. */
+function bonusBox(tools, people, insurance) {
+  const { year } = tools;
+  const rows = people.map(({ profile, list }) => ({ profile, ins: insurance[profile.id], bonus: bonusOf(insurance[profile.id]), list })).filter((x) => x.bonus !== null)
+    .map((x) => ({ ...x, lost: advise({ invoices: x.list, bonus: x.bonus }).verdict === "verloren" }));
+  const old = rows.filter((x) => x.ins.year < year);
+  const letters = [...new Set(rows.map((x) => x.ins.letter_on).filter(Boolean))].map(de).join(", ");
+  const line = (label, note, value) => h("div", { class: "bonus-line" }, h("span", {}, label, note ? h("small", { class: "quiet" }, note) : null), h("strong", { class: "amt" }, value));
+  return h("div", {}, h("h2", {}, `Mögliche Rückerstattung ${year}`),
+    rows.length ? h("div", { class: "bonus-box" },
+      rows.map((x) => line(x.profile.name, x.lost ? "entfällt, weil eine Behandlung eingereicht ist" : `Beitrag ${euro(x.ins.bonus_cents)} + Pauschale ${euro(x.ins.flat_cents)}`, euro(x.lost ? 0 : x.bonus))),
+      line("Zusammen", `Auszahlung in der zweiten Jahreshälfte ${year + 1}`, euro(rows.reduce((s, x) => s + (x.lost ? 0 : x.bonus), 0))),
+      letters ? h("small", { class: "quiet" }, `laut ARAG-Vertragsinformation vom ${letters}`) : null,
+      old.length ? h("small", { class: "quiet" }, `${old.map((x) => x.profile.name).join(", ")}: noch Werte von ${Math.min(...old.map((x) => x.ins.year))}. Bitte die Vertragsinformation für ${year} hochladen, sobald sie da ist.`) : null) : null,
+    tools.kitchen ? null : letterUpload(tools));
+}
+
+function letterUpload(tools) {
+  const box = h("div", {});
+  const file = h("input", { type: "file", accept: "application/pdf,.pdf,image/*", hidden: true });
+  const start = h("button", { type: "button", class: "btn secondary", onclick: () => file.click() }, "📄 ARAG-Vertragsinformation einlesen");
+  const status = h("p", { class: "quiet" });
+  const idle = (text = "Der Brief „Mögliche Rückerstattung“ kommt jedes Jahr, am besten als PDF aus der ARAG-App. Er wird nur auf diesem Gerät gelesen und nicht gespeichert.") => {
+    status.textContent = text;
+    start.disabled = false;
+    box.replaceChildren(start, status, file);
+  };
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    start.disabled = true;
+    const onProgress = (p, label) => { status.textContent = `${label} ${Math.round(p * 100)} %`; };
+    try {
+      if (f.size > MAX_PDF_BYTES) throw new Error("Die Datei ist zu groß (höchstens 20 MB).");
+      const text = isPdf(f) ? (await readPdf(f, onProgress, "Vertragsinformation")).text
+        : (await readUpright(f, (b) => recognize(b, onProgress, "Vertragsinformation"))).text;
+      const letter = parseBonusLetter(text);
+      if (!letter) throw new Error("Das ist keine ARAG-Vertragsinformation „Mögliche Rückerstattung“, oder sie ist nicht lesbar. Am besten klappt es mit der PDF aus der ARAG-App.");
+      box.replaceChildren(letterForm(tools, letter, () => idle()));
+    } catch (err) { idle(err.message); }
+  });
+  idle();
+  return box;
+}
+
+/** Gelesene Beträge prüfen und je Person speichern. */
+function letterForm(tools, letter, onCancel) {
+  const rows = letter.persons.map((p) => {
+    const hit = personOf(p.name, tools.profiles);
+    const who = h("select", { "aria-label": `Person für ${p.name}` }, h("option", { value: "", selected: !hit }, "nicht übernehmen"),
+      tools.profiles.map((x) => h("option", { value: String(x.id), selected: x.id === hit?.id }, x.name)));
+    const input = (value, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": `${label} ${p.name}`, value: euroIn(value) });
+    return { p, who, bonus: input(p.bonus_cents, "Beitragsrückerstattung"), flat: input(p.flat_cents, "Pauschalerstattung") };
+  });
+  const field = (label, el) => h("label", { class: "field" }, h("span", {}, label), el);
+  const read = letter.persons.reduce((s, p) => s + p.bonus_cents + p.flat_cents, 0);
+  const msg = h("p", { class: "error", hidden: true });
+  return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
+    ev.preventDefault();
+    msg.hidden = true;
+    try {
+      const todo = rows.filter((r) => r.who.value).map((r) => ({ pid: r.who.value, bonus_cents: parseCents(r.bonus.value), flat_cents: parseCents(r.flat.value) ?? 0 }));
+      if (!todo.length) throw new Error("Bitte mindestens eine Person zuordnen.");
+      if (new Set(todo.map((x) => x.pid)).size < todo.length) throw new Error("Eine Person ist doppelt zugeordnet.");
+      if (todo.some((x) => !x.bonus_cents || Number.isNaN(x.flat_cents))) throw new Error("Bitte die Beträge prüfen.");
+      for (const { pid, ...amounts } of todo) {
+        await api(`/planning/health/insurance/${pid}/${letter.year}`, { method: "PUT", body: { tariff: "mb0", ...amounts, letter_on: letter.date } });
+      }
+      await tools.saved(letter.year, `✓ Rückerstattung ${letter.year} übernommen.`);
+    } catch (err) { msg.textContent = err.message; msg.hidden = false; }
+  } }, h("strong", {}, `Mögliche Rückerstattung für ${letter.year}`),
+    letter.total_cents === null || letter.total_cents === read ? (letter.total_cents === null ? h("p", { class: "quiet" }, "Bitte mit dem Schreiben vergleichen.") : h("p", { class: "quiet" }, `Zusammen ${euro(read)}, stimmt mit dem Gesamtbetrag im Schreiben überein.`))
+      : h("p", { class: "error" }, `Gelesen sind zusammen ${euro(read)}, im Schreiben stehen ${euro(letter.total_cents)}. Bitte die Beträge prüfen.`),
+    rows.map((r) => h("fieldset", { class: "letter-person" }, h("legend", {}, r.p.name || "Ohne Namen"), field("Person", r.who), field("Beitragsrückerstattung (€)", r.bonus), field("Pauschalerstattung (€)", r.flat))),
+    msg, h("div", { class: "actions left" }, h("button", { class: "btn" }, "Übernehmen"), h("button", { type: "button", class: "btn secondary", onclick: onCancel }, "Abbrechen")));
+}
+
 function adviceBox(ctx, tools, profile, list, ins, over) {
   const form = h("div", { hidden: true });
   const edit = (label, cls = "btn secondary small") => h("button", { type: "button", class: cls, onclick: () => {
     form.hidden = !form.hidden;
     if (!form.hidden) form.replaceChildren(insuranceForm(ctx, tools, profile, ins, () => { form.hidden = true; }));
   } }, label);
-  if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung fehlt noch die Versicherung."), edit("Versicherung eintragen", "btn small"), form);
+  if (!ins) return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Für die Prüfung oben die ARAG-Vertragsinformation einlesen oder die Versicherung von Hand eintragen."), edit("Versicherung eintragen", "btn small"), form);
   if (ins.tariff !== "mb0") return h("div", { class: "advice" }, h("p", { class: "quiet" }, "Andere Versicherung: keine Prüfung der Rückerstattung."), edit("Versicherung ändern"), form);
   const r = advise({ invoices: list, bonus: bonusOf(ins), taxCost: bonusTax(tools) });
   const names = (items) => items.map((x) => x.description || x.category).join(", ");
-  const head = { angaben: "Monatsbeitrag fehlt noch", leer: "Rückerstattung ist sicher", behalten: over ? "Nicht einreichen, Rückerstattung nehmen" : "Noch nicht einreichen, Rechnungen sammeln",
+  const head = { angaben: "Rückerstattung fehlt noch", leer: "Rückerstattung ist sicher", behalten: over ? "Nicht einreichen, Rückerstattung nehmen" : "Noch nicht einreichen, Rechnungen sammeln",
     einreichen: "Alles einreichen", verloren: "Alles einreichen" }[r.verdict];
   const why = {
-    angaben: "Mit dem Monatsbeitrag rechnet die App aus, ab wann sich Einreichen lohnt.",
+    angaben: "Mit der ARAG-Vertragsinformation rechnet die App aus, ab wann sich Einreichen lohnt.",
     leer: "Bisher gibt es keine Rechnung, die die Rückerstattung gefährdet.",
     behalten: `Die Rückerstattung bringt ${round(r.advantage ?? 0)} mehr als das Einreichen.`,
     einreichen: `Einreichen bringt ${round(r.advantage ?? 0)} mehr als die Rückerstattung.`,
@@ -162,22 +243,20 @@ function insuranceForm({ redraw }, { year }, profile, ins, onCancel) {
   const tariff = h("select", { "aria-label": "Versicherung" }, h("option", { value: "mb0", selected: ins?.tariff !== "andere" }, "ARAG MedBest 0"), h("option", { value: "andere", selected: ins?.tariff === "andere" }, "andere oder gesetzlich"));
   const input = (value, label) => h("input", { inputmode: "decimal", class: "qty", "aria-label": label, value, placeholder: "0,00" });
   const mb0 = ins?.tariff === "mb0" ? ins : null;
-  const monthly = input(mb0?.monthly_cents ? euroIn(mb0.monthly_cents) : "", "Monatsbeitrag in Euro");
-  const months = input(String(mb0?.months ?? MB0.months).replace(".", ","), "Anzahl Monatsbeiträge");
+  const bonus = input(mb0?.bonus_cents ? euroIn(mb0.bonus_cents) : "", "Beitragsrückerstattung in Euro");
   const flat = input(euroIn(mb0?.flat_cents ?? (child ? MB0.flatChild : MB0.flat)), "Pauschalerstattung in Euro");
   const field = (label, el, hint) => h("label", { class: "field" }, h("span", {}, label), el, hint ? h("small", { class: "quiet" }, hint) : null);
   const more = h("div", { class: "plan-form", hidden: tariff.value !== "mb0" },
-    field("Monatsbeitrag Krankenversicherung (€)", monthly, "nur MedBest 0, ohne Pflegeversicherung und ohne gesetzlichen Zuschlag (steht auf dem Versicherungsschein oder der Beitragsmitteilung)"),
-    field("Beitragsrückerstattung in Monatsbeiträgen", months, "ARAG für 2025 und 2026: 2; wird jedes Jahr neu festgelegt"),
+    field("Beitragsrückerstattung (€)", bonus, "steht in der jährlichen ARAG-Vertragsinformation; für 2026 sind es 2 Monatsbeiträge ohne Pflegeversicherung und gesetzlichen Zuschlag"),
     field("Pauschalerstattung (€)", flat, "ARAG MedBest 0: 900 € im Jahr, Kinder und Jugendliche die Hälfte"));
   tariff.addEventListener("change", () => { more.hidden = tariff.value !== "mb0"; });
   const msg = h("p", { class: "error", hidden: true });
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
-    const m = parseCents(monthly.value) ?? 0, f = parseCents(flat.value) ?? 0, n = Number(months.value.replace(",", ".") || 0);
-    if ([m, f, n].some(Number.isNaN)) { msg.textContent = "Bitte die Beträge prüfen."; msg.hidden = false; return; }
+    const b = parseCents(bonus.value) ?? 0, f = parseCents(flat.value) ?? 0;
+    if ([b, f].some(Number.isNaN)) { msg.textContent = "Bitte die Beträge prüfen."; msg.hidden = false; return; }
     try {
-      await api(`/planning/health/insurance/${profile.id}/${year}`, { method: "PUT", body: { tariff: tariff.value, monthly_cents: m, months: n, flat_cents: f } });
+      await api(`/planning/health/insurance/${profile.id}/${year}`, { method: "PUT", body: { tariff: tariff.value, bonus_cents: b, flat_cents: f } });
       await redraw();
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   } }, field(`Versicherung ${profile.name} ab ${year}`, tariff), more, msg,

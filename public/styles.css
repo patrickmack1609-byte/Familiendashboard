@@ -1754,3 +1754,8 @@ span.pdf-tile { cursor: default; }
 :root[data-theme="dark"] .tag.rx { color: #7cd0ff; }
 .rx-check[hidden] { display: none; }
 .rx-check input { flex: none; width: auto; }
+.bonus-box { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0 12px; }
+.bonus-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; }
+.bonus-line small { display: block; }
+.letter-person { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.letter-person legend { padding: 0 6px; font-weight: 600; overflow-wrap: anywhere; }
