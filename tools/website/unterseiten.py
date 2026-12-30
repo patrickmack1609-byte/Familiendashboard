@@ -11,12 +11,15 @@ def menu(cur):
     return f'''<details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
       <div class="menu-panel" role="navigation" aria-label="Menü"><details class="menu-group"{' open' if is_fam else ''}><summary>Familiendashboard</summary><div class="menu-sub">{fam}</div></details><hr>{oth}</div>
     </details>'''
+# Logo der Appwerkstatt (Klammer-A, von Patrick am 30.12.2026 gewählt), auch als Tab-Symbol img/appwerkstatt-logo.svg
+APPW_LOGO='<svg class="logo-svg" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="aw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3aa0ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#aw-g)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M19 22 10 32l9 10M45 22l9 10-9 10" stroke-width="4" opacity=".75"/><path d="M24 45 32 18l8 27M27.2 36h9.6" stroke-width="5"/></g></svg>'
+APPW_ICON='<link rel="icon" href="img/appwerkstatt-logo.svg" type="image/svg+xml">'
 def header(cur, tabs_on=True, brand=('index.html','Familiendashboard')):
     tabs=''.join(f'<a href="{h}"{" aria-current=\"page\"" if h==cur else ""}>{t}</a>' for h,t in TABS)
     tabs_html=f'\n  <div class="tabs" aria-label="Bereiche">{tabs}</div>' if tabs_on else ''
     return f'''<header>
   <nav aria-label="Hauptnavigation">
-    <a class="logo" href="{brand[0]}">{LOGO}{brand[1]}</a>
+    <a class="logo" href="{brand[0]}">{APPW_LOGO if brand[1]=="Appwerkstatt" else LOGO}{brand[1]}</a>
     <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
     {menu(cur)}
   </nav>{tabs_html}
@@ -349,6 +352,7 @@ html=f'''<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weitere Softwarelösungen · Appwerkstatt</title>
+{APPW_ICON}
 <meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite: individuelle Apps auf Anfrage, zum Beispiel für die Unternehmensführung oder die Showroom-Organisation im Einzelhandel, mit Kontaktformular für die eigene Anfrage.">
 <meta name="description" content="Individuelle Apps auf Anfrage: maßgeschneidert für Unternehmen, Showrooms und Teams, entwickelt vom Team hinter dem Familiendashboard. Jetzt unverbindlich anfragen.">
 <link href="fonts/poppins.css" rel="stylesheet">
@@ -502,6 +506,7 @@ def appw_page(fn,title,desc,search,main,extra=''):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Appwerkstatt</title>
+{APPW_ICON}
 <meta name="claude:search" content="{search}">
 <meta name="description" content="{desc}">
 <link href="fonts/poppins.css" rel="stylesheet">
