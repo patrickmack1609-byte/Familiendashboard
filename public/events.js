@@ -172,7 +172,7 @@ function termEditor({ e = null, profiles, onDone, onCancel = null, kitchen = fal
     bring, pickup, note,
     isApp ? h("div", { class: "tax-pick" },
       h("label", { class: "check tax-check" }, tax, "Steuererklärung"),
-      h("p", { class: "quiet hint" }, "Zum Beispiel Fahrten zum Arzt. Der Termin steht dann im Jahresabschluss (Excel) der Budgetplanung.")) : null,
+      h("p", { class: "quiet hint" }, "Zum Beispiel Fahrten zum Arzt. Dann die einfache Strecke in die Notiz schreiben, z. B. „4 km“: Die App rechnet Hin- und Rückweg mit 0,30 € je km.")) : null,
     remind,
     msg,
     h("div", { class: "actions left" },

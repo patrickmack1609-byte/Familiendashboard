@@ -204,7 +204,8 @@ final class Planning
 
     /**
      * Alles mit Haken „Steuererklärung“ in einem Jahr: erfasste Ausgaben, Fixkosten (Abbuchungen des Jahres, auch noch
-     * kommende = planned_cents) und Termine (ohne Betrag). persons: Anteil je Person; ohne „Für“ gleich auf die Eltern.
+     * kommende = planned_cents) und Termine (Betrag nur bei Fahrten zum Arzt
+     * mit Kilometern in der Notiz). persons: Anteil je Person; ohne „Für“ gleich auf die Eltern.
      * @return list<array<string,mixed>>
      */
     public function taxEntries(int $year, array $items): array
@@ -262,8 +263,9 @@ final class Planning
         }
         foreach ((new EventTax($this->pdo, $this->today->getTimezone()))->forYear($year) as $e) {
             $out[] = $entry('event', $e['id'], $e['title'], '', $e['tax_kind'],
-                ['date' => $e['start']->format('Y-m-d'), 'note' => implode(' · ', array_filter([$e['location'], $e['note']])), 'cents' => null, 'planned_cents' => 0,
-                    'persons' => array_fill_keys(array_map('strval', $who($e['ids'])), 0)]);
+                ['date' => $e['start']->format('Y-m-d'), 'planned_cents' => 0, 'cents' => $e['drive_cents'], 'driven_km' => $e['driven_km'], 'place' => $e['location'],
+                    'note' => implode(' · ', array_filter([$e['location'], $e['note'], $e['driven_km'] === null ? '' : EventTax::km($e['driven_km']) . ' hin und zurück × 0,30 €'])),
+                    'persons' => self::equal($e['drive_cents'] ?? 0, $who($e['ids']))]);
         }
         return array_map(fn ($e) => ['persons' => (object) $e['persons']] + $e, array_map(self::taxPart(...), $out));
     }

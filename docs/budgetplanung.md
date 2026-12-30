@@ -67,7 +67,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,
     `positions`), `PUT /api/planning/health/insurance/{Person}/{Jahr}`.
 - **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im
-  Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine (ohne Betrag). Die Raten aus
+  Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine. Die Raten aus
   „Schulden“ und der Posten der erfassten Ausgaben haben keinen eigenen Haken. Jeder Eintrag bekommt nach Stichworten
   eine Steuerart (Werbungskosten, Sonderausgaben, außergewöhnliche Belastungen, haushaltsnahe Leistungen); Antippen
   ändert sie, ohne Treffer steht er unter „Noch zuordnen“. Ausgaben und Termine ohne Person zählen gleich auf die Eltern,
@@ -75,6 +75,11 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   Pauschbeträge, Höchstgrenzen oder zumutbare Belastung (die berücksichtigt erst die Simulation). Import-Feld der Fixkosten: `"steuer": true`; fehlt es, sind die
   Haken nach `--ersetzen` weg. Daten: `tax` in GET /planning, Steuerart per `PUT /api/planning/tax`
   mit `{"source": "item|expense|event", "id", "kind"}` (`kind` leer = Vorschlag).
+  **Fahrten zum Arzt**: Steht bei einem Termin mit Haken und Steuerart „Außergewöhnliche Belastungen“ eine Strecke in der Notiz
+  (oder in der Beschreibung im Google-Kalender), zählt die App 0,30 € je gefahrenem Kilometer (`EventTax::drivenKm`). „4 km“ ist die einfache Strecke, also
+  8 km; mit „hin und zurück“ oder „gesamt“ wird nicht verdoppelt. Ohne Kilometer bleibt der Termin ohne Betrag und steht unter
+  „Vorher noch klären“. Das Finanzamt darf das Auto auf die Kosten von Bus und Bahn begrenzen, wenn diese zumutbar gewesen wären
+  (BFH III R 5/98, [H 33.1–33.4 EStH](https://datenbank.nwb.de/Dokument/1077356_33___1___33___4/)); das prüft die App nicht.
   **Arbeitstage je Elternteil** (`WorkTax.php`): Arbeitstage nach Wochentagen ohne gesetzliche Feiertage in Bayern (Mariä
   Himmelfahrt abwählbar) minus Homeoffice (Schalter im Kalender, dazu ein Feld für nicht eingetragene Tage), Dienstreisen,
   Urlaub und Krankheit = Bürotage. Kein Tag zählt doppelt: Feiertag vor Dienstreise vor Homeoffice. Wochentage und Entfernung
@@ -187,7 +192,7 @@ zusätzlich das Blatt **Monate** (jede Zeile mit Januar bis Dezember und Summe),
 dem gleichnamigen Reiter je Person (Summen je Steuerart, Arbeitstage, Lohnsteuer und Simulation, Dienstreisen, alle
 Einträge; Kinderkosten je zur Hälfte bei den Eltern) und das Blatt **Termine Steuer**: alle
 Termine mit dem Haken „Steuererklärung“ (z. B. Fahrten zum Arzt), die in dem Jahr beginnen, untereinander mit Datum,
-Uhrzeit, Personen, Ort und Notiz. Haken nachträglich gesetzt? Den Jahresabschluss mit „Neu erstellen“ neu schreiben.
+Uhrzeit, Personen, Ort, Notiz, gefahrenen Kilometern und Fahrtkosten. Haken nachträglich gesetzt? Den Jahresabschluss mit „Neu erstellen“ neu schreiben.
 Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), bleibt er mit einem Hinweis in der Liste.
 
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
