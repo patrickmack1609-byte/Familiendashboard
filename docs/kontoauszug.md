@@ -28,6 +28,9 @@ Kategorie wird für denselben Händler gleich weiter vorgeschlagen. Bargeld, vie
 Nicht gefragt, aber in der Liste zum Aufklappen und Anhaken:
 
 - schon Erfasstes (gleicher Betrag bis 4 Tage Abstand) und schon Übernommenes,
+- mit „Nein“ Beantwortetes (gemerkt auf dem Server, gilt für beide Eltern): dieselbe Buchung und in den nächsten Monaten derselbe
+  Empfänger mit gleichem Betrag, bei Lastschriften und Überweisungen vom Girokonto ±10 %. Bei Einkäufen mit Karte oder bei Amazon zählt
+  nur der genaue Betrag. Anhaken und übernehmen hebt das „Nein“ auf. Gemerkt wird beim Abschließen der Liste,
 - Umbuchungen: Empfänger sind die Kontoinhaber selbst (Name aus der Anschrift bzw. Karteninhaber),
 - der Einzug der Kreditkartenabrechnung auf dem Girokonto (die Einkäufe kommen aus der Abrechnung),
 - klare Fixkosten auf dem Girokonto: Name und ungefährer Betrag (±30 %, bei Amazon genau) oder der genaue Betrag, auch je
@@ -61,7 +64,8 @@ POST /api/budget/statement/check   {rows: [{date: "JJJJ-MM-TT", amount_cents: 43
   → {rows: [{index, imported: bool, duplicate: {id, description, spent_on} | null,
              fixed: {name, by: "name" | "betrag" | "zinsen", sure: bool} | null, category_id: int | null}]}
 POST /api/budget/statement/import  {rows: [{date, amount_cents, title, text, key, category_id, tax?, profile_ids?}]}
-  → 201 {added, skipped, ids}
+     declined?: [{date, amount_cents, title, text, key, recurring?: bool}]   („Nein“, geht auch mit rows: [])
+  → 201 {added, skipped, ids, declined}
 ```
 
 Tests: `php backend/tests/run.php` (StatementTest) und `node --test tests/js/*.test.mjs` (statement.test.mjs).

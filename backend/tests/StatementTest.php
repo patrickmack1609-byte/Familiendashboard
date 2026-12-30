@@ -67,6 +67,24 @@ function test_statement_fixed_costs_per_person_loans_and_card_interest(): void
     same(false, $fixed($zins, ['card' => true, 'issuer' => 'Andere'])[0]['sure']);
 }
 
+function test_statement_no_is_remembered(): void
+{
+    $c = client()->asParent();
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $row = fn (string $date, int $cents, string $title) => ['date' => $date, 'amount_cents' => $cents, 'title' => $title, 'text' => $title, 'key' => "$date|$cents|$title"];
+    $declined = fn (array $rows) => array_column($c->post('/api/budget/statement/check', ['rows' => $rows])->data()['rows'], 'declined');
+    $jan = [$row('2026-01-02', 28556, 'Musterleben'), $row('2026-01-07', 1699, 'Amazon')];
+    $r = $c->post('/api/budget/statement/import', ['rows' => [], 'declined' => [$jan[0] + ['recurring' => true], $jan[1]]]);
+    same(201, $r->status, $r->body);
+    same([0, 2], [$r->data()['added'], $r->data()['declined']]);
+    same([true, true], $declined($jan), 'dieselbe Datei');
+    $feb = [$row('2026-02-02', 29500, 'Musterleben'), $row('2026-02-02', 37187, 'Musterleben'), $row('2026-02-07', 1750, 'Amazon'), $row('2026-02-08', 1699, 'Amazon')];
+    same([true, false, false, true], $declined($feb), 'nächster Monat: Lastschrift ungefähr, Einkauf genau');
+    // Doch übernommen (mit geändertem Namen): das „Nein“ gilt danach nicht mehr, außer für die alte Buchung selbst
+    same(1, $c->post('/api/budget/statement/import', ['rows' => [['category_id' => $cat, 'title' => 'Rente', 'name' => 'Musterleben'] + $feb[0]]])->data()['added']);
+    same([false, true], $declined([$row('2026-03-02', 29500, 'Musterleben'), $jan[0]]));
+}
+
 function test_statement_import_once(): void
 {
     $c = client()->asParent();

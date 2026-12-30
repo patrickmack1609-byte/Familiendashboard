@@ -185,6 +185,14 @@ final class Db
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_import ON expenses (import_key) WHERE import_key IS NOT NULL;
+        -- „Nein“ beim Einlesen von Kontoauszug/Kreditkarte: dieselbe Buchung und gleiche Buchungen der nächsten Monate nicht mehr fragen
+        CREATE TABLE IF NOT EXISTS statement_declined (
+            import_key    TEXT PRIMARY KEY,                    -- wie expenses.import_key
+            name          TEXT NOT NULL,                       -- Empfänger, nur Buchstaben und Ziffern; leer = gilt nur für diese Buchung
+            amount_cents  INTEGER NOT NULL,
+            recurring     INTEGER NOT NULL DEFAULT 0,          -- Lastschrift o. ä.: Betrag darf etwas schwanken
+            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
 
         -- Budgetplanung (nur Eltern): feste Posten je Monat/Jahr mit Aufschlüsselung auf die Personen.
         -- split: alle = gleich auf alle, erwachsene = gleich auf die Eltern, auswahl = gleich auf persons,

@@ -19,6 +19,8 @@ const HINTS = [
   [/\b(booking\.com|airbnb|hotel|hostel|lufthansa|ryanair|eurowings)\b/i, ["Urlaub", "Reisen", "Reise", "Freizeit"]],
   [/\b(entgelt|kontoführung|zinsen)\b/i, ["Bank", "Gebühren", "Sonstiges"]],
 ];
+// Lastschriften und Überweisungen vom Girokonto kommen oft jeden Monat wieder, mit leicht anderem Betrag. Einkäufe (Karte, Amazon) nicht.
+const recurs = (t, read) => !read.card && ["Lastschrift", "Überweisung", "Dauerauftrag", "Kreditrate", "Entgelt"].includes(t.kind) && !/^amazon/i.test(t.title);
 const FALLBACK = ["Sonstiges", "Sonstige", "Divers", "Allgemein"];
 // Auf dem Girokonto: der Einzug der Kreditkartenabrechnung. Die Einkäufe kommen einzeln aus der Abrechnung.
 const CARD_BILL = /kreditkarten?-?\s?(abrechnung|saldo|ausgleich|ums[aä]tz)|ausgleich kreditkart|kartenabrechnung|(master|mlp|visa)[ -]?card.{0,30}abrechnung/i;
@@ -111,7 +113,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     const lines = debits.map((t, i) => {
       const c = checks[i] || {};
       const why = c.imported ? "imported" : c.duplicate ? "duplicate" : t.kind === "Eigenes Konto" ? "own"
-        : c.fixed ? "fixed" : t.kind === "Bargeld" ? "cash" : t.kind === "Kreditrate" ? "loan" : !read.card && CARD_BILL.test(t.text) ? "cardbill" : "";
+        : c.declined ? "declined" : c.fixed ? "fixed" : t.kind === "Bargeld" ? "cash" : t.kind === "Kreditrate" ? "loan" : !read.card && CARD_BILL.test(t.text) ? "cardbill" : "";
       const catId = c.category_id ?? guessCategory(t, categories);
       return { t, c, why, catId };
     });
@@ -126,12 +128,14 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     const count = h("span", { class: "quiet" });
     const go = h("button", { class: "btn" }, "Übernehmen");
     const err = h("p", { class: "error", hidden: true });
+    // Ausdrücklich mit „Nein“ beantwortet und danach nicht doch angehakt: merkt sich der Server
+    const noes = () => lines.filter((l) => l.answered && l.no && !l.box.checked);
     const update = () => {
       const chosen = lines.filter((l) => l.box.checked);
       sum.textContent = euro(chosen.reduce((s, l) => s + l.t.amount_cents, 0));
       count.textContent = ` · ${plural(chosen.length, "Ausgabe", "Ausgaben")} ausgewählt`;
-      go.disabled = !chosen.length;
-      go.textContent = chosen.length ? `${plural(chosen.length, "Ausgabe", "Ausgaben")} übernehmen` : "Übernehmen";
+      go.disabled = !chosen.length && !noes().length;
+      go.textContent = chosen.length ? `${plural(chosen.length, "Ausgabe", "Ausgaben")} übernehmen` : noes().length ? "Fertig, „Nein“ merken" : "Übernehmen";
     };
     const NOTE = {
       imported: () => "schon übernommen",
@@ -140,6 +144,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
       cash: () => "Bargeld: die Einkäufe damit besser per Kassenzettel erfassen",
       own: () => "Umbuchung an dich selbst, keine Ausgabe",
       loan: () => "Kreditrate: zählt schon, wenn der Kredit in der Budgetplanung steht",
+      declined: () => "Schon einmal „Nein“ gesagt. Anhaken, um sie doch zu übernehmen",
       cardbill: () => "Kreditkartenabrechnung: die Einkäufe besser einzeln aus der Abrechnung (PDF) übernehmen",
     };
     for (const l of lines) {
@@ -165,7 +170,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     }
     // Alles fragen, was noch nicht erfasst ist; unsichere Fälle (Bargeld, vielleicht Fixkosten) mit Hinweis.
     // Klare Fixkosten vom Girokonto stehen schon in der Budgetplanung, der Einzug der Kreditkarte in deren Abrechnung.
-    const known = (l) => ["imported", "duplicate", "cardbill", "own"].includes(l.why)
+    const known = (l) => ["imported", "duplicate", "cardbill", "own", "declined"].includes(l.why)
       || (l.why === "fixed" && l.c.fixed.sure && (!read.card || l.c.fixed.by === "zinsen"));
     const fresh = lines.filter((l) => !known(l));
     const skipped = lines.filter(known);
@@ -184,11 +189,12 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
       go.disabled = true;
       try {
         const res = await api("/budget/statement/import", { method: "POST", body: { rows: chosen.map((l) => ({
-          ...payload(l.t), title: l.title.value.trim() || l.t.title, category_id: Number(l.select.value), tax: l.tax.checked, profile_ids: l.who.ids() })) } });
+          ...payload(l.t), title: l.title.value.trim() || l.t.title, name: l.t.title, category_id: Number(l.select.value), tax: l.tax.checked, profile_ids: l.who.ids() })),
+        declined: noes().map((l) => ({ ...payload(l.t), recurring: recurs(l.t, read) })) } });
         // Monat mit den meisten übernommenen Ausgaben zeigen
         const months = {};
         for (const l of chosen) months[l.t.date.slice(0, 7)] = (months[l.t.date.slice(0, 7)] || 0) + 1;
-        const month = Object.entries(months).sort((a, b) => b[1] - a[1])[0][0];
+        const month = Object.entries(months).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
         dropDraft();
         reset();
         await onImported({ ...res, month, card: !!read.card });
@@ -211,13 +217,13 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
             : `⚠️ Die gelesenen Buchungen ergeben nicht den neuen Saldo von ${euro(read.total.cents)}. Bitte mit der Abrechnung vergleichen.`) : null));
     const form = h("form", { class: "receipt-review statement-review", onsubmit: save },
       head(),
-      debits.length ? (fresh.length ? null : h("p", {}, "Keine neuen Ausgaben: alles schon erfasst, Fixkosten oder Umbuchungen.")) : h("p", {}, "Keine Ausgaben in dieser PDF."),
+      debits.length ? (fresh.length ? null : h("p", {}, "Keine neuen Ausgaben: alles schon erfasst, mit „Nein“ beantwortet, Fixkosten oder Umbuchungen.")) : h("p", {}, "Keine Ausgaben in dieser PDF."),
       missing ? h("label", { class: "field statement-bulk" }, h("span", {}, "Ohne Vorschlag"), bulk) : null,
       bulkWho ? h("div", { class: "statement-bulk" }, bulkWho, h("p", { class: "quiet" }, "Oben anhaken gilt für alle Buchungen, darunter je Buchung änderbar. Ohne Haken: ganze Familie.")) : null,
       fresh.length ? h("p", { class: "quiet" }, "Name und Kategorie lassen sich vor dem Übernehmen ändern.") : null,
       fresh.length ? h("div", { class: "statement-list" }, fresh.map((l) => l.row)) : null,
       skipped.length ? h("details", { class: "statement-skipped", open: !fresh.length },
-        h("summary", {}, `${plural(skipped.length, "Buchung", "Buchungen")} ${read.card ? "schon erfasst oder keine Ausgabe" : "schon erfasst, Fixkosten oder Umbuchung"}`),
+        h("summary", {}, `${plural(skipped.length, "Buchung", "Buchungen")} ${read.card ? "schon erfasst, „Nein“ oder keine Ausgabe" : "schon erfasst, „Nein“, Fixkosten oder Umbuchung"}`),
         read.card ? null : h("p", { class: "quiet" }, "Fixkosten wie Miete, Versicherungen und Kreditraten stehen schon in der Budgetplanung; dort würden sie sonst doppelt zählen. Bei Bedarf trotzdem anhaken."),
         h("div", { class: "statement-list" }, skipped.map((l) => l.row))) : null,
       credits.length ? h("details", { class: "statement-credits" },
@@ -237,6 +243,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
     const draft = readDraft();
     const answer = (l, yes) => {
       l.answered = true;
+      l.no = !yes;
       l.box.checked = yes;
       draft[l.t.key] = { yes, title: l.title.value, cat: l.select.value, tax: l.tax.checked, who: l.who.ids() };
       writeDraft(draft);
@@ -247,6 +254,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
       const d = draft[l.t.key];
       if (!d) continue;
       l.answered = true;
+      l.no = !d.yes;
       l.box.checked = d.yes;
       l.title.value = d.title;
       l.select.value = d.cat;
@@ -297,6 +305,7 @@ export function statementBox(categories, onImported, { demo = null, profiles = [
         h("div", { class: "statement-answer" },
           h("button", { type: "button", class: "btn secondary", onclick: () => { answer(l, false); next(i + 1); } }, "Nein"),
           h("button", { class: "btn" }, "Ja")),
+        h("p", { class: "quiet" }, "Ein „Nein“ merkt sich die App für die nächsten Monate."),
         h("div", { class: "actions left" },
           i > 0 ? h("button", { type: "button", class: "btn secondary small", onclick: () => ask(i - 1) }, "‹ Zurück") : null,
           h("button", { type: "button", class: "btn secondary small", onclick: showList }, "Alle als Liste"),

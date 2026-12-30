@@ -1158,6 +1158,7 @@ progress { accent-color: var(--accent); }
 .statement-skip { opacity: .85; }
 .statement-row .unsure { background: #fff4c2; border-color: #e0b400; }
 :root[data-theme="dark"] .statement-row .unsure { background: #4a3d00; border-color: #c9a200; }
+.statement-why.declined::before { content: "🚫 "; }
 .statement-why.own::before { content: "🔁 "; }
 .statement-why.cardbill::before { content: "💳 "; }
 .statement-review { min-width: 0; grid-template-columns: minmax(0, 1fr); }
