@@ -126,6 +126,15 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .row.item { align-items: center; }
 .row.item .main { display: flex; gap: 12px; align-items: center; cursor: pointer; }
 .row.item input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.row.item .icon-btn { flex: none; }
+.row.item .edit-btn { margin-right: -8px; }
+.row.item.changed { animation: item-changed 1.8s ease-out; }
+@keyframes item-changed { from { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); } }
+.row.item-edit { flex-wrap: wrap; align-items: center; gap: 8px; }
+.item-edit input { flex: 1 1 140px; min-width: 0; }
+.item-edit .qty { flex: 0 1 100px; }
+.item-edit .btn { flex: 1 1 auto; }
+.item-edit .error, .item-edit .osk { flex: 1 1 100%; margin: 0; }
 .icon-btn { background: transparent; color: var(--quiet); font-size: 1.1rem; padding: 6px 10px; }
 .add .qty { max-width: 110px; flex: 0 1 110px; }
 .new-list-box { margin-top: 20px; }
