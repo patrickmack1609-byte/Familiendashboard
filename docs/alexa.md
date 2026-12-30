@@ -59,10 +59,12 @@ Alexa besser, wenn sie im Sprachmodell unter dem Typ `LISTE` stehen. Den KiTa-Sp
 heran, Amazon hat den Zugang für Skills zum 1. Juli 2024 abgeschaltet. Mit einer Routine geht es trotzdem kurz:
 
 1. Alexa-App → **Mehr → Routinen → +**, Name `Einkauf`.
-2. Auslöser **Stimme/Sprache**: `Einkauf`.
+2. Auslöser **Stimme/Sprache**: ein eigenes Wort, z. B. `Rewe`. Nicht `Einkauf`, darauf antwortet Alexa mit einer Produktsuche.
 3. Aktion **Benutzerdefiniert** (Custom): `sag Familienplaner Einkauf starten`. Es muss die letzte Aktion sein.
-4. Speichern, dann „Alexa, Einkauf“ sagen. Alexa fragt „Was soll auf die Einkaufsliste?“, die Antwort ist nur noch
+4. Speichern, dann „Alexa, Rewe“ sagen, **ohne** Artikel (die Routine erkennt nur genau diesen Satz). Alexa fragt „Was soll auf die Einkaufsliste?“, die Antwort ist nur noch
    „Milch und Eier“. Danach fragt sie weiter, bis „fertig“ oder „nein“ kommt. Mehrere Artikel mit „und“ verbinden.
+
+In einem Satz geht es nur mit dem Skill-Namen: „Alexa, sag Familienplaner: Creme fraîche auf die Einkaufsliste“.
 
 ## Einrichten (einmalig, ca. 15 Minuten)
 
