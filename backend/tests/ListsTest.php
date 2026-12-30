@@ -124,6 +124,20 @@ function test_shopping_endpoints_use_shopping_list(): void
     same(['Äpfel', 'Brot'], array_column($c->get('/api/shopping')->data(), 'title'), 'Obst vor Brot');
 }
 
+function test_renamed_item_moves_to_its_aisle(): void
+{
+    $c = client()->asParent();
+    $id = $c->get('/api/lists')->data()[0]['id'];
+    $item = $c->post("/api/lists/$id/items", ['title' => 'Freche'])->data();   // von Alexa falsch verstanden
+    same('Sonstiges', $c->get("/api/lists/$id")->data()['items'][0]['aisle']['name']);
+    foreach (['Creme fraiche', 'Crème fraîche'] as $title) {
+        $changed = $c->patch("/api/lists/$id/items/{$item['id']}", ['title' => $title, 'quantity' => '2 Becher'])->data();
+        same([$title, '2 Becher', false], [$changed['title'], $changed['quantity'], $changed['done']]);
+        same('Milchprodukte', $c->get("/api/lists/$id")->data()['items'][0]['aisle']['name']);
+    }
+    same(400, $c->patch("/api/lists/$id/items/{$item['id']}", ['title' => ' '])->status);
+}
+
 function test_old_shopping_table_is_migrated(): void
 {
     $dir = sys_get_temp_dir() . '/fd-test-' . bin2hex(random_bytes(6));

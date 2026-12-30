@@ -105,6 +105,20 @@ export function ownShare(income, kids, joint) {
   return rates[0] * Math.min(income, 15340) + rates[1] * Math.max(0, Math.min(income, 51130) - 15340) + rates[2] * Math.max(0, income - 51130);
 }
 
+/** Außergewöhnliche Belastungen in Euro: alle, zumutbarer Eigenanteil und was darüber zählt (Eingabe wie simulate). */
+export function burdenCheck({ people, kids = 0, joint = true }) {
+  const together = joint && people.length === 2;
+  const out = { total: 0, own: 0, counts: 0 };
+  for (const group of together ? [people] : people.map((p) => [p])) {
+    const total = group.reduce((s, p) => s + (p.belastung ?? 0), 0);
+    const own = ownShare(group.reduce((s, p) => s + Math.max(0, p.gross - Math.max(ALLOWANCE, p.werbung ?? 0)), 0), kids, together);
+    out.total += total;
+    out.own += own;
+    out.counts += Math.max(0, total - own);
+  }
+  return out;
+}
+
 /**
  * Wie ein Eintrag „Sonderausgaben“ in der Simulation zählt: "voll", "betreuung" (80 %, höchstens 4.800 € je Kind) oder "nein":
  * Versicherungen und Vorsorge bringen neben der Krankenversicherung meist nichts mehr (Höchstbetrag 1.900 €), bei Riester

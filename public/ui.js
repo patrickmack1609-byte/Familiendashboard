@@ -345,19 +345,22 @@ export function whoPick(profiles, selected = [], { compact = false, onChange = n
 }
 
 /**
- * Haken „Steuererklärung“ passend zur Kategorie: Bei Kategorien mit tax_default (Arzneimittel, medizinische Leistungen)
- * ist er gesetzt, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
+ * Haken „Steuererklärung“ passend zur Kategorie: Bei tax_default (medizinische Leistungen) ist er gesetzt, bei tax_rx (Arzneimittel)
+ * nur, wenn rxOn() „auf Rezept“ meldet, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
  * @param checked  gespeicherter Stand beim Ändern einer Ausgabe, sonst weglassen
- * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.auto() = Kategorie mit Vorbelegung gewählt
+ * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.offered() = Kategorie mit möglicher Vorbelegung gewählt;
+ * el.followRx() nach dem Umschalten von „auf Rezept“ aufrufen
  */
-export function taxCheck(select, categories, { checked = null, label = null } = {}) {
-  const auto = () => !!categories.find((c) => c.id === Number(select.value))?.tax_default;
+export function taxCheck(select, categories, { checked = null, label = null, rxOn = () => false } = {}) {
+  const chosen = () => categories.find((c) => c.id === Number(select.value));
+  const auto = () => { const c = chosen(); return !!c?.tax_default || (!!c?.tax_rx && rxOn()); };
   let wasAuto = auto();
   const state = { true: true, false: false };   // Stand je Art der Kategorie (mit/ohne Vorbelegung)
   if (checked !== null) state[wasAuto] = checked;
   const el = h("input", { type: "checkbox", checked: state[wasAuto], "aria-label": label, onchange: () => { state[wasAuto] = el.checked; } });
-  el.auto = auto;
+  el.offered = () => { const c = chosen(); return !!(c?.tax_default || c?.tax_rx); };
   el.sync = () => { wasAuto = auto(); el.checked = state[wasAuto]; };
+  el.followRx = () => { if (chosen()?.tax_rx) { state[auto()] = auto(); el.sync(); } };
   select.addEventListener("change", el.sync);
   return el;
 }

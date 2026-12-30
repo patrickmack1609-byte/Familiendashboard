@@ -180,11 +180,20 @@ final class Db
             created_at    TEXT NOT NULL DEFAULT (datetime('now')),
             tax           INTEGER NOT NULL DEFAULT 0, -- 1 = für die Steuererklärung
             tax_kind      TEXT,                       -- von Hand gewählte Steuerart (Planning::TAX_KINDS), NULL = Vorschlag der App
+            tax_part_cents INTEGER,                   -- nur dieser Teil zählt für die Steuer (z. B. Arbeitslohn), NULL = alles
             profile_ids   TEXT NOT NULL DEFAULT '[]', -- JSON, für wen die Ausgabe ist; leer = ganze Familie
             import_key    TEXT                        -- Buchung aus dem Kontoauszug (verhindert doppeltes Übernehmen)
         );
         CREATE INDEX IF NOT EXISTS idx_expenses_month ON expenses (spent_on);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_import ON expenses (import_key) WHERE import_key IS NOT NULL;
+        -- „Nein“ beim Einlesen von Kontoauszug/Kreditkarte: dieselbe Buchung und gleiche Buchungen der nächsten Monate nicht mehr fragen
+        CREATE TABLE IF NOT EXISTS statement_declined (
+            import_key    TEXT PRIMARY KEY,                    -- wie expenses.import_key
+            name          TEXT NOT NULL,                       -- Empfänger, nur Buchstaben und Ziffern; leer = gilt nur für diese Buchung
+            amount_cents  INTEGER NOT NULL,
+            recurring     INTEGER NOT NULL DEFAULT 0,          -- Lastschrift o. ä.: Betrag darf etwas schwanken
+            created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+        );
 
         -- Budgetplanung (nur Eltern): feste Posten je Monat/Jahr mit Aufschlüsselung auf die Personen.
         -- split: alle = gleich auf alle, erwachsene = gleich auf die Eltern, auswahl = gleich auf persons,
@@ -208,6 +217,7 @@ final class Db
             sort                INTEGER NOT NULL DEFAULT 0,
             tax                 INTEGER NOT NULL DEFAULT 0,   -- 1 = für die Steuererklärung
             tax_kind            TEXT,                         -- wie expenses.tax_kind
+            tax_parts           TEXT,                         -- {"JJJJ": Cent}: nur dieser Teil zählt für die Steuer
             due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich (alle 3 Jahre: JJJJ-MM-TT); leer = auf die Monate verteilt
         );
 
@@ -485,6 +495,29 @@ final class Db
             reimbursed    INTEGER NOT NULL DEFAULT 0                     -- ganz erstattet: zählt nicht zu den Werbungskosten
         );
 
+        -- Krankenversicherung je Person ab einem Jahr (Health.php): was es ohne eingereichte Rechnungen zurück gibt
+        CREATE TABLE IF NOT EXISTS health_insurance (
+            profile_id     INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            year           INTEGER NOT NULL,
+            tariff         TEXT NOT NULL,                                -- mb0 (ARAG MedBest 0) | andere (keine Prüfung)
+            bonus_cents    INTEGER NOT NULL DEFAULT 0,                   -- Beitragsrückerstattung laut Vertragsinformation
+            flat_cents     INTEGER NOT NULL DEFAULT 0,                   -- Pauschalerstattung
+            letter_on      TEXT,                                         -- Datum der Vertragsinformation, null = von Hand eingetragen
+            plans          TEXT NOT NULL DEFAULT '[]',                   -- Kasse, Bonusheft und Zusatzversicherungen, Kürzel aus gesundheit-regeln.js
+            PRIMARY KEY (profile_id, year)
+        );
+
+        -- Zusatzangaben zu Arzt- und Apothekenrechnungen (Ausgaben)
+        CREATE TABLE IF NOT EXISTS health_invoices (
+            expense_id    INTEGER PRIMARY KEY REFERENCES expenses(id) ON DELETE CASCADE,
+            treated_on    TEXT,                                          -- JJJJ-MM-TT, leer = Kaufdatum
+            art           TEXT,                                          -- Health::ARTS, leer = Vorschlag der App
+            submitted     INTEGER NOT NULL DEFAULT 0,                    -- 1 = bei der Versicherung eingereicht
+            refund_cents  INTEGER,                                       -- erstattet; leer = noch keine Antwort, 0 = abgelehnt
+            positions     TEXT NOT NULL DEFAULT '[]',                    -- JSON [{date, code, text, factor, cents}]
+            kasse_cents   INTEGER                                        -- Anteil der gesetzlichen Kasse, auf der Rechnung schon abgezogen; leer = unbekannt
+        );
+
         -- Push-Erinnerung vor einem Termin, je Elternteil; start_at/title werden beim Kalender-Laden nachgeführt
         CREATE TABLE IF NOT EXISTS event_reminders (
             event_id    TEXT NOT NULL,
@@ -648,8 +681,8 @@ final class Db
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
         }
-        foreach (['expenses' => ['tax_kind' => 'TEXT'], 'event_tax' => ['tax_kind' => 'TEXT'],
-            'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT']] as $t => $new) {
+        foreach (['expenses' => ['tax_kind' => 'TEXT', 'tax_part_cents' => 'INTEGER'], 'event_tax' => ['tax_kind' => 'TEXT'],
+            'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT', 'tax_parts' => 'TEXT']] as $t => $new) {
             $have = in_array($t, $tables, true) ? array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name') : null;
             foreach ($have === null ? [] : $new as $col => $type) {
                 if (!in_array($col, $have, true)) {
@@ -681,7 +714,9 @@ final class Db
         }
         foreach (['work_years' => ['tax_class' => 'INTEGER NOT NULL DEFAULT 4', 'withheld_cents' => 'INTEGER', 'wage_cents' => 'INTEGER'],
             'payslips' => ['kind' => "TEXT NOT NULL DEFAULT 'nachweis'", 'tax_gross_cents' => 'INTEGER', 'tax_cents' => 'INTEGER', 'tax_gross_ytd_cents' => 'INTEGER', 'tax_ytd_cents' => 'INTEGER'],
-            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0']] as $table => $columns) {
+            'business_trips' => ['reimbursed' => 'INTEGER NOT NULL DEFAULT 0'],
+            'health_insurance' => ['bonus_cents' => 'INTEGER NOT NULL DEFAULT 0', 'letter_on' => 'TEXT', 'plans' => "TEXT NOT NULL DEFAULT '[]'"],
+            'health_invoices' => ['kasse_cents' => 'INTEGER']] as $table => $columns) {
             $have = in_array($table, $tables, true) ? array_column($pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name') : array_keys($columns);
             foreach (array_diff_key($columns, array_flip($have)) as $col => $type) {
                 $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$type}");

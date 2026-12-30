@@ -29,7 +29,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   schwerer oder leichter. Der Lernstand liegt je Kind auf dem Gerät. Code: `public/spiele.js`, Striche in `public/buchstaben.js`.
 - **Kontoauszug einlesen** (Ausgaben): PDF aus dem Online-Banking wählen, die App liest Zeitraum und Buchungen im
   Browser, markiert schon Erfasstes, Fixkosten der Budgetplanung und Bargeld und übernimmt die bestätigten Ausgaben
-  ohne Doppelte ([docs/kontoauszug.md](docs/kontoauszug.md)).
+  ohne Doppelte. Das geht auch mit der **Kreditkartenabrechnung**; jede noch nicht erfasste Ausgabe wird einzeln gefragt
+  ([docs/kontoauszug.md](docs/kontoauszug.md)).
 - **Kassenzettel fotografieren** (Ausgaben): Die Texterkennung läuft im Browser des Handys (Tesseract, Dateien in
   `public/vendor/ocr/`, kein externer Dienst, das Foto wird nicht hochgeladen). Betrag, Datum, Geschäft und Kategorie
   werden vorgeschlagen, unsichere Felder gelb markiert; gespeichert wird erst nach „Speichern“. Die Kamera öffnet
@@ -37,8 +38,9 @@ Jede Person sieht nach Rolle das Wichtigste:
   `data/belege/` (nicht im Web), nur für Eltern, 10 Jahre ab Ende des Kaufjahres, danach automatisch gelöscht.
   Nach 2 Jahren liegt die Datei nur noch auf dem Storage Share ([docs/storage-share.md](docs/storage-share.md)).
   Mit dem Haken **„Steuererklärung“** liegt der Beleg in `Steuererklärung/JAHR/` (Jahr = Kaufdatum); ändern sich
-  Haken oder Datum, wird er umsortiert. Bei den Kategorien **„Arzneimittel“** und **„medizinische Leistungen“** ist der
-  Haken vorbelegt (auch beim Kontoauszug) und nur weg, wenn man ihn abwählt; erkannt werden sie am Namen.
+  Haken oder Datum, wird er umsortiert. Bei **„medizinische Leistungen“** ist der
+  Haken vorbelegt (auch beim Kontoauszug), bei **„Arzneimittel“** nur zusammen mit dem Haken „auf Rezept“; beides lässt sich
+  von Hand ändern, erkannt werden die Kategorien am Namen.
 - **Rechnungen als PDF** (Ausgaben, „📎 Foto oder PDF hochladen“): Text kommt direkt aus der PDF (PDF.js in
   `public/vendor/pdf/`, im Browser), bei gescannten PDFs per Texterkennung. Rechnungsbetrag, Rechnungsdatum und Absender
   werden vorgeschlagen; die PDF wird unverändert (bis 20 MB) wie ein Foto abgelegt und in der App Seite für Seite gezeigt.
@@ -181,7 +183,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET/PATCH/DELETE | `/lists/{id}` | Eltern, Küche | Liste mit Einträgen / umbenennen, Vorlage ja/nein / löschen |
 | POST | `/lists/{id}/reset` | Eltern, Küche | Alle Haken zurücksetzen |
 | POST | `/lists/{id}/items` | Eltern, Küche | Eintrag anlegen (`title`, `quantity`) |
-| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern / löschen |
+| PATCH/DELETE | `/lists/{id}/items/{item}` | Eltern, Küche | abhaken, ändern (`done`, `title`, `quantity`) / löschen |
 | DELETE | `/lists/{id}/items/done` | Eltern, Küche | Erledigte entfernen |
 | GET/POST | `/shopping` | Eltern, Küche | Kurzform für die Einkaufsliste (z. B. für Alexa) |
 | PATCH/DELETE | `/shopping/{id}` | Eltern, Küche | abhaken / löschen |

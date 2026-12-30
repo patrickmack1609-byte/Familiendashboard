@@ -115,7 +115,52 @@ async function listDetail(root, id, { kitchen, back, open, changed, host = root 
   const open_ = list.items.filter((i) => !i.done).map((i) => i.title.toLowerCase());
   const quick = isShopping ? await suggestions(open_, addItem, kitchen) : null;
 
-  const row = (i) => h("div", { class: `row item ${i.done ? "done" : ""}` },
+  // Eintrag ändern: Text und Menge an Ort und Stelle, immer nur einer zur Zeit
+  let stopEditing = null;
+  const edit = (i, rowEl) => {
+    stopEditing?.();
+    const text = h("input", { value: i.title, maxlength: 200, "aria-label": "Eintrag ändern", inputmode: kitchen ? "none" : null, autocomplete: "off" });
+    const amount = h("input", { value: i.quantity, maxlength: 50, placeholder: "Menge", "aria-label": "Menge ändern", class: "qty", inputmode: kitchen ? "none" : null, autocomplete: "off" });
+    const error = h("p", { class: "error", role: "alert", hidden: true });
+    const save = h("button", { class: "btn" }, "Speichern");
+    const cancel = () => { stopEditing = null; editor.replaceWith(rowEl); rowEl.querySelector(".edit-btn")?.focus(); };
+    const editor = h("form", { class: "row item-edit", onsubmit: async (ev) => {
+      ev.preventDefault();
+      const body = { title: text.value.trim(), quantity: amount.value.trim() };
+      if (!body.title) return text.focus();
+      if (body.title === i.title && body.quantity === i.quantity) return cancel();
+      save.disabled = true;
+      try {
+        await api(`/lists/${id}/items/${i.id}`, { method: "PATCH", body });
+        await refresh();
+      } catch (err) {
+        save.disabled = false;
+        error.textContent = `Speichern hat nicht geklappt: ${err.message}`;
+        error.hidden = false;
+        return;
+      }
+      // Mit neuem Namen steht der Artikel eventuell in einer anderen Abteilung: dorthin mitgehen und kurz hervorheben
+      const moved = host.querySelector(`[data-item="${i.id}"]`);
+      moved?.scrollIntoView({ block: "nearest" });
+      moved?.classList.add("changed");
+    }, onkeydown: (ev) => { if (ev.key === "Escape") cancel(); } },
+      text, amount, save, h("button", { type: "button", class: "btn secondary", onclick: cancel }, "Abbrechen"), error);
+    if (kitchen) {
+      // Eine Tastatur je Feld, sichtbar ist nur die des angetippten
+      const boards = [text, amount].map((input) => [input, screenKeyboard(input)]);
+      for (const [input, board] of boards) {
+        input.addEventListener("focus", () => { host.querySelectorAll(".osk").forEach((o) => { o.hidden = o !== board; }); });
+        editor.append(board);
+      }
+    }
+    stopEditing = () => { stopEditing = null; editor.replaceWith(rowEl); };
+    rowEl.replaceWith(editor);
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+    if (kitchen) editor.scrollIntoView({ block: "nearest" });
+  };
+
+  const row = (i) => h("div", { "data-item": i.id, class: `row item ${i.done ? "done" : ""}` },
     h("label", { class: "main" },
       h("input", { type: "checkbox", checked: i.done, onchange: async (ev) => {
         const done = ev.target.checked;
@@ -136,6 +181,7 @@ async function listDetail(root, id, { kitchen, back, open, changed, host = root 
       // Abgehakt: Text in <s>, so streicht jeder Browser durch (auch Safari im Flex-Layout)
       h("span", {}, h(i.done ? "s" : "span", { class: "item-text" }, i.title, i.quantity ? h("span", { class: "quiet" }, ` · ${i.quantity}`) : null,
         kitchen || i.added_by === "app" ? null : h("span", { class: "meta" }, ` von ${i.added_by}`)))),
+    h("button", { type: "button", class: "icon-btn edit-btn", "aria-label": `${i.title} ändern`, onclick: (ev) => edit(i, ev.currentTarget.closest(".row")) }, "✏️"),
     h("button", { type: "button", class: "icon-btn", "aria-label": `${i.title} löschen`, onclick: async () => {
       await api(`/lists/${id}/items/${i.id}`, { method: "DELETE" });
       await refresh();

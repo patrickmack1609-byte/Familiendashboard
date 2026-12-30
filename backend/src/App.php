@@ -192,12 +192,16 @@ final class App
             ['DELETE', '#^/budget/categories/(?<id>\d+)$#', fn (array $a) => $this->deleteCategory($r, $auth, (int) $a['id'])],
             // Budgetplanung (nur Eltern): Posten, Gehalt, Simulation, Kredite
             ['GET', '#^/planning$#', fn () => $this->withPlanning($auth, function (Planning $p) use ($r) {
-                $this->ensurePlanExports();   // abgeschlossene Monate/Jahre als Excel ablegen (kein Cron auf Strato Basic)
+                $this->ensurePlanExports();   // abgeschlossene Monate als Excel ablegen (kein Cron auf Strato Basic)
                 $p->spread = ($r->query['spread'] ?? '') === '1';
                 return $p->overview($this->year($r));
             })],
-            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth,
-                fn () => ['exports' => $this->planExport()->list(is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null)])],
+            ['GET', '#^/planning/exports$#', fn () => $this->withPlanning($auth, function () use ($r) {
+                $year = is_numeric($r->query['year'] ?? null) ? (int) $r->query['year'] : null;
+                return ['exports' => $this->planExport()->list($year)] + ($year ? ['year' => $this->planExport()->yearState($year)] : []);
+            })],
+            // Jahresabschluss: nur auf Bestätigung der Eltern
+            ['POST', '#^/planning/exports$#', fn () => $this->withPlanning($auth, fn () => $this->planExport()->confirmYear((int) ($r->json()['year'] ?? 0)), 201)],
             ['POST', '#^/planning/exports/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => $this->planExport()->refresh((int) $a['id']))],
             ['GET', '#^/planning/exports/(?<id>\d+)/file$#', fn (array $a) => $this->planExportFile($auth, (int) $a['id'], false)],
             ['GET', '#^/planning/categories$#', fn () => $this->withPlanning($auth, fn (Planning $p) => ['categories' => $p->categories()])],
@@ -214,6 +218,10 @@ final class App
             ['POST', '#^/planning/trips$#', fn () => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json()), 201)],
             ['PATCH', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->deleteTrip((int) $a['id']))],
+            ['PUT', '#^/planning/tax-part$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxPart($r->json()))],
+            ['PUT', '#^/planning/health/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new Health($this->pdo))->saveInvoice((int) $a['id'], $r->json()))],
+            ['PUT', '#^/planning/health/insurance/(?<pid>\d+)/(?<year>20\d{2})$#', fn (array $a) => $this->withPlanning($auth,
+                fn () => (new Health($this->pdo))->saveInsurance((int) $a['pid'], (int) $a['year'], $r->json()))],
             ['PUT', '#^/planning/tax$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxKind($r->json()))],
             ['POST', '#^/planning/items$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json()), 201)],
             ['PATCH', '#^/planning/items/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn (Planning $p) => $p->saveItem($r->json(), (int) $a['id']))],
@@ -1619,6 +1627,8 @@ final class App
             $c['ratio'] = $limit ? round($c['spent_cents'] / $limit, 3) : 0;
             $c['warning'] = $limit > 0 && $c['ratio'] >= 0.8;   // ohne Limit keine Warnung
             $c['tax_default'] = self::taxByDefault($c['name']);
+            $c['tax_rx'] = self::taxWithPrescription($c['name']);
+            $c['health'] = Health::isCategory($c['name']);
             $totalLimit += $limit;
             $totalSpent += $c['spent_cents'];
         }
@@ -1633,9 +1643,9 @@ final class App
     {
         $auth->requireParent();
         $sql = 'SELECT e.*, c.name AS category, p.name AS created_by_name, rc.id AS receipt_id, rc.file AS receipt_file, rc.mime AS receipt_mime,
-             rc.archived_at AS receipt_archived_at FROM expenses e
+             rc.archived_at AS receipt_archived_at, h.submitted AS health_submitted, h.art AS health_art, h.refund_cents AS health_refund_cents FROM expenses e
              JOIN budget_categories c ON c.id = e.category_id LEFT JOIN profiles p ON p.id = e.created_by
-             LEFT JOIN receipts rc ON rc.expense_id = e.id
+             LEFT JOIN receipts rc ON rc.expense_id = e.id LEFT JOIN health_invoices h ON h.expense_id = e.id
              WHERE substr(e.spent_on, 1, 7) = ?';
         $params = [$this->month($r)];
         $category = $r->query['category_id'] ?? '';
@@ -1647,8 +1657,10 @@ final class App
             $params[] = (int) $category;
         }
         $list = $this->rows($sql . ' ORDER BY e.spent_on DESC, e.id DESC', $params);
+        $other = (new Health($this->pdo))->otherInsured();
         foreach ($list as &$e) {
             $e['profile_ids'] = self::ids($e['profile_ids']);
+            $e['health_other'] = array_intersect($e['profile_ids'], $other) !== [];
             $e['receipt_image'] = $e['receipt_id'] ? "/api/receipts/{$e['receipt_id']}/image" : null;
             $e['receipt_name'] = $e['receipt_file'] ? basename($e['receipt_file']) : null;
             $e['receipt_archived'] = $e['receipt_file'] !== null
@@ -1687,7 +1699,13 @@ final class App
     /** Kategorien, deren Ausgaben immer zur Steuererklärung gehören (Haken vorbelegt, von Hand abwählbar). */
     public static function taxByDefault(string $category): bool
     {
-        return preg_match('/\b(arzneimittel|medizinische leistung(en)?)\b/iu', $category) === 1;
+        return preg_match('/\bmedizinische leistung(en)?\b/iu', $category) === 1 && !self::taxWithPrescription($category);
+    }
+
+    /** Arzneimittel: der Haken ist nur mit „auf Rezept“ vorbelegt, ohne Verordnung zählen sie steuerlich nicht (§ 64 EStDV). */
+    public static function taxWithPrescription(string $category): bool
+    {
+        return preg_match('/\barzneimittel\b/iu', $category) === 1;
     }
 
     /** Prüft die Felder einer Ausgabe. @return array{0:int,1:int,2:string,3:string,4:bool,5:?string} zuletzt „für wen“ als JSON (null = nicht mitgeschickt) */
@@ -1875,7 +1893,7 @@ final class App
             fn (DateTimeImmutable $from, DateTimeImmutable $to) => $this->calendarSource($this->today())->events($from, $to));
     }
 
-    /** Fehlende Monats-/Jahresabschlüsse anlegen; ein Fehler hier darf die Budgetplanung nicht blockieren. */
+    /** Fehlende Monatsabschlüsse anlegen (Jahresabschlüsse erst auf Bestätigung); ein Fehler hier darf die Budgetplanung nicht blockieren. */
     private function ensurePlanExports(): array
     {
         try {

@@ -154,6 +154,41 @@ def saldo():
     c.save()
 
 
+def kreditkarte():
+    """Kreditkartenabrechnung: Buchungs- und Belegdatum ohne Jahr, Händler mit Land und Ort, Betrag mit Minus dahinter, Salden."""
+    c = canvas.Canvas(str(HIER / "kreditkarte.pdf"), pagesize=A4)
+    kopf(c, "Muster Banking AG", ["Abrechnungsdatum:  30.01.2027", "Umsatzaufstellung  vom 31.12.2026 bis 30.01.2027",
+                                   "Karteninhaber/in:  Erika-Maria Muster", "Mastercard  1234 56XX XXXX 7890"])
+    c.setFont("Helvetica", 9)
+    y = H - 150
+    for x, s in [(49, "Buchung"), (90, "Beleg"), (127, "Umsatzinformationen"), (363, "Währungsbetrag"), (479, "Kurs")]:
+        c.drawString(x, y, s)
+    c.drawRightString(560, y, "Betrag (EUR)")
+    rows = [
+        ("", "", "Saldo Vormonat", "", "410,20-", False),
+        ("09.01.", "30.12.", "Ausgleich Kreditkartensaldo vom 30.12.26", "", "410,20+", False),
+        ("02.01.", "30.12.", "SPARDA-BANK MUSTER", "DEU SB-LA-W", "300,00-", False),
+        ("02.01.", "12.01.", "Einzug vom Referenzkonto", "für Bargeldverf.", "300,00+", False),
+        ("02.01.", "31.12.", "REWE Musterstadt", "DEU Musterstadt", "100,89-", False),
+        ("05.01.", "03.01.", "dm.de sagt Danke", "DEU Karlsruhe", "78,80-", False),
+        ("06.01.", "05.01.", "Wildpark Muster", "DEU Musterstadt", "31,00-", False),
+        ("07.01.", "06.01.", "AMZN Mktp DE*AB1CD2EF3", "LUX LUXEMBOURG", "63,96-", True),
+        ("09.01.", "08.01.", "PAYPAL *erika_muster", "DEU 35314369001", "500,00-", True),
+        ("13.01.", "12.01.", "REWE Musterstadt", "DEU Musterstadt", "119,78-", False),
+        ("28.01.", "28.01.", "Belastung auf Karte", "", "48,00-", False),
+        ("", "", "Kumulierter Jahresumsatz seit 10.2026", "", "7.037,47-", False),
+    ]
+    for d, b, name, ort, betrag, mobil in rows:
+        y -= 12
+        c.drawString(49, y, d); c.drawString(90, y, b); c.drawString(127, y, name); c.drawString(260, y, ort)
+        c.drawRightString(560, y, betrag)
+        if mobil:
+            y -= 12
+            c.drawString(127, y, "Mobil bezahlter Umsatz")
+    c.drawString(49, 180, "Seite: 1 von 1"); c.drawString(366, 180, "Saldo"); c.drawRightString(560, 180, "942,43-")
+    c.save()
+
+
 if __name__ == "__main__":
-    sparkasse(); volksbank(); spalten(); saldo()
+    sparkasse(); volksbank(); spalten(); saldo(); kreditkarte()
     print("fertig:", ", ".join(sorted(p.name for p in HIER.glob("*.pdf"))))

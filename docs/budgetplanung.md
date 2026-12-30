@@ -24,6 +24,48 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   erfasst ist (nicht der Plan), vor der ersten erfassten Ausgabe und in der Zukunft der Plan. Haken „Kosten und Einkommen der
   Kinder gleich auf die Eltern umlegen“ gilt je Gerät (Daten: `expense_persons`, `cost_persons` je Monat in GET /planning).
   *Mögliche Werbungskosten und Sonderausgaben* zeigt je Person die Beträge aus dem Reiter Steuererklärung.
+- **Gesundheit** (`gesundheit.js`, Rechnen in `gesundheit-regeln.js`, Server `Health.php`): alle Ausgaben der Kategorien
+  Arzneimittel und medizinische Leistungen je Person, nach **Behandlungsjahr** (Kaufdatum, wenn keins eingetragen ist).
+  - **Erstattung** je Rechnung (hier oder direkt bei der Ausgabe): eingereicht, erstatteter Betrag (leer = keine Antwort,
+    0 = abgelehnt). Für die Steuer zählt nur die Differenz; Voll-Erstattetes steht mit 0 € in der Liste. Für die Steuer gilt
+    weiter das Datum der Ausgabe. In `tax` stehen dazu `paid_cents`, `refund_cents` und `health`.
+  - **Haken „auf Rezept“** bei Arznei- und Hilfsmitteln (beim Erfassen, Ändern und hier; gespeichert als `art: "rezept"`):
+    Nur mit Haken gelten sie als einreichbar. Steht auf dem Beleg etwas von einem Rezept, ist er vorgewählt.
+    Bei der Kategorie Arzneimittel folgt ihm der Haken „Steuererklärung“ (`tax_rx`, § 64 EStDV); von Hand bleibt er änderbar.
+  - **Arzneimittel ohne Rezept**: eigene Jahressumme, je Person und als Liste. Haben welche noch den Steuer-Haken (vor dieser
+    Regel erfasst), lässt er sich dort auf einmal entfernen.
+  - **Positionen**: Arztrechnung als PDF oder Foto hochladen, der Browser liest Datum, Ziffer (GOÄ/GOZ), Text, Faktor und Betrag.
+    Daraus schlägt die App die Art vor (Vorsorge, Behandlung, Rezept, Zahnersatz); sie ist änderbar. Steht auf einer
+    Vorsorge-Rechnung noch etwas anderes, gilt sie als Behandlung, und die App rät zu getrennten Rechnungen.
+  - **Einreichen oder Rückerstattung** (ARAG MedBest 0, je Person): ohne eingereichte Behandlung gibt es 900 € Pauschale
+    (Kinder 450 €) und 2 Monatsbeiträge. Vorsorge laut ARAG-Verzeichnis, Impfungen und Zahnreinigung schaden nicht, jede andere Rechnung kostet
+    alles. Deshalb gibt es nur zwei Wege: alles einreichen oder nur die Vorsorge. Von der Rückerstattung geht die Steuer ab,
+    weil sie die Sonderausgaben senkt. Beitragsrückerstattung und Pauschale stehen je Person und gelten in Folgejahren weiter, bis neue da sind.
+    Quellen: [Bedingungsheft](https://www.arag.de/medien/pdf/bedingungen/gesundheit/arag-pkv-bedingungen.pdf) (Tarif MedBest, Ziffer 1 b, 4 und 6), [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
+    [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
+    Jedes Jahr prüfen: Verzeichnis.
+  - **Gesetzlich mit Zusatzversicherung** (Versicherung „gesetzlich oder andere“, gespeichert als `tariff: "andere"`): Rechnungen und Erstattungen
+    wie bei allen, dazu eine Übersicht offen, eingereicht, erstattet statt des Vergleichs mit der Rückerstattung. Hilfsmittel wie
+    eine Brille lassen sich hier auch ohne Haken „auf Rezept“ einreichen, Arzneimittel nicht.
+    Unter „Versicherung ändern“ lassen sich Zusatztarife anhaken (`plans`, Regeln in `ZUSATZ` und `supplementClaims`). Die App nennt
+    dann je offener Rechnung Versicherer und Betrag und zählt Jahresgrenzen mit; wo die Kasse mitzahlt, steht nur die Regel.
+    Dazu gehören die **Barmer** (`barmer(year, bonus)`, Beträge für 2026 und ab 2027) und das Bonusheft (`bonusheft-5`, `bonusheft-10`).
+    Bei Zahnarztrechnungen gibt es das Feld „Anteil der Krankenkasse“ (`kasse_cents`, auf der Rechnung schon abgezogen); damit schätzt
+    die App den Zahnersatz. Oben steht die Summe, was voraussichtlich noch zurückkommt (`expectedRefund`).
+    Quellen Barmer: [Zahnersatz](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zahngesundheit/zahnersatz-1003174), [Zahnreinigung](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zahngesundheit/professionelle-zahnreinigung-1055474),
+    [Brillen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/hilfsmittel/hilfsmittel-a-z/brillen-und-kontaktlinsen-1056020), [Zuzahlungen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zuzahlung-eigenanteil/zuzahlung-und-eigenanteil-1003100),
+    [Satzung](https://www.krankenkassen.de/download/krankenkassen-satzung/250/barmer-satzung-der-barmer-barrierefrei-19-data_21.07.26.pdf) (Impfungen, § 32), Vergleich 2026/2027: [Fachmakler](https://www.ihr-fachmakler.de/gkv-zuzahlungen-2027-zahnersatz-festzuschuss/).
+    Quellen: [uni-GZ](https://www.universa.de/site/assets/files/7470/bedingungen-private_zusatzversicherung-ambulant_zahn-uni_gz.pdf) (Stand 11/2019; Hilfsmittel und Brillen
+    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse, laut § 4 (3) mit ärztlicher Verordnung; bei Brillen zahlt uniVersa in der Praxis auch ohne Rückfrage), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
+    (uni-SZ-E laut [Produktseite](https://www.universa.de/produkte/private-zusatzversicherung/stationaere-zusatzversicherung/) mit gleichen Leistungen),
+    [V.I.P. dental](https://zahnzusatz.inovexx.de/downloads/die-bayerische/vip-dental/2016-12-01/B_273042_Fragen_und_Antworten_VIP_dental.pdf) (Stand 12/2016). V.I.P. dental Plus fehlt.
+  - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser
+    liest Jahr, Beitrags- und Pauschalerstattung je Person (`parseBonusLetter`), ordnet nach Vornamen zu und vergleicht mit dem
+    Gesamtbetrag. Gespeichert werden nur die Beträge und das Datum des Schreibens, nicht die Datei.
+    Laut Schreiben zählt das Behandlungsdatum, bei Arznei- und Hilfsmitteln der Tag des Bezugs. Rechnungen lassen sich auch nach der
+    Auszahlung noch einreichen, die Rückerstattung wird dann verrechnet.
+  - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,
+    `positions`), `PUT /api/planning/health/insurance/{Person}/{Jahr}`.
 - **Steuererklärung**: alles mit dem Haken „Steuererklärung“ je Person: Ausgaben (nach Kaufdatum), Fixkosten (Haken im
   Formular; zählt, was im Jahr abgebucht wird, auch noch kommende Abbuchungen) und Termine (ohne Betrag). Die Raten aus
   „Schulden“ und der Posten der erfassten Ausgaben haben keinen eigenen Haken. Jeder Eintrag bekommt nach Stichworten
@@ -55,6 +97,16 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   (bewusst weggelassen) und Versicherungen/Riester. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
   Homeoffice-Sätze in `WorkTax.php`; für Jahre ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch
   nicht beschlossen: geplant 1.430 € Arbeitnehmer-Pauschbetrag).
+  **Für Taxfix** (`Taxfix.php`, `public/taxfix.js`): Kasten oben im Reiter mit allen Angaben in der Reihenfolge von Taxfix (Über dich,
+  Job je Elternteil, Kinder, Ausgaben). Er enthält Eingabewerte (Tage, Kilometer, volle Beträge), weil Taxfix Pauschalen,
+  Höchstbeträge und Eigenanteil selbst rechnet. Bei gemeinsamer Veranlagung eine Liste mit vollen Beträgen, bei getrennter je Elternteil eine.
+  Antippen kopiert ohne Tausenderpunkt; Haken liegen je Gerät und Jahr in localStorage (`taxfix-JJJJ`) und
+  verschwinden, sobald sich der Wert ändert. „Vorher noch klären“ nennt fehlende Angaben. Grundlage sind die Hilfeseiten
+  (support.taxfix.de, Dezember 2026), nicht die App selbst: Der Wortlaut der Fragen kann abweichen. Daten: `taxfix` in GET /planning,
+  dieselbe Liste als Blatt **Taxfix** im Jahresabschluss.
+  **Davon zählt für die Steuer**: Teilbetrag einer Ausgabe oder (je Jahr) eines Fixkosten-Postens, z. B. nur der Arbeitslohn einer
+  Handwerkerrechnung oder die Kita ohne Essensgeld. Gilt überall (Summen, Simulation, Excel, Taxfix):
+  `PUT /api/planning/tax-part` mit `{"source": "item|expense", "id", "year", "part_cents"}` (leer = alles).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;
@@ -125,8 +177,9 @@ Danach lässt sich alles in der App ändern. Die Daten liegen in der SQLite-Date
 
 ## Monats- und Jahresabschluss als Excel
 
-Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab, nach jedem Jahr zusätzlich einen
-Jahresabschluss. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
+Nach jedem abgeschlossenen Monat legt die App eine Excel-Datei auf dem Server ab. Den Jahresabschluss legt sie **nur auf
+Bestätigung** ab: Reiter **Jahr**, vergangenes Jahr wählen, unten „Jahresabschluss JJJJ ablegen“. So ist Zeit, die
+Lohnsteuerbescheinigungen und die letzten Rechnungen nachzutragen. Aufbau wie die Excel-Vorlage: Blatt **Budgetplanung** mit *Bezeichnung | je Person | Gesamt |
 Kostenart | Aufschlüsselung | Rhythmus*, eine Zeile je Gehalt (netto), Sondereinnahme, feste Einnahme und Fixkosten,
 darunter *Summe Einkünfte*, *Summe Ausgaben* und *Delta* (als Formeln). Dazu die Blätter Kostenarten, Ausgaben (Ist
 gegen Limit), Gehalt (Brutto/Netto) und Kredite (Restschuld am Monats- bzw. Jahresende). Der Jahresabschluss hat
@@ -140,9 +193,9 @@ Steht ein Termin nicht mehr im Kalender (z. B. direkt bei Google gelöscht), ble
 - Ablage: `data/budgetplanung/JJJJ/JJJJ-MM_Budgetplanung.xlsx` und `JJJJ_Jahresabschluss_Budgetplanung.xlsx`
   (nicht im Web erreichbar). Im Reiter **Jahr** unten zum Herunterladen; „Neu erstellen“ schreibt eine Datei mit dem
   heutigen Stand neu, etwa nach nachträglich eingetragenen Werten.
-- Kommt nach Neujahr noch etwas für die Steuer dazu, z. B. die Lohnsteuerbescheinigung, schreibt die App den
-  Jahresabschluss des letzten Jahres von selbst neu (sie sieht höchstens einmal am Tag nach).
-- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Abschlüsse beim Öffnen der Budgetplanung an, der Pi
+- Ändert sich nach dem Ablegen des Jahresabschlusses noch etwas für die Steuer, steht dort ein Hinweis. Neu geschrieben
+  wird er nur mit „Neu erstellen“, nie von selbst.
+- Wann: Strato Basic hat keine Cronjobs. Die App legt fehlende Monatsabschlüsse beim Öffnen der Budgetplanung an, der Pi
   nachts vor dem Backup (`/api/admin/plan-exports`). Verpasste Monate werden nachgeholt (höchstens 12), los geht es mit
   dem Monat vor dem ersten Öffnen nach dem Update.
 - Abbuchungsdaten zählen wie im Monat ohne den Schalter „Monatlich umgelegt“.

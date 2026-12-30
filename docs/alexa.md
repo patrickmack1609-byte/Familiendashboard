@@ -35,7 +35,8 @@ Die App auf Strato beantwortet die Anfragen unter `https://DEINE-DOMAIN/api/alex
 | „Alexa, frag Familienplaner, wie lange der Timer noch läuft“ | sagt die Restzeit |
 | „Alexa, sag Familienplaner: Timer stoppen“ / „alle Timer stoppen“ | beendet Timer (oder „Stopp“ am Display) |
 
-Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Am Ende steht „fertig!“
+Küchen-Timer: Er erscheint nach höchstens 5 Sekunden am Display, die Restzeit stimmt trotzdem. Für die Kinder leert sich
+neben den Ziffern eine Torte (erst grün, im letzten Drittel orange, zum Schluss rot); Antippen zeigt sie groß im ganzen Bild. Am Ende steht „fertig!“
 groß im Bild, bis jemand auf OK tippt (höchstens 10 Minuten), dazu piept das Display bis zu 2 Minuten. Dafür braucht es einen
 Lautsprecher am Display und auf dem Pi die Richtlinie `AutoplayAllowed` ([kuechendisplay.md](kuechendisplay.md), Punkt 8).
 Der Echo selbst klingelt nicht, das macht nur der normale Alexa-Timer („Alexa, Timer 3 Minuten“), den die App nicht sehen kann.
@@ -59,10 +60,12 @@ Alexa besser, wenn sie im Sprachmodell unter dem Typ `LISTE` stehen. Den KiTa-Sp
 heran, Amazon hat den Zugang für Skills zum 1. Juli 2024 abgeschaltet. Mit einer Routine geht es trotzdem kurz:
 
 1. Alexa-App → **Mehr → Routinen → +**, Name `Einkauf`.
-2. Auslöser **Stimme/Sprache**: `Einkauf`.
+2. Auslöser **Stimme/Sprache**: ein eigenes Wort, z. B. `Rewe`. Nicht `Einkauf`, darauf antwortet Alexa mit einer Produktsuche.
 3. Aktion **Benutzerdefiniert** (Custom): `sag Familienplaner Einkauf starten`. Es muss die letzte Aktion sein.
-4. Speichern, dann „Alexa, Einkauf“ sagen. Alexa fragt „Was soll auf die Einkaufsliste?“, die Antwort ist nur noch
+4. Speichern, dann „Alexa, Rewe“ sagen, **ohne** Artikel (die Routine erkennt nur genau diesen Satz). Alexa fragt „Was soll auf die Einkaufsliste?“, die Antwort ist nur noch
    „Milch und Eier“. Danach fragt sie weiter, bis „fertig“ oder „nein“ kommt. Mehrere Artikel mit „und“ verbinden.
+
+In einem Satz geht es nur mit dem Skill-Namen: „Alexa, sag Familienplaner: Creme fraîche auf die Einkaufsliste“.
 
 ## Einrichten (einmalig, ca. 15 Minuten)
 

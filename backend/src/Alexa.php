@@ -14,7 +14,7 @@ use PDO;
  *  - „Alexa, frag Familienplaner, was es heute zu essen gibt“    → liest den Essensplan vor
  *  - „Alexa, sag Familienplaner: Milch auf die Einkaufsliste“   → Einkaufsliste
  *  - „Alexa, sag Familienplaner: Einkauf starten“               → fragt so lange nach Artikeln, bis „fertig“ kommt
- *    (gedacht für eine Alexa-Routine mit kurzem Satz, z. B. „Alexa, Einkauf“)
+ *    (gedacht für eine Alexa-Routine mit kurzem Satz, z. B. „Alexa, Rewe“)
  *  - „… hak Milch ab“, „… Badehose auf die Packliste“, „… neue Liste Urlaub“ → Listen (AlexaLists.php)
  *  - „Alexa, frag Familienplaner, was es morgen in der KiTa gibt“ → KiTa-Speiseplan
  *  - „Alexa, frag Familienplaner, was morgen ansteht“            → liest Termine des Familienkalenders vor
