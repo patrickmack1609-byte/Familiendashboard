@@ -102,7 +102,7 @@ final class Planning
             }
             $salaryMonths[(string) $p['id']] = $list;
         }
-        return [
+        $data = [
             'today' => $this->today->format('Y-m-d'),
             'year' => $year,
             'spread' => $this->spread,
@@ -124,6 +124,7 @@ final class Planning
             'health' => (new Health($this->pdo))->overview($year),
             'work' => (new WorkTax($this->pdo))->overview($year, array_map(fn ($p) => (int) $p['id'], $this->parents())),
         ];
+        return $data + ['taxfix' => (new Taxfix($data))->overview()];
     }
 
     /**
@@ -236,7 +237,8 @@ final class Planning
             }
             if (array_filter($persons)) {
                 $out[] = $entry('item', $item['id'], $item['name'], $item['category'], $item['tax_kind'], ['date' => null, 'interval' => $item['interval'],
-                    'note' => $item['note'], 'cents' => array_sum($persons), 'planned_cents' => $planned, 'persons' => $persons]);
+                    'note' => $item['note'], 'cents' => array_sum($persons), 'planned_cents' => $planned, 'persons' => $persons,
+                    'part_cents' => (json_decode((string) $item['tax_parts'], true) ?: [])[$year] ?? null]);
             }
         }
         $this->spread = $spread;
@@ -251,7 +253,8 @@ final class Planning
             $out[] = $entry('expense', (int) $e['id'], $e['description'] !== '' ? $e['description'] : $e['category'], $e['category'], $e['tax_kind'],
                 ['date' => $e['spent_on'], 'note' => $refund ? "Rechnung {$euro($paid)}, von der Versicherung erstattet {$euro($refund)}" : '',
                     'cents' => $paid - $refund, 'paid_cents' => $paid, 'refund_cents' => $refund, 'health' => Health::isCategory($e['category']), 'planned_cents' => 0,
-                    'persons' => self::equal($paid - $refund, $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: [])))]);
+                    'persons' => self::equal($paid - $refund, $who(array_map('intval', json_decode((string) $e['profile_ids'], true) ?: []))),
+                    'part_cents' => $e['tax_part_cents'] === null ? null : (int) $e['tax_part_cents']]);
         }
         foreach ((new WorkTax($this->pdo))->extras($year) as $x) {
             $out[] = $entry('manual', (int) $x['id'], $x['name'], '', $x['kind'], ['date' => null, 'note' => '', 'cents' => (int) $x['amount_cents'],
@@ -262,7 +265,53 @@ final class Planning
                 ['date' => $e['start']->format('Y-m-d'), 'note' => implode(' · ', array_filter([$e['location'], $e['note']])), 'cents' => null, 'planned_cents' => 0,
                     'persons' => array_fill_keys(array_map('strval', $who($e['ids'])), 0)]);
         }
-        return array_map(fn ($e) => ['persons' => (object) $e['persons']] + $e, $out);
+        return array_map(fn ($e) => ['persons' => (object) $e['persons']] + $e, array_map(self::taxPart(...), $out));
+    }
+
+    /** Zählt nur ein Teil (z. B. der Arbeitslohn einer Handwerkerrechnung), Betrag und Anteile darauf verkleinern; full_cents = ganzer Betrag. */
+    private static function taxPart(array $e): array
+    {
+        $full = $e['cents'];
+        $part = $e['part_cents'] ?? null;
+        if ($part !== null && $full > 0) {
+            $part = $rest = min($part, $full);
+            $total = array_sum($e['persons']);
+            foreach ($e['persons'] as $pid => $cents) {
+                $share = $total ? (int) round($rest * $cents / $total) : 0;
+                $e['persons'][$pid] = $share;
+                $rest -= $share;
+                $total -= $cents;
+            }
+            $e['planned_cents'] = (int) round($e['planned_cents'] * $part / $full);
+            $e['cents'] = $part;
+        }
+        return ['full_cents' => $full, 'part_cents' => $part] + $e;
+    }
+
+    /** „Davon zählt für die Steuer“: Betrag einer Ausgabe oder (je Jahr) eines Fixkosten-Postens; leer = alles. */
+    public function saveTaxPart(array $b): array
+    {
+        $cents = $b['part_cents'] ?? null;
+        $year = filter_var($b['year'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2000, 'max_range' => 2099]]);
+        $id = filter_var($b['id'] ?? null, FILTER_VALIDATE_INT);
+        if (($cents !== null && (!is_int($cents) || $cents < 0)) || $year === false || $id === false) {
+            throw new HttpError(400, 'part_cents (Cent oder leer), year und id nötig');
+        }
+        $table = match ($b['source'] ?? null) {
+            'item' => 'plan_items',
+            'expense' => 'expenses',
+            default => throw new HttpError(400, 'source: item oder expense'),
+        };
+        $stmt = $this->pdo->prepare("SELECT * FROM $table WHERE id = ? AND tax = 1");
+        $stmt->execute([$id]);
+        $row = $stmt->fetch() ?: throw new HttpError(404, 'Eintrag mit Haken „Steuererklärung“ nicht gefunden');
+        if ($table === 'expenses') {
+            $this->pdo->prepare('UPDATE expenses SET tax_part_cents = ? WHERE id = ?')->execute([$cents, $id]);
+        } else {
+            $parts = array_filter([$year => $cents] + (json_decode((string) $row['tax_parts'], true) ?: []), fn ($c) => $c !== null);
+            $this->pdo->prepare('UPDATE plan_items SET tax_parts = ? WHERE id = ?')->execute([$parts ? json_encode((object) $parts) : null, $id]);
+        }
+        return ['source' => $b['source'], 'id' => $id, 'year' => $year, 'part_cents' => $cents];
     }
 
     /** Steuerart eines Eintrags von Hand wählen; kind leer = wieder der Vorschlag der App. */

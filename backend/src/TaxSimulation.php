@@ -15,8 +15,10 @@ final class TaxSimulation
         2025 => ['tarif' => [12096, 17443, 68480, 277825, 932.3, 176.64], 'klasse5' => [13785, 34240, 222260], 'rv' => 96600, 'kv' => 66150, 'kind' => 9600, 'kindergeld' => 3060],
         2026 => ['tarif' => [12348, 17799, 69878, 277825, 914.51, 173.1], 'klasse5' => [14071, 34939, 222260], 'rv' => 101400, 'kv' => 69750, 'kind' => 9756, 'kindergeld' => 3108],
     ];
-    private const ALLOWANCE = 1230;
+    public const ALLOWANCE = 1230;
     private const SPECIAL = 36;
+    /** Handwerker statt haushaltsnaher Dienstleistung (§ 35a EStG); dieselbe Regel in taxInput() in public/planung.js */
+    public const CRAFT = '/handwerk|schornstein|kaminkehrer|reparatur|renovier/i';
 
     /** Jahr, dessen Werte gelten: das nächstliegende bekannte. */
     public static function year(int $year): int

@@ -218,6 +218,7 @@ final class App
             ['POST', '#^/planning/trips$#', fn () => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json()), 201)],
             ['PATCH', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->saveTrip($r->json(), (int) $a['id']))],
             ['DELETE', '#^/planning/trips/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new WorkTax($this->pdo))->deleteTrip((int) $a['id']))],
+            ['PUT', '#^/planning/tax-part$#', fn () => $this->withPlanning($auth, fn (Planning $p) => $p->saveTaxPart($r->json()))],
             ['PUT', '#^/planning/health/(?<id>\d+)$#', fn (array $a) => $this->withPlanning($auth, fn () => (new Health($this->pdo))->saveInvoice((int) $a['id'], $r->json()))],
             ['PUT', '#^/planning/health/insurance/(?<pid>\d+)/(?<year>20\d{2})$#', fn (array $a) => $this->withPlanning($auth,
                 fn () => (new Health($this->pdo))->saveInsurance((int) $a['pid'], (int) $a['year'], $r->json()))],

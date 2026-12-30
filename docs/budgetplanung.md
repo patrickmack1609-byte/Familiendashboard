@@ -97,6 +97,16 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   (bewusst weggelassen) und Versicherungen/Riester. Neue Steuerwerte: Tarif in `steuer.js` (`TAX_YEARS`), Kilometer- und
   Homeoffice-Sätze in `WorkTax.php`; für Jahre ohne Eintrag gelten die letzten bekannten (2027 war Ende 2026 noch
   nicht beschlossen: geplant 1.430 € Arbeitnehmer-Pauschbetrag).
+  **Für Taxfix** (`Taxfix.php`, `public/taxfix.js`): Kasten oben im Reiter mit allen Angaben in der Reihenfolge von Taxfix (Über dich,
+  Job je Elternteil, Kinder, Ausgaben). Er enthält Eingabewerte (Tage, Kilometer, volle Beträge), weil Taxfix Pauschalen,
+  Höchstbeträge und Eigenanteil selbst rechnet. Bei gemeinsamer Veranlagung eine Liste mit vollen Beträgen, bei getrennter je Elternteil eine.
+  Antippen kopiert ohne Tausenderpunkt; Haken liegen je Gerät und Jahr in localStorage (`taxfix-JJJJ`) und
+  verschwinden, sobald sich der Wert ändert. „Vorher noch klären“ nennt fehlende Angaben. Grundlage sind die Hilfeseiten
+  (support.taxfix.de, Dezember 2026), nicht die App selbst: Der Wortlaut der Fragen kann abweichen. Daten: `taxfix` in GET /planning,
+  dieselbe Liste als Blatt **Taxfix** im Jahresabschluss.
+  **Davon zählt für die Steuer**: Teilbetrag einer Ausgabe oder (je Jahr) eines Fixkosten-Postens, z. B. nur der Arbeitslohn einer
+  Handwerkerrechnung oder die Kita ohne Essensgeld. Gilt überall (Summen, Simulation, Excel, Taxfix):
+  `PUT /api/planning/tax-part` mit `{"source": "item|expense", "id", "year", "part_cents"}` (leer = alles).
 - **Fixkosten** (früher „Posten“): nur feste Ausgaben. Feste Einnahmen wie Kindergeld stehen im Reiter **Einnahmen**
   unter „Feste Einnahmen“ und haben dieselben Aufteilungen.
   Die Kostenarten (Wohnen, Versicherung …) lassen sich unter ⚙️ Einstellungen umbenennen, ergänzen und löschen;

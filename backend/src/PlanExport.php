@@ -177,6 +177,8 @@ final class PlanExport
         $x->sheet('Kredite', $this->loans("Kredite am 31.12.$year", $planning, $data, "$year-12-31", $ms), [30, 14, 14, 18, 16]);
         $tax = new TaxSheet($data, $this->today);
         $x->sheet('Steuererklärung', $tax->rows(), TaxSheet::WIDTHS);
+        $taxfix = new Taxfix($data);
+        $x->sheet('Taxfix', $taxfix->rows(), Taxfix::WIDTHS);
         $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data, $known), [14, 14, 16, 34, 24, 32, 40, 30], 3);
         $out = $this->store((string) $year, "$year/{$year}_Jahresabschluss_Budgetplanung.xlsx", $x);
         $this->setSetting("plan_export_tax_$year", $tax->signature());

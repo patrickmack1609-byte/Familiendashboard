@@ -76,7 +76,7 @@ function test_year_export_has_tax_sheet_and_share_has_tax_folder(): void
     preg_match_all('/<sheet name="([^"]+)"/', (string) $zip->getFromName('xl/workbook.xml'), $m);
     $zip->close();
     unlink($file);
-    same(['Steuererklärung', 'Termine Steuer'], array_slice($m[1], -2));
+    same(['Steuererklärung', 'Taxfix', 'Termine Steuer'], array_slice($m[1], -3));
 
     // Lohnsteuerbescheinigung nach dem Ablegen: Hinweis, aber neu geschrieben wird erst auf „Neu erstellen“
     share_at($clock, '2027-02-10 12:00:00');
