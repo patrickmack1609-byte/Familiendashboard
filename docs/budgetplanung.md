@@ -50,7 +50,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     Unter „Versicherung ändern“ lassen sich Zusatztarife anhaken (`plans`, Regeln in `ZUSATZ` und `supplementClaims`). Die App nennt
     dann je offener Rechnung Versicherer und Betrag und zählt Jahresgrenzen mit; wo die Kasse mitzahlt, steht nur die Regel.
     Quellen: [uni-GZ](https://www.universa.de/site/assets/files/7470/bedingungen-private_zusatzversicherung-ambulant_zahn-uni_gz.pdf) (Stand 11/2019; Hilfsmittel und Brillen
-    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
+    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse, laut § 4 (3) mit ärztlicher Verordnung), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
     (uni-SZ-E laut [Produktseite](https://www.universa.de/produkte/private-zusatzversicherung/stationaere-zusatzversicherung/) mit gleichen Leistungen),
     [V.I.P. dental](https://zahnzusatz.inovexx.de/downloads/die-bayerische/vip-dental/2016-12-01/B_273042_Fragen_und_Antworten_VIP_dental.pdf) (Stand 12/2016). V.I.P. dental Plus fehlt.
   - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser

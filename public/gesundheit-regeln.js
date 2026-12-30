@@ -165,8 +165,8 @@ export function parseBonusLetter(text) {
  */
 const HKP = "Vor der Behandlung den Heil- und Kostenplan einreichen.";
 export const ZUSATZ = {
-  "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr" },
-    hilfsmittel: { share: 0.2, note: "20 %, nach Vorleistung der Kasse" }, zahnersatz: { note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` }, ausland: { note: "akute Behandlung im Ausland" } } },
+  "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" },
+    hilfsmittel: { share: 0.2, note: "20 %, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" }, zahnersatz: { note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` }, ausland: { note: "akute Behandlung im Ausland" } } },
   "uni-sz": { name: "uniVersa uni-SZ oder uni-SZ-E", pays: { klinik: { note: "Ein- oder Zweibettzimmer und Chefarzt; bei Verzicht darauf Tagegeld" } } },
   "vip-smart": { name: "die Bayerische V.I.P. dental Smart", pays: { zahnersatz: { note: "nur im Umfang der Regelversorgung" } } },
   "vip-komfort": { name: "die Bayerische V.I.P. dental Komfort", pays: { zahnreinigung: { share: 1, max: 5000, times: 2, note: "höchstens 50 €, zweimal im Jahr" },
