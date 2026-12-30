@@ -169,7 +169,7 @@ const NEEDS_KASSE = "Für eine Schätzung bei der Rechnung den Anteil der Kranke
 // Anteil an den Gesamtkosten einschließlich Kasse, je nach Bonusheft
 const crown = (rates) => ({ own, kasse, bonus }) => (kasse === null ? null : Math.round((own + kasse) * rates[bonus]) - kasse);
 export const ZUSATZ = {
-  "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" },
+  "uni-gz": { name: "uniVersa uni-GZ", pays: { sehhilfe: { share: 1, yearly: 8000, note: "höchstens 80 € im Jahr" },
     hilfsmittel: { share: 0.2, note: "20 %, laut Bedingungen mit ärztlicher Verordnung und nach Vorleistung der Kasse" },
     zahnersatz: { calc: ({ own, kasse }) => (kasse === null ? null : Math.min(Math.round((own + kasse) * 0.3), Math.round((own + kasse) * 0.9) - kasse)), note: `30 %, mit der Kasse höchstens 90 %. ${HKP}` },
     ausland: { note: "akute Behandlung im Ausland" } } },

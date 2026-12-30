@@ -56,7 +56,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     [Brillen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/hilfsmittel/hilfsmittel-a-z/brillen-und-kontaktlinsen-1056020), [Zuzahlungen](https://www.barmer.de/unsere-leistungen/leistungen-a-z/zuzahlung-eigenanteil/zuzahlung-und-eigenanteil-1003100),
     [Satzung](https://www.krankenkassen.de/download/krankenkassen-satzung/250/barmer-satzung-der-barmer-barrierefrei-19-data_21.07.26.pdf) (Impfungen, § 32), Vergleich 2026/2027: [Fachmakler](https://www.ihr-fachmakler.de/gkv-zuzahlungen-2027-zahnersatz-festzuschuss/).
     Quellen: [uni-GZ](https://www.universa.de/site/assets/files/7470/bedingungen-private_zusatzversicherung-ambulant_zahn-uni_gz.pdf) (Stand 11/2019; Hilfsmittel und Brillen
-    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse, laut § 4 (3) mit ärztlicher Verordnung), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
+    laut Ziffer 2.2.1 „nach Vorleistung“ der Kasse, laut § 4 (3) mit ärztlicher Verordnung; bei Brillen zahlt uniVersa in der Praxis auch ohne Rückfrage), [uni-SZ](https://universa.de/site/assets/files/7437/bedingungen-private_zusatzversicherung-stationaer-uni_sz.pdf)
     (uni-SZ-E laut [Produktseite](https://www.universa.de/produkte/private-zusatzversicherung/stationaere-zusatzversicherung/) mit gleichen Leistungen),
     [V.I.P. dental](https://zahnzusatz.inovexx.de/downloads/die-bayerische/vip-dental/2016-12-01/B_273042_Fragen_und_Antworten_VIP_dental.pdf) (Stand 12/2016). V.I.P. dental Plus fehlt.
   - **ARAG-Vertragsinformation** („Mögliche Rückerstattung für JJJJ“, kommt jedes Jahr): PDF oder Foto hier einlesen, der Browser
