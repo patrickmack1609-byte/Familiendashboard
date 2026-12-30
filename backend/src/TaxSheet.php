@@ -26,7 +26,7 @@ final class TaxSheet
     /** @param array<string,mixed> $data Planning::overview() */
     public function __construct(private readonly array $data, private readonly DateTimeImmutable $today)
     {
-        $this->people = $this->people();
+        $this->people = self::people($data);
     }
 
     /** Ändert sich, sobald sich eine Zahl oder ein Eintrag des Blattes ändert (nicht mit dem Stand-Datum). */
@@ -164,12 +164,17 @@ final class TaxSheet
 
     // --- Zuordnung wie in der App --------------------------------------------------------
 
-    private function people(): array
+    /**
+     * Einträge je Elternteil; share = Anteil in Cent, Kinderkosten je zur Hälfte.
+     * @param array<string,mixed> $data Planning::overview()
+     * @return list<array{profile:array<string,mixed>,work:array<string,mixed>,entries:list<array<string,mixed>>}>
+     */
+    public static function people(array $data): array
     {
-        $parents = array_values(array_filter($this->data['profiles'], fn ($p) => $p['role'] === 'parent'));
+        $parents = array_values(array_filter($data['profiles'], fn ($p) => $p['role'] === 'parent'));
         $ids = array_column($parents, 'id');
-        $people = array_map(fn ($p) => ['profile' => $p, 'work' => $this->data['work']['persons'][(string) $p['id']], 'entries' => []], $parents);
-        foreach ($people ? $this->data['tax'] : [] as $e) {
+        $people = array_map(fn ($p) => ['profile' => $p, 'work' => $data['work']['persons'][(string) $p['id']], 'entries' => []], $parents);
+        foreach ($people ? $data['tax'] : [] as $e) {
             $shares = [];
             foreach ((array) $e['persons'] as $pid => $cents) {
                 if (in_array((int) $pid, $ids, true)) {
@@ -193,12 +198,12 @@ final class TaxSheet
             unset($x);
         }
         foreach ($people as &$x) {
-            array_push($x['entries'], ...$this->workEntries($x['work']));
+            array_push($x['entries'], ...self::workEntries($x['work']));
         }
         return $people;
     }
 
-    private function workEntries(array $w): array
+    private static function workEntries(array $w): array
     {
         $line = fn (string $name, int $cents, string $note) => ['source' => 'work', 'id' => $name, 'name' => $name, 'category' => '', 'kind' => 'werbung',
             'date' => null, 'cents' => $cents, 'share' => $cents, 'note' => $note];
@@ -222,7 +227,7 @@ final class TaxSheet
                 if ($e['kind'] === 'sonder' && ($rule = TaxSimulation::specialRule($e['source'], $e['name'], $e['category'])) !== 'nein') {
                     $p[$rule === 'voll' ? 'sonder' : 'betreuung'] += $e['share'] / 100;
                 } elseif ($e['kind'] === 'haushalt') {
-                    $p[preg_match('/handwerk|schornstein|kaminkehrer|reparatur|renovier/i', "{$e['name']} {$e['category']}") ? 'handwerk' : 'haushalt'] += $e['share'] / 100;
+                    $p[preg_match(TaxSimulation::CRAFT, "{$e['name']} {$e['category']}") ? 'handwerk' : 'haushalt'] += $e['share'] / 100;
                 }
             }
             return $p;
@@ -252,7 +257,7 @@ final class TaxSheet
 
     // --- Zellen --------------------------------------------------------------------------
 
-    private static function sum(array $entries, string $kind): int
+    public static function sum(array $entries, string $kind): int
     {
         return array_sum(array_map(fn ($e) => $e['kind'] === $kind && empty($e['skip']) ? $e['share'] : 0, $entries));
     }

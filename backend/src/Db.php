@@ -180,6 +180,7 @@ final class Db
             created_at    TEXT NOT NULL DEFAULT (datetime('now')),
             tax           INTEGER NOT NULL DEFAULT 0, -- 1 = für die Steuererklärung
             tax_kind      TEXT,                       -- von Hand gewählte Steuerart (Planning::TAX_KINDS), NULL = Vorschlag der App
+            tax_part_cents INTEGER,                   -- nur dieser Teil zählt für die Steuer (z. B. Arbeitslohn), NULL = alles
             profile_ids   TEXT NOT NULL DEFAULT '[]', -- JSON, für wen die Ausgabe ist; leer = ganze Familie
             import_key    TEXT                        -- Buchung aus dem Kontoauszug (verhindert doppeltes Übernehmen)
         );
@@ -208,6 +209,7 @@ final class Db
             sort                INTEGER NOT NULL DEFAULT 0,
             tax                 INTEGER NOT NULL DEFAULT 0,   -- 1 = für die Steuererklärung
             tax_kind            TEXT,                         -- wie expenses.tax_kind
+            tax_parts           TEXT,                         -- {"JJJJ": Cent}: nur dieser Teil zählt für die Steuer
             due_date            TEXT                          -- MM-TT der Abbuchung bei vierteljährlich/halbjährlich/jährlich (alle 3 Jahre: JJJJ-MM-TT); leer = auf die Monate verteilt
         );
 
@@ -648,8 +650,8 @@ final class Db
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
         }
-        foreach (['expenses' => ['tax_kind' => 'TEXT'], 'event_tax' => ['tax_kind' => 'TEXT'],
-            'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT']] as $t => $new) {
+        foreach (['expenses' => ['tax_kind' => 'TEXT', 'tax_part_cents' => 'INTEGER'], 'event_tax' => ['tax_kind' => 'TEXT'],
+            'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT', 'tax_parts' => 'TEXT']] as $t => $new) {
             $have = in_array($t, $tables, true) ? array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name') : null;
             foreach ($have === null ? [] : $new as $col => $type) {
                 if (!in_array($col, $have, true)) {

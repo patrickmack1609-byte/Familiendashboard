@@ -204,7 +204,7 @@ final class WorkTax
         $out = [];
         foreach ($stmt->fetchAll() as $r) {
             $days = [];
-            $meals = 0;
+            $part = $full = 0;
             for ($d = new DateTimeImmutable($r['from_day']); ($day = $d->format('Y-m-d')) <= $r['to_day']; $d = $d->modify('+1 day')) {
                 if ((int) $d->format('Y') !== $year) {
                     continue;
@@ -212,13 +212,19 @@ final class WorkTax
                 $days[$day] = true;
                 if ($r['meals'] && !$r['reimbursed'] && !isset($mealDone[$day])) {
                     $mealDone[$day] = true;
-                    $meals += $day === $r['from_day'] || $day === $r['to_day'] ? self::MEAL_PART_CENTS : self::MEAL_FULL_CENTS;
+                    if ($day === $r['from_day'] || $day === $r['to_day']) {
+                        $part++;
+                    } else {
+                        $full++;
+                    }
                 }
             }
+            $meals = $part * self::MEAL_PART_CENTS + $full * self::MEAL_FULL_CENTS;
             $first = (int) substr($r['from_day'], 0, 4) === $year;
             $drive = $first && $r['own_car'] && !$r['reimbursed'] ? (int) round(2 * $r['km'] * self::TRIP_KM_CENTS) : 0;
             $refund = $first ? (int) $r['refund_cents'] : 0;
-            $out[] = $this->tripOut($r) + ['days' => $days, 'drive_cents' => $drive, 'meal_cents' => $meals,
+            $out[] = $this->tripOut($r) + ['days' => $days, 'drive_cents' => $drive, 'meal_cents' => $meals, 'meal_part_days' => $part, 'meal_full_days' => $full,
+                'drive_km' => $drive ? 2 * (float) $r['km'] : 0,
                 'cents' => max(0, $drive + $meals - $refund)];
         }
         return $out;
