@@ -51,6 +51,23 @@ function test_taxfix_list(): void
         check(str_contains($todo, $text), "$text fehlt in: $todo");
     }
 
+    check(str_contains($todo, '2 Arzttermine haben keine Kilometer'), $todo);
+
+    // Kilometer in der Notiz: einfache Strecke, gezählt hin und zurück; ein Kindertermin geht je zur Hälfte an die Eltern
+    $events = array_values(array_filter($c->get('/api/planning?year=2026')->data()['tax'], fn ($e) => $e['source'] === 'event'));
+    foreach (['4km', 'Rezept mitnehmen, 4 km'] as $i => $note) {
+        $c->put("/api/calendar/{$events[$i]['id']}/note", ['note' => $note]);
+    }
+    $data = $c->get('/api/planning?year=2026')->data();
+    same([240, 240], array_column(array_filter($data['tax'], fn ($e) => $e['source'] === 'event'), 'cents'));
+    $rows = taxfix_rows($c)['Ausgaben'];
+    same([2, 1, '4 km einfach · am 14.11., 20.11.'], [$rows['Krankheitskosten: Fahrten zum Arzt']['value'], count($rows['Krankheitskosten: Fahrten zum Arzt']['lines']),
+        $rows['Krankheitskosten: Fahrten zum Arzt']['lines'][0]['note']]);
+    same(16, (int) $rows['Krankheitskosten: gefahrene Kilometer zum Arzt']['value']);
+    check(!isset($rows['Krankheitskosten: Arzt und Behandlungen']), 'Fahrten nicht zusätzlich als Betrag');
+    check(!str_contains(implode("\n", $data['taxfix']['todo']), 'Arzttermin'), 'Kilometer sind da');
+    same([240, 240], array_map(fn ($x) => Familie\TaxSheet::sum($x['entries'], 'belastung'), Familie\TaxSheet::people(json_decode(json_encode($data), true))));
+
     // Nur der Arbeitslohn zählt, überall
     $part = fn (array $x) => $c->put('/api/planning/tax-part', $x + ['source' => 'expense', 'id' => $craft['id'], 'year' => 2026])->status;
     same([400, 400, 404, 200], [$part(['part_cents' => -1]), $part(['part_cents' => 'x']), $part(['id' => 9999, 'part_cents' => 1]), $part(['part_cents' => 60001])]);

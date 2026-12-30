@@ -160,7 +160,8 @@ final class Db
             all_day      INTEGER NOT NULL DEFAULT 0,
             profile_ids  TEXT NOT NULL DEFAULT '[]',        -- JSON, leer = ganze Familie
             location     TEXT NOT NULL DEFAULT '',
-            tax_kind     TEXT                               -- wie expenses.tax_kind
+            tax_kind     TEXT,                              -- wie expenses.tax_kind
+            description  TEXT NOT NULL DEFAULT ''           -- Beschreibung aus dem Google-Kalender, dort können die Kilometer stehen
         );
 
         CREATE TABLE IF NOT EXISTS budget_categories (
@@ -681,7 +682,7 @@ final class Db
             && !in_array('tax', array_column($pdo->query('PRAGMA table_info(receipts)')->fetchAll(), 'name'), true)) {
             $pdo->exec('ALTER TABLE receipts ADD COLUMN tax INTEGER NOT NULL DEFAULT 0');
         }
-        foreach (['expenses' => ['tax_kind' => 'TEXT', 'tax_part_cents' => 'INTEGER'], 'event_tax' => ['tax_kind' => 'TEXT'],
+        foreach (['expenses' => ['tax_kind' => 'TEXT', 'tax_part_cents' => 'INTEGER'], 'event_tax' => ['tax_kind' => 'TEXT', 'description' => "TEXT NOT NULL DEFAULT ''"],
             'plan_items' => ['tax' => 'INTEGER NOT NULL DEFAULT 0', 'tax_kind' => 'TEXT', 'tax_parts' => 'TEXT']] as $t => $new) {
             $have = in_array($t, $tables, true) ? array_column($pdo->query("PRAGMA table_info($t)")->fetchAll(), 'name') : null;
             foreach ($have === null ? [] : $new as $col => $type) {

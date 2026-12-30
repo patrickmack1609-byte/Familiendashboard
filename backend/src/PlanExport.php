@@ -179,7 +179,7 @@ final class PlanExport
         $x->sheet('Steuererklärung', $tax->rows(), TaxSheet::WIDTHS);
         $taxfix = new Taxfix($data);
         $x->sheet('Taxfix', $taxfix->rows(), Taxfix::WIDTHS);
-        $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data, $known), [14, 14, 16, 34, 24, 32, 40, 30], 3);
+        $x->sheet('Termine Steuer', $this->taxEvents("Termine für die Steuererklärung $year", $year, $data, $known), [14, 14, 16, 34, 24, 32, 40, 20, 14, 30], 3);
         $out = $this->store((string) $year, "$year/{$year}_Jahresabschluss_Budgetplanung.xlsx", $x);
         $this->setSetting("plan_export_tax_$year", $tax->signature());
         return $out;
@@ -455,14 +455,20 @@ final class PlanExport
         $rows = [[['v' => $title, 's' => Xlsx::TITLE]],
             [['v' => $list ? (count($list) === 1 ? '1 Termin' : count($list) . ' Termine') . ' mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y')
                 : 'Kein Termin mit Haken „Steuererklärung“, Stand ' . $this->today->format('d.m.Y'), 's' => Xlsx::QUIET]],
-            array_map(fn ($h) => ['v' => $h, 's' => Xlsx::HEAD], ['Datum', 'Bis', 'Uhrzeit', 'Termin', 'Für', 'Ort', 'Notiz', 'Hinweis'])];
+            array_map(fn ($h) => ['v' => $h, 's' => Xlsx::HEAD], ['Datum', 'Bis', 'Uhrzeit', 'Termin', 'Für', 'Ort', 'Notiz', 'Gefahrene km', 'Fahrtkosten', 'Hinweis'])];
         foreach ($list as $t) {
             $day = $t['start']->format('d.m.Y');
             $last = $t['last']->format('d.m.Y');
             $who = array_filter(array_map(fn (int $id) => $names[$id] ?? null, $t['ids']));
             $rows[] = [$day, $last !== $day ? $last : null, $t['all_day'] ? 'ganztägig' : $t['start']->format('H:i') . '–' . $t['last']->format('H:i'),
                 $t['title'], $who ? implode(', ', $who) : 'Ganze Familie', $t['location'], $t['note'],
+                $t['driven_km'], $t['drive_cents'] === null ? null : ['v' => $t['drive_cents'] / 100, 's' => Xlsx::EURO],
                 $known !== null && !isset($known[$t['id']]) ? 'nicht mehr im Kalender' : null];
+        }
+        if ($km = array_sum(array_column($list, 'driven_km'))) {
+            $z = count($rows);
+            $rows[] = [['v' => 'Fahrten zum Arzt', 's' => Xlsx::BOLD], null, null, null, null, null, ['v' => 'hin und zurück, 0,30 € je km', 's' => Xlsx::QUIET], ['v' => $km, 's' => Xlsx::BOLD],
+                ['v' => array_sum(array_column($list, 'drive_cents')) / 100, 's' => Xlsx::EURO_BOLD, 'f' => "SUM(I4:I$z)"]];
         }
         return $rows;
     }
