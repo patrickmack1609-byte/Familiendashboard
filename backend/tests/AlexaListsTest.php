@@ -16,7 +16,7 @@ function test_alexa_maintains_shopping_list(): void
     $say = fn (string $i, array $s = []) => speech(alexa_call($app, intent($i, $s)));
     same('Milch, Eier und Butter stehen auf der Einkaufsliste.', $say('ShoppingAddIntent', ['item' => 'milch, eier und butter']));
     same('Brot steht auf der Einkaufsliste. Milch war schon drauf.', $say('ListAddIntent', ['item' => 'brot und milch', 'list' => 'einkaufsliste']));
-    same('Einkaufsliste, 4 Einträge: Brot, Butter, Eier und Milch.', $say('ListReadIntent', ['list' => 'einkaufsliste']));
+    same('Einkaufsliste, 4 Einträge: Brot, Eier, Butter und Milch.', $say('ListReadIntent', ['list' => 'einkaufsliste']));
     same('Okay, Milch ist abgehakt.', $say('ListCheckIntent', ['item' => 'milch']));
     same('Okay, Butter ist gelöscht.', $say('ListRemoveIntent', ['item' => 'die butter', 'list' => 'einkaufsliste']));
     same('Kaviar habe ich auf keiner Liste gefunden.', $say('ListCheckIntent', ['item' => 'kaviar']));

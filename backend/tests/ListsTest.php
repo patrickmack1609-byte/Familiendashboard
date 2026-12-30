@@ -121,7 +121,7 @@ function test_shopping_endpoints_use_shopping_list(): void
     same($list['id'], $item['list_id']);
     same(['Äpfel'], array_column($c->get("/api/lists/{$list['id']}")->data()['items'], 'title'));
     $c->post("/api/lists/{$list['id']}/items", ['title' => 'Brot']);
-    same(['Brot', 'Äpfel'], array_column($c->get('/api/shopping')->data(), 'title'), 'neueste oben');
+    same(['Äpfel', 'Brot'], array_column($c->get('/api/shopping')->data(), 'title'), 'Obst vor Brot');
 }
 
 function test_old_shopping_table_is_migrated(): void

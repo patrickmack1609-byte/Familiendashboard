@@ -121,6 +121,8 @@ h2 { font-size: 1.1rem; margin: 24px 0 8px; }
 .list-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .list-head h2 { margin: 0; flex: 1; }
 .tag { font-size: .75rem; background: var(--line); color: var(--quiet); padding: 2px 8px; border-radius: 99px; margin-left: 8px; vertical-align: middle; }
+.aisle { margin: 10px 0 0; font-size: .95rem; font-weight: 600; color: var(--quiet); }
+.aisle:first-child { margin-top: 0; }
 .row.item { align-items: center; }
 .row.item .main { display: flex; gap: 12px; align-items: center; cursor: pointer; }
 .row.item input[type=checkbox] { width: 22px; height: 22px; flex: none; }
