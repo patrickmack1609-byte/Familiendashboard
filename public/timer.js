@@ -169,12 +169,14 @@ export function startKitchenTimer() {
         h("button", { class: "timer-stop", "aria-label": `${t.label || "Timer"} beenden`, onclick: () => dismiss([t]) }, running.length > 3 ? "✕" : "Stopp"))));
       bar.hidden = !running.length;
       bar.dataset.size = ["", "one", "two", "three"][running.length] ?? "more";
-      document.body.classList.toggle("has-timer", running.length > 0);
     }
     running.forEach((t, i) => faces[i].show(t, now));
     const shown = bigId === null ? null : running.find((t) => t.id === bigId);
     if (shown) bigFace.show(shown, now);
     else if (bigId !== null) showBig(null);   // abgelaufen oder beendet
+
+    // Solange „fertig“ alles verdeckt, bleibt der Kalender zusammengerückt: Ihn genau jetzt neu aufzubauen ließe den Pi stocken
+    document.body.classList.toggle("has-timer", timers.length > 0);
 
     const overKey = over.map((t) => t.id).join();
     if (overKey !== doneKey) {
