@@ -27,10 +27,37 @@ export function svg(tag, attrs = {}, ...children) {
  */
 const REMEMBER_MS = 60_000;
 const remembered = new Map();   // Pfad → { at, data (Promise) }
-export function forgetLoaded() { remembered.clear(); }
+const WALL_MS = 60 * 60_000;     // so alt darf ein Stand höchstens sein, der an der Küchenwand sofort gezeigt wird
+let wall = null;
+/**
+ * Küchen-Display: Bekanntes sofort zeigen und im Hintergrund auffrischen, damit kein Antippen auf den Server wartet.
+ * keeps: Pfade, für die das gilt. affects(pfad): was eine Änderung an diesem Pfad veraltet (RegExp oder null = nichts davon).
+ * onFresh(): Der Server hatte etwas Neues. Ohne options wieder das normale Verhalten.
+ */
+export function showKnownFirst(options = null) { wall = options; remembered.clear(); }
+export function forgetLoaded(path = null) {
+  if (!wall || !path) return remembered.clear();
+  const affected = wall.affects(path);
+  for (const key of [...remembered.keys()]) if (!wall.keeps.test(key) || affected?.test(key)) remembered.delete(key);
+}
+function refresh(path, hit) {
+  if (hit.refreshing) return;
+  hit.refreshing = true;
+  api(path).then(async (data) => {
+    const before = JSON.stringify(await hit.data);
+    if (remembered.get(path) !== hit) return;   // inzwischen geändert oder vergessen
+    remembered.set(path, { at: Date.now(), data: Promise.resolve(data) });
+    if (JSON.stringify(data) !== before) wall?.onFresh();
+  }).catch((err) => {
+    hit.refreshing = false;   // z. B. WLAN weg: der bekannte Stand bleibt stehen, höchstens WALL_MS lang
+    if (["pin_required", "login_required", "profile_required"].includes(err.code)) { remembered.clear(); window.dispatchEvent(new Event("fd-locked")); }
+  });
+}
 export function load(path) {
   const hit = remembered.get(path);
-  if (hit && Date.now() - hit.at < REMEMBER_MS) return hit.data;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (age < REMEMBER_MS) return hit.data;
+  if (age < WALL_MS && wall?.keeps.test(path)) { refresh(path, hit); return hit.data; }
   const entry = { at: Date.now(), data: api(path) };
   remembered.set(path, entry);
   entry.data.catch(() => { if (remembered.get(path) === entry) remembered.delete(path); });   // Fehler nicht merken
@@ -62,11 +89,11 @@ export async function swap(root, work) {
 /** Ruft die API auf. Anmeldung läuft über ein Cookie, das der Browser selbst mitschickt. */
 export async function api(path, options = {}) {
   const writes = options.method && options.method !== "GET";
-  if (writes) forgetLoaded();
+  if (writes) forgetLoaded(path);
   try {
     return await request(path, options);
   } finally {
-    if (writes) forgetLoaded();   // auch, was während des Speicherns gelesen wurde
+    if (writes) forgetLoaded(path);   // auch, was während des Speicherns gelesen wurde
   }
 }
 
@@ -262,9 +289,11 @@ export function picture(image, alt) {
 }
 
 const CALENDAR_EMOJI = "📅";   // zeigt auf jedem Gerät fest den 17. Juli, deshalb hier ein eigenes Blatt
-/** Kleines Kalenderblatt mit Monat und Tag („DEZ 24“), so groß wie ein Emoji. */
+/** Kleines Kalenderblatt mit Monat und Tag („DEZ 24“), so groß wie ein Emoji. date: Zeitpunkt, JJJJ-MM-TT oder MM-TT. */
 export function dateIcon(date = new Date()) {
-  const d = new Date(date);
+  const day = /^(?:(\d{4})-)?(\d\d-\d\d)$/.exec(date);
+  const d = new Date(day ? `${day[1] ?? 2000}-${day[2]}T12:00` : date);   // 2000: Schaltjahr, für den 29.02.
+  if (Number.isNaN(d.getTime())) return dateIcon();   // ein falsches Datum darf nie die ganze Ansicht abbrechen
   const label = (y, size, fill, text) => svg("text", { x: 16, y, "font-size": size, fill, "text-anchor": "middle", "font-weight": 700 }, text);
   return svg("svg", { class: "date-icon", viewBox: "0 0 32 32", "aria-hidden": "true" },
     svg("rect", { x: 1, y: 2, width: 30, height: 29, rx: 6, fill: "#fff" }),
@@ -316,19 +345,22 @@ export function whoPick(profiles, selected = [], { compact = false, onChange = n
 }
 
 /**
- * Haken „Steuererklärung“ passend zur Kategorie: Bei Kategorien mit tax_default (Arzneimittel, medizinische Leistungen)
- * ist er gesetzt, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
+ * Haken „Steuererklärung“ passend zur Kategorie: Bei tax_default (medizinische Leistungen) ist er gesetzt, bei tax_rx (Arzneimittel)
+ * nur, wenn rxOn() „auf Rezept“ meldet, bis man ihn selbst wegnimmt; bei allen anderen bleibt er, wie man ihn gesetzt hat.
  * @param checked  gespeicherter Stand beim Ändern einer Ausgabe, sonst weglassen
- * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.auto() = Kategorie mit Vorbelegung gewählt
+ * el.sync() nach dem Setzen der Kategorie per Programm aufrufen; el.offered() = Kategorie mit möglicher Vorbelegung gewählt;
+ * el.followRx() nach dem Umschalten von „auf Rezept“ aufrufen
  */
-export function taxCheck(select, categories, { checked = null, label = null } = {}) {
-  const auto = () => !!categories.find((c) => c.id === Number(select.value))?.tax_default;
+export function taxCheck(select, categories, { checked = null, label = null, rxOn = () => false } = {}) {
+  const chosen = () => categories.find((c) => c.id === Number(select.value));
+  const auto = () => { const c = chosen(); return !!c?.tax_default || (!!c?.tax_rx && rxOn()); };
   let wasAuto = auto();
   const state = { true: true, false: false };   // Stand je Art der Kategorie (mit/ohne Vorbelegung)
   if (checked !== null) state[wasAuto] = checked;
   const el = h("input", { type: "checkbox", checked: state[wasAuto], "aria-label": label, onchange: () => { state[wasAuto] = el.checked; } });
-  el.auto = auto;
+  el.offered = () => { const c = chosen(); return !!(c?.tax_default || c?.tax_rx); };
   el.sync = () => { wasAuto = auto(); el.checked = state[wasAuto]; };
+  el.followRx = () => { if (chosen()?.tax_rx) { state[auto()] = auto(); el.sync(); } };
   select.addEventListener("change", el.sync);
   return el;
 }
@@ -389,17 +421,25 @@ export function pinPad({ profile, title, onSubmit, onCancel, cancelLabel = "Abbr
   const message = h("p", { class: "error", hidden: true });
   const dots = h("div", { class: "pin-dots", "aria-live": "polite" });
   const showDots = () => dots.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("span", { class: i < pin.length ? "on" : "" })));
+  let checking = false;
   const submit = async () => {
+    checking = true;
+    message.textContent = "Einen Moment …";   // sofort zeigen, dass OK angekommen ist
+    message.className = "quiet";
+    message.hidden = false;
     try {
       await onSubmit(pin);
     } catch (err) {
       pin = "";
       showDots();
       message.textContent = err.message;
-      message.hidden = false;
+      message.className = "error";
+    } finally {
+      checking = false;
     }
   };
   const press = (key) => {
+    if (checking) return;
     if (key === "⌫") pin = pin.slice(0, -1);
     else if (key === "OK") return pin.length >= 4 && submit();
     else if (pin.length < 8) pin += key;
@@ -477,10 +517,10 @@ export function confirmButton(label, confirmLabel, action, cls = "btn secondary"
   return b;
 }
 
-/** Hinweis statt Link: die Datei ist älter als 2 Jahre und liegt nur noch auf dem Homeserver. */
+/** Hinweis statt Link: die Datei ist älter als 2 Jahre und liegt nur noch auf dem Storage Share. */
 export function homeOnly(name = "") {
-  return h("span", { class: "home-only", title: "Älter als 2 Jahre: Die Datei liegt nur noch auf dem Homeserver" },
-    h("span", { class: "tag" }, "🏠 Homeserver"), name ? h("span", { class: "receipt-name" }, name) : null);
+  return h("span", { class: "home-only", title: "Älter als 2 Jahre: Die Datei liegt nur noch auf dem Storage Share" },
+    h("span", { class: "tag" }, "☁️ Storage Share"), name ? h("span", { class: "receipt-name" }, name) : null);
 }
 
 /**

@@ -88,6 +88,31 @@ for back, cat, cents, desc, ids in MED:
     db.execute("INSERT INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, profile_ids, import_key, tax) VALUES (?, ?, ?, ?, 'manual', ?, ?, ?, 1)",
                (cats[cat], cents, desc, (today - datetime.timedelta(days=back)).isoformat(), KATHRIN, json.dumps(ids), f'demo-med-{back}'))
 
+# Gesundheit und Steuer: erfundene Versicherung, Erstattungen und Arbeitstage (keine echten Tarife oder Beträge)
+y = today.year
+MED2 = [(15, "Medizinische Leistungen", 6430, "Kinderarzt Rechnung", [LENA]),
+        (20, "Medizinische Leistungen", 11880, "Hautarzt Rechnung", [KATHRIN])]
+for back, cat, cents, desc, ids in MED2:
+    db.execute("INSERT INTO expenses (category_id, amount_cents, description, spent_on, source, created_by, profile_ids, import_key, tax) VALUES (?, ?, ?, ?, 'manual', ?, ?, ?, 1)",
+               (cats[cat], cents, desc, (today - datetime.timedelta(days=back)).isoformat(), KATHRIN, json.dumps(ids), f'demo-med-{back}'))
+med = {k: i for i, k in db.execute("SELECT id, import_key FROM expenses WHERE import_key LIKE 'demo-med-%'")}
+db.execute("DELETE FROM health_invoices WHERE expense_id NOT IN (SELECT id FROM expenses) OR expense_id IN (SELECT id FROM expenses WHERE import_key LIKE 'demo-med-%')")
+for key, art, sub, refund in [("demo-med-24", "vorsorge", 1, 4500), ("demo-med-15", "behandlung", 0, None),
+                              ("demo-med-20", "behandlung", 1, None), ("demo-med-6", "behandlung", 0, None)]:
+    db.execute("INSERT INTO health_invoices (expense_id, art, submitted, refund_cents) VALUES (?, ?, ?, ?)", (med[key], art, sub, refund))
+for pid, tariff, bonus, flat, plans in [(KATHRIN, "mb0", 64000, 90000, []), (LENA, "mb0", 18000, 45000, []), (ADRIAN, "mb0", 18000, 45000, []),
+                                        (HERBERT, "andere", 0, 0, ["barmer", "vip-prestige", "bonusheft-10"])]:
+    db.execute("INSERT OR REPLACE INTO health_insurance (profile_id, year, tariff, bonus_cents, flat_cents, letter_on, plans) VALUES (?, ?, ?, ?, ?, NULL, ?)",
+               (pid, y, tariff, bonus, flat, json.dumps(plans)))
+for pid, km, vac, sick in [(KATHRIN, 18, 30, 4), (HERBERT, 9, 28, 2)]:
+    db.execute("INSERT OR REPLACE INTO work_years (profile_id, year, km, vacation_days, sick_days) VALUES (?, ?, ?, ?, ?)", (pid, y, km, vac, sick))
+
+# Einkaufsliste etwas länger, damit der Laufweg (Obst zuerst, Tiefkühl zuletzt) sichtbar wird
+for title, qty, who in [("Tomaten", "500 g", "Herbert"), ("Nudeln", "", "Herbert"), ("Joghurt", "4", "Kathrin"),
+                        ("Fischstäbchen", "", "Herbert"), ("Spülmittel", "", "Kathrin"), ("Gouda", "", "Kathrin")]:
+    if not db.execute("SELECT 1 FROM list_items WHERE list_id = 1 AND title = ?", (title,)).fetchone():
+        db.execute("INSERT INTO list_items (list_id, title, quantity, added_by) VALUES (1, ?, ?, ?)", (title, qty, who))
+
 # Ein Termin über mehrere Tage (Von/Bis mit Datum)
 db.execute("DELETE FROM app_events WHERE source_key = 'demo-mehrtaegig'")
 start = today + datetime.timedelta(days=(4 - today.weekday()) % 7 or 7)   # nächster Freitag
