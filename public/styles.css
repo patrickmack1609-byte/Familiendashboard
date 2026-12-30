@@ -902,6 +902,8 @@ progress { accent-color: var(--accent); }
 .month-nav .plan-spread[aria-checked="true"] { color: var(--ink); }
 .plan-exports .export-line { display: flex; gap: 8px 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .plan-exports .export-line .actions { margin: 0; gap: 6px; }
+.plan-exports .export-line .changed { display: block; }
+.plan-exports .year-open { margin-bottom: 12px; }
 
 /* Hamburger-Menü der Eltern-Ansicht */
 .menu { position: relative; flex: none; }

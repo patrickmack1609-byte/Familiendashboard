@@ -51,9 +51,20 @@ function test_year_export_has_tax_sheet_and_share_has_tax_folder(): void
     same('gemeinsam', $rows['Veranlagung'][3]);
     same('aus Gehältern geschätzt', $rows['Lohnsteuer laut'][1]);
 
-    // Nachts: Jahresabschluss mit Blatt, Kopie und Beleg im Steuerordner
+    // Ohne Bestätigung liegt nachts nur der Beleg im Steuerordner, kein Jahresabschluss
     same('fertig', $app->shareBackup()->run());
     $tax = fn () => array_values(preg_grep('#^Steuererklärung/#', array_keys($share->files)));
+    same([], array_values(preg_grep('#Jahresabschluss#', array_keys($share->files))));
+    same(1, count($tax()));
+    // Bestätigt (nur Eltern, nur einmal): in der nächsten Nacht Abschluss mit Blatt und Kopie im Steuerordner
+    same(403, client($app)->asChild()->post('/api/planning/exports', ['year' => 2026])->status);
+    share_at($clock, '2027-01-05 12:00:00');
+    $c = client($app)->asParent();
+    same(true, $c->get('/api/planning/exports?year=2026')->data()['year']['open']);
+    same(201, $c->post('/api/planning/exports', ['year' => 2026])->status);
+    same(409, $c->post('/api/planning/exports', ['year' => 2026])->status);
+    share_at($clock, '2027-01-06 03:00:00');
+    same('fertig', $app->shareBackup()->run());
     $copy = 'Steuererklärung/2026/2026_Jahresabschluss_Budgetplanung_Stand_2027-01-05.xlsx';
     check(in_array($copy, $tax(), true), implode(', ', $tax()));
     same(1, count(preg_grep('#^Steuererklärung/2026/Belege/.+\.pdf$#', $tax())));
@@ -67,18 +78,22 @@ function test_year_export_has_tax_sheet_and_share_has_tax_folder(): void
     unlink($file);
     same(['Steuererklärung', 'Termine Steuer'], array_slice($m[1], -2));
 
-    // Seit dem ersten Öffnen ist etwas dazugekommen: am nächsten Tag ein neuer Stand, danach keiner mehr
-    foreach (['2027-01-06', '2027-01-07'] as $day) {
-        share_at($clock, "$day 03:00:00");
-        same('fertig', $app->shareBackup()->run());
-        same(3, count($tax()), $day);
-    }
-    // Mit der Lohnsteuerbescheinigung schreibt die App den Abschluss neu
+    // Lohnsteuerbescheinigung nach dem Ablegen: Hinweis, aber neu geschrieben wird erst auf „Neu erstellen“
     share_at($clock, '2027-02-10 12:00:00');
     $c = client($app)->asParent();
     same(201, $c->upload("/api/planning/payslips?profile_id=$a&kind=bescheinigung&month=2026-12&tax_gross_cents=6000000&tax_cents=900000", payslip_pdf('b9'), 'application/pdf')->status);
     same(['Lohnsteuerbescheinigung', 60000.0], [tax_rows($app, 2026, '2027-02-10')['Lohnsteuer laut'][1], (float) tax_rows($app, 2026, '2027-02-10')['Bruttoarbeitslohn (Zeile 3)'][1]]);
+    $jahr = fn () => client($app)->asParent()->get('/api/planning/exports?year=2026')->data();
+    same(true, $jahr()['year']['changed']);
     share_at($clock, '2027-02-11 03:00:00');
+    same('fertig', $app->shareBackup()->run());
+    same(1, count(preg_grep('#Jahresabschluss#', $tax())), 'nicht von selbst neu');
+    share_at($clock, '2027-02-11 12:00:00');
+    $c = client($app)->asParent();
+    $id = array_column($jahr()['exports'], 'id', 'kind')['jahr'];
+    same(200, $c->post("/api/planning/exports/$id")->status);
+    same(false, $jahr()['year']['changed']);
+    share_at($clock, '2027-02-12 03:00:00');
     same('fertig', $app->shareBackup()->run());
     check(in_array('Steuererklärung/2026/2026_Jahresabschluss_Budgetplanung_Stand_2027-02-11.xlsx', $tax(), true), implode(', ', $tax()));
     same(1, count(preg_grep('#^Steuererklärung/2026/2026_Lohnsteuerbescheinigung_.+\.pdf$#', $tax())));

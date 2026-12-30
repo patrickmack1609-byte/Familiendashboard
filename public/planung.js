@@ -300,14 +300,15 @@ function yearView(root, { data, names }) {
 }
 
 /**
- * Monats- und Jahresabschlüsse als Excel auf dem Server: legt die App nach jedem abgeschlossenen Monat/Jahr
- * selbst an (beim Öffnen der Budgetplanung und nachts vom Pi). Hier zum Herunterladen und neu Erstellen.
+ * Monats- und Jahresabschlüsse als Excel auf dem Server: Monate legt die App nach dem Monatsende selbst an,
+ * den Jahresabschluss erst nach Bestätigung hier. Dazu Herunterladen und neu Erstellen.
  */
 function exportsBox() {
   const box = h("div", { class: "plan-exports" }, h("h2", {}, `Abschlüsse ${ui.year} (Excel)`));
   const msg = errorBox();
   const draw = async () => {
-    const { exports } = await api(`/planning/exports?year=${ui.year}`);
+    const year = ui.year;
+    const { exports, year: state } = await api(`/planning/exports?year=${year}`);
     const label = (e) => e.kind === "jahr" ? `Jahresabschluss ${e.period}` : monthLabel(e.period);
     const download = async (e) => {
       try {
@@ -319,12 +320,21 @@ function exportsBox() {
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       } catch (err) { fail(msg, err.message); }
     };
-    box.replaceChildren(box.firstChild,
-      h("p", { class: "quiet intro" }, "Nach jedem Monat und nach jedem Jahr legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab "
-        + "(Ordner budgetplanung, im Pi-Backup unter Budgetplanung). Ändert sich danach noch etwas, „Neu erstellen“ schreibt sie mit dem heutigen Stand."),
+    // Der Jahresabschluss wartet, bis alles nachgetragen ist (Lohnsteuerbescheinigungen, letzte Rechnungen)
+    const waiting = state?.open ? h("div", { class: "card year-open" },
+      h("strong", {}, `📊 Jahresabschluss ${year} ist noch nicht abgelegt`),
+      h("p", { class: "quiet" }, "Tragt in Ruhe die Lohnsteuerbescheinigungen und die letzten Rechnungen nach. Die App legt ihn erst ab, wenn ihr es hier bestätigt."),
+      confirmButton(`Jahresabschluss ${year} ablegen`, "Alles eingetragen? Jetzt ablegen", async () => {
+        try { await api("/planning/exports", { method: "POST", body: { year } }); await draw(); } catch (err) { await draw(); fail(msg, err.message); }
+      }, "btn")) : null;
+    box.replaceChildren(...[box.firstChild,
+      h("p", { class: "quiet intro" }, "Nach jedem Monat legt die App eine Excel-Liste wie eure Vorlage auf dem Server ab, den Jahresabschluss erst, wenn ihr ihn bestätigt. "
+        + "Ändert sich danach noch etwas, „Neu erstellen“ schreibt die Liste mit dem heutigen Stand."),
+      waiting,
       exports.length ? h("div", { class: "list" }, exports.map((e) => h("div", { class: "row" }, h("div", { class: "main" },
         h("div", { class: "export-line" },
-          h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`)),
+          h("span", { class: "what" }, h("strong", {}, `📊 ${label(e)}`), h("span", { class: "quiet" }, ` erstellt ${de(e.created_at.slice(0, 10))}`),
+            e.kind === "jahr" && state?.changed ? h("span", { class: "quiet changed" }, "⚠️ Seitdem hat sich etwas für die Steuererklärung geändert. „Neu erstellen“ übernimmt es.") : null),
           h("span", { class: "actions left" },
             e.archived ? homeOnly() : h("button", { type: "button", class: "btn small", onclick: () => download(e) }, "⬇️ Herunterladen"),
             h("button", { type: "button", class: "btn secondary small", onclick: async (ev) => {
@@ -332,7 +342,7 @@ function exportsBox() {
               try { await api(`/planning/exports/${e.id}`, { method: "POST", body: {} }); await draw(); } catch (err) { fail(msg, err.message); ev.target.disabled = false; }
             } }, "↻ Neu erstellen"))))))) 
         : h("p", { class: "quiet" }, "Noch keine Abschlüsse in diesem Jahr: der erste entsteht, sobald ein Monat vorbei ist."),
-      msg);
+      msg].filter(Boolean));
   };
   draw().catch(() => box.replaceChildren(box.firstChild, h("p", { class: "quiet" }, "Abschlüsse gerade nicht abrufbar.")));
   return box;
