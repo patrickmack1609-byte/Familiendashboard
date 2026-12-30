@@ -19,10 +19,11 @@ function test_aisles_know_our_words(): void
 {
     $expected = [
         'Obst & Gemüse' => ['Obst', 'Gemüse', '2 Gurken', 'rote Paprika', 'Weintrauben', 'Wassermelone', 'Eisbergsalat', 'Grüne Bohnen', 'Lauch / Frühlingszwiebeln', 'Salat / Spinat', 'TOMATEN'],
-        'Brot & Backwaren' => ['Brot', 'Semmeln', 'Brezen', 'Toastbrotscheiben', 'Käsekuchen', 'Muffins'],
+        'Kühlregal' => ['Tortellini', 'Schupfnudeln', 'Maultaschen / Tortellini', 'Pizzateig', 'Tofu / Veggie', 'Kartoffelsalat', 'Eiersalat'],
+        'Brot, Backwaren & Eier' => ['Eier', 'Bio-Eier', 'Brot', 'Semmeln', 'Brezen', 'Toastbrotscheiben', 'Käsekuchen', 'Muffins'],
         'Wurst, Fleisch & Fisch' => ['Schweinefleisch', 'Rinderhackfleisch', 'Leberkäse', 'Hähnchenbrust', 'Lachs'],
         'Käse' => ['Käse', 'Bergkäse', 'Käse für die Pizza', 'Camembert / Ofenkäse', 'Grana Padano'],
-        'Milch, Eier & Kühlregal' => ['Milch', 'H-Milch 3,5 %', 'Eier', 'Bio-Eier', 'Butter', 'Joghurt Erdbeere', 'Erdbeer Joghurt', 'Milchreis', 'Crème fraîche', 'Kartoffelsalat'],
+        'Milchprodukte' => ['Milch', 'H-Milch 3,5 %', 'Butter', 'Joghurt Erdbeere', 'Erdbeer Joghurt', 'Milchreis', 'Crème fraîche'],
         'Frühstück, Kaffee & Tee' => ['Kaffee', 'Kaffee Bohnen', 'Tee', 'Haferflocken / Müsli'],
         'Backzutaten' => ['Mehl', 'Puderzucker'],
         'Nudeln, Reis & Konserven' => ['Nudeln', 'Reis', 'Gemüsebrühe', 'passierte Tomaten', 'Tomatenmark', 'Kichererbsen', 'Sonnenblumenöl', 'Gewürzgurken'],
@@ -54,15 +55,15 @@ function test_shopping_list_is_sorted_by_aisle(): void
     $c = client()->asParent();
     $id = $c->get('/api/lists')->data()[0]['id'];
     $items = [];
-    foreach (['Pizza', 'Klopapier', 'Milch', 'Bananen', 'Butter', 'Dings', 'Gurke'] as $title) {
+    foreach (['Pizza', 'Klopapier', 'Milch', 'Bananen', 'Butter', 'Dings', 'Eier', 'Tortellini', 'Gurke'] as $title) {
         $items[$title] = $c->post("/api/lists/$id/items", ['title' => $title])->data();
     }
     $order = fn () => array_column($c->get("/api/lists/$id")->data()['items'], 'title');
-    same(['Gurke', 'Bananen', 'Butter', 'Milch', 'Klopapier', 'Dings', 'Pizza'], $order());
+    same(['Gurke', 'Bananen', 'Tortellini', 'Eier', 'Butter', 'Milch', 'Klopapier', 'Dings', 'Pizza'], $order());
     same('Obst & Gemüse', $c->get("/api/lists/$id")->data()['items'][0]['aisle']['name']);
 
     $c->patch("/api/lists/$id/items/{$items['Gurke']['id']}", ['done' => true]);
-    same(['Bananen', 'Butter', 'Milch', 'Klopapier', 'Dings', 'Pizza', 'Gurke'], $order(), 'Abgehaktes ganz unten');
+    same(['Bananen', 'Tortellini', 'Eier', 'Butter', 'Milch', 'Klopapier', 'Dings', 'Pizza', 'Gurke'], $order(), 'Abgehaktes ganz unten');
 }
 
 function test_own_lists_keep_their_order(): void

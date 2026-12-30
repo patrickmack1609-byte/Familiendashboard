@@ -27,17 +27,17 @@ final class Aisles
             blumenkohl zucchini aubergine champignon pilz lauch porree zwiebel schalotte knoblauch kartoffel suesskartoffel salat rucola
             spinat radieschen rettich sellerie fenchel kohl kraut wirsing spargel mangold rotebete ingwer kuerbis hokkaido maiskolben suppengruen zuckerschote chicoree
             kresse romana petersilie schnittlauch basilikum dill minze koriander rosmarin kraeuter peperoni pastinake'],
-        'brot' => ['Brot & Backwaren', '🥖', 'brot broetchen semmel breze brezel laugenstange baguette toast toastbrot sandwich bagel croissant
+        'kuehl' => ['Kühlregal', '🥟', 'maultasche tortellini tortelloni gnocchi schupfnudel spaetzle knoedel teig blaetterteig pizzateig
+            tofu veggie hummus aufstrich tzatziki kartoffelsalat eiersalat nudelsalat fleischsalat wurstsalat krautsalat'],
+        'brot' => ['Brot, Backwaren & Eier', '🥖', 'ei brot broetchen semmel breze brezel laugenstange baguette toast toastbrot sandwich bagel croissant
             kuchen krapfen wrap tortilla fladenbrot knaeckebrot zwieback zopf bun weckerl ciabatta stollen strudel muffin donut'],
         'fleisch' => ['Wurst, Fleisch & Fisch', '🥩', 'wurst wuerstchen wuerstl wiener aufschnitt lyoner salami salamistick schinken speck bacon
             leberkaese fleischkaese fleisch hackfleisch hack haehnchen huhn huehnchen pute schnitzel steak gulasch braten rind schwein
             filet kotelett bratwurst fisch lachs forelle garnele raeucherlachs mortadella leberwurst cevapcici burger'],
         'kaese' => ['Käse', '🧀', 'kaese bergkaese reibekaese frischkaese mozzarella feta schafskaese hirtenkaese halloumi parmesan padano gouda emmentaler
             cheddar camembert brie raclette mascarpone ricotta babybel kaesesnack philadelphia bresso obatzda edamer tilsiter'],
-        'kuehl' => ['Milch, Eier & Kühlregal', '🥛', 'milch buttermilch hafermilch sahne schlagsahne schlagrahm rahm schmand sauerrahm fraiche joghurt
-            jogurt skyr quark topfen pudding fruchtzwerg actimel kefir butter margarine ei tofu veggie hummus aufstrich
-            maultasche tortellini tortelloni gnocchi schupfnudel spaetzle knoedel teig blaetterteig pizzateig hefe
-            kartoffelsalat eiersalat nudelsalat fleischsalat wurstsalat krautsalat tzatziki haferdrink'],
+        'milch' => ['Milchprodukte', '🥛', 'milch buttermilch hafermilch sahne schlagsahne schlagrahm rahm schmand sauerrahm fraiche joghurt
+            jogurt skyr quark topfen pudding fruchtzwerg actimel kefir butter margarine hefe haferdrink'],
         'fruehstueck' => ['Frühstück, Kaffee & Tee', '☕', 'muesli haferflocke flocke cornflake cereal granola porridge marmelade konfituere honig nutella
             nussnougatcreme schokocreme ahornsirup erdnussbutter kaffee kaffeebohne espresso kaffeepad kaffeekapsel tee kakao kaba'],
         'backen' => ['Backzutaten', '🧁', 'mehl griess zucker puderzucker vanillezucker backpulver natron vanille kuvertuere backzutat staerke
@@ -71,9 +71,9 @@ final class Aisles
         '/\bgruene bohnen?\b|\bbuschbohnen?\b|\brote bete\b|\bgelbe rueben?\b|\bfrischer mais\b/' => 'obst',
         '/\bkaffee ?bohnen?\b|\bkaffee ?pads?\b/' => 'fruehstueck',
         '/\btomaten? (mark|stuecke|passiert|passata)|\b(passierte|gehackte|geschaelte|stueckige) tomaten?\b/' => 'vorrat',
-        '/\bh ?milch\b/' => 'kuehl',
-        '/\bmilch ?reis\b/' => 'kuehl',
-        '/\bcr(e|em|eme) fraiche\b/' => 'kuehl',
+        '/\bh ?milch\b/' => 'milch',
+        '/\bmilch ?reis\b/' => 'milch',
+        '/\bcr(e|em|eme) fraiche\b/' => 'milch',
         '/\bfeuchtes toilettenpapier\b/' => 'haushalt',
         '/\bwc\b/' => 'haushalt',
     ];
