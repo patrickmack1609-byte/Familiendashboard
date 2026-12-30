@@ -3,8 +3,8 @@
 import { h, api, load, preload, swap, euro, screenKeyboard, dateDe, confirmButton, dateField, isoDate, homeOnly, whoPick, taxCheck } from "./ui.js";
 import { parseReceipt, parseItems, recognize, takePhoto, compressForArchive, isPdf, readPdf, openPdf, renderPdfPage, MAX_PDF_BYTES } from "./receipt.js";
 import { cropDialog, readUpright } from "./scan.js";
-import { refundFields, savePositions } from "./gesundheit.js";
-import { parsePositions, isMedical } from "./gesundheit-regeln.js";
+import { refundFields, rxCheck, savePositions, saveRx } from "./gesundheit.js";
+import { parsePositions, isMedical, mentionsRx } from "./gesundheit-regeln.js";
 import { statementBox } from "./kontoauszug.js";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -24,17 +24,24 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
   const desc = h("input", { placeholder: "Wofür?", "aria-label": "Beschreibung", inputmode: kitchen ? "none" : null });
   const tax = taxCheck(cat, summary.categories, { label: "Für die Steuererklärung" });
   const who = whoPick(profiles);
+  // Arznei- und Hilfsmittel: Haken „auf Rezept“
+  const rx = rxCheck();
+  const showRx = () => { const c = summary.categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value } : {}); };
+  desc.addEventListener("input", showRx);
+  cat.addEventListener("change", showRx);
+  showRx();
   let target = amount;
   const add = async (ev) => {
     ev.preventDefault();
     const cents = Math.round(parseFloat(amount.value.replace(",", ".")) * 100);
     if (!cents) return;
-    await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked, profile_ids: who.ids() } });
+    const saved = await api("/budget/expenses", { method: "POST", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value, tax: tax.checked, profile_ids: who.ids() } });
+    if (rx.on) await saveRx(saved.id);
     onChange?.();
     await again({ openCat: Number(cat.value) });
   };
   const form = h("form", { class: "add", onsubmit: add }, cat, amount, desc, who,
-    h("label", { class: "check tax-check" }, tax, "Steuererklärung"), h("button", { class: "btn" }, "Ausgabe erfassen"));
+    h("label", { class: "check tax-check" }, tax, "Steuererklärung"), rx.el, h("button", { class: "btn" }, "Ausgabe erfassen"));
   // Am Touchscreen: eine Tastatur, die in das zuletzt angetippte Feld schreibt
   let keyboard = null;
   if (kitchen) {
@@ -65,6 +72,7 @@ export async function budgetView(root, { kitchen = false, onChange, month = null
         } },
         h("span", { class: "date" }, dateDe(new Date(`${x.spent_on}T12:00`))),
         h("span", { class: "what" }, x.description || "—", Number(x.tax) ? h("span", { class: "tag tax" }, "Steuer") : null,
+          x.health_art === "rezept" ? h("span", { class: "tag rx" }, "Rezept") : null,
           x.health_refund_cents ? h("span", { class: "tag refund" }, x.health_refund_cents >= x.amount_cents ? "erstattet" : `${euro(x.health_refund_cents)} erstattet`)
             : Number(x.health_submitted) ? h("span", { class: "tag refund" }, x.health_refund_cents === 0 ? "abgelehnt" : "eingereicht") : null,
           x.profile_ids.length ? h("span", { class: "tag who" }, x.profile_ids.map((id) => names[id]).filter(Boolean).join(", ")) : null,
@@ -213,6 +221,11 @@ export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassen
     const date = dateField(guess.spent_on || isoDate(new Date()), "Kaufdatum");
     const tax = taxCheck(cat, categories);
     const who = whoPick(profiles);
+    const rx = rxCheck({ checked: mentionsRx(text) });
+    const showRx = () => { const c = categories.find((o) => o.id === Number(cat.value)); rx.set(c?.health ? { category: c.name, description: desc.value, positions } : {}); };
+    desc.addEventListener("input", showRx);
+    cat.addEventListener("change", showRx);
+    showRx();
     if (!guess.sure.date) date.classList.add("unsure");
     const msg = h("p", { class: "error", hidden: true });
     const save = async (ev) => {
@@ -236,6 +249,7 @@ export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassen
           alertLater(`Ausgabe gespeichert, aber ${pdf ? "die PDF" : "das Foto"} nicht (${err.message}).`);
         }
         const health = !!categories.find((c) => c.id === Number(cat.value))?.health;
+        if (rx.on) await saveRx(saved.id).catch((err) => alertLater(`Ausgabe gespeichert, aber der Haken „auf Rezept“ nicht (${err.message}).`));
         let treated = null;
         if (health && positions.length) {
           try { await savePositions(saved.id, text); treated = positions.map((p) => p.date).filter(Boolean).sort().at(-1) ?? null; } catch (err) { alertLater(`Ausgabe gespeichert, aber die Positionen nicht (${err.message}).`); }
@@ -263,6 +277,7 @@ export function receiptBox(categories, profiles, onSaved, { label = "📷 Kassen
       h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
       who,
       h("label", { class: "check tax-check" }, tax, "Für die Steuererklärung (Beleg kommt in den Ordner Steuererklärung)"),
+      rx.el,
       h("p", { class: "quiet" }, pdf ? "🧾 Die PDF wird unverändert im Belege-Familiendashboard 10 Jahre aufbewahrt."
         : "🧾 Das Foto wird als PDF im Belege-Familiendashboard 10 Jahre aufbewahrt."),
       positions.length ? h("p", { class: "quiet" }, `🩺 ${positions.length} Positionen der Arztrechnung erkannt: Budgetplanung, Reiter „Gesundheit“.`) : null,
@@ -295,7 +310,11 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
   const isHealth = () => !!categories.find((c) => c.id === Number(cat.value))?.health;
   const centsNow = () => Math.round((parseFloat(amount.value.replace(/\s/g, "").replace(",", ".")) || 0) * 100);
   const refund = refundFields({ submitted: !!Number(x.health_submitted), refund_cents: x.health_refund_cents ?? null, amount: centsNow });
-  const showRefund = () => { refund.el.hidden = !isHealth(); };
+  // Arznei- und Hilfsmittel lassen sich nur mit Rezept einreichen
+  const rx = rxCheck({ checked: x.health_art === "rezept", onChange: () => { refund.el.hidden = !isHealth() || (rx.shown && !rx.on); } });
+  const otherArt = x.health_art && !["rezept", "ohne"].includes(x.health_art); // im Reiter Gesundheit anders eingeordnet, z. B. als Impfung
+  const showRefund = () => rx.set(isHealth() && !otherArt ? { category: categories.find((c) => c.id === Number(cat.value)).name, description: desc.value } : {});
+  desc.addEventListener("input", showRefund);
   cat.addEventListener("change", showRefund);
   showRefund();
   const msg = h("p", { class: "error", hidden: true });
@@ -305,9 +324,10 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     if (!cents) { msg.textContent = "Bitte den Betrag prüfen."; msg.hidden = false; return; }
     if (!date.iso()) { msg.textContent = "Bitte ein Datum wählen."; msg.hidden = false; return; }
     try {
-      const health = isHealth() ? refund.body() : null;
+      const health = !isHealth() ? null : rx.shown ? { art: rx.on ? "rezept" : null, ...(rx.on ? refund.body() : { submitted: false, refund_cents: null }) }
+        : { ...(x.health_art === "rezept" ? { art: null } : {}), ...refund.body() };
       await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: Number(cat.value), amount_cents: cents, description: desc.value.trim(), spent_on: date.iso(), tax: tax.checked, profile_ids: who.ids() } });
-      if (health && (health.submitted || x.health_submitted != null)) await api(`/planning/health/${x.id}`, { method: "PUT", body: health });
+      if (health && (health.submitted || health.art || x.health_submitted != null)) await api(`/planning/health/${x.id}`, { method: "PUT", body: health });
       await onSaved(Number(cat.value));
     } catch (err) { msg.textContent = err.message; msg.hidden = false; }
   };
@@ -318,7 +338,7 @@ function expenseEditor(x, categories, profiles, onSaved, onCancel) {
     h("label", { class: "field" }, h("span", {}, "Wofür"), desc),
     who,
     h("label", { class: "check tax-check" }, tax, x.receipt_id && !x.receipt_archived ? "Für die Steuererklärung (Beleg wird umsortiert)" : "Für die Steuererklärung"),
-    refund.el,
+    rx.el, refund.el,
     x.receipt_archived ? homeOnly(x.receipt_name) : x.receipt_id ? receiptLink(x.receipt_image, x.receipt_name, x.receipt_mime) : h("p", { class: "quiet" }, "Kein Beleg zu dieser Ausgabe."),
     msg,
     h("div", { class: "actions left" }, h("button", { class: "btn" }, "Speichern"),

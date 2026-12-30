@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical } from "../../public/gesundheit-regeln.js";
+import { needsRx, mentionsRx, parsePositions, suggestArt, advise, bonusOf, shareOf, isMedical } from "../../public/gesundheit-regeln.js";
 
 const DOCTOR = `Privatärztliche Liquidation
 Rechnungsdatum: 20.11.2026  Rechnungs-Nr. 4711
@@ -45,8 +45,24 @@ test("Art der Rechnung: Vorsorge nur ohne weitere Leistungen", () => {
   assert.equal(suggestArt({ positions: pos("1", "7", "750"), description: "Hautkrebsvorsorge" }).art, "vorsorge");
   assert.equal(suggestArt({ positions: pos("29", "3562.H1") }).art, "vorsorge");
   assert.equal(suggestArt({ description: "Kinderarzt U7a" }).art, "vorsorge");
+  assert.equal(suggestArt({ positions: pos("26", "413") }).art, "vorsorge", "U3 mit Hüftscreening");
+  assert.equal(suggestArt({ positions: pos("413") }).art, "behandlung", "Hüftultraschall ohne das Wort Vorsorge");
+  assert.equal(suggestArt({ positions: pos("29", "3511", "3585.H1") }).art, "vorsorge", "Check-up mit Nierenwerten");
+  assert.equal(suggestArt({ positions: pos("0010", "Ä1") }).art, "vorsorge", "Kontrolle beim Zahnarzt");
+  assert.equal(suggestArt({ description: "Kinderarzt U11" }).art, "behandlung", "U11 steht nicht im Verzeichnis");
   assert.equal(suggestArt({ description: "Kinderarzt U8" }).art, "vorsorge");
-  assert.equal(suggestArt({ description: "Apotheke", category: "Arzneimittel" }).art, "rezept");
+  assert.equal(suggestArt({ description: "Apotheke", category: "Arzneimittel" }).art, "ohne", "ohne Haken nicht einreichbar");
+});
+
+test("Haken „auf Rezept“ nur bei Arznei- und Hilfsmitteln", () => {
+  assert.ok(needsRx({ category: "Arzneimittel", description: "Nasenspray" }));
+  assert.ok(needsRx({ category: "Medizinische Leistungen", description: "Sanitätshaus Einlagen" }));
+  assert.ok(!needsRx({ category: "Medizinische Leistungen", description: "Hautarzt" }));
+  assert.ok(!needsRx({ category: "Arzneimittel", description: "Impfstoff FSME" }), "Impfung");
+  assert.deepEqual(["Privatrezept Dr. A", "Ibuprofen rezeptfrei", "Grünes Rezept", "Ärztliche Verordnung"].map(mentionsRx), [true, false, false, true]);
+  const list = [{ id: 1, cents: 5000, refund_cents: null, submitted: false, category: "Arzneimittel", description: "Apotheke", positions: [] }];
+  assert.equal(advise({ invoices: list, bonus: 170000 }).verdict, "leer");
+  assert.equal(advise({ invoices: [{ ...list[0], art: "rezept" }], bonus: 170000 }).claim, 5000);
 });
 
 test("Rückerstattung: Pauschale und Monatsbeiträge", () => {

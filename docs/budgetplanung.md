@@ -29,6 +29,8 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
   - **Erstattung** je Rechnung (hier oder direkt bei der Ausgabe): eingereicht, erstatteter Betrag (leer = keine Antwort,
     0 = abgelehnt). Für die Steuer zählt nur die Differenz; Voll-Erstattetes steht mit 0 € in der Liste. Für die Steuer gilt
     weiter das Datum der Ausgabe. In `tax` stehen dazu `paid_cents`, `refund_cents` und `health`.
+  - **Haken „auf Rezept“** bei Arznei- und Hilfsmitteln (beim Erfassen, Ändern und hier; gespeichert als `art: "rezept"`):
+    Nur mit Haken gelten sie als einreichbar. Steht auf dem Beleg etwas von einem Rezept, ist er vorgewählt.
   - **Positionen**: Arztrechnung als PDF oder Foto hochladen, der Browser liest Datum, Ziffer (GOÄ/GOZ), Text, Faktor und Betrag.
     Daraus schlägt die App die Art vor (Vorsorge, Behandlung, Rezept, Zahnersatz); sie ist änderbar. Steht auf einer
     Vorsorge-Rechnung noch etwas anderes, gilt sie als Behandlung, und die App rät zu getrennten Rechnungen.
@@ -36,7 +38,7 @@ In der Eltern-App (Menüpunkt **Budgetplanung**, nach der Eltern-PIN) und am Kü
     (Kinder 450 €) und 2 Monatsbeiträge. Vorsorge laut ARAG-Verzeichnis, Impfungen und Zahnreinigung schaden nicht, jede andere Rechnung kostet
     alles. Deshalb gibt es nur zwei Wege: alles einreichen oder nur die Vorsorge. Von der Rückerstattung geht die Steuer ab,
     weil sie die Sonderausgaben senkt. Beitrag, Anzahl Monatsbeiträge und Pauschale stehen je Person und gelten in Folgejahren weiter.
-    Quellen: [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
+    Quellen: [Bedingungsheft](https://www.arag.de/medien/pdf/bedingungen/gesundheit/arag-pkv-bedingungen.pdf) (Tarif MedBest, Ziffer 1 b, 4 und 6), [Rückerstattung](https://www.arag.de/service/kundenservice/krankenversicherung/rueckerstattung/),
     [Vorsorge-Verzeichnis MedBest](https://www.arag.de/assets/document/27-1117-vorsorgeleistungen-tarif_medbest-4.2026.pdf).
     Jedes Jahr prüfen: Zahl der Monatsbeiträge, Verzeichnis.
   - Daten: `health` in GET /planning, `PUT /api/planning/health/{Ausgabe}` (`art`, `treated_on`, `submitted`, `refund_cents`,

@@ -4,7 +4,7 @@
 import { h, api, euro, dateDe, dateField, whoPick } from "./ui.js";
 import { stackedColumns } from "./charts.js";
 import { incomeTax, simulate, burdenCheck } from "./steuer.js";
-import { ARTS, MB0, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise } from "./gesundheit-regeln.js";
+import { ARTS, MB0, needsRx, parsePositions, suggestArt, artOf, bonusOf, shareOf, advise } from "./gesundheit-regeln.js";
 
 const de = (iso) => dateDe(new Date(`${iso}T12:00`));
 const euroIn = (cents) => (cents == null ? "" : (cents / 100).toFixed(2).replace(".", ","));
@@ -46,6 +46,16 @@ export function refundFields({ submitted = false, refund_cents = null, amount })
     },
   };
 }
+
+/** Haken „auf Rezept“: nur bei Arznei- und Hilfsmitteln zu sehen. set() nach jeder Änderung von Kategorie oder Bezeichnung. */
+export function rxCheck({ checked = false, onChange = () => {} } = {}) {
+  const box = h("input", { type: "checkbox", checked, onchange: () => onChange() });
+  const el = h("label", { class: "check rx-check" }, box, "auf Rezept");
+  return { el, get on() { return !el.hidden && box.checked; }, get shown() { return !el.hidden; }, set(x) { el.hidden = !needsRx(x); onChange(); } };
+}
+
+/** Haken „auf Rezept“ einer neuen Ausgabe speichern. */
+export const saveRx = (expenseId) => api(`/planning/health/${expenseId}`, { method: "PUT", body: { art: "rezept" } });
 
 /** Gelesene Positionen zu einer Ausgabe speichern (nach dem Hochladen einer Arztrechnung). */
 export async function savePositions(expenseId, text) {
@@ -143,7 +153,7 @@ function adviceBox(ctx, tools, profile, list, ins, over) {
     r.submit.length ? h("p", {}, h("strong", {}, "Jetzt einreichen: "), `${names(r.submit)} (${euro(r.submitCents)})`,
       r.verdict === "behalten" || r.verdict === "leer" || r.verdict === "angaben" ? ". Nur Vorsorge und Impfungen, sie gefährden die Rückerstattung nicht." : "") : null,
     r.keep.length ? h("p", {}, h("strong", {}, "Zurückhalten: "), names(r.keep)) : null,
-    list.some((x) => artOf(x) === "rezept" && !x.art) ? h("p", { class: "quiet" }, "Bei Arzneimitteln bitte prüfen, ob es ein Rezept gab. Ohne Rezept zahlt die Versicherung in der Regel nicht.") : null,
+    list.some((x) => needsRx(x) && artOf(x) === "ohne") ? h("p", { class: "quiet" }, "Arznei- und Hilfsmittel ohne Haken „auf Rezept“ zählen hier nicht mit. Gab es ein Rezept, bitte die Rechnung antippen und den Haken setzen.") : null,
     edit("Versicherung ändern"), form);
 }
 
@@ -180,7 +190,7 @@ function invoiceLine(ctx, tools, x) {
   const art = suggestArt(x);
   const shown = x.art ?? art.art;
   const state = x.refund_cents !== null ? (x.refund_cents === 0 ? "abgelehnt" : x.refund_cents >= x.cents ? "erstattet" : `${euro(x.refund_cents)} erstattet`) : x.submitted ? "eingereicht" : null;
-  const info = [de(x.treated_on ?? x.spent_on), ARTS[shown], x.total !== x.cents ? `Anteil von ${euro(x.total)}` : null,
+  const info = [de(x.treated_on ?? x.spent_on), needsRx(x) && shown === "ohne" ? "ohne Rezept, nicht einreichbar" : ARTS[shown], x.total !== x.cents ? `Anteil von ${euro(x.total)}` : null,
     x.positions.length ? `${x.positions.length} Positionen` : null, x.tax ? null : "ohne Haken Steuererklärung"].filter(Boolean).join(" · ");
   return h("div", { class: "item-line tax-line" },
     h("button", { type: "button", class: "expense-tap", onclick: () => {
@@ -199,6 +209,10 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
   const treated = dateField(x.treated_on ?? x.spent_on, "Datum der Behandlung");
   const who = whoPick(tools.profiles, x.profile_ids);
   const money = refundFields({ ...x, amount: () => x.cents });
+  // Arznei- und Hilfsmittel: statt der Auswahl nur der Haken „auf Rezept“; ohne ihn gibt es nichts einzureichen
+  const byRx = needsRx(x) && [null, "rezept", "ohne"].includes(x.art);
+  const rx = rxCheck({ checked: x.art === "rezept", onChange: () => { money.el.hidden = byRx && !rx.on; } });
+  if (byRx) rx.set(x);
   const msg = h("p", { class: "error", hidden: true });
   const fail = (err) => { msg.textContent = err.message; msg.hidden = false; };
   const read = h("button", { type: "button", class: "btn secondary small", onclick: async () => {
@@ -214,7 +228,8 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
   return h("form", { class: "receipt-review plan-form", onsubmit: async (ev) => {
     ev.preventDefault();
     try {
-      const body = { art: art.value || null, treated_on: treated.iso() || null, ...money.body() };
+      const body = { art: byRx ? (rx.on ? "rezept" : null) : art.value || null, treated_on: treated.iso() || null,
+        ...(byRx && !rx.on ? { submitted: false, refund_cents: null } : money.body()) };
       const ids = who.ids();
       if (JSON.stringify([...ids].sort()) !== JSON.stringify([...x.profile_ids].sort())) {
         await api(`/budget/expenses/${x.id}`, { method: "PATCH", body: { category_id: x.category_id, amount_cents: x.cents, description: x.description, spent_on: x.spent_on, tax: x.tax, profile_ids: ids } });
@@ -223,8 +238,8 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
       await redraw();
     } catch (err) { fail(err); }
   } },
-    money.el, who,
-    h("label", { class: "field" }, h("span", {}, "Art der Rechnung"), art, h("small", { class: "quiet" }, guess.why)),
+    byRx ? rx.el : null, money.el, who,
+    byRx ? null : h("label", { class: "field" }, h("span", {}, "Art der Rechnung"), art, h("small", { class: "quiet" }, guess.why)),
     h("div", { class: "field" }, h("span", {}, "Datum der Behandlung"), treated, h("small", { class: "quiet" }, "zählt für die Rückerstattung, bei Arzneimitteln der Kauftag")),
     x.positions.length ? h("details", { class: "positions" }, h("summary", {}, `${x.positions.length} Positionen, ${euro(total)}`),
       total !== x.cents ? h("p", { class: "quiet" }, `Die Summe weicht um ${euro(Math.abs(total - x.cents))} von der Rechnung ab. Bitte mit dem Beleg vergleichen.`) : null,
@@ -253,8 +268,8 @@ function taxBox(data, { input, sim, year }) {
       b.counts > 0 ? null : h("small", { class: "quiet" }, `Bis zum Eigenanteil fehlen ca. ${full(b.own - b.total)}, vorher bringen die Kosten keine Steuerersparnis.`)));
   }
   box.append(h("details", { class: "sim-notes" }, h("summary", {}, "Was die App annimmt"),
-    h("p", { class: "quiet" }, "Eine eingereichte Behandlung oder ein eingereichtes Rezept kostet laut ARAG die ganze Rückerstattung dieser Person für das Jahr. Vorsorge aus dem ARAG-Verzeichnis, Schutzimpfungen und Zahnreinigung kosten sie nicht. "
-      + "Erwartet wird die volle Erstattung, bei Zahnersatz und Kieferorthopädie 90 %. Höchstbeträge (z. B. Brillen 600 € in 24 Monaten) prüft die App nicht; dann unter „erstattet“ den echten Betrag eintragen. "
+    h("p", { class: "quiet" }, "Arznei- und Hilfsmittel zahlt die Versicherung nur auf Rezept. Eine eingereichte Behandlung oder ein eingereichtes Rezept kostet laut ARAG die ganze Rückerstattung dieser Person für das Jahr. Vorsorge aus dem Verzeichnis im Bedingungsheft (auch U10 und J1, aber nicht U11 und J2), Schutzimpfungen und Zahnreinigung kosten sie nicht. Alter und Abstände der Vorsorge prüft die App nicht. "
+      + "Erwartet wird die volle Erstattung, bei Zahnersatz und Kieferorthopädie 90 %. Höchstbeträge prüft die App nicht (Brillen 600 € in 24 Monaten, Heilpraktiker 2.000 € im Jahr, Zahnarzt in den ersten drei Kalenderjahren 1.000, 2.000 und 3.000 €); dann unter „erstattet“ den echten Betrag eintragen. "
       + "Die Rückerstattung senkt die abziehbaren Beiträge, deshalb zieht die App dafür Steuer ab. Voraussetzung für die Rückerstattung: das ganze Jahr versichert, Beiträge bis 31. Januar bezahlt und bis 1. Juli des Folgejahres nicht gekündigt. "
       + "Ob das Finanzamt Kosten anerkennt, die ihr freiwillig nicht einreicht, hat der Bundesfinanzhof offengelassen. Deshalb rechnet die Empfehlung keinen Steuervorteil dafür ein. Schätzung der App, keine Steuer- oder Versicherungsberatung.")));
   return box;
