@@ -1025,6 +1025,7 @@ function taxLine(ctx, e) {
     e.cents !== null && e.share !== e.cents ? `Anteil von ${fullEuro(e.cents)}` : null,
     e.skip ? "zählt nicht, steckt in der Entfernungspauschale" : null,
     e.kind === "sonder" && specialRule(e) === "nein" ? "in der Simulation nicht gezählt" : null,
+    e.source === "event" && e.kind === "belastung" && e.cents === null ? "keine Kilometer in der Notiz" : null,
     e.source === "item" && names.length === data.profiles.length ? null : `für ${names.join(", ")}`, e.note].filter(Boolean).join(" · ");
   const toggle = () => {
     edit.hidden = !edit.hidden;
@@ -1052,7 +1053,8 @@ function taxLine(ctx, e) {
         await api("/planning/tax-part", { method: "PUT", body: { source: e.source, id: e.id, year: ui.year, part_cents: cents } });
         await redraw();
       } catch (err) { fail(msg, err.message); }
-    } }, field("Steuerart", select), part ? field(`Davon zählt für die Steuer ${ui.year}`, part, `leer = alles (${fullEuro(e.full_cents)}). ${PART_HINT[e.kind] ?? ""}`) : null, msg,
+    } }, field("Steuerart", select), part ? field(`Davon zählt für die Steuer ${ui.year}`, part, `leer = alles (${fullEuro(e.full_cents)}). ${PART_HINT[e.kind] ?? ""}`) : null,
+      e.source === "event" && e.kind === "belastung" ? h("p", { class: "quiet" }, "Fahrtkosten: im Kalender die einfache Strecke in die Notiz schreiben, z. B. „4 km“. Gezählt werden Hin- und Rückweg mit 0,30 € je km.") : null, msg,
       part ? h("div", { class: "actions left" }, h("button", { class: "btn small" }, "Speichern")) : null));
   };
   return h("div", { class: "item-line tax-line" },

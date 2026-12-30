@@ -227,12 +227,17 @@ final class Taxfix
         $key = fn (string $name) => 'ausgaben-' . ($who ?? '') . "-$name";
         $of = fn (string $kind) => array_filter($entries, fn ($e) => $e['kind'] === $kind && $e['cents']);   // ohne voll Erstattetes
         $rows = [];
-        foreach (self::group($of('belastung'), self::HEALTH, 'Arzt und Behandlungen') as $label => $list) {
+        foreach (self::group(array_filter($of('belastung'), fn ($e) => $e['source'] !== 'event'), self::HEALTH, 'Arzt und Behandlungen') as $label => $list) {
             $rows[] = $this->money($key($label), "Krankheitskosten: $label", $list, 'Nur was ihr selbst bezahlt habt, ohne Erstattung der Krankenkasse. Den Eigenanteil rechnet Taxfix.');
         }
-        if ($visits = array_filter($entries, fn ($e) => $e['kind'] === 'belastung' && $e['cents'] === null)) {
+        if ($visits = array_filter($entries, fn ($e) => $e['kind'] === 'belastung' && $e['source'] === 'event')) {
             $rows[] = $this->visits($key('fahrten'), 'Krankheitskosten: Fahrten zum Arzt', $visits,
-                'Taxfix fragt je Arzt oder Klinik nach Ziel, Verkehrsmittel, Strecke und Anzahl der Fahrten.');
+                'Taxfix fragt je Arzt oder Klinik nach Ziel, Verkehrsmittel, Strecke und Anzahl der Fahrten. Eine Fahrt ist hier ein Termin, also hin und zurück.');
+            if ($cents = array_sum(array_column($visits, 'share'))) {
+                $rows[] = self::row($key('fahrten-km'), 'Krankheitskosten: gefahrene Kilometer zum Arzt', round($cents / EventTax::KM_CENTS, 1), 'km',
+                    'Hin und zurück, zusammen ' . self::text($cents) . ' (0,30 € je km). Taxfix setzt die Pauschale selbst an, also mit diesem Betrag vergleichen und die Fahrten nicht zusätzlich als Betrag eintragen.'
+                    . ($who !== null ? ' Bei Terminen der Kinder steht hier deine Hälfte.' : ''));
+            }
         }
         $craft = fn (array $e) => preg_match(TaxSimulation::CRAFT, "{$e['name']} {$e['category']}") === 1;
         $labor = 'Nur der Arbeitslohn mit Mehrwertsteuer, kein Material. Nur Rechnungen, die überwiesen wurden.';
@@ -273,6 +278,9 @@ final class Taxfix
         $tax = $this->data['tax'];
         if ($n = count(array_filter($tax, fn ($e) => $e['kind'] === null))) {
             $this->todo[] = $n === 1 ? '1 Eintrag hat noch keine Steuerart und fehlt hier.' : "$n Einträge haben noch keine Steuerart und fehlen hier.";
+        }
+        if ($n = count(array_filter($tax, fn ($e) => $e['source'] === 'event' && $e['kind'] === 'belastung' && $e['cents'] === null))) {
+            $this->todo[] = ($n === 1 ? '1 Arzttermin hat' : "$n Arzttermine haben") . ' keine Kilometer in der Notiz, die Fahrtkosten fehlen dort (einfache Strecke eintragen, z. B. „4 km“).';
         }
         foreach ($tax as $e) {
             if ($e['kind'] === 'haushalt' && $e['part_cents'] === null && in_array($e['source'], ['item', 'expense'], true)) {
@@ -354,8 +362,10 @@ final class Taxfix
     {
         $lines = [];
         foreach ($events as $e) {
-            $at = mb_strtolower("{$e['name']}|{$e['note']}");
-            $lines[$at] ??= ['name' => $e['name'], 'date' => null, 'value' => 0, 'note' => [], 'place' => $e['note']];
+            $km = $e['driven_km'] ?? null;
+            $place = $km === null ? $e['note'] : implode(' · ', array_filter([$e['place'], EventTax::km($km / 2) . ' einfach']));
+            $at = mb_strtolower("{$e['name']}|$place");
+            $lines[$at] ??= ['name' => $e['name'], 'date' => null, 'value' => 0, 'note' => [], 'place' => $place];
             $lines[$at]['value']++;
             $lines[$at]['note'][] = substr(self::de($e['date']), 0, 6);
         }

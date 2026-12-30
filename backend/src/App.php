@@ -900,7 +900,7 @@ final class App
     {
         $tax = $this->eventTax();
         if (filter_var($body['tax'] ?? $tax->isSet($eventId), FILTER_VALIDATE_BOOLEAN)) {
-            $tax->save(new Event($eventId, $in['title'], $in['start'], $in['end'], $in['all_day'], $in['location'], profileIds: $in['ids']));
+            $tax->save(new Event($eventId, $in['title'], $in['start'], $in['end'], $in['all_day'], $in['location'], $in['description'], profileIds: $in['ids']));
         } else {
             $tax->forget($eventId);
         }

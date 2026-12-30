@@ -36,7 +36,7 @@ function test_tax_events_in_year_export(): void
     $add(['title' => 'Arzt im neuen Jahr', 'date' => '2027-01-11', 'time' => '08:00', 'tax' => true]);
 
     $xml = tax_sheet($c->app);
-    foreach (['14.12.2026', '09:00–10:15', 'Orthopäde', 'Praxis Süd', $kid['name'], '24 km hin und zurück',
+    foreach (['14.12.2026', '09:00–10:15', 'Orthopäde', 'Praxis Süd', $kid['name'], '24 km hin und zurück', '<v>7.2</v>',
         '02.03.2026', '06.03.2026', 'ganztägig', 'Ganze Familie', '2 Termine mit Haken'] as $text) {
         check(str_contains($xml, $text), "fehlt: $text");
     }
@@ -86,4 +86,23 @@ function test_tax_flag_on_google_events(): void
 
     // Bei Google gelöscht: bleibt mit Hinweis stehen
     check(str_contains(tax_sheet($app, fn () => []), 'nicht mehr im Kalender'), 'Hinweis');
+}
+
+function test_driven_km_from_note(): void
+{
+    foreach (['4km' => 8.0, '4 km' => 8.0, 'Überweisung, 12,5 Kilometer' => 25.0, '4 km einfach' => 8.0, '24 km hin und zurück' => 24.0, 'gesamt 9 km' => 9.0,
+        'Hin- und Rückfahrt 10 km' => 10.0, '' => null, 'Versichertenkarte' => null, '0 km' => null, '30 km/h Zone' => null, '1.200 km' => null] as $text => $km) {
+        same($km, Familie\EventTax::drivenKm($text), $text);
+    }
+}
+
+function test_km_from_google_description_and_only_for_health(): void
+{
+    $c = client()->asParent();
+    $add = fn (array $b) => $c->post('/api/calendar/events', $b + ['date' => '2026-12-14', 'tax' => true])->data();
+    $add(['title' => 'Zahnarzt', 'description' => 'Praxis 5 km']);
+    $work = $add(['title' => 'Seminar']);
+    $c->put("/api/calendar/{$work['id']}/note", ['note' => '50 km']);
+    $tax = array_column($c->get('/api/planning?year=2026')->data()['tax'], 'cents', 'name');
+    same(['Zahnarzt' => 300, 'Seminar' => null], ['Zahnarzt' => $tax['Zahnarzt'], 'Seminar' => $tax['Seminar']]);
 }
