@@ -15,6 +15,7 @@ import { mealPlanView, kidMeals } from "./meals.js";
 import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
+import { copilotView } from "./copilot.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
@@ -232,7 +233,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", copilot: "Copilot", einstellungen: "⚙️" };
 takeImportLink();   // Termin-Datei aus der Widget-App (#termin-import=…), vor dem Lesen des Reiters
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
@@ -283,7 +284,7 @@ async function showReminder() {
 }
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
-const tabIcons = { essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcons = { essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", copilot: "✨", einstellungen: "⚙️" };
 const tabIcon = (key) => (key === "kalender" ? dateIcon() : tabIcons[key]);   // Kalender: Blatt mit dem heutigen Datum
 const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
 
@@ -291,7 +292,7 @@ const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs
 function parentMenu() {
   const go = (key) => () => { activeTab = key; render(); };
   return hamburgerMenu([
-    ...Object.keys(parentTabs).filter((k) => k !== "einstellungen").map((key) =>
+    ...Object.keys(parentTabs).filter((k) => k !== "einstellungen" && (k !== "copilot" || me.copilot)).map((key) =>
       ({ icon: tabIcon(key) ?? "•", label: tabName(key), onClick: go(key), current: key === activeTab, class: `tab-${key}` })),
     "-",
     { icon: "⚙️", label: "Einstellungen", onClick: go("einstellungen"), current: activeTab === "einstellungen" },
@@ -301,6 +302,7 @@ function parentMenu() {
 }
 
 async function renderParent(profile) {
+  if (activeTab === "copilot" && !me.copilot) activeTab = "kalender";   // kein KI-Schlüssel in config.php
   const content = h("section");
   const menu = parentMenu();
   openWishCount().then((n) => menu.setBadge("tab-wuensche", n));
@@ -309,7 +311,11 @@ async function renderParent(profile) {
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
-      menu),
+      h("div", { class: "top-buttons" },
+        me.copilot && activeTab !== "copilot"
+          ? h("button", { class: "menu-btn", "aria-label": "Copilot fragen", title: "Copilot fragen", onclick: () => { activeTab = "copilot"; render(); } }, h("span", { "aria-hidden": "true" }, "✨"))
+          : null,
+        menu)),
     title, content);
   if (location.hash.startsWith("#erinnerung=")) showReminder();
   if (pendingImport()) openImport();
@@ -332,6 +338,7 @@ async function renderParent(profile) {
     },
     budget: (root) => budgetView(root),
     planung: (root) => planningView(root),
+    copilot: (root) => copilotView(root),
     einstellungen: async (root) => {
       root.append(h("h2", {}, "Einstellungen"));
       const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));

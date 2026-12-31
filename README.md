@@ -50,6 +50,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
   Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
   Einzelheiten und Import: [docs/budgetplanung.md](docs/budgetplanung.md).
+- **Copilot** (✨, nur Eltern-App): Fragen zu den Daten der App stellen und Einträge vorbereiten lassen (z. B. Schuldenstand zu einem
+  Stichtag, neue Fixkosten); gespeichert wird erst nach Bestätigung. Braucht einen eigenen KI-Schlüssel: [docs/copilot.md](docs/copilot.md).
 - **Verdienstnachweise**: als PDF hochladen, Ausdruck fotografieren oder per Mail an ein Lohn-Postfach der Domain;
   Brutto, Netto und Monat werden im Browser gelesen und als Gehalt eingetragen, der Nachweis liegt als PDF auf dem
   Server: [docs/verdienstnachweise.md](docs/verdienstnachweise.md).
@@ -142,6 +144,10 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
 | PUT | `/calendar/{id}/reminder` | Eltern | eigene Push-Erinnerung `{minutes|null, start, all_day, title, location}` |
 | GET | `/reminders/{id}` | Eltern | Erinnerung mit Mitnehmen/Bringen/Notiz (große Anzeige) |
+| GET, POST, DELETE | `/copilot` | Eltern | Gespräch lesen, Frage stellen (`{text}`), neu beginnen |
+| POST | `/copilot/step` | Eltern | nächster Schritt der Antwort (solange `waiting`) |
+| POST | `/copilot/actions/{id}` | Eltern | Vorschlag speichern oder verwerfen (`{save}`) |
+| PUT | `/copilot/limit` | Eltern | Monatslimit in US-Cent (`{cents}`) |
 | GET | `/reminders/tick` | – | fällige Erinnerungen senden (Küchen-Display jede Minute, optional Pi-Cron) |
 | POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
 | DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |

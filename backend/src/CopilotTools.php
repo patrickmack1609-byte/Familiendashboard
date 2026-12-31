@@ -1,0 +1,842 @@
+<?php
+declare(strict_types=1);
+
+namespace Familie;
+
+use DateTimeImmutable;
+use PDO;
+
+/**
+ * Werkzeuge des Copiloten (Copilot.php): was die KI in der App nachsehen und vorschlagen darf.
+ *
+ * Nachsehen: Die Zahlen kommen aus denselben Rechenfunktionen wie die Ansichten der App, die KI rechnet nicht selbst.
+ * Vorschlagen: Die Eingaben werden geprüft und probeweise ausgeführt, aber nicht gespeichert. Gespeichert wird erst in save(),
+ * wenn ein Elternteil die Karte bestätigt hat.
+ */
+final class CopilotTools
+{
+    private const MAX_ROWS = 150;
+    private const MAX_MONTHS = 60;
+    private const INTERVALS = ['monat' => 'monatlich', 'quartal' => 'vierteljährlich', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'jahr3' => 'alle 3 Jahre'];
+    private const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+    /** Was die App anzeigt, während die KI nachsieht */
+    public const LABELS = [
+        'schulden' => 'Schulden', 'budget_monate' => 'Budgetplanung', 'fixkosten' => 'Fixkosten und feste Einnahmen', 'gehaelter' => 'Einnahmen',
+        'ausgaben' => 'Ausgaben', 'termine' => 'Kalender', 'listen' => 'Listen', 'essensplan' => 'Essensplan', 'gesundheit' => 'Gesundheit',
+        'steuer' => 'Steuererklärung', 'einkaeufe' => 'Kassenbons', 'rechnen' => 'Taschenrechner',
+    ];
+
+    /** @var array<int,string>|null */
+    private ?array $names = null;
+
+    /**
+     * @param \Closure(DateTimeImmutable,DateTimeImmutable):list<Event> $events Termine eines Zeitraums
+     * @param \Closure(string,string,array<string,mixed>):array<string,mixed> $call Aufruf der App wie von der Oberfläche aus (Methode, Pfad, Inhalt)
+     * @param \Closure(array<string,mixed>):array<string,mixed> $checkEvent prüft die Felder eines Termins, ohne zu speichern
+     */
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly DateTimeImmutable $today,
+        private readonly \Closure $events,
+        private readonly \Closure $call,
+        private readonly \Closure $checkEvent,
+    ) {
+    }
+
+    // --- Beschreibung für die KI -----------------------------------------------------------
+
+    /** @return list<array<string,mixed>> */
+    public static function definitions(): array
+    {
+        $day = fn (string $d) => ['type' => 'string', 'description' => "$d (JJJJ-MM-TT)"];
+        $month = fn (string $d) => ['type' => 'string', 'description' => "$d (JJJJ-MM)"];
+        $text = fn (string $d) => ['type' => 'string', 'description' => $d];
+        $int = fn (string $d) => ['type' => 'integer', 'description' => $d];
+        $euro = fn (string $d) => ['type' => 'number', 'description' => "$d in Euro, z. B. 22.39"];
+        $persons = ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'IDs der Personen; leer oder weggelassen = ganze Familie'];
+        $guesses = ['type' => 'array', 'items' => ['type' => 'string'],
+            'description' => 'Was du selbst angenommen hast, weil es nicht gesagt wurde, je ein kurzer Satz. Steht auf der Karte zum Prüfen.'];
+        $tool = fn (string $name, string $description, array $properties, array $required = []) => ['name' => $name, 'description' => $description,
+            'input_schema' => ['type' => 'object', 'properties' => $properties ?: new \stdClass(), 'required' => $required, 'additionalProperties' => false]];
+
+        return [
+            $tool('schulden', 'Restschuld aller Kredite, Kreditkarten und Dispos an einem Tag (auch in der Zukunft), einzeln und als Summe, aus dem Tilgungsplan der App. '
+                . 'Dazu Rate, Zins, Ende und Restzinsen je Kredit.', ['tag' => $day('Stichtag, Standard heute')]),
+            $tool('budget_monate', 'Budgetplanung je Monat: Einnahmen, Ausgaben, Saldo, Kostenarten und Beträge je Person, auch für künftige Monate. Höchstens ' . self::MAX_MONTHS . ' Monate; Summen über den Zeitraum sind dabei.',
+                ['von' => $month('erster Monat'), 'bis' => $month('letzter Monat'),
+                    'umgelegt' => ['type' => 'boolean', 'description' => 'true = Beträge, die nicht monatlich abgebucht werden, gleichmäßig auf die Monate verteilen; Standard false']], ['von', 'bis']),
+            $tool('fixkosten', 'Fixkosten und feste Einnahmen (z. B. Kindergeld) mit ID, Betrag, Rhythmus, Kostenart, Aufteilung, Laufzeit und geplanten Änderungen. Auch zum Prüfen, ob es eine Position schon gibt.',
+                ['suche' => $text('nur Positionen, deren Name oder Kostenart das enthält')]),
+            $tool('gehaelter', 'Gehalt der Eltern (brutto, netto) je Monat und Sondereinnahmen eines Jahres. quelle: erfasst = echt, simuliert = geplant.', ['jahr' => $int('Jahr')], ['jahr']),
+            $tool('ausgaben', 'Erfasste Ausgaben eines Zeitraums: Summe, Summe je Kategorie und je Monat, dazu die einzelnen Einträge.',
+                ['von' => $day('erster Tag'), 'bis' => $day('letzter Tag'), 'kategorie_id' => $int('nur diese Kategorie'), 'suche' => $text('nur Einträge, deren Beschreibung oder Kategorie das enthält'),
+                    'person_id' => $int('nur Einträge, bei denen diese Person angehakt ist'),
+                    'einzeln' => ['type' => 'boolean', 'description' => 'true = auch die einzelnen Einträge liefern; nur setzen, wenn sie für die Antwort nötig sind']], ['von', 'bis']),
+            $tool('termine', 'Termine und Geburtstage im Familienkalender, höchstens 370 Tage auf einmal.',
+                ['von' => $day('erster Tag'), 'bis' => $day('letzter Tag'), 'suche' => $text('nur Termine, deren Titel, Ort oder Notiz das enthält')], ['von', 'bis']),
+            $tool('listen', 'Einkaufsliste und eigene Listen. Ohne liste_id die Übersicht, mit liste_id die Einträge.', ['liste_id' => $int('ID der Liste')]),
+            $tool('essensplan', 'Essensplan der Familie und KiTa-Speiseplan der Kinder, höchstens 31 Tage.', ['von' => $day('erster Tag'), 'bis' => $day('letzter Tag')], ['von', 'bis']),
+            $tool('gesundheit', 'Arzt- und Apothekenrechnungen eines Behandlungsjahres mit Erstattungen, eingereicht oder nicht, und die Angaben zur Krankenversicherung.',
+                ['jahr' => $int('Jahr'), 'person_id' => $int('nur diese Person'),
+                    'positionen' => ['type' => 'boolean', 'description' => 'true = auch die einzelnen Positionen der Rechnungen; nur setzen, wenn danach gefragt ist']], ['jahr']),
+            $tool('steuer', 'Reiter „Steuererklärung“ eines Jahres: Summen je Steuerart, Arbeitstage, Dienstreisen, geschätzte Rückerstattung oder Nachzahlung, alle Einträge und was noch offen ist.', ['jahr' => $int('Jahr')], ['jahr']),
+            $tool('einkaeufe', 'Was die Familie laut Kassenbons kauft: wie oft, wie viel, wie viel Geld insgesamt, zuletzt wann.', ['suche' => $text('nur Produkte, deren Name das enthält')]),
+            $tool('rechnen', 'Taschenrechner für Zwischenrechnungen mit Zahlen aus den anderen Werkzeugen (+ - * / und Klammern, Punkt als Komma).', ['ausdruck' => $text('z. B. (1200.50 - 980) * 12')], ['ausdruck']),
+
+            $tool('fixkosten_anlegen', 'Neue Fixkosten-Position oder feste Einnahme vorschlagen.',
+                ['name' => $text('Bezeichnung, z. B. „Haftpflicht“'), 'betrag_euro' => $euro('Betrag je Abbuchung'),
+                    'art' => ['type' => 'string', 'enum' => ['ausgabe', 'einnahme']],
+                    'kostenart' => $text('eine der vorhandenen Kostenarten (nur bei Ausgaben)'),
+                    'rhythmus' => ['type' => 'string', 'enum' => array_keys(self::INTERVALS)],
+                    'ab_monat' => $month('erster Monat'), 'bis_monat' => $month('letzter Monat, weglassen = unbefristet'),
+                    'abbuchung_am' => $day('nur bei Rhythmus ungleich monat: Tag einer Abbuchung; ohne ihn verteilt die App den Betrag gleichmäßig auf die Monate'),
+                    'aufteilung' => ['type' => 'string', 'enum' => ['alle', 'erwachsene', 'auswahl'], 'description' => 'gleich auf alle, nur auf die Eltern oder auf die Personen in personen'],
+                    'personen' => $persons, 'notiz' => $text('optional'), 'annahmen' => $guesses],
+                ['name', 'betrag_euro', 'art', 'rhythmus', 'ab_monat', 'aufteilung']),
+            $tool('fixkosten_betrag_aendern', 'Neuen Betrag einer bestehenden Position ab einem Datum vorschlagen; davor gilt der alte Betrag weiter.',
+                ['id' => $int('ID aus fixkosten'), 'ab' => $day('gilt ab dem Monat dieses Tages'), 'betrag_euro' => $euro('neuer Betrag'),
+                    'betraege_je_person' => ['type' => 'array', 'description' => 'nur bei Aufteilung „person“, statt betrag_euro: alle Personen mit Betrag',
+                        'items' => ['type' => 'object', 'properties' => ['person_id' => $int('ID'), 'betrag_euro' => $euro('Betrag')], 'required' => ['person_id', 'betrag_euro'], 'additionalProperties' => false]],
+                    'annahmen' => $guesses], ['id', 'ab']),
+            $tool('fixkosten_aendern', 'Name, Kostenart, Laufzeit oder Notiz einer bestehenden Position ändern, z. B. sie zu einem Monat enden lassen. Für den Betrag gibt es fixkosten_betrag_aendern.',
+                ['id' => $int('ID aus fixkosten'), 'name' => $text('neuer Name'), 'kostenart' => $text('eine der vorhandenen Kostenarten'), 'ab_monat' => $month('erster Monat'),
+                    'bis_monat' => $month('letzter Monat, in dem sie noch zählt'), 'notiz' => $text('neue Notiz'), 'annahmen' => $guesses], ['id']),
+            $tool('sondereinnahme_anlegen', 'Einmalige Einnahme vorschlagen (z. B. Bonus, Steuererstattung).',
+                ['name' => $text('Bezeichnung'), 'betrag_euro' => $euro('Betrag'), 'tag' => $day('Tag des Eingangs'), 'person_id' => $int('Person; weglassen = beide Eltern'), 'annahmen' => $guesses], ['name', 'betrag_euro', 'tag']),
+            $tool('ausgabe_anlegen', 'Einmalige Ausgabe im Bereich „Ausgaben“ vorschlagen.',
+                ['beschreibung' => $text('wofür oder wo'), 'betrag_euro' => $euro('Betrag'), 'kategorie_id' => $int('ID der Ausgaben-Kategorie'), 'tag' => $day('Tag des Kaufs'), 'personen' => $persons, 'annahmen' => $guesses],
+                ['beschreibung', 'betrag_euro', 'kategorie_id', 'tag']),
+            $tool('termin_anlegen', 'Neuen Termin im Familienkalender vorschlagen.',
+                ['titel' => $text('kurzer Titel'), 'tag' => $day('erster Tag'), 'uhrzeit' => $text('HH:MM; weglassen = ganztägig'), 'ende' => $text('Uhrzeit des Endes HH:MM; weglassen = eine Stunde'),
+                    'letzter_tag' => $day('nur bei mehrtägigen Terminen'), 'personen' => $persons, 'ort' => $text('optional'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['titel', 'tag']),
+            $tool('termin_aendern', 'Bestehenden Termin ändern oder verschieben; nur angegebene Felder ändern sich, bei Serien nur dieses eine Mal.',
+                ['id' => $text('ID aus termine'), 'bisheriger_tag' => $day('Tag, an dem der Termin jetzt beginnt'), 'titel' => $text('neuer Titel'), 'tag' => $day('neuer erster Tag'), 'uhrzeit' => $text('neue Uhrzeit HH:MM'),
+                    'ende' => $text('neue Uhrzeit des Endes HH:MM; weglassen = Dauer bleibt'), 'ort' => $text('neuer Ort'), 'annahmen' => $guesses], ['id', 'bisheriger_tag']),
+            $tool('listeneintraege_anlegen', 'Einträge auf die Einkaufsliste oder eine eigene Liste vorschlagen.',
+                ['liste_id' => $int('ID der Liste'), 'eintraege' => ['type' => 'array', 'items' => ['type' => 'object',
+                    'properties' => ['titel' => $text('was'), 'menge' => $text('optional, z. B. „2 Stück“')], 'required' => ['titel'], 'additionalProperties' => false]], 'annahmen' => $guesses], ['liste_id', 'eintraege']),
+            $tool('essen_eintragen', 'Essen im Essensplan vorschlagen.',
+                ['tag' => $day('Tag'), 'mahlzeit' => ['type' => 'string', 'enum' => ['mittag', 'abend']], 'gericht' => $text('was es gibt'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['tag', 'mahlzeit', 'gericht']),
+        ];
+    }
+
+    /** Verändert das Werkzeug etwas (braucht also die Bestätigung)? */
+    public static function writes(string $name): bool
+    {
+        return in_array($name, ['fixkosten_anlegen', 'fixkosten_betrag_aendern', 'fixkosten_aendern', 'sondereinnahme_anlegen', 'ausgabe_anlegen',
+            'termin_anlegen', 'termin_aendern', 'listeneintraege_anlegen', 'essen_eintragen'], true);
+    }
+
+    /** Personen und Kategorien, damit die KI Namen den IDs zuordnen kann. Steht in der ersten Frage eines Gesprächs. */
+    public function facts(string $me): string
+    {
+        $list = fn (string $sql) => implode(', ', array_map(fn ($r) => "{$r['name']} (ID {$r['id']})", $this->pdo->query($sql)->fetchAll()));
+        $p = new Planning($this->pdo, $this->today);
+        return "Es fragt: $me\n"
+            . 'Eltern: ' . $list("SELECT id, name FROM profiles WHERE role = 'parent' ORDER BY id") . "\n"
+            . 'Kinder: ' . $list("SELECT id, name FROM profiles WHERE role = 'child' ORDER BY id") . "\n"
+            . 'Kostenarten der Fixkosten: ' . implode(', ', array_column($p->categories(), 'name')) . "\n"
+            . 'Ausgaben-Kategorien: ' . $list('SELECT id, name FROM budget_categories ORDER BY name') . "\n"
+            . 'Listen: ' . $list('SELECT id, name FROM lists WHERE is_template = 0 ORDER BY id');
+    }
+
+    // --- Nachsehen ---------------------------------------------------------------------------
+
+    /** @param array<string,mixed> $in @return array<string,mixed> */
+    public function read(string $name, array $in): array
+    {
+        return match ($name) {
+            'schulden' => $this->debts($in),
+            'budget_monate' => $this->months($in),
+            'fixkosten' => $this->fixed($in),
+            'gehaelter' => $this->salaries($in),
+            'ausgaben' => $this->expenses($in),
+            'termine' => $this->calendar($in),
+            'listen' => $this->lists($in),
+            'essensplan' => $this->meals($in),
+            'gesundheit' => $this->health($in),
+            'steuer' => $this->tax($in),
+            'einkaeufe' => $this->purchases($in),
+            'rechnen' => ['ergebnis' => self::calculate((string) ($in['ausdruck'] ?? ''))],
+            default => throw new HttpError(400, "Unbekanntes Werkzeug $name"),
+        };
+    }
+
+    private function planning(): Planning
+    {
+        return new Planning($this->pdo, $this->today);
+    }
+
+    private function debts(array $in): array
+    {
+        $day = self::day($in, 'tag', $this->today->format('Y-m-d'));
+        if ($day < $this->today->modify('-15 years')->format('Y-m-d') || $day > $this->today->modify('+60 years')->format('Y-m-d')) {
+            throw new HttpError(400, 'tag liegt zu weit weg');
+        }
+        $p = $this->planning();
+        $sum = 0;
+        $open = [];
+        $out = [];
+        foreach ($p->loans() as $l) {
+            $cents = $p->balanceAt($l, $day);
+            $sum += $cents;
+            // Rate deckt die Zinsen nicht oder Rückzahlung offen: ab da gibt es keinen Tilgungsplan mehr
+            $end = $l['schedule'][count($l['schedule']) - 1]['date'];
+            $unsure = $l['never_ends'] && $day > $end;
+            if ($unsure) {
+                $open[] = $l['name'];
+            }
+            $out[] = array_filter(['name' => $l['name'], 'art' => $l['kind'], 'person' => $l['profile_id'] !== null ? $this->name($l['profile_id']) : null,
+                'restschuld_am_stichtag_euro' => $cents / 100, 'restschuld_heute_euro' => $l['today_balance_cents'] / 100,
+                'ausgezahlt_am' => $l['start_date'], 'monatsrate_euro' => $l['payment_cents'] / 100, 'zins_prozent' => $l['rate_now_percent'],
+                'abbezahlt_am' => $l['payoff_date'], 'noch_zu_zahlende_zinsen_euro' => $l['never_ends'] ? null : $l['interest_left_cents'] / 100,
+                'plan_reicht_nur_bis' => $unsure ? $end : null], fn ($v) => $v !== null);
+        }
+        return ['stichtag' => $day, 'summe_euro' => $sum / 100, 'schulden' => $out,
+            'hinweis' => 'Restschuld nach allen bis einschließlich Stichtag fälligen Raten, ohne die seit der letzten Rate aufgelaufenen Zinsen; Raten und Zinsen wie heute eingetragen.'
+                . ($open ? ' Unsicher bei ' . implode(', ', $open) . ': Dafür gibt es keinen vollständigen Rückzahlungsplan, gezählt ist der letzte bekannte Stand.' : '')];
+    }
+
+    private function months(array $in): array
+    {
+        [$from, $to] = [self::ym($in, 'von'), self::ym($in, 'bis')];
+        $n = ((int) substr($to, 0, 4) - (int) substr($from, 0, 4)) * 12 + (int) substr($to, 5) - (int) substr($from, 5) + 1;
+        if ($n < 1 || $n > self::MAX_MONTHS) {
+            throw new HttpError(400, 'von muss vor bis liegen, höchstens ' . self::MAX_MONTHS . ' Monate');
+        }
+        $p = $this->planning();
+        $p->loans();   // gleicht die Kreditraten in den Fixkosten an
+        $p->mergeExpenseItems();
+        $p->spread = !empty($in['umgelegt']);
+        $items = $p->items();
+        $months = [];
+        $sum = ['einnahmen_euro' => 0, 'ausgaben_euro' => 0, 'saldo_euro' => 0];
+        $kinds = [];
+        for ($i = 0, $d = new DateTimeImmutable("$from-01"); $i < $n; $i++, $d = $d->modify('+1 month')) {
+            $m = $p->month($d->format('Y-m'), $items);
+            $row = ['monat' => $m['month'], 'einnahmen_euro' => $m['income_cents'] / 100, 'ausgaben_euro' => $m['expense_cents'] / 100, 'saldo_euro' => $m['saldo_cents'] / 100];
+            $sum['einnahmen_euro'] += $m['income_cents'];
+            $sum['ausgaben_euro'] += $m['expense_cents'];
+            $sum['saldo_euro'] += $m['saldo_cents'];
+            foreach ($m['categories'] as $k => $c) {
+                $kinds[$k] = ($kinds[$k] ?? 0) + $c;
+            }
+            if ($n <= 12) {
+                $row['kostenarten_euro'] = array_map(fn ($c) => $c / 100, $m['categories']);
+                foreach ($m['persons'] as $pid => $x) {
+                    $row['personen'][$this->name((int) $pid)] = ['einnahmen_euro' => $x['income_cents'] / 100, 'ausgaben_euro' => $x['expense_cents'] / 100];
+                }
+            }
+            $months[] = $row;
+        }
+        return ['summe' => array_map(fn ($c) => $c / 100, $sum), 'summe_kostenarten_euro' => array_map(fn ($c) => $c / 100, $kinds), 'monate' => $months,
+            'hinweis' => 'Vergangene Monate mit den erfassten Ausgaben, künftige nach Plan. Im laufenden Monat zählen die Ausgaben mindestens in Höhe des Plans.'];
+    }
+
+    private function fixed(array $in): array
+    {
+        $p = $this->planning();
+        $p->loans();
+        $now = $this->today->format('Y-m');
+        $out = [];
+        foreach ($p->items() as $i) {
+            if (!self::matches($in, $i['name'], $i['category'])) {
+                continue;
+            }
+            $e = Planning::effective($i, $now);
+            $by = fn (array $amounts) => array_combine(array_map(fn ($pid) => $this->name((int) $pid), array_keys($amounts)), array_map(fn ($c) => $c / 100, $amounts));
+            $perPerson = in_array($i['split'], ['person', 'ausgaben'], true);
+            $out[] = array_filter(['id' => $i['id'], 'name' => $i['name'], 'art' => $i['kind'] === 'income' ? 'einnahme' : 'ausgabe', 'kostenart' => $i['category'],
+                'rhythmus' => $i['interval'], 'betrag_heute_euro' => $perPerson ? null : $e['amount_cents'] / 100, 'betrag_je_person_euro' => $perPerson ? $by($e['amounts']) : null,
+                'aufteilung' => $i['split'], 'personen' => $i['split'] === 'auswahl' ? array_map(fn ($pid) => $this->name($pid), $i['persons']) : null,
+                'ab_monat' => $i['from_month'], 'bis_monat' => $i['to_month'], 'abbuchung_am' => $i['due_date'], 'notiz' => $i['note'] ?: null,
+                'aenderungen' => array_map(fn ($c) => ['ab' => $c['valid_from']] + ($perPerson ? ['betrag_je_person_euro' => $by($c['amounts'])] : ['betrag_euro' => $c['amount_cents'] / 100]), $i['changes']) ?: null,
+                'steuererklaerung' => $i['tax'] ?: null,
+                'aenderbar' => $i['loan_id'] !== null ? 'nein, kommt aus dem Reiter Schulden' : ($i['split'] === 'ausgaben' ? 'nein, sammelt die erfassten Ausgaben' : null)], fn ($v) => $v !== null);
+        }
+        return ['positionen' => $out];
+    }
+
+    private function salaries(array $in): array
+    {
+        $year = $this->yearOf($in);
+        $p = $this->planning();
+        $out = [];
+        foreach ($p->profiles() as $x) {
+            if ($x['role'] !== 'parent') {
+                continue;
+            }
+            $sum = ['brutto_euro' => 0, 'netto_euro' => 0];
+            $list = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $s = $p->salary((int) $x['id'], sprintf('%04d-%02d', $year, $m));
+                $sum['brutto_euro'] += $s['gross_cents'];
+                $sum['netto_euro'] += $s['net_cents'];
+                $list[] = ['monat' => $s['month'], 'brutto_euro' => $s['gross_cents'] / 100, 'netto_euro' => $s['net_cents'] / 100, 'quelle' => $s['source']];
+            }
+            $out[] = ['person' => $x['name'], 'jahressumme' => array_map(fn ($c) => $c / 100, $sum), 'monate' => $list];
+        }
+        return ['gehaelter' => $out, 'sondereinnahmen' => array_map(fn ($x) => ['tag' => $x['received_on'], 'name' => $x['description'], 'betrag_euro' => $x['amount_cents'] / 100,
+            'person' => $x['profile_id'] !== null ? $this->name($x['profile_id']) : 'beide Eltern'], $p->extraIncome($year))];
+    }
+
+    private function expenses(array $in): array
+    {
+        [$from, $to] = [self::day($in, 'von'), self::day($in, 'bis')];
+        $stmt = $this->pdo->prepare('SELECT e.*, c.name AS category FROM expenses e JOIN budget_categories c ON c.id = e.category_id
+            WHERE e.spent_on BETWEEN ? AND ? ORDER BY e.spent_on DESC, e.id DESC');
+        $stmt->execute([$from, $to]);
+        $sum = $count = 0;
+        $byCategory = $byMonth = $list = [];
+        foreach ($stmt->fetchAll() as $e) {
+            $ids = array_map('intval', json_decode((string) $e['profile_ids'], true) ?: []);
+            if (isset($in['kategorie_id']) && (int) $in['kategorie_id'] !== (int) $e['category_id']
+                || isset($in['person_id']) && !in_array((int) $in['person_id'], $ids, true)
+                || !self::matches($in, $e['description'], $e['category'])) {
+                continue;
+            }
+            $count++;
+            $sum += (int) $e['amount_cents'];
+            $byCategory[$e['category']] = ($byCategory[$e['category']] ?? 0) + (int) $e['amount_cents'];
+            $byMonth[substr($e['spent_on'], 0, 7)] = ($byMonth[substr($e['spent_on'], 0, 7)] ?? 0) + (int) $e['amount_cents'];
+            if (!empty($in['einzeln']) && count($list) < self::MAX_ROWS) {
+                $list[] = ['tag' => $e['spent_on'], 'beschreibung' => $e['description'], 'kategorie' => $e['category'], 'betrag_euro' => (int) $e['amount_cents'] / 100,
+                    'fuer' => $ids ? array_map(fn ($i) => $this->name($i), $ids) : 'ganze Familie'];
+            }
+        }
+        arsort($byCategory);
+        ksort($byMonth);
+        $first = $this->pdo->query('SELECT MIN(spent_on) FROM expenses')->fetchColumn();
+        return ['summe_euro' => $sum / 100, 'anzahl' => $count, 'je_kategorie_euro' => array_map(fn ($c) => $c / 100, $byCategory), 'je_monat_euro' => array_map(fn ($c) => $c / 100, $byMonth),
+            'erste_erfasste_ausgabe' => $first ?: null] + (!empty($in['einzeln']) ? ['eintraege' => $list] + self::cut($count, count($list)) : []);
+    }
+
+    private function calendar(array $in): array
+    {
+        [$from, $to] = [self::day($in, 'von'), self::day($in, 'bis')];
+        if ($to < $from || Planning::days($from, $to) > 370) {
+            throw new HttpError(400, 'von muss vor bis liegen, höchstens 370 Tage');
+        }
+        $notes = array_column($this->pdo->query('SELECT * FROM event_notes')->fetchAll(), null, 'event_id');
+        $out = [];
+        $count = 0;
+        foreach ($this->eventsBetween($from, $to) as $e) {
+            $n = $notes[$e->id] ?? ['note' => '', 'bring' => '', 'pickup' => ''];
+            if (!self::matches($in, $e->title, $e->location, $e->description, $n['note'])) {
+                continue;
+            }
+            if (++$count > self::MAX_ROWS) {
+                continue;
+            }
+            $b = $this->eventBody($e);
+            $last = $e->start->setTimezone($this->today->getTimezone())->modify("+{$b['extra_days']} day")->format('Y-m-d');
+            $out[] = array_filter(['id' => $e->id, 'titel' => $e->title, 'tag' => $b['date'], 'letzter_tag' => $last !== $b['date'] ? $last : '', 'uhrzeit' => $b['time'], 'ende' => $b['end_time'],
+                'ganztaegig' => $e->allDay, 'fuer' => $e->profileIds ? array_map(fn ($i) => $this->name($i), $e->profileIds) : 'ganze Familie', 'ort' => $e->location, 'beschreibung' => $e->description,
+                'notiz' => $n['note'], 'mitnehmen' => $n['bring'], 'bringen_holen' => $n['pickup'], 'aenderbar' => $e->editable ? '' : 'nein'], fn ($v) => $v !== '' && $v !== false);
+        }
+        return ['termine' => $out] + self::cut($count, count($out));
+    }
+
+    private function lists(array $in): array
+    {
+        $l = new Lists($this->pdo);
+        if (!isset($in['liste_id'])) {
+            return ['listen' => array_map(fn ($x) => ['id' => $x['id'], 'name' => $x['name'], 'offen' => $x['open_count'], 'gesamt' => $x['total_count']], $l->all())];
+        }
+        $x = $l->get((int) $in['liste_id']);
+        return ['name' => $x['name'], 'eintraege' => array_map(fn ($i) => array_filter(['titel' => $i['title'], 'menge' => $i['quantity'], 'erledigt' => (bool) $i['done']]), array_slice($x['items'], 0, self::MAX_ROWS))]
+            + self::cut(count($x['items']), min(count($x['items']), self::MAX_ROWS));
+    }
+
+    private function meals(array $in): array
+    {
+        [$from, $to] = [self::day($in, 'von'), self::day($in, 'bis')];
+        $days = Planning::days($from, $to) + 1;
+        if ($days < 1 || $days > 31) {
+            throw new HttpError(400, 'von muss vor bis liegen, höchstens 31 Tage');
+        }
+        $stmt = $this->pdo->prepare("SELECT day, slot, title, note FROM meals WHERE day BETWEEN ? AND ? ORDER BY day, slot = 'abend', id");
+        $stmt->execute([$from, $to]);
+        $kita = $this->pdo->prepare('SELECT * FROM kita_days WHERE day BETWEEN ? AND ? ORDER BY day, profile_id');
+        $kita->execute([$from, $to]);
+        return ['essensplan' => array_map(fn ($m) => array_filter(['tag' => $m['day'], 'mahlzeit' => $m['slot'], 'gericht' => $m['title'], 'notiz' => $m['note']]), $stmt->fetchAll()),
+            'kita' => array_map(fn ($k) => ['tag' => $k['day'], 'kind' => $this->name((int) $k['profile_id']), 'gerichte' => json_decode((string) $k['dishes'], true), 'notiz' => $k['note']], $kita->fetchAll())];
+    }
+
+    private function health(array $in): array
+    {
+        $year = $this->yearOf($in);
+        $o = (new Health($this->pdo))->overview($year);
+        $only = isset($in['person_id']) ? (int) $in['person_id'] : null;
+        $sum = ['rechnungen' => 0, 'erstattet' => 0, 'eingereicht_ohne_antwort' => 0, 'nicht_eingereicht' => 0];
+        $list = [];
+        foreach ($o['invoices'] as $i) {
+            if ($only !== null && !in_array($only, $i['profile_ids'], true)) {
+                continue;
+            }
+            $sum['rechnungen'] += $i['cents'];
+            $sum['erstattet'] += $i['refund_cents'] ?? 0;
+            $sum['eingereicht_ohne_antwort'] += $i['submitted'] && $i['refund_cents'] === null ? $i['cents'] : 0;
+            $sum['nicht_eingereicht'] += $i['submitted'] || $i['refund_cents'] !== null ? 0 : $i['cents'];
+            $list[] = array_filter(['beschreibung' => $i['description'], 'kategorie' => $i['category'], 'fuer' => $i['profile_ids'] ? array_map(fn ($p) => $this->name($p), $i['profile_ids']) : 'ganze Familie',
+                'behandelt_am' => $i['treated_on'], 'bezahlt_am' => $i['spent_on'], 'betrag_euro' => $i['cents'] / 100, 'art' => $i['art'], 'eingereicht' => $i['submitted'],
+                'erstattet_euro' => $i['refund_cents'] === null ? null : $i['refund_cents'] / 100, 'anteil_kasse_euro' => $i['kasse_cents'] === null ? null : $i['kasse_cents'] / 100,
+                'positionen' => !empty($in['positionen']) && $i['positions'] ? $i['positions'] : null], fn ($v) => $v !== null);
+        }
+        $insurance = [];
+        foreach ($o['insurance'] as $pid => $x) {
+            if ($x !== null && ($only === null || $only === (int) $pid)) {
+                $insurance[$this->name((int) $pid)] = ['tarif' => $x['tariff'] === 'mb0' ? 'ARAG MedBest 0' : 'gesetzlich oder andere', 'zusatz' => $x['plans'],
+                    'beitragsrueckerstattung_euro' => $x['bonus_cents'] / 100, 'pauschale_euro' => $x['flat_cents'] / 100, 'angaben_aus_jahr' => $x['year']];
+            }
+        }
+        return ['summen_euro' => array_map(fn ($c) => $c / 100, $sum), 'rechnungen' => array_slice($list, 0, self::MAX_ROWS), 'versicherung' => $insurance,
+            'hinweis' => 'Beitragsrückerstattung und Pauschale gibt es nur, wenn im Jahr nichts Schädliches eingereicht wurde. Was sich einzureichen lohnt und welche Erstattung zu erwarten ist, rechnet nur der Reiter „Gesundheit“ der App; dorthin verweisen, nicht selbst schätzen.']
+            + self::cut(count($list), min(count($list), self::MAX_ROWS));
+    }
+
+    private function tax(array $in): array
+    {
+        $data = $this->planning()->overview($this->yearOf($in));
+        $lines = [];
+        foreach ((new TaxSheet($data, $this->today))->rows() as $row) {
+            $cells = [];
+            foreach ($row as $c) {
+                $v = is_array($c) ? $c['v'] : $c;
+                if ($v !== null && $v !== '') {
+                    $cells[] = is_array($c) && in_array($c['s'], [Xlsx::EURO, Xlsx::EURO_BOLD], true) ? self::money((int) round($v * 100)) : (string) $v;
+                }
+            }
+            if ($cells) {
+                $lines[] = implode(' | ', $cells);
+            }
+        }
+        return ['blatt' => $lines, 'noch_offen' => $data['taxfix']['todo'], 'hinweis' => 'Schätzung der App, keine Steuerberatung.'];
+    }
+
+    private function purchases(array $in): array
+    {
+        $s = (new Purchases($this->pdo, $this->today))->stats();
+        $hits = array_values(array_filter($s['products'], fn ($p) => self::matches($in, $p['name'])));
+        return ['ausgewertete_bons' => $s['receipts'], 'produkte' => array_map(fn ($p) => ['name' => $p['name'], 'auf_bons' => $p['receipts'], 'menge' => $p['quantity'],
+            'ausgegeben_euro' => $p['spent_cents'] / 100, 'zuletzt' => $p['last_bought'], 'alle_tage' => $p['every_days']], array_slice($hits, 0, 60))] + self::cut(count($hits), min(count($hits), 60));
+    }
+
+    /** Taschenrechner ohne eval: Punkt vor Strich, Klammern, Vorzeichen. */
+    public static function calculate(string $expr): float
+    {
+        $s = (string) preg_replace('/\s+/', '', $expr);
+        if ($s === '' || strlen($s) > 500 || !preg_match('#^[0-9.+\-*/()]+$#', $s)) {
+            throw new HttpError(400, 'Nur Zahlen mit Punkt, + - * / und Klammern');
+        }
+        $at = 0;
+        $factor = function () use (&$factor, &$sum, &$at, $s): float {
+            $c = $s[$at] ?? '';
+            if ($c === '-' || $c === '+') {
+                $at++;
+                return $c === '-' ? -$factor() : $factor();
+            }
+            if ($c === '(') {
+                $at++;
+                $v = $sum();
+                if (($s[$at++] ?? '') !== ')') {
+                    throw new HttpError(400, 'Klammer fehlt');
+                }
+                return $v;
+            }
+            if (!preg_match('/\G(\d+(\.\d+)?|\.\d+)/', $s, $m, 0, $at)) {
+                throw new HttpError(400, 'Rechnung nicht lesbar');
+            }
+            $at += strlen($m[0]);
+            return (float) $m[0];
+        };
+        $product = function () use (&$at, $s, $factor): float {
+            $v = $factor();
+            while (in_array($s[$at] ?? '', ['*', '/'], true)) {
+                $op = $s[$at++];
+                $w = $factor();
+                if ($op === '/' && $w == 0.0) {
+                    throw new HttpError(400, 'Durch null teilen geht nicht');
+                }
+                $v = $op === '*' ? $v * $w : $v / $w;
+            }
+            return $v;
+        };
+        $sum = function () use (&$at, $s, $product): float {
+            $v = $product();
+            while (in_array($s[$at] ?? '', ['+', '-'], true)) {
+                $v = $s[$at++] === '+' ? $v + $product() : $v - $product();
+            }
+            return $v;
+        };
+        $v = $sum();
+        if ($at !== strlen($s) || !is_finite($v)) {
+            throw new HttpError(400, 'Rechnung nicht lesbar');
+        }
+        return round($v, 6);
+    }
+
+    // --- Vorschlagen und speichern -----------------------------------------------------------
+
+    /**
+     * Prüft einen Vorschlag und führt ihn zur Probe aus, ohne etwas zu speichern.
+     * @param array<string,mixed> $in
+     * @return array{title:string,lines:list<array{0:string,1:string}>} was auf der Karte steht: aus den geprüften Daten, nicht aus dem Text der KI
+     */
+    public function preview(string $name, array $in): array
+    {
+        $plan = $this->plan($name, $in);
+        if (str_starts_with($name, 'termin_')) {
+            $result = ($this->checkEvent)($plan['calls'][0][2]);
+        } else {
+            $this->pdo->beginTransaction();
+            try {
+                $result = $this->run($plan['calls']);
+            } finally {
+                $this->pdo->rollBack();
+            }
+        }
+        $lines = ($plan['lines'])($result);
+        foreach (array_slice(is_array($in['annahmen'] ?? null) ? $in['annahmen'] : [], 0, 5) as $guess) {
+            $lines[] = ['Angenommen', mb_substr(self::text($guess), 0, 200)];
+        }
+        return ['title' => $plan['title'], 'lines' => array_values(array_filter($lines, fn ($l) => $l[1] !== ''))];
+    }
+
+    /** Bestätigter Vorschlag: jetzt wirklich speichern. */
+    public function save(string $name, array $in): void
+    {
+        $calls = $this->plan($name, $in)['calls'];
+        if (count($calls) === 1) {
+            $this->run($calls);
+            return;
+        }
+        $this->pdo->beginTransaction();   // mehrere Listeneinträge: alle oder keiner
+        try {
+            $this->run($calls);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** @param list<array{0:string,1:string,2:array<string,mixed>}> $calls @return array<string,mixed> Antwort des ersten Aufrufs */
+    private function run(array $calls): array
+    {
+        $results = array_map(fn ($c) => ($this->call)(...$c), $calls);
+        return $results[0];
+    }
+
+    /** @return array{title:string,calls:list<array{0:string,1:string,2:array<string,mixed>}>,lines:\Closure(array<string,mixed>):list<array{0:string,1:string}>} */
+    private function plan(string $name, array $in): array
+    {
+        switch ($name) {
+            case 'fixkosten_anlegen':
+                $income = ($in['art'] ?? '') === 'einnahme';
+                $split = self::text($in['aufteilung'] ?? '');
+                $interval = self::text($in['rhythmus'] ?? '');
+                if (!in_array($split, ['alle', 'erwachsene', 'auswahl'], true)) {
+                    throw new HttpError(400, 'aufteilung muss alle, erwachsene oder auswahl sein');
+                }
+                $body = ['name' => self::text($in['name'] ?? ''), 'kind' => $income ? 'income' : 'expense', 'category' => $income ? '' : $this->costKind($in['kostenart'] ?? null),
+                    'split' => $split, 'persons' => $split === 'auswahl' ? $this->people($in) : [], 'interval' => $interval, 'amount_cents' => self::cents($in),
+                    'from_month' => self::ym($in, 'ab_monat'), 'to_month' => isset($in['bis_monat']) ? self::ym($in, 'bis_monat') : null,
+                    'due_date' => isset($in['abbuchung_am']) ? self::day($in, 'abbuchung_am') : null, 'note' => self::text($in['notiz'] ?? '')];
+                if ($body['to_month'] !== null && $body['to_month'] < $body['from_month']) {
+                    throw new HttpError(400, 'bis_monat liegt vor ab_monat');
+                }
+                return ['title' => $income ? 'Neue feste Einnahme' : 'Neue Fixkosten-Position', 'calls' => [['POST', '/planning/items', $body]], 'lines' => fn (array $r) => [
+                    ['Bezeichnung', $r['name']], ['Betrag', self::money($r['amount_cents']) . ' ' . self::INTERVALS[$r['interval']]], ['Ab', self::monthName($r['from_month'])],
+                    ['Bis', $r['to_month'] ? self::monthName($r['to_month']) : 'unbefristet'], ['Kostenart', $income ? '' : $r['category']], ['Aufteilung', $this->splitName($r)],
+                    ['Abbuchung', $r['due_date'] ? 'am ' . self::dueName($r['due_date']) : ($r['interval'] === 'monat' ? '' : 'gleichmäßig auf die Monate verteilt')], ['Notiz', $r['note']]]];
+
+            case 'fixkosten_betrag_aendern':
+                $item = $this->item($in);
+                $from = self::day($in, 'ab');
+                $body = ['valid_from' => $from];
+                if ($item['split'] === 'person') {
+                    foreach (is_array($in['betraege_je_person'] ?? null) ? $in['betraege_je_person'] : [] as $x) {
+                        $this->name((int) ($x['person_id'] ?? 0), strict: true);
+                        $body['amounts'][(string) (int) $x['person_id']] = self::cents((array) $x);
+                    }
+                    if (empty($body['amounts'])) {
+                        throw new HttpError(400, 'Diese Position hat Beträge je Person: betraege_je_person mit allen Personen angeben');
+                    }
+                } else {
+                    $body['amount_cents'] = self::cents($in);
+                }
+                $show = fn (array $x) => $item['split'] === 'person'
+                    ? implode(', ', array_map(fn ($pid, $c) => $this->name((int) $pid) . ' ' . self::money($c), array_keys($x['amounts']), $x['amounts'])) : self::money($x['amount_cents']);
+                return ['title' => 'Betrag ändern: ' . $item['name'], 'calls' => [['POST', "/planning/items/{$item['id']}/changes", $body]], 'lines' => fn (array $r) => [
+                    ['Bisher', $show(Planning::effective($item, substr($from, 0, 7)))], ['Neu', $show($r) . ' ' . self::INTERVALS[$item['interval']]], ['Gilt ab', self::monthName(substr($r['valid_from'], 0, 7))]]];
+
+            case 'fixkosten_aendern':
+                $item = $this->item($in);
+                $new = array_filter(['name' => isset($in['name']) ? self::text($in['name']) : null, 'category' => isset($in['kostenart']) ? $this->costKind($in['kostenart']) : null,
+                    'from_month' => isset($in['ab_monat']) ? self::ym($in, 'ab_monat') : null, 'to_month' => isset($in['bis_monat']) ? self::ym($in, 'bis_monat') : null,
+                    'note' => isset($in['notiz']) ? self::text($in['notiz']) : null], fn ($v) => $v !== null);
+                if (!$new) {
+                    throw new HttpError(400, 'Es ist nichts zu ändern angegeben');
+                }
+                $body = $new + array_intersect_key($item, array_flip(['name', 'kind', 'category', 'split', 'interval', 'amount_cents', 'amounts', 'persons', 'from_month', 'to_month', 'note', 'due_date', 'tax', 'tax_kind']));
+                if ($body['from_month'] && $body['to_month'] && $body['to_month'] < $body['from_month']) {
+                    throw new HttpError(400, 'Das Ende liegt vor dem Beginn');
+                }
+                return ['title' => 'Position ändern: ' . $item['name'], 'calls' => [['PATCH', "/planning/items/{$item['id']}", $body]], 'lines' => function (array $r) use ($new, $item): array {
+                    $show = fn (string $k, mixed $v) => $v === null || $v === '' ? ($k === 'to_month' ? 'unbefristet' : 'leer') : (str_ends_with($k, '_month') ? self::monthName($v) : (string) $v);
+                    $labels = ['name' => 'Bezeichnung', 'category' => 'Kostenart', 'from_month' => 'Ab', 'to_month' => 'Zuletzt im', 'note' => 'Notiz'];
+                    return array_map(fn ($k) => [$labels[$k], $show($k, $r[$k]) . ' (bisher ' . $show($k, $item[$k]) . ')'], array_keys($new));
+                }];
+
+            case 'sondereinnahme_anlegen':
+                return ['title' => 'Neue Sondereinnahme', 'calls' => [['POST', '/planning/extra', ['description' => self::text($in['name'] ?? ''), 'amount_cents' => self::cents($in),
+                    'received_on' => self::day($in, 'tag'), 'profile_id' => $in['person_id'] ?? null]]], 'lines' => fn (array $r) => [
+                    ['Bezeichnung', $r['description']], ['Betrag', self::money($r['amount_cents'])], ['Tag', self::de($r['received_on'])], ['Für', $r['profile_id'] !== null ? $this->name($r['profile_id']) : 'beide Eltern']]];
+
+            case 'ausgabe_anlegen':
+                return ['title' => 'Neue Ausgabe', 'calls' => [['POST', '/budget/expenses', ['description' => self::text($in['beschreibung'] ?? ''), 'amount_cents' => self::cents($in),
+                    'category_id' => $in['kategorie_id'] ?? null, 'spent_on' => self::day($in, 'tag'), 'profile_ids' => $this->people($in)]]], 'lines' => fn (array $r) => [
+                    ['Beschreibung', $r['description']], ['Betrag', self::money((int) $r['amount_cents'])], ['Kategorie', $this->expenseCategory((int) $r['category_id'])], ['Tag', self::de($r['spent_on'])],
+                    ['Für', $this->who($r['profile_ids'])], ['Steuererklärung', $r['tax'] ? 'ja, wie bei dieser Kategorie üblich' : '']]];
+
+            case 'termin_anlegen':
+                $day = self::day($in, 'tag');
+                $last = self::day($in, 'letzter_tag', $day);
+                $body = ['title' => self::text($in['titel'] ?? ''), 'date' => $day, 'time' => self::text($in['uhrzeit'] ?? ''), 'end_time' => self::text($in['ende'] ?? ''), 'extra_days' => Planning::days($day, $last),
+                    'location' => self::text($in['ort'] ?? ''), 'description' => self::text($in['notiz'] ?? ''), 'profile_ids' => $this->people($in)];
+                return ['title' => 'Neuer Termin', 'calls' => [['POST', '/calendar/events', $body]], 'lines' => fn (array $r) => $this->eventLines($r)];
+
+            case 'termin_aendern':
+                $was = self::day($in, 'bisheriger_tag');
+                $event = null;
+                foreach ($this->eventsBetween($was, $was) as $e) {
+                    $event = $e->id === ($in['id'] ?? null) ? $e : $event;
+                }
+                if ($event === null) {
+                    throw new HttpError(404, 'Termin nicht gefunden: id und bisheriger_tag aus dem Werkzeug termine nehmen');
+                }
+                if (!$event->editable) {
+                    throw new HttpError(409, 'Dieser Eintrag lässt sich hier nicht ändern (z. B. Geburtstag)');
+                }
+                $body = $this->eventBody($event);
+                if (isset($in['uhrzeit']) && !isset($in['ende'])) {   // Dauer behalten
+                    $tz = $this->today->getTimezone();
+                    $start = DateTimeImmutable::createFromFormat('!Y-m-d H:i', self::day($in, 'tag', $body['date']) . ' ' . self::text($in['uhrzeit']), $tz);
+                    if ($start === false) {
+                        throw new HttpError(400, 'Uhrzeit im Format HH:MM');
+                    }
+                    $end = $event->allDay ? $start->modify('+1 hour') : $start->modify('+' . ($event->end->getTimestamp() - $event->start->getTimestamp()) . ' seconds');
+                    $body['end_time'] = $end->format('H:i');
+                    $body['extra_days'] = Planning::days($start->format('Y-m-d'), $end->format('Y-m-d'));
+                }
+                foreach (['titel' => 'title', 'uhrzeit' => 'time', 'ende' => 'end_time', 'ort' => 'location'] as $from => $to) {
+                    if (isset($in[$from])) {
+                        $body[$to] = self::text($in[$from]);
+                    }
+                }
+                $body['date'] = self::day($in, 'tag', $body['date']);
+                $old = $this->eventLines(($this->checkEvent)($this->eventBody($event)));
+                return ['title' => 'Termin ändern: ' . $event->title, 'calls' => [['PATCH', "/calendar/events/{$event->id}", $body]], 'lines' => function (array $r) use ($old, $event): array {
+                    $lines = [];
+                    foreach ($this->eventLines($r) as $i => [$label, $value]) {
+                        $lines[] = [$label, $value === $old[$i][1] ? $value : ($value === '' ? 'leer' : $value) . ' (bisher ' . ($old[$i][1] ?: 'leer') . ')'];
+                    }
+                    return [...$lines, ['Hinweis', $event->recurring ? 'Serientermin: Es ändert sich nur dieses eine Mal.' : '']];
+                }];
+
+            case 'listeneintraege_anlegen':
+                $id = (int) ($in['liste_id'] ?? 0);
+                $list = (new Lists($this->pdo))->get($id);
+                $entries = array_values(array_filter(is_array($in['eintraege'] ?? null) ? $in['eintraege'] : [], 'is_array'));
+                if (!$entries || count($entries) > 50) {
+                    throw new HttpError(400, '1 bis 50 Einträge angeben');
+                }
+                $bodies = array_map(fn ($e) => ['title' => self::text($e['titel'] ?? ''), 'quantity' => self::text($e['menge'] ?? '')], $entries);
+                return ['title' => 'Auf die Liste „' . $list['name'] . '“', 'calls' => array_map(fn ($b) => ['POST', "/lists/$id/items", $b], $bodies),
+                    'lines' => fn () => array_map(fn ($b) => ['Eintrag', $b['title'] . ($b['quantity'] !== '' ? " ({$b['quantity']})" : '')], $bodies)];
+
+            case 'essen_eintragen':
+                $title = self::text($in['gericht'] ?? '');
+                return ['title' => 'Essen eintragen', 'calls' => [['POST', '/meals', ['day' => self::day($in, 'tag'), 'slot' => $in['mahlzeit'] ?? '', 'title' => $title, 'image' => Meals::imageFor($title), 'note' => self::text($in['notiz'] ?? '')]]],
+                    'lines' => fn (array $r) => [['Tag', self::de($r['day'])], ['Mahlzeit', $r['slot'] === 'mittag' ? 'Mittagessen' : 'Abendessen'], ['Gericht', "{$r['image']} {$r['title']}"], ['Notiz', $r['note']]]];
+        }
+        throw new HttpError(400, "Unbekanntes Werkzeug $name");
+    }
+
+    /** Fixkosten-Position, die sich hier ändern lässt. */
+    private function item(array $in): array
+    {
+        foreach ($this->planning()->items() as $i) {
+            if ($i['id'] === (int) ($in['id'] ?? 0)) {
+                return match (true) {
+                    $i['loan_id'] !== null => throw new HttpError(409, 'Diese Rate kommt aus dem Reiter „Schulden“ und wird dort geändert'),
+                    $i['split'] === 'ausgaben' => throw new HttpError(409, 'Dieser Posten sammelt die erfassten Ausgaben und wird in der Budgetplanung geändert'),
+                    default => $i,
+                };
+            }
+        }
+        throw new HttpError(404, 'Position nicht gefunden: id aus dem Werkzeug fixkosten nehmen');
+    }
+
+    private function costKind(mixed $raw): string
+    {
+        $names = array_column($this->planning()->categories(), 'name');
+        foreach ($names as $n) {
+            if (mb_strtolower($n) === mb_strtolower(self::text($raw))) {
+                return $n;
+            }
+        }
+        throw new HttpError(400, 'kostenart muss eine von diesen sein: ' . implode(', ', $names));   // keine neuen Kostenarten nebenbei
+    }
+
+    /** @return list<int> */
+    private function people(array $in): array
+    {
+        $ids = array_values(array_unique(array_map('intval', is_array($in['personen'] ?? null) ? $in['personen'] : [])));
+        foreach ($ids as $id) {
+            $this->name($id, strict: true);
+        }
+        return $ids;
+    }
+
+    private function name(int $id, bool $strict = false): string
+    {
+        $this->names ??= array_column($this->pdo->query('SELECT id, name FROM profiles')->fetchAll(), 'name', 'id');
+        if ($strict && !isset($this->names[$id])) {
+            throw new HttpError(400, "Es gibt keine Person mit der ID $id");
+        }
+        return $this->names[$id] ?? 'unbekannt';
+    }
+
+    private function who(array $ids): string
+    {
+        return $ids ? implode(', ', array_map(fn ($i) => $this->name((int) $i), $ids)) : 'ganze Familie';
+    }
+
+    private function splitName(array $item): string
+    {
+        return match ($item['split']) {
+            'erwachsene' => 'gleich auf die Eltern',
+            'auswahl' => (count($item['persons']) > 1 ? 'gleich auf ' : 'nur ') . $this->who($item['persons']),
+            default => 'gleich auf alle',
+        };
+    }
+
+    private function expenseCategory(int $id): string
+    {
+        $stmt = $this->pdo->prepare('SELECT name FROM budget_categories WHERE id = ?');
+        $stmt->execute([$id]);
+        return (string) $stmt->fetchColumn();
+    }
+
+    // --- Termine -------------------------------------------------------------------------------
+
+    /** @return list<Event> */
+    private function eventsBetween(string $from, string $to): array
+    {
+        $tz = $this->today->getTimezone();
+        return ($this->events)(new DateTimeImmutable($from, $tz), (new DateTimeImmutable($to, $tz))->modify('+1 day'));
+    }
+
+    /** Termin in den Feldern von POST /calendar/events */
+    private function eventBody(Event $e): array
+    {
+        $tz = $this->today->getTimezone();
+        [$start, $end] = [$e->start->setTimezone($tz), $e->end->setTimezone($tz)];
+        $last = $e->allDay ? $end->modify('-1 day') : $end;
+        return ['title' => $e->title, 'date' => $start->format('Y-m-d'), 'time' => $e->allDay ? '' : $start->format('H:i'), 'end_time' => $e->allDay ? '' : $end->format('H:i'),
+            'extra_days' => max(0, Planning::days($start->format('Y-m-d'), $last->format('Y-m-d'))), 'location' => $e->location, 'description' => $e->description, 'profile_ids' => $e->profileIds];
+    }
+
+    /** @param array<string,mixed> $r geprüfte Felder (App::eventInput) @return list<array{0:string,1:string}> */
+    private function eventLines(array $r): array
+    {
+        $last = $r['all_day'] ? $r['end']->modify('-1 day') : $r['end'];
+        $first = self::de($r['start']->format('Y-m-d'));
+        $until = self::de($last->format('Y-m-d'));
+        $when = $r['all_day'] ? $first . ($until !== $first ? " bis $until" : '') . ', ganztägig'
+            : $first . ', ' . $r['start']->format('H:i') . ' bis ' . ($until !== $first ? "$until, " : '') . $last->format('H:i') . ' Uhr';
+        return [['Titel', $r['title']], ['Wann', $when], ['Für', $this->who($r['ids'])], ['Ort', $r['location']], ['Notiz', $r['description']]];
+    }
+
+    // --- Eingaben und Anzeige ------------------------------------------------------------------
+
+    private static function text(mixed $v): string
+    {
+        return is_scalar($v) && !is_bool($v) ? trim((string) $v) : '';
+    }
+
+    private static function cents(array $in): int
+    {
+        $v = $in['betrag_euro'] ?? null;
+        if (!is_int($v) && !is_float($v) || $v <= 0 || $v > 10_000_000) {
+            throw new HttpError(400, 'betrag_euro fehlt oder ist keine positive Zahl');
+        }
+        return (int) round($v * 100);
+    }
+
+    private static function day(array $in, string $key, ?string $default = null): string
+    {
+        $v = self::text($in[$key] ?? '');
+        if ($v === '' && $default !== null) {
+            return $default;
+        }
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+        if ($d === false || $d->format('Y-m-d') !== $v) {
+            throw new HttpError(400, "$key im Format JJJJ-MM-TT angeben");
+        }
+        return $v;
+    }
+
+    private static function ym(array $in, string $key): string
+    {
+        $v = self::text($in[$key] ?? '');
+        if (!preg_match('/^(19|20)\d{2}-(0[1-9]|1[0-2])$/', $v)) {
+            throw new HttpError(400, "$key im Format JJJJ-MM angeben");
+        }
+        return $v;
+    }
+
+    private function yearOf(array $in): int
+    {
+        $y = (int) ($in['jahr'] ?? 0);
+        if ($y < 2000 || $y > 2099) {
+            throw new HttpError(400, 'jahr als Jahreszahl angeben');
+        }
+        return $y;
+    }
+
+    private static function matches(array $in, string ...$fields): bool
+    {
+        $q = mb_strtolower(self::text($in['suche'] ?? ''));
+        return $q === '' || str_contains(mb_strtolower(implode("\n", $fields)), $q);
+    }
+
+    /** Nie stillschweigend kürzen: sagen, wie viel fehlt. */
+    private static function cut(int $all, int $shown): array
+    {
+        return $all > $shown ? ['gekuerzt' => "Es sind $all, gezeigt werden nur $shown. Zeitraum oder Suche enger fassen."] : [];
+    }
+
+    private static function money(int $cents): string
+    {
+        return number_format($cents / 100, 2, ',', '.') . ' €';
+    }
+
+    private static function de(string $day): string
+    {
+        return (new DateTimeImmutable($day))->format('d.m.Y');
+    }
+
+    private static function monthName(string $ym): string
+    {
+        return self::MONTHS[(int) substr($ym, 5, 2) - 1] . ' ' . substr($ym, 0, 4);
+    }
+
+    /** Abbuchungstag „MM-TT“ oder „JJJJ-MM-TT“ */
+    private static function dueName(string $due): string
+    {
+        return strlen($due) === 10 ? self::de($due) : substr($due, 3) . '.' . substr($due, 0, 2) . '.';
+    }
+}
