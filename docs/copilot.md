@@ -40,7 +40,7 @@ eingeschränkte Fassung zum Sprechen (siehe unten). Das Küchen-Display hat kein
 Der Knopf 🎤 öffnet ein Vollbild, das sofort zuhört. Die Frage geht nach dem Sprechen von selbst ab, die Antwort wird vorgelesen und mit einem großen Bild gezeigt.
 
 - **Kalender**: nur das, was die Kinder-Ansicht auch zeigt, also Familientermine, die das Kind betreffen, ohne Ort und Notizen (bis zu einem Jahr voraus).
-- **Wünsche**: Die KI bereitet den Wunsch vor, das Kind schickt ihn mit dem grünen Haken ab. Danach läuft alles wie bei den Bildkacheln (Mitteilung an die Eltern, höchstens 10 offene).
+- **Wünsche**: Alles ist erlaubt, nicht nur die Bilder der Vorauswahl. Was weder Einkauf, Unternehmung noch Essen ist (z. B. ein Pferd), wird ein „Herzenswunsch“: Er wird mit Ja oder Nein beantwortet und nirgends eingetragen. Die KI bereitet den Wunsch vor, das Kind schickt ihn mit dem grünen Haken ab. Danach läuft alles wie bei den Bildkacheln (Mitteilung an die Eltern, höchstens 10 offene).
 - **Sonst nichts**: keine Dateien, keine Fotos, kein Zugriff auf andere Daten. Das ist auf dem Server getrennt (`CopilotKidTools`), nicht nur eine Anweisung an die KI.
 - **Eltern** schalten ihn unter ⚙️ „Copilot für die Kinder“ aus und ein (Vorgabe: ein, sobald ein KI-Schlüssel da ist) und lesen dort die Fragen und Antworten der letzten 7 Tage nach.
 - Höchstens 40 Fragen je Kind und Tag; die Kosten zählen zum gemeinsamen Monatslimit. Nach 10 Minuten Pause beginnt das Gespräch neu.

@@ -14,7 +14,7 @@ final class CopilotKidTools implements CopilotToolset
 {
     private const MAX_DAYS = 370;
     private const MAX_ROWS = 60;
-    private const KINDS = ['einkaufen' => 'shopping', 'unternehmen' => 'event', 'essen' => 'meal'];
+    private const KINDS = ['einkaufen' => 'shopping', 'unternehmen' => 'event', 'essen' => 'meal', 'herzenswunsch' => 'dream'];
     private const WHEN = ['heute' => 'heute', 'morgen' => 'morgen', 'wochenende' => 'am Wochenende', 'bald' => 'irgendwann'];
     private const DAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
     private const HOURS = ['zwölf', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf'];
@@ -40,7 +40,7 @@ final class CopilotKidTools implements CopilotToolset
 
             Was du kannst
             - Fragen zum Kalender des Kindes beantworten, mit dem Werkzeug „kalender“. Nenne nur Termine, die dort stehen, und übernimm „wann“ und „uhrzeit“ wörtlich.
-            - Einen Wunsch vorbereiten, mit dem Werkzeug „wunsch“: etwas einkaufen, etwas unternehmen oder etwas essen. Das Kind schickt ihn danach mit einem Tipp auf den Haken ab, Mama und Papa entscheiden. Versprich nie, dass ein Wunsch in Erfüllung geht.
+            - Einen Wunsch vorbereiten, mit dem Werkzeug „wunsch“. Das Kind darf sich alles wünschen, auch Großes, Teures oder Unmögliches wie ein Pferd oder eine Reise zum Mond. Rede ihm nichts aus und bewerte den Wunsch nicht, das ist Sache von Mama und Papa. Übernimm den Wunsch so, wie das Kind ihn sagt. Das Kind schickt ihn danach mit einem Tipp auf den Haken ab, Mama und Papa entscheiden. Versprich nie, dass ein Wunsch in Erfüllung geht.
             - Sonst nichts. Bei allem anderen sage freundlich in einem Satz, dass du nur beim Kalender und bei Wünschen hilfst und dass es Mama oder Papa fragen kann.
 
             So antwortest du
@@ -74,7 +74,7 @@ final class CopilotKidTools implements CopilotToolset
                     'suche' => ['type' => 'string', 'description' => 'nur Termine, deren Titel das enthält']], 'required' => ['von', 'bis'], 'additionalProperties' => false]],
             ['name' => 'wunsch', 'description' => 'Einen Wunsch des Kindes vorbereiten. Abgeschickt wird er erst, wenn das Kind auf den Haken tippt. Je Wunsch ein Aufruf.',
                 'input_schema' => ['type' => 'object', 'properties' => [
-                    'art' => ['type' => 'string', 'enum' => array_keys(self::KINDS)], 'titel' => ['type' => 'string', 'description' => 'kurz, z. B. „Erdbeeren“, „Schwimmbad“'],
+                    'art' => ['type' => 'string', 'enum' => array_keys(self::KINDS), 'description' => 'einkaufen: Kleines für den nächsten Einkauf im Supermarkt; unternehmen: Ausflug, Spiel, Besuch; essen: ein Gericht; herzenswunsch: alles andere, z. B. Pferd, Fahrrad, Spielzeug, Geschwisterchen'], 'titel' => ['type' => 'string', 'description' => 'kurz, z. B. „Erdbeeren“, „Schwimmbad“, „ein Pferd“'],
                     'bild' => ['type' => 'string', 'description' => 'genau ein passendes Emoji'],
                     'wann' => ['type' => 'string', 'enum' => array_keys(self::WHEN), 'description' => 'bei unternehmen und essen']], 'required' => ['art', 'titel', 'bild'], 'additionalProperties' => false]],
         ];
@@ -146,8 +146,8 @@ final class CopilotKidTools implements CopilotToolset
             throw new HttpError(400, "Unbekanntes Werkzeug $name");
         }
         $text = fn (string $key) => is_string($in[$key] ?? null) ? trim($in[$key]) : '';
-        $kind = self::KINDS[$text('art')] ?? throw new HttpError(400, 'art muss einkaufen, unternehmen oder essen sein');
-        return ['kind' => $kind, 'title' => $text('titel'), 'image' => $text('bild'), 'when' => $kind === 'shopping' ? '' : ($text('wann') ?: 'bald')];
+        $kind = self::KINDS[$text('art')] ?? throw new HttpError(400, 'art muss einkaufen, unternehmen, essen oder herzenswunsch sein');
+        return ['kind' => $kind, 'title' => $text('titel'), 'image' => $text('bild'), 'when' => !in_array($kind, ['event', 'meal'], true) ? '' : ($text('wann') ?: 'bald')];
     }
 
     private function day(array $in, string $key): DateTimeImmutable

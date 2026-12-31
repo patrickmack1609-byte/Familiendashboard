@@ -14,7 +14,7 @@ const DO = [
   ["🎨", "Basteln"], ["📚", "Bücherei"], ["👫", "Freunde treffen"], ["🎬", "Kino"], ["🌲", "In den Wald"], ["🐴", "Ponyreiten"],
   ["🍰", "Kuchen backen"], ["🛁", "Schaumbad"],
 ];
-const KIND = { shopping: "Einkauf", event: "Unternehmung", meal: "Essen" };
+const KIND = { shopping: "Einkauf", event: "Unternehmung", meal: "Essen", dream: "Herzenswunsch" };
 const WHEN = [["heute", "☀️", "Heute"], ["morgen", "🌅", "Morgen"], ["wochenende", "🎈", "Am Wochenende"], ["bald", "🌙", "Irgendwann"]];
 const WHEN_TEXT = { heute: "heute", morgen: "morgen", wochenende: "am Wochenende", bald: "irgendwann" };
 
@@ -137,7 +137,7 @@ export async function wishesView(root, { profiles = [], onChange, onPin } = {}) 
 
   const card = (w) => {
     const kid = byId[w.profile_id];
-    const date = w.kind !== "shopping" ? dateField(w.suggested_date || "") : null;
+    const date = w.kind === "event" || w.kind === "meal" ? dateField(w.suggested_date || "") : null;
     const time = w.kind === "event" ? timeField("Uhrzeit") : null;
     const slot = w.kind === "meal" ? h("select", { "aria-label": "Mahlzeit" }, SLOTS.map(([key, icon, label]) => h("option", { value: key, selected: key === "abend" }, `${icon} ${label}`))) : null;
     const msg = h("p", { class: "error", hidden: true });
@@ -175,7 +175,7 @@ export async function wishesView(root, { profiles = [], onChange, onPin } = {}) 
       msg,
       w.status === "open"
         ? h("div", { class: "wish-actions" },
-            h("button", { class: "btn", onclick: () => decide("accepted") }, ({ shopping: "✓ Auf die Liste", meal: "✓ In den Essensplan" })[w.kind] ?? "✓ Ja, eintragen"),
+            h("button", { class: "btn", onclick: () => decide("accepted") }, ({ shopping: "✓ Auf die Liste", meal: "✓ In den Essensplan", dream: "✓ Ja" })[w.kind] ?? "✓ Ja, eintragen"),
             h("button", { class: "btn secondary", onclick: () => decide("declined") }, "Nein"))
         : null);
   };

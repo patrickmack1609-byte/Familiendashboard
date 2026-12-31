@@ -475,3 +475,18 @@ function test_copilot_kid_starts_over_and_daily_limit(): void
     $clock->now += 86400;
     same(200, $say());
 }
+
+function test_copilot_kid_dream_wish(): void
+{
+    [$kid, , , $parent] = kid_copilot([[ai_tool('wunsch', ['art' => 'herzenswunsch', 'titel' => 'ein Pferd', 'bild' => '🐴', 'wann' => 'heute'])], [ai_text('🐴 Soll ich das abschicken?')]]);
+    $kid->post('/api/copilot/kind', ['text' => 'Ich wünsche mir ein Pferd']);
+    $kid->post('/api/copilot/kind/step');
+    $s = $kid->post('/api/copilot/kind/step')->data();
+    $card = array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action'))[0];
+    same(200, $kid->post("/api/copilot/kind/actions/{$card['id']}", ['save' => true])->status);
+    $w = $parent->get('/api/wishes')->data()[0];
+    same(['dream', 'ein Pferd', '', null], [$w['kind'], $w['title'], $w['when'], $w['suggested_date']]);
+    $before = [$parent->get('/api/lists')->data(), $parent->get('/api/calendar?days=30')->data()];
+    same('accepted', $parent->patch("/api/wishes/{$w['id']}", ['status' => 'accepted'])->data()['status']);
+    same($before, [$parent->get('/api/lists')->data(), $parent->get('/api/calendar?days=30')->data()], 'nichts wird eingetragen');
+}

@@ -1593,7 +1593,7 @@ final class App
             $when = ['heute' => ' · heute', 'morgen' => ' · morgen', 'wochenende' => ' · am Wochenende', 'bald' => ' · bald'][$wish['when']] ?? '';
             $this->push()->notifyParents([
                 'title' => "⭐ Wunsch von {$child['name']}",
-                'body' => ($wish['kind'] === 'shopping' ? '🛒 ' : '📅 ') . "{$wish['image']} {$wish['title']}$when",
+                'body' => (['shopping' => '🛒 ', 'dream' => '💖 '][$wish['kind']] ?? '📅 ') . "{$wish['image']} {$wish['title']}$when",
                 'url' => '/#wuensche', 'tag' => "wish-{$wish['id']}",
             ]);
         }
