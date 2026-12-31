@@ -24,9 +24,11 @@ und im Menü unter „Copilot“. Ohne Schlüssel in `config.php` ist er ausgebl
 
 - **Nachsehen**: Schulden zu einem Stichtag, Budgetplanung je Monat, Fixkosten, Gehälter, Ausgaben, Termine, Listen, Essensplan,
   Gesundheit (Arztrechnungen, Erstattungen), Steuererklärung, Kassenbons. Die Zahlen rechnet die App, nicht die KI; für den Rest gibt es einen Taschenrechner.
-- **Vorbereiten**: Fixkosten anlegen und ändern, Sondereinnahme, Ausgabe, Termin anlegen und ändern, Listeneinträge, Essensplan.
+- **Vorbereiten**: Fixkosten anlegen und ändern, Kredite, Kreditkarten und Dispos anlegen und ändern (Rate, Zins, Sondertilgung, Stand laut Bank, Rückzahlung),
+  Gehalt je Monat, Erstattung einer Arztrechnung, Sondereinnahme, Ausgabe, Termin anlegen und ändern, Listeneinträge, Essensplan.
   Die App prüft die Angaben und zeigt eine Karte; gespeichert wird erst mit „Speichern“. Eine neue Frage lässt offene Karten verfallen.
-- **Nicht**: löschen, Kredite, Gehälter oder Erstattungen eintragen.
+- **Nicht**: löschen, Dateien (Belege, Nachweise) ablegen, Einstellungen ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
+  die Karte zeigt deshalb, wie sich Restschuld und Ende ändern.
 
 ## Kosten
 

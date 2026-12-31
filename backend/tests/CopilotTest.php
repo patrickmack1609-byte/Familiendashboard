@@ -263,3 +263,60 @@ function test_copilot_errors_keep_the_question(): void
     $app->pdo->exec("UPDATE copilot_chats SET busy_until = 99999999999");
     same(['copilot_busy', 6], [$c->post('/api/copilot/step')->data()['code'], count($ai->sent)]);
 }
+
+function test_copilot_loans_salaries_refunds(): void
+{
+    [$c, , $ai] = copilot([]);
+    $parent = $c->profile('parent')['id'];
+    $kid = $c->profile('child');
+    $house = $c->post('/api/planning/loans', ['name' => 'Haus', 'principal_cents' => 1000000, 'rate_percent' => 0, 'start_date' => '2026-06-01', 'first_payment' => '2026-07-01', 'payment_cents' => 10000, 'note' => 'Bank A',
+        'extra' => [['date' => '2026-08-01', 'cents' => 5000]]])->data()['id'];
+    $dispo = $c->post('/api/planning/loans', ['name' => 'Dispo', 'kind' => 'dispo', 'principal_cents' => 50000, 'rate_percent' => 0, 'start_date' => '2026-11-01'])->data()['id'];
+    $bill = health_expense($c, ['profile_ids' => [$kid['id']]])['id'];
+    $c->put("/api/planning/salaries/$parent/2026-11", ['gross_cents' => 400000, 'net_cents' => 250000, 'note' => 'alt']);
+    $ai->script = [[
+        ai_tool('kredit_anlegen', ['name' => 'Auto', 'art' => 'kredit', 'summe_euro' => 12000, 'zins_prozent' => 0, 'ausgezahlt_am' => '2026-12-01', 'erste_rate_am' => '2027-01-15', 'laufzeit_monate' => 48], 'a'),
+        ai_tool('kredit_aendern', ['id' => $house, 'sondertilgung' => ['tag' => '2027-02-01', 'betrag_euro' => 1000], 'zinsaenderung' => ['ab' => '2027-03-01', 'zins_prozent' => 1.25]], 'b'),
+        ai_tool('kredit_rueckzahlung_eintragen', ['id' => $dispo, 'monat' => '2026-12', 'betrag_euro' => 200], 'c'),
+        ai_tool('gehalt_eintragen', ['person_id' => $parent, 'monat' => '2026-11', 'bis_monat' => '2026-12', 'brutto_euro' => 4100, 'netto_euro' => 2600.5], 'd'),
+        ai_tool('erstattung_eintragen', ['id' => $bill, 'erstattet_euro' => 75], 'e'),
+        // abgelehnt: fehlende Angaben, Kind ohne Gehalt, zu hohe Erstattung, unbekannter Kredit
+        ai_tool('gehalt_eintragen', ['person_id' => $parent, 'monat' => '2027-01', 'netto_euro' => 2600], 'x1'),
+        ai_tool('gehalt_eintragen', ['person_id' => $kid['id'], 'monat' => '2027-01', 'brutto_euro' => 1, 'netto_euro' => 1], 'x2'),
+        ai_tool('erstattung_eintragen', ['id' => $bill, 'erstattet_euro' => 101], 'x3'),
+        ai_tool('kredit_aendern', ['id' => 999, 'monatsrate_euro' => 5], 'x4'),
+        ai_tool('kredit_anlegen', ['name' => 'Ohne Rate', 'art' => 'kredit', 'summe_euro' => 1, 'zins_prozent' => 0, 'ausgezahlt_am' => '2026-12-01'], 'x5'),
+    ], [ai_text('Bitte prüfen.')]];
+    $s = ask($c, 'Alles eintragen');
+    $errors = array_filter($ai->lastResult(), fn ($r) => isset($r->is_error));
+    same(['x1', 'x2', 'x3', 'x4', 'x5'], array_values(array_map(fn ($r) => $r->tool_use_id, $errors)), json_encode($ai->lastResult(), JSON_UNESCAPED_UNICODE));
+    $cards = array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action'));
+    $line = fn (int $i) => array_column($cards[$i]['lines'], 1, 0);
+    same(['250,00 €', '48', '15.12.2030'], [$line(0)['Monatsrate'], $line(0)['Anzahl Raten'], $line(0)['Abbezahlt am']]);
+    same(['1.000,00 € am 01.02.2027', '1,25 % ab 01.03.2027 (heute 0 %)', '9.350,00 € (unverändert)'], [$line(1)['Sondertilgung'], $line(1)['Neuer Zins'], $line(1)['Restschuld heute']]);
+    same('300,00 € (bisher 500,00 €)', $line(2)['Restschuld heute']);
+    same(['November 2026 bis Dezember 2026', '4.000,00 € brutto, 2.500,00 € netto'], [$line(3)['Monat'], $line(3)['November 2026 bisher']]);
+    same(['100,00 €', '75,00 €', 'ja', $kid['name']], [$line(4)['Rechnungsbetrag'], $line(4)['Erstattet'], $line(4)['Eingereicht'], $line(4)['Für']]);
+    $loans = fn () => array_column($c->get('/api/planning?year=2027')->data()['loans'], null, 'name');
+    same([2, 50000], [count($loans()), $loans()['Dispo']['today_balance_cents']], 'Probelauf speichert nichts');
+    foreach ($cards as $card) {
+        $r = $c->post("/api/copilot/actions/{$card['id']}", ['save' => true]);
+        same(200, $r->status, $card['title'] . $r->body);
+    }
+    $l = $loans();
+    same([3, 25000, 30000], [count($l), $l['Auto']['payment_cents'], $l['Dispo']['today_balance_cents']]);
+    same([2, 1.25, 10000, 'Bank A', 935000], [count($l['Haus']['extra']), $l['Haus']['rate_changes'][0]['rate_percent'], $l['Haus']['payment_cents'], $l['Haus']['note'], $l['Haus']['today_balance_cents']], 'Übriges bleibt');
+    $ai->script = [[ai_tool('gehaelter', ['jahr' => 2026]), ai_tool('gesundheit', ['jahr' => 2026], 't2'), ai_tool('kredit_rueckzahlung_eintragen', ['id' => $dispo, 'monat' => '2026-12', 'ausgeglichen' => true], 't3'),
+        ai_tool('kredit_aendern', ['id' => $house, 'monatsrate_euro' => 200], 't4')], [ai_text('Ok.')]];
+    $s = ask($c, 'Und?');
+    $pay = json_decode($ai->lastResult()[0]->content, true)['gehaelter'][0]['monate'];
+    same([[4100, 2600.5], [4100, 2600.5]], array_map(fn ($m) => [$m['brutto_euro'], $m['netto_euro']], array_slice($pay, 10)));
+    same(75, json_decode($ai->lastResult()[1]->content, true)['rechnungen'][0]['erstattet_euro']);
+    $last = array_slice(array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action')), -2);
+    same('0,00 € (bisher 300,00 €)', array_column($last[0]['lines'], 1, 0)['Restschuld heute']);
+    same('8.750,00 € (bisher 9.350,00 €)', array_column($last[1]['lines'], 1, 0)['Restschuld heute'], 'rückwirkende Folge steht auf der Karte');
+    foreach ($last as $card) {
+        same(200, $c->post("/api/copilot/actions/{$card['id']}", ['save' => true])->status);
+    }
+    same([0, 875000], [$loans()['Dispo']['today_balance_cents'], $loans()['Haus']['today_balance_cents']]);
+}

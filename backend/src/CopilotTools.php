@@ -26,6 +26,8 @@ final class CopilotTools
         'steuer' => 'Steuererklärung', 'einkaeufe' => 'Kassenbons', 'rechnen' => 'Taschenrechner',
     ];
 
+    private const LOANS = ['kredit' => 'Kredit', 'karte' => 'Kreditkarte', 'dispo' => 'Dispo'];
+
     /** @var array<int,string>|null */
     private ?array $names = null;
 
@@ -103,6 +105,30 @@ final class CopilotTools
                     'bis_monat' => $month('letzter Monat, in dem sie noch zählt'), 'notiz' => $text('neue Notiz'), 'annahmen' => $guesses], ['id']),
             $tool('sondereinnahme_anlegen', 'Einmalige Einnahme vorschlagen (z. B. Bonus, Steuererstattung).',
                 ['name' => $text('Bezeichnung'), 'betrag_euro' => $euro('Betrag'), 'tag' => $day('Tag des Eingangs'), 'person_id' => $int('Person; weglassen = beide Eltern'), 'annahmen' => $guesses], ['name', 'betrag_euro', 'tag']),
+            $tool('kredit_anlegen', 'Neuen Kredit, neue Kreditkarte oder neuen Dispo im Reiter „Schulden“ vorschlagen. Die Rate erscheint danach von selbst in den Fixkosten, dort nichts extra anlegen.',
+                ['name' => $text('Bezeichnung'), 'art' => ['type' => 'string', 'enum' => array_keys(self::LOANS)], 'summe_euro' => $euro('ursprüngliche Kreditsumme; bei Karte und Dispo der Stand am Tag ausgezahlt_am'),
+                    'zins_prozent' => ['type' => 'number', 'description' => 'Sollzins im Jahr, 0 bis 30'], 'ausgezahlt_am' => $day('Tag der Auszahlung; bei Karte und Dispo Tag des Stands'),
+                    'erste_rate_am' => $day('Tag der ersten Rate, danach monatlich; weglassen = einen Monat nach der Auszahlung'),
+                    'monatsrate_euro' => $euro('Monatsrate; bei Karte und Dispo der übliche Rückzahlungsbetrag, darf fehlen'), 'laufzeit_monate' => $int('Anzahl der Raten; reicht beim Kredit statt der Monatsrate'),
+                    'restschuld_euro' => $euro('Restschuld laut Bank, nur zusammen mit restschuld_am'), 'restschuld_am' => $day('Tag dieses Stands, ab dem weitergerechnet wird'),
+                    'rahmen_euro' => $euro('Kreditrahmen bei Karte und Dispo'), 'person_id' => $int('wem er gehört; weglassen = beide Eltern'), 'notiz' => $text('optional'), 'annahmen' => $guesses],
+                ['name', 'art', 'summe_euro', 'zins_prozent', 'ausgezahlt_am']),
+            $tool('kredit_aendern', 'Bestehenden Kredit, Karte oder Dispo ändern; nur angegebene Felder ändern sich. Achtung: Eine neue Monatsrate gilt im ganzen Tilgungsplan auch rückwirkend. Soll sie erst ab einem Datum gelten, '
+                . 'vorher die Restschuld laut Bank zu diesem Datum erfragen und als neuer_stand mit angeben.',
+                ['id' => $int('ID aus schulden'), 'name' => $text('neuer Name'), 'monatsrate_euro' => $euro('neue Monatsrate'),
+                    'zinsaenderung' => ['type' => 'object', 'description' => 'neuer Zins ab einem Tag', 'properties' => ['ab' => $day('gilt ab'), 'zins_prozent' => ['type' => 'number', 'description' => 'neuer Sollzins im Jahr']], 'required' => ['ab', 'zins_prozent'], 'additionalProperties' => false],
+                    'sondertilgung' => ['type' => 'object', 'description' => 'zusätzliche einmalige Tilgung', 'properties' => ['tag' => $day('Tag der Zahlung'), 'betrag_euro' => $euro('Betrag')], 'required' => ['tag', 'betrag_euro'], 'additionalProperties' => false],
+                    'neuer_stand' => ['type' => 'object', 'description' => 'Restschuld laut Bank oder Konto; ab dem Tag wird von dort weitergerechnet', 'properties' => ['tag' => $day('Tag des Stands'), 'betrag_euro' => $euro('Restschuld, 0 erlaubt')], 'required' => ['tag', 'betrag_euro'], 'additionalProperties' => false],
+                    'rahmen_euro' => $euro('neuer Kreditrahmen (Karte, Dispo)'), 'notiz' => $text('neue Notiz'), 'annahmen' => $guesses], ['id']),
+            $tool('kredit_rueckzahlung_eintragen', 'Was in einem Monat tatsächlich zurückgezahlt wurde, statt der üblichen Monatsrate. Vor allem für Kreditkarte und Dispo; für zusätzliche Tilgungen eines Kredits gibt es kredit_aendern.',
+                ['id' => $int('ID aus schulden'), 'monat' => $month('Monat der Rückzahlung'), 'betrag_euro' => $euro('zurückgezahlter Betrag, 0 erlaubt'),
+                    'ausgeglichen' => ['type' => 'boolean', 'description' => 'true statt betrag_euro: Karte oder Dispo wurde in diesem Monat ganz ausgeglichen (nur dieser oder frühere Monate)'], 'annahmen' => $guesses], ['id', 'monat']),
+            $tool('gehalt_eintragen', 'Gehalt eines Elternteils für einen Monat oder mehrere gleiche Monate vorschlagen. Netto ist der Auszahlungsbetrag. Schon Erfasstes in diesen Monaten wird ersetzt. Bonus und Ähnliches gehört in sondereinnahme_anlegen.',
+                ['person_id' => $int('Elternteil'), 'monat' => $month('erster Monat'), 'bis_monat' => $month('letzter Monat, höchstens 12 Monate; weglassen = nur ein Monat'),
+                    'brutto_euro' => $euro('Brutto im Monat'), 'netto_euro' => $euro('Auszahlungsbetrag im Monat'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['person_id', 'monat']),
+            $tool('erstattung_eintragen', 'Bei einer Arzt- oder Apothekenrechnung eintragen, was die Versicherung erstattet hat oder dass sie eingereicht wurde. Die Rechnung muss schon als Ausgabe erfasst sein. Steuererstattungen gehören in sondereinnahme_anlegen.',
+                ['id' => $int('ID der Rechnung aus gesundheit'), 'erstattet_euro' => $euro('Summe aller Erstattungen zu dieser Rechnung, 0 = abgelehnt'), 'eingereicht' => ['type' => 'boolean', 'description' => 'eingereicht, aber noch keine Antwort'],
+                    'behandelt_am' => $day('Behandlungsdatum, falls es fehlt oder falsch ist'), 'annahmen' => $guesses], ['id']),
             $tool('ausgabe_anlegen', 'Einmalige Ausgabe im Bereich „Ausgaben“ vorschlagen.',
                 ['beschreibung' => $text('wofür oder wo'), 'betrag_euro' => $euro('Betrag'), 'kategorie_id' => $int('ID der Ausgaben-Kategorie'), 'tag' => $day('Tag des Kaufs'), 'personen' => $persons, 'annahmen' => $guesses],
                 ['beschreibung', 'betrag_euro', 'kategorie_id', 'tag']),
@@ -124,6 +150,7 @@ final class CopilotTools
     public static function writes(string $name): bool
     {
         return in_array($name, ['fixkosten_anlegen', 'fixkosten_betrag_aendern', 'fixkosten_aendern', 'sondereinnahme_anlegen', 'ausgabe_anlegen',
+            'kredit_anlegen', 'kredit_aendern', 'kredit_rueckzahlung_eintragen', 'gehalt_eintragen', 'erstattung_eintragen',
             'termin_anlegen', 'termin_aendern', 'listeneintraege_anlegen', 'essen_eintragen'], true);
     }
 
@@ -186,7 +213,7 @@ final class CopilotTools
             if ($unsure) {
                 $open[] = $l['name'];
             }
-            $out[] = array_filter(['name' => $l['name'], 'art' => $l['kind'], 'person' => $l['profile_id'] !== null ? $this->name($l['profile_id']) : null,
+            $out[] = array_filter(['id' => $l['id'], 'name' => $l['name'], 'art' => $l['kind'], 'rahmen_euro' => $l['limit_cents'] === null ? null : $l['limit_cents'] / 100, 'person' => $l['profile_id'] !== null ? $this->name($l['profile_id']) : null,
                 'restschuld_am_stichtag_euro' => $cents / 100, 'restschuld_heute_euro' => $l['today_balance_cents'] / 100,
                 'ausgezahlt_am' => $l['start_date'], 'monatsrate_euro' => $l['payment_cents'] / 100, 'zins_prozent' => $l['rate_now_percent'],
                 'abbezahlt_am' => $l['payoff_date'], 'noch_zu_zahlende_zinsen_euro' => $l['never_ends'] ? null : $l['interest_left_cents'] / 100,
@@ -274,7 +301,7 @@ final class CopilotTools
                 $sum['netto_euro'] += $s['net_cents'];
                 $list[] = ['monat' => $s['month'], 'brutto_euro' => $s['gross_cents'] / 100, 'netto_euro' => $s['net_cents'] / 100, 'quelle' => $s['source']];
             }
-            $out[] = ['person' => $x['name'], 'jahressumme' => array_map(fn ($c) => $c / 100, $sum), 'monate' => $list];
+            $out[] = ['person_id' => (int) $x['id'], 'person' => $x['name'], 'jahressumme' => array_map(fn ($c) => $c / 100, $sum), 'monate' => $list];
         }
         return ['gehaelter' => $out, 'sondereinnahmen' => array_map(fn ($x) => ['tag' => $x['received_on'], 'name' => $x['description'], 'betrag_euro' => $x['amount_cents'] / 100,
             'person' => $x['profile_id'] !== null ? $this->name($x['profile_id']) : 'beide Eltern'], $p->extraIncome($year))];
@@ -378,7 +405,7 @@ final class CopilotTools
             $sum['erstattet'] += $i['refund_cents'] ?? 0;
             $sum['eingereicht_ohne_antwort'] += $i['submitted'] && $i['refund_cents'] === null ? $i['cents'] : 0;
             $sum['nicht_eingereicht'] += $i['submitted'] || $i['refund_cents'] !== null ? 0 : $i['cents'];
-            $list[] = array_filter(['beschreibung' => $i['description'], 'kategorie' => $i['category'], 'fuer' => $i['profile_ids'] ? array_map(fn ($p) => $this->name($p), $i['profile_ids']) : 'ganze Familie',
+            $list[] = array_filter(['id' => $i['id'], 'beschreibung' => $i['description'], 'kategorie' => $i['category'], 'fuer' => $i['profile_ids'] ? array_map(fn ($p) => $this->name($p), $i['profile_ids']) : 'ganze Familie',
                 'behandelt_am' => $i['treated_on'], 'bezahlt_am' => $i['spent_on'], 'betrag_euro' => $i['cents'] / 100, 'art' => $i['art'], 'eingereicht' => $i['submitted'],
                 'erstattet_euro' => $i['refund_cents'] === null ? null : $i['refund_cents'] / 100, 'anteil_kasse_euro' => $i['kasse_cents'] === null ? null : $i['kasse_cents'] / 100,
                 'positionen' => !empty($in['positionen']) && $i['positions'] ? $i['positions'] : null], fn ($v) => $v !== null);
@@ -511,7 +538,7 @@ final class CopilotTools
             $this->run($calls);
             return;
         }
-        $this->pdo->beginTransaction();   // mehrere Listeneinträge: alle oder keiner
+        $this->pdo->beginTransaction();   // mehrere Einträge oder Monate: alle oder keiner
         try {
             $this->run($calls);
             $this->pdo->commit();
@@ -593,6 +620,148 @@ final class CopilotTools
                 return ['title' => 'Neue Sondereinnahme', 'calls' => [['POST', '/planning/extra', ['description' => self::text($in['name'] ?? ''), 'amount_cents' => self::cents($in),
                     'received_on' => self::day($in, 'tag'), 'profile_id' => $in['person_id'] ?? null]]], 'lines' => fn (array $r) => [
                     ['Bezeichnung', $r['description']], ['Betrag', self::money($r['amount_cents'])], ['Tag', self::de($r['received_on'])], ['Für', $r['profile_id'] !== null ? $this->name($r['profile_id']) : 'beide Eltern']]];
+
+            case 'kredit_anlegen':
+                $kind = self::text($in['art'] ?? '');
+                if (!isset(self::LOANS[$kind])) {
+                    throw new HttpError(400, 'art muss kredit, karte oder dispo sein');
+                }
+                if (isset($in['restschuld_euro']) !== isset($in['restschuld_am'])) {
+                    throw new HttpError(400, 'restschuld_euro und restschuld_am nur zusammen angeben');
+                }
+                $start = self::day($in, 'ausgezahlt_am');
+                foreach (['erste_rate_am', 'restschuld_am'] as $key) {
+                    if (isset($in[$key]) && self::day($in, $key) < $start) {
+                        throw new HttpError(400, "$key liegt vor ausgezahlt_am");
+                    }
+                }
+                if (isset($in['person_id'])) {
+                    $this->name((int) $in['person_id'], strict: true);
+                }
+                $body = ['name' => self::text($in['name'] ?? ''), 'kind' => $kind, 'principal_cents' => self::cents($in, 'summe_euro'), 'rate_percent' => $in['zins_prozent'] ?? null, 'start_date' => $start,
+                    'first_payment' => isset($in['erste_rate_am']) ? self::day($in, 'erste_rate_am') : null, 'payment_cents' => isset($in['monatsrate_euro']) ? self::cents($in, 'monatsrate_euro') : null,
+                    'months' => $in['laufzeit_monate'] ?? null, 'known_balance_cents' => isset($in['restschuld_euro']) ? self::cents($in, 'restschuld_euro', true) : null,
+                    'known_date' => isset($in['restschuld_am']) ? self::day($in, 'restschuld_am') : null, 'limit_cents' => isset($in['rahmen_euro']) ? self::cents($in, 'rahmen_euro') : null,
+                    'profile_id' => $in['person_id'] ?? null, 'note' => self::text($in['notiz'] ?? '')];
+                return ['title' => 'Neue Schulden: ' . self::LOANS[$kind], 'calls' => [['POST', '/planning/loans', $body]], 'lines' => fn (array $r) => [
+                    ['Bezeichnung', $r['name']], [$kind === 'kredit' ? 'Kreditsumme' : 'Stand', self::money($r['principal_cents'])], ['Zins', self::percent($r['rate_percent']) . ' im Jahr'],
+                    [$kind === 'kredit' ? 'Ausgezahlt am' : 'Stand vom', self::de($r['start_date'])], ['Erste Rate', $kind === 'kredit' ? self::de($r['first_payment']) : ''],
+                    ['Monatsrate', $r['payment_cents'] > 0 ? self::money($r['payment_cents']) : ''], ['Anzahl Raten', (string) ($r['installments'] ?? '')], ['Rahmen', $r['limit_cents'] ? self::money($r['limit_cents']) : ''],
+                    ['Laut Bank', $r['known_balance_cents'] !== null ? self::money($r['known_balance_cents']) . ' am ' . self::de($r['known_date']) : ''], ['Restschuld heute', self::money($r['today_balance_cents'])],
+                    ['Abbezahlt am', $kind !== 'kredit' ? '' : ($r['never_ends'] || !$r['payoff_date'] ? 'offen, die Rate deckt die Zinsen nicht' : self::de($r['payoff_date']))],
+                    ['Für', $r['profile_id'] !== null ? $this->name($r['profile_id']) : 'beide Eltern'], ['Notiz', $r['note']]]];
+
+            case 'kredit_aendern':
+                $loan = $this->debt($in);
+                $body = array_intersect_key($loan, array_flip(['name', 'kind', 'profile_id', 'principal_cents', 'rate_percent', 'start_date', 'first_payment', 'payment_cents', 'capitalize',
+                    'known_balance_cents', 'known_date', 'extra', 'note', 'limit_cents', 'rate_changes'])) + ['months' => $loan['installments']];
+                $lines = [];
+                foreach (['name' => ['name', 'Bezeichnung'], 'notiz' => ['note', 'Notiz']] as $from => [$to, $label]) {
+                    if (isset($in[$from])) {
+                        $body[$to] = self::text($in[$from]);
+                        $lines[] = [$label, ($body[$to] ?: 'leer') . ' (bisher ' . ($loan[$to] ?: 'leer') . ')'];
+                    }
+                }
+                foreach (['monatsrate_euro' => ['payment_cents', 'Monatsrate'], 'rahmen_euro' => ['limit_cents', 'Rahmen']] as $from => [$to, $label]) {
+                    if (isset($in[$from])) {
+                        $body[$to] = self::cents($in, $from);
+                        $lines[] = [$label, self::money($body[$to]) . ' (bisher ' . ($loan[$to] ? self::money($loan[$to]) : 'leer') . ')'];
+                    }
+                }
+                $changes = array_column($body['rate_changes'], null, 'date');
+                if (is_array($x = $in['zinsaenderung'] ?? null)) {
+                    $day = self::day($x, 'ab');
+                    if (!is_numeric($x['zins_prozent'] ?? null)) {
+                        throw new HttpError(400, 'zins_prozent fehlt');
+                    }
+                    $changes[$day] = ['date' => $day, 'rate_percent' => (float) $x['zins_prozent'], 'balance_cents' => $changes[$day]['balance_cents'] ?? null];
+                    $lines[] = ['Neuer Zins', self::percent((float) $x['zins_prozent']) . ' ab ' . self::de($day) . ' (heute ' . self::percent($loan['rate_now_percent']) . ')'];
+                }
+                if (is_array($x = $in['neuer_stand'] ?? null)) {
+                    $day = self::day($x, 'tag');
+                    $cents = self::cents($x, zero: true);
+                    $changes[$day] = ['date' => $day, 'rate_percent' => $changes[$day]['rate_percent'] ?? null, 'balance_cents' => $cents];
+                    $lines[] = ['Neuer Stand', self::money($cents) . ' am ' . self::de($day)];
+                }
+                $body['rate_changes'] = array_values($changes);
+                if (is_array($x = $in['sondertilgung'] ?? null)) {
+                    $day = self::day($x, 'tag');
+                    if ($day < $loan['start_date']) {
+                        throw new HttpError(400, 'Die Sondertilgung liegt vor der Auszahlung');
+                    }
+                    $body['extra'][] = ['date' => $day, 'cents' => self::cents($x)];
+                    $lines[] = ['Sondertilgung', self::money(self::cents($x)) . ' am ' . self::de($day)];
+                }
+                if (!$lines) {
+                    throw new HttpError(400, 'Es ist nichts zu ändern angegeben');
+                }
+                return ['title' => self::LOANS[$loan['kind']] . ' ändern: ' . $loan['name'], 'calls' => [['PATCH', "/planning/loans/{$loan['id']}", $body]],
+                    'lines' => fn (array $r) => [...$lines, ...self::debtEffect($loan, $r)]];
+
+            case 'kredit_rueckzahlung_eintragen':
+                $loan = $this->debt($in);
+                $month = self::ym($in, 'monat');
+                if ($month < substr($loan['start_date'], 0, 7)) {
+                    throw new HttpError(400, 'monat liegt vor dem Beginn');
+                }
+                if (!empty($in['ausgeglichen'])) {
+                    return ['title' => 'Ausgeglichen: ' . $loan['name'], 'calls' => [['PUT', "/planning/loans/{$loan['id']}/settled/$month", ['settled' => true]]],
+                        'lines' => fn (array $r) => [['Monat', self::monthName($month)], ...self::debtEffect($loan, $r)]];
+                }
+                $cents = self::cents($in, zero: true);
+                $was = $loan['payments'][$month] ?? null;
+                return ['title' => 'Rückzahlung: ' . $loan['name'], 'calls' => [['PUT', "/planning/loans/{$loan['id']}/payments/$month", ['cents' => $cents]]], 'lines' => fn (array $r) => [
+                    ['Monat', self::monthName($month)], ['Betrag', self::money($cents) . ($was !== null ? ' (bisher ' . self::money($was) . ')' : '')], ...self::debtEffect($loan, $r)]];
+
+            case 'gehalt_eintragen':
+                $pid = (int) ($in['person_id'] ?? 0);
+                $person = $this->name($pid, strict: true);
+                $from = self::ym($in, 'monat');
+                $to = isset($in['bis_monat']) ? self::ym($in, 'bis_monat') : $from;
+                $months = [];
+                for ($m = new DateTimeImmutable("$from-01"); $m->format('Y-m') <= $to && count($months) < 13; $m = $m->modify('+1 month')) {
+                    $months[] = $m->format('Y-m');
+                }
+                if (!$months || count($months) > 12) {
+                    throw new HttpError(400, 'bis_monat muss nach monat liegen, höchstens 12 Monate auf einmal');
+                }
+                $p = $this->planning();
+                $calls = $replaced = [];
+                foreach ($months as $ym) {
+                    $old = $p->salary($pid, $ym);
+                    $known = $old['source'] === 'erfasst';
+                    $body = ['note' => isset($in['notiz']) ? self::text($in['notiz']) : ($known ? $old['note'] : '')];
+                    foreach (['brutto_euro' => 'gross_cents', 'netto_euro' => 'net_cents'] as $key => $field) {
+                        if (!isset($in[$key]) && !$known) {
+                            throw new HttpError(400, 'Für ' . self::monthName($ym) . ' ist noch nichts erfasst: brutto_euro und netto_euro angeben, Fehlendes erfragen');
+                        }
+                        $body[$field] = isset($in[$key]) ? self::cents($in, $key) : $old[$field];
+                    }
+                    $calls[] = ['PUT', "/planning/salaries/$pid/$ym", $body];
+                    if ($known) {
+                        $replaced[] = [self::monthName($ym) . ' bisher', self::money($old['gross_cents']) . ' brutto, ' . self::money($old['net_cents']) . ' netto'];
+                    }
+                }
+                return ['title' => 'Gehalt eintragen', 'calls' => $calls, 'lines' => fn () => [['Für', $person],
+                    ['Monat', self::monthName($from) . ($to !== $from ? ' bis ' . self::monthName($to) : '')],
+                    ['Brutto', isset($in['brutto_euro']) ? self::money(self::cents($in, 'brutto_euro')) : 'bleibt'], ['Netto', isset($in['netto_euro']) ? self::money(self::cents($in, 'netto_euro')) : 'bleibt'],
+                    ['Notiz', self::text($in['notiz'] ?? '')], ...$replaced]];
+
+            case 'erstattung_eintragen':
+                $id = (int) ($in['id'] ?? 0);
+                $stmt = $this->pdo->prepare('SELECT e.description, e.amount_cents, e.spent_on, e.profile_ids, h.treated_on, h.refund_cents FROM expenses e LEFT JOIN health_invoices h ON h.expense_id = e.id WHERE e.id = ?');
+                $stmt->execute([$id]);
+                $bill = $stmt->fetch() ?: throw new HttpError(404, 'Rechnung nicht gefunden: id aus dem Werkzeug gesundheit nehmen');
+                $body = array_filter(['refund_cents' => isset($in['erstattet_euro']) ? self::cents($in, 'erstattet_euro', true) : null, 'submitted' => is_bool($in['eingereicht'] ?? null) ? $in['eingereicht'] : null,
+                    'treated_on' => isset($in['behandelt_am']) ? self::day($in, 'behandelt_am') : null], fn ($v) => $v !== null);
+                if (!$body) {
+                    throw new HttpError(400, 'erstattet_euro, eingereicht oder behandelt_am angeben');
+                }
+                $was = $bill['refund_cents'] !== null ? ' (bisher ' . self::money((int) $bill['refund_cents']) . ')' : '';
+                return ['title' => isset($body['refund_cents']) ? 'Erstattung eintragen' : 'Arztrechnung ändern', 'calls' => [['PUT', "/planning/health/$id", $body]], 'lines' => fn (array $r) => [
+                    ['Rechnung', $bill['description']], ['Rechnungsbetrag', self::money((int) $bill['amount_cents'])], ['Für', $this->who(json_decode((string) $bill['profile_ids'], true) ?: [])],
+                    ['Behandelt am', self::de($r['treated_on'] ?? $bill['spent_on'])], ['Erstattet', $r['refund_cents'] === null ? 'noch keine Antwort' : ($r['refund_cents'] === 0 ? 'abgelehnt, 0,00 €' : self::money($r['refund_cents'])) . $was],
+                    ['Eingereicht', $r['submitted'] ? 'ja' : 'nein']]];
 
             case 'ausgabe_anlegen':
                 return ['title' => 'Neue Ausgabe', 'calls' => [['POST', '/budget/expenses', ['description' => self::text($in['beschreibung'] ?? ''), 'amount_cents' => self::cents($in),
@@ -677,6 +846,31 @@ final class CopilotTools
             }
         }
         throw new HttpError(404, 'Position nicht gefunden: id aus dem Werkzeug fixkosten nehmen');
+    }
+
+    /** Kredit, Karte oder Dispo mit dem Stand von heute. */
+    private function debt(array $in): array
+    {
+        foreach ($this->planning()->loans() as $l) {
+            if ($l['id'] === (int) ($in['id'] ?? 0)) {
+                return $l;
+            }
+        }
+        throw new HttpError(404, 'Kredit nicht gefunden: id aus dem Werkzeug schulden nehmen');
+    }
+
+    /** Was eine Änderung am Kredit bewirkt, damit auch rückwirkende Folgen auf der Karte stehen. @return list<array{0:string,1:string}> */
+    private static function debtEffect(array $old, array $new): array
+    {
+        $end = fn (array $l) => $l['kind'] !== 'kredit' ? '' : ($l['never_ends'] || !$l['payoff_date'] ? 'offen, die Rate deckt die Zinsen nicht' : self::de($l['payoff_date']));
+        $line = fn (string $label, string $a, string $b) => [$label, $a === $b ? "$b (unverändert)" : "$b (bisher $a)"];
+        return [$line('Restschuld heute', self::money($old['today_balance_cents']), self::money($new['today_balance_cents'])),
+            ...($end($new) === '' ? [] : [$line('Abbezahlt am', $end($old), $end($new))])];
+    }
+
+    private static function percent(float $v): string
+    {
+        return rtrim(rtrim(number_format($v, 3, ',', '.'), '0'), ',') . ' %';
     }
 
     private function costKind(mixed $raw): string
@@ -767,11 +961,11 @@ final class CopilotTools
         return is_scalar($v) && !is_bool($v) ? trim((string) $v) : '';
     }
 
-    private static function cents(array $in): int
+    private static function cents(array $in, string $key = 'betrag_euro', bool $zero = false): int
     {
-        $v = $in['betrag_euro'] ?? null;
-        if (!is_int($v) && !is_float($v) || $v <= 0 || $v > 10_000_000) {
-            throw new HttpError(400, 'betrag_euro fehlt oder ist keine positive Zahl');
+        $v = $in[$key] ?? null;
+        if (!is_int($v) && !is_float($v) || $v < 0 || !$zero && $v == 0 || $v > 10_000_000) {
+            throw new HttpError(400, "$key fehlt oder ist keine positive Zahl");
         }
         return (int) round($v * 100);
     }
