@@ -148,7 +148,7 @@ export async function copilotView(root) {
     const open = a.status === "offen";
     const decide = (save) => async () => {
       buttons.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-      await act(async () => { note.replaceChildren(); state = await api(`/copilot/actions/${a.id}`, { method: "POST", body: { save } }); });
+      await act(async () => { note.replaceChildren(); state = await api(`/copilot/actions/${a.id}`, { method: "POST", body: { save } }); if (save) window.dispatchEvent(new Event("fd-einstellungen")); });
     };
     const buttons = h("div", { class: "actions" },
       h("button", { class: "btn secondary", onclick: decide(false) }, "Verwerfen"),

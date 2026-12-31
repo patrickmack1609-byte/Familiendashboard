@@ -26,6 +26,16 @@ final class CopilotTools implements CopilotToolset
         'steuer' => 'Steuererklärung', 'einkaeufe' => 'Kassenbons', 'rechnen' => 'Taschenrechner',
     ];
 
+    /** Einstellung → [Name, Wert der KI → [Wert der App, Anzeige]] */
+    private const SETTINGS = [
+        'kalender_grundansicht' => ['Grundansicht des Kalenders', ['automatisch' => ['', 'Automatisch'], 'liste' => ['list', 'Tage untereinander'], 'tag' => ['day', 'Tag mit Stunden'],
+            'mehrere_tage' => ['days', 'Mehrere Tage mit Stunden'], 'woche_mit_stunden' => ['weekhours', 'Woche mit Stunden'], 'woche' => ['week', 'Woche'], 'monat' => ['month', 'Monat'],
+            'monat_mit_tag' => ['monthday', 'Monat, Tag darunter'], 'monat_kompakt' => ['compact', 'Monat, kompakt'], 'geburtstage' => ['birthdays', 'Geburtstagskalender']]],
+        'design' => ['Design', ['dunkel' => ['dark', 'Dunkel'], 'hell' => ['light', 'Hell']]],
+        'kueche_pin_bei_wuenschen' => ['PIN am Küchen-Display bei Wünschen', ['an' => [true, 'Eingeschaltet'], 'aus' => [false, 'Ausgeschaltet']]],
+        'copilot_kinder' => ['Copilot in der Kinder-Ansicht', ['an' => [true, 'Eingeschaltet'], 'aus' => [false, 'Ausgeschaltet']]],
+    ];
+
     private const LOANS = ['kredit' => 'Kredit', 'karte' => 'Kreditkarte', 'dispo' => 'Dispo'];
 
     /** @var array<int,string>|null */
@@ -166,6 +176,10 @@ final class CopilotTools implements CopilotToolset
                     'properties' => ['titel' => $text('was'), 'menge' => $text('optional, z. B. „2 Stück“')], 'required' => ['titel'], 'additionalProperties' => false]], 'annahmen' => $guesses], ['liste_id', 'eintraege']),
             $tool('essen_eintragen', 'Essen im Essensplan vorschlagen.',
                 ['tag' => $day('Tag'), 'mahlzeit' => ['type' => 'string', 'enum' => ['mittag', 'abend']], 'gericht' => $text('was es gibt'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['tag', 'mahlzeit', 'gericht']),
+            $tool('einstellung_aendern', 'Eine Einstellung der App ändern. kalender_grundansicht und design gelten je Elternteil (personen, sonst leer lassen), der Rest für die ganze Familie. Werte: '
+                . implode('; ', array_map(fn ($k, $s) => "$k: " . implode(', ', array_map(fn ($v, $x) => is_bool($x[0]) ? $v : "$v ({$x[1]})", array_keys($s[1]), $s[1])), array_keys(self::SETTINGS), self::SETTINGS)) . '.',
+                ['einstellung' => ['type' => 'string', 'enum' => array_keys(self::SETTINGS)], 'wert' => $text('einer der Werte'),
+                    'personen' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'IDs der Eltern, für die es gelten soll; „für mich“ = wer fragt'], 'annahmen' => $guesses], ['einstellung', 'wert']),
         ];
     }
 
@@ -174,7 +188,7 @@ final class CopilotTools implements CopilotToolset
     {
         return in_array($name, ['fixkosten_anlegen', 'fixkosten_betrag_aendern', 'fixkosten_aendern', 'sondereinnahme_anlegen', 'ausgabe_anlegen',
             'kredit_anlegen', 'kredit_aendern', 'kredit_rueckzahlung_eintragen', 'gehalt_eintragen', 'erstattung_eintragen',
-            'termin_anlegen', 'termin_aendern', 'listeneintraege_anlegen', 'essen_eintragen'], true);
+            'termin_anlegen', 'termin_aendern', 'listeneintraege_anlegen', 'essen_eintragen', 'einstellung_aendern'], true);
     }
 
     /** Personen und Kategorien, damit die KI Namen den IDs zuordnen kann. Steht in der ersten Frage eines Gesprächs. */
@@ -876,6 +890,22 @@ final class CopilotTools implements CopilotToolset
                 $title = self::text($in['gericht'] ?? '');
                 return ['title' => 'Essen eintragen', 'calls' => [['POST', '/meals', ['day' => self::day($in, 'tag'), 'slot' => $in['mahlzeit'] ?? '', 'title' => $title, 'image' => Meals::imageFor($title), 'note' => self::text($in['notiz'] ?? '')]]],
                     'lines' => fn (array $r) => [['Tag', self::de($r['day'])], ['Mahlzeit', $r['slot'] === 'mittag' ? 'Mittagessen' : 'Abendessen'], ['Gericht', "{$r['image']} {$r['title']}"], ['Notiz', $r['note']]]];
+
+            case 'einstellung_aendern':
+                $key = self::text($in['einstellung'] ?? '');
+                [$label, $values] = self::SETTINGS[$key] ?? throw new HttpError(400, 'Diese Einstellung gibt es hier nicht');
+                [$value, $shown] = $values[self::text($in['wert'] ?? '')] ?? throw new HttpError(400, 'wert muss einer davon sein: ' . implode(', ', array_keys($values)));
+                $personal = $key === 'kalender_grundansicht' || $key === 'design';
+                $people = $personal ? $this->people($in) : [];
+                if ($personal && !$people) {
+                    throw new HttpError(400, 'personen fehlt: für welches Elternteil?');
+                }
+                return ['title' => 'Einstellung ändern', 'calls' => match ($key) {
+                    'kueche_pin_bei_wuenschen' => [['PATCH', '/wishes/settings', ['kitchen_pin' => $value]]],
+                    'copilot_kinder' => [['PUT', '/copilot/kinder', ['on' => $value]]],
+                    default => array_map(fn ($id) => ['PUT', '/device-settings', ['profile_id' => $id, 'key' => $key === 'design' ? 'design' : 'kalender', 'value' => $value]], $people),
+                }, 'lines' => fn () => [['Einstellung', $label], ['Neu', $shown], ['Für', $personal ? implode(', ', array_map(fn ($id) => $this->name($id), $people)) : 'die ganze Familie'],
+                    ['Wirkt', $personal ? 'auf dem Handy und allen weiteren Geräten der Person, sobald die App dort neu geöffnet wird' : 'sofort']]];
         }
         throw new HttpError(400, "Unbekanntes Werkzeug $name");
     }

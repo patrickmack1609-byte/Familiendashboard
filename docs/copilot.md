@@ -32,7 +32,9 @@ eingeschränkte Fassung zum Sprechen (siehe unten). Das Küchen-Display hat kein
   aus dem Verdienstnachweis ein Gehalt, aus dem Schreiben der Versicherung eine Erstattung, aus einer Einladung ein Termin. Beim Speichern legt die App das Foto oder die PDF
   als Beleg bzw. Verdienstnachweis ab. Höchstens 6 Dateien je Frage, PDF bis 10 MB und 30 Seiten, 12 MB im ganzen Gespräch.
 - **Diktieren** 🎤: Der Text erscheint im Feld und wird von Hand abgeschickt. Kann der Browser das nicht, fehlt der Knopf; das Mikrofon der Tastatur geht immer.
-- **Nicht**: löschen, Einstellungen ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
+- **Einstellungen ändern**: Grundansicht des Kalenders und helles/dunkles Design (für sich oder das andere Elternteil), PIN am Küchen-Display bei Wünschen, Copilot der Kinder an/aus.
+  Grundansicht und Design liegen auf dem Gerät. Eine Änderung über den Copilot kommt auf jedem Gerät dieser Person einmal an, sobald die App dort geöffnet wird; danach lässt sie sich dort wieder selbst umstellen.
+- **Nicht**: löschen, PIN, Passwort, Mitteilungen und das eigene Kostenlimit ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
   die Karte zeigt deshalb, wie sich Restschuld und Ende ändern.
 
 ## In der Kinder-Ansicht
@@ -67,7 +69,7 @@ den Preisen in `Copilot::PRICES` (Stand Dezember 2026, bei Preisänderungen anpa
 ## Technik
 
 `backend/src/Copilot.php` (Gespräch, Limit, Anfrage), `backend/src/CopilotTools.php` (Werkzeuge der Eltern), `backend/src/CopilotKidTools.php` (Werkzeuge der Kinder),
-`backend/src/CopilotFiles.php` (Anhänge), `public/copilot.js` und `public/copilot-kind.js` (Oberflächen).
+`backend/src/CopilotFiles.php` (Anhänge), `public/copilot.js` und `public/copilot-kind.js` (Oberflächen), `public/device-settings.js` (Ansichten je Elternteil übernehmen).
 Jeder Aufruf von `POST /api/copilot/step` stellt höchstens eine KI-Anfrage, damit kein Aufruf auf dem Shared Webspace zu lange dauert.
 Die Anfrage läuft direkt über cURL statt über das offizielle PHP-SDK, weil das Projekt ohne Composer auskommt.
 Lehnt das Modell eine Frage aus Sicherheitsgründen ab, versucht es der Anbieter mit einem Ersatzmodell (`fallbacks`).

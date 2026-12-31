@@ -148,6 +148,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | POST | `/copilot/files?name=…` | Eltern | Foto (JPEG) oder PDF für die nächste Frage hochladen (Rohdaten), dann `{text, files: [ID]}` |
 | POST | `/copilot/step` | Eltern | nächster Schritt der Antwort (solange `waiting`) |
 | POST | `/copilot/actions/{id}` | Eltern | Vorschlag speichern oder verwerfen (`{save}`) |
+| PUT | `/device-settings` | Eltern | Grundansicht oder Design für ein Elternteil (`{profile_id, key, value}`), Geräte übernehmen es aus `/auth/me` |
 | PUT | `/copilot/limit` | Eltern | Monatslimit in US-Cent (`{cents}`) |
 | GET, POST | `/copilot/kind` | Kind | Gespräch lesen, Frage stellen (`{text}`); nur eigener Kalender und Wünsche |
 | POST | `/copilot/kind/step`, `/copilot/kind/actions/{id}` | Kind | nächster Schritt, Wunsch abschicken oder verwerfen |
@@ -184,7 +185,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET, POST | `/kita/files/{id}`, `/kita/files/{id}/plan` | Eltern, Küche | PDF abholen, gelesene Tage speichern |
 | PUT | `/kita/children/{id}` | Eltern | Link zum Speiseplan eines Kindes |
 | GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
-| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
+| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal/dream, `title`, `image`, `when`); Mitteilung an die Eltern |
 | GET/PATCH | `/wishes/settings` | Eltern | `kitchen_pin`: Küchen-Display fragt vor Ja/Nein nach der PIN |
 | PATCH | `/wishes/{id}` | Eltern, Küche (PIN je nach Einstellung) | `status` accepted/declined, bei Terminen `date`, `time` |
 | GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |

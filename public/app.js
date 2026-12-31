@@ -4,9 +4,10 @@
 import { h, svg, api, load, timeOf, dayOf, eventPic, dateIcon, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
-import { calendarView, calendarSettings, onCalendarChange } from "./calendar.js";
+import { calendarView, calendarSettings, onCalendarChange, editing } from "./calendar.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, wishSettings, openWishCount, pushControls, pushOffer } from "./wishes.js";
+import { applyDeviceSettings } from "./device-settings.js";
 import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
@@ -303,6 +304,7 @@ function parentMenu() {
 }
 
 async function renderParent(profile) {
+  applyDeviceSettings(profile.id, me.device_settings);
   if (activeTab === "copilot" && !me.copilot) activeTab = "kalender";   // kein KI-Schlüssel in config.php
   const content = h("section");
   const menu = parentMenu();
@@ -393,6 +395,18 @@ async function updateWishBadge() {
 
 // Kalender nach dem Drehen des Smartphones oder nach längerer Pause neu zeichnen
 onCalendarChange(() => { if (me?.profile?.role === "parent" && me.parent_unlocked && activeTab === "kalender") render(); });
+
+/** Vom Copilot geänderte Ansichten holen, ohne die App neu zu öffnen: nach dem Speichern dort und wenn die App wieder nach vorn kommt. */
+async function fetchDeviceSettings() {
+  const id = me?.profile?.id;
+  if (me?.profile?.role !== "parent" || !me.parent_unlocked || me.kitchen) return;
+  const now = await api("/auth/me").catch(() => null);
+  if (now?.profile?.id !== id || me?.profile?.id !== id) return;
+  me.device_settings = now.device_settings;
+  if (applyDeviceSettings(id, me.device_settings) && activeTab === "kalender" && !editing()) render();
+}
+addEventListener("fd-einstellungen", fetchDeviceSettings);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) fetchDeviceSettings(); });
 
 // ---------- Start ----------
 

@@ -42,6 +42,11 @@ final class App
     /** @var \Closure|null Anfragen an die KI (Tests ersetzen sie) */
     public ?\Closure $copilotHttp = null;
 
+    /** Werte wie in public/calendar.js (CALENDAR_VIEWS, leer = automatisch) und public/ui.js (setTheme) */
+    private const DEVICE_SETTINGS = [
+        'kalender' => ['', 'list', 'day', 'days', 'weekhours', 'week', 'month', 'monthday', 'compact', 'birthdays'],
+        'design' => ['dark', 'light'],
+    ];
     private const KID_QUESTIONS_PER_DAY = 40;        // Copilot je Kind, gegen Dauertippen
     private const KID_LOG_SECONDS = 7 * 86400;
     private const MAX_ICS_BYTES = 200_000;
@@ -116,7 +121,8 @@ final class App
             // Anmeldung
             ['POST', '#^/auth/login$#', fn () => $this->login($r, $auth)],
             ['POST', '#^/auth/logout$#', fn () => $this->logout($auth)],
-            ['GET', '#^/auth/me$#', fn () => Response::json(($me = $auth->me()) + ['app_icon_key' => $this->appIconKey(), 'copilot' => $this->hasCopilot($me['profile']['role'] ?? '')])],
+            ['GET', '#^/auth/me$#', fn () => Response::json(($me = $auth->me()) + ['app_icon_key' => $this->appIconKey()] + $this->forProfile($me['profile'] ?? null))],
+            ['PUT', '#^/device-settings$#', fn () => $this->saveDeviceSetting($auth, $r->json())],
             ['POST', '#^/auth/profile$#', fn () => $this->chooseProfile($r, $auth)],
             ['DELETE', '#^/auth/profile$#', fn () => $this->clearProfile($auth)],
             ['POST', '#^/auth/lock$#', fn () => $this->lock($auth)],
@@ -411,7 +417,7 @@ final class App
             throw new HttpError(400, 'profile_id fehlt');
         }
         $profile = $auth->chooseProfile((int) $body['profile_id'], (string) ($body['pin'] ?? ''), (bool) ($body['remember'] ?? false));
-        return Response::json(['profile' => $profile, 'parent_unlocked' => $profile['role'] === 'parent', 'copilot' => $this->hasCopilot($profile['role'])]);
+        return Response::json(['profile' => $profile, 'parent_unlocked' => $profile['role'] === 'parent'] + $this->forProfile($profile));
     }
 
     // --- Fingerabdruck/Face ID (Passkeys) ------------------------------------------------
@@ -455,7 +461,7 @@ final class App
         $profile = $auth->parentProfile((int) ($body['profile_id'] ?? 0));
         (new Passkeys($this->pdo, $r))->verify($session, (int) $profile['id'], $body);
         $public = $auth->enterWithPasskey($session, $profile, (bool) ($body['remember'] ?? false));
-        return Response::json(['profile' => $public, 'parent_unlocked' => true, 'copilot' => $this->hasCopilot('parent')]);
+        return Response::json(['profile' => $public, 'parent_unlocked' => true] + $this->forProfile($public));
     }
 
     private function passkeyDelete(Request $r, Auth $auth, int $id): Response
@@ -1404,6 +1410,37 @@ final class App
             CopilotFiles::cleanUp($this->pdo, $this->config->copilotDir(), ($this->clock)());   // auch sofort nach „Neues Gespräch“
         }
         return Response::json($copilot->state((int) $profile['id']));
+    }
+
+    /** Was die Oberfläche je Person wissen muss. @param array<string,mixed>|null $profile @return array<string,mixed> */
+    private function forProfile(?array $profile): array
+    {
+        $role = $profile['role'] ?? '';
+        return ['copilot' => $this->hasCopilot($role)] + ($role === 'parent' ? ['device_settings' => (object) $this->deviceSettings((int) $profile['id'])] : []);
+    }
+
+    /** @return array<string,array{value:string,rev:int}> Ansichten, die für ein Elternteil geändert wurden (public/device-settings.js) */
+    private function deviceSettings(int $profileId): array
+    {
+        return json_decode($this->rows('SELECT value FROM settings WHERE key = ?', ["geraet_$profileId"])[0]['value'] ?? '{}', true);
+    }
+
+    /** Grundansicht oder Design für ein Elternteil ändern; jedes Gerät übernimmt die Änderung einmal beim nächsten Öffnen. */
+    private function saveDeviceSetting(Auth $auth, array $body): Response
+    {
+        $auth->requireParent();
+        $id = (int) (is_scalar($body['profile_id'] ?? null) ? $body['profile_id'] : 0);
+        if (!$this->rows("SELECT 1 FROM profiles WHERE id = ? AND role = 'parent'", [$id])) {
+            throw new HttpError(400, 'Das geht nur für Eltern');
+        }
+        [$key, $value] = [$body['key'] ?? null, $body['value'] ?? null];
+        if (!is_string($key) || !is_string($value) || !in_array($value, self::DEVICE_SETTINGS[$key] ?? [], true)) {
+            throw new HttpError(400, 'Diese Einstellung gibt es nicht');
+        }
+        $all = $this->deviceSettings($id);
+        $all[$key] = ['value' => $value, 'rev' => max([0, ...array_column($all, 'rev')]) + 1];
+        $this->pdo->prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')->execute(["geraet_$id", json_encode($all)]);
+        return Response::json($all);
     }
 
     /** Copilot anzeigen? Eltern: sobald ein KI-Schlüssel da ist. Kinder: nur, solange die Eltern es nicht ausgeschaltet haben. */

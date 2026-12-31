@@ -490,3 +490,31 @@ function test_copilot_kid_dream_wish(): void
     same('accepted', $parent->patch("/api/wishes/{$w['id']}", ['status' => 'accepted'])->data()['status']);
     same($before, [$parent->get('/api/lists')->data(), $parent->get('/api/calendar?days=30')->data()], 'nichts wird eingetragen');
 }
+
+function test_copilot_changes_settings_after_confirmation(): void
+{
+    [$c, $app, $ai] = copilot([]);
+    [$mum, $dad] = array_values(array_filter($c->get('/api/profiles')->data(), fn ($p) => $p['role'] === 'parent'));
+    $kid = $c->profile('child');
+    $ai->script = [
+        [ai_tool('einstellung_aendern', ['einstellung' => 'kalender_grundansicht', 'wert' => 'monat', 'personen' => [$dad['id'], $mum['id']]]),
+            ai_tool('einstellung_aendern', ['einstellung' => 'kueche_pin_bei_wuenschen', 'wert' => 'an'], 't2'),
+            ai_tool('einstellung_aendern', ['einstellung' => 'design', 'wert' => 'hell', 'personen' => [$kid['id']]], 't3'),
+            ai_tool('einstellung_aendern', ['einstellung' => 'design', 'wert' => 'hell'], 't4'),
+            ai_tool('einstellung_aendern', ['einstellung' => 'copilot_limit_cents', 'wert' => '99999'], 't5')],
+        [ai_text('Bitte bestätigen.')],
+    ];
+    $s = ask($c, 'Stell die Grundansicht auf Monat');
+    $cards = array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action'));
+    same([2, [false, false, true, true, true]], [count($cards), array_map(fn ($r) => $r->is_error ?? false, $ai->lastResult())]);
+    same([['Einstellung', 'Grundansicht des Kalenders'], ['Neu', 'Monat'], ['Für', "{$dad['name']}, {$mum['name']}"]], array_slice($cards[0]['lines'], 0, 3));
+    same([], (array) $c->get('/api/auth/me')->data()['device_settings'], 'vor dem Bestätigen nichts');
+    foreach ($cards as $card) {
+        same(200, $c->post("/api/copilot/actions/{$card['id']}", ['save' => true])->status);
+    }
+    same(['kalender' => ['value' => 'month', 'rev' => 1]], $c->get('/api/auth/me')->data()['device_settings']);
+    same(true, $c->get('/api/wishes/settings')->data()['kitchen_pin']);
+    same(['kalender' => ['value' => 'month', 'rev' => 1], 'design' => ['value' => 'light', 'rev' => 2]], $c->put('/api/device-settings', ['profile_id' => $mum['id'], 'key' => 'design', 'value' => 'light'])->data());
+    same(400, $c->put('/api/device-settings', ['profile_id' => $mum['id'], 'key' => 'kalender', 'value' => 'quatsch'])->status);
+    same(403, client($app)->asChild()->put('/api/device-settings', ['profile_id' => $mum['id'], 'key' => 'design', 'value' => 'light'])->status);
+}
