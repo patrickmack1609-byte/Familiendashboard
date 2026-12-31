@@ -582,6 +582,14 @@ final class Db
             status      TEXT NOT NULL DEFAULT 'offen',
             reported    INTEGER NOT NULL DEFAULT 0     -- 1 = die KI weiß, was daraus geworden ist
         );
+        -- Was die Kinder den Copilot gefragt haben, damit die Eltern es nachlesen können (7 Tage)
+        CREATE TABLE IF NOT EXISTS copilot_kid_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            asked_at    INTEGER NOT NULL,
+            question    TEXT NOT NULL,
+            answer      TEXT NOT NULL DEFAULT ''
+        );
         -- Kosten je Monat (Millionstel US-Dollar), für das Monatslimit
         CREATE TABLE IF NOT EXISTS copilot_usage (
             month      TEXT NOT NULL,                  -- JJJJ-MM

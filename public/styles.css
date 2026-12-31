@@ -1893,3 +1893,29 @@ span.pdf-tile { cursor: default; }
 .copilot-limit { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .copilot-limit label { display: grid; gap: 4px; }
 .copilot-limit input { max-width: 8em; }
+
+/* Copilot in der Kinder-Ansicht */
+.wish-big.talk { background: linear-gradient(145deg, #ff7a59, #e0357f); box-shadow: 0 8px 24px rgb(224 53 127 / .4); }
+@media (max-width: 560px) { .wish-bar { flex-wrap: wrap; } .wish-big { width: 84px; height: 84px; font-size: 46px; } }
+.kc { display: flex; flex-direction: column; min-height: calc(100dvh - 48px); }
+.kc-stage { flex: 1; display: grid; align-content: center; justify-items: center; gap: 16px; padding: 12px 0; text-align: center; }
+.kc-pic { font-size: clamp(90px, 22vmin, 170px); line-height: 1.1; }
+.kc-pic img { width: min(260px, 60vw); height: min(260px, 60vw); object-fit: cover; border-radius: 32px; }
+.kc-pic .copilot-dots { gap: 16px; }
+.kc-pic .copilot-dots i { width: 28px; height: 28px; }
+.kc-text { margin: 0; max-width: 28em; font-size: 1.35rem; min-height: 1.5em; overflow-wrap: anywhere; }
+.kc-choice { display: flex; justify-content: center; gap: 32px; }
+.kc-choice button { width: 110px; height: 110px; border-radius: 50%; font-size: 54px; }
+.kc-choice .yes { background: #1f9d55; color: #fff; }
+.kc-choice .no { background: var(--card-hi); color: var(--ink); border: 3px solid var(--line); }
+.kc-foot { position: relative; display: flex; justify-content: center; align-items: center; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); }
+.kc-mic { width: 130px; height: 130px; border-radius: 50%; font-size: 68px; background: linear-gradient(145deg, #ff7a59, #e0357f); }
+.kc-mic:disabled { opacity: .35; }
+.kc[data-mode="hoert"] .kc-mic { animation: kc-pulse 1.4s infinite; }
+@keyframes kc-pulse { 0% { box-shadow: 0 0 0 0 rgb(224 53 127 / .6); } 100% { box-shadow: 0 0 0 36px rgb(224 53 127 / 0); } }
+@media (prefers-reduced-motion: reduce) { .kc[data-mode="hoert"] .kc-mic { animation: none; outline: 8px solid rgb(224 53 127 / .5); } }
+.kc-again { position: absolute; right: 0; width: 76px; height: 76px; border-radius: 50%; font-size: 36px; background: var(--card-hi); border: 2px solid var(--line); }
+.kc-again[hidden] { display: none; }
+.kc-log summary { cursor: pointer; padding: 6px 0; }
+.kc-entry { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.kc-entry p { margin: 2px 0; }

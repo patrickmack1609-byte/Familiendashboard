@@ -13,7 +13,7 @@ use PDO;
  * Vorschlagen: Die Eingaben werden geprüft und probeweise ausgeführt, aber nicht gespeichert. Gespeichert wird erst in save(),
  * wenn ein Elternteil die Karte bestätigt hat.
  */
-final class CopilotTools
+final class CopilotTools implements CopilotToolset
 {
     private const MAX_ROWS = 150;
     private const MAX_MONTHS = 60;
@@ -51,6 +51,21 @@ final class CopilotTools
     }
 
     // --- Beschreibung für die KI -----------------------------------------------------------
+
+    public static function system(): string
+    {
+        return Copilot::SYSTEM;
+    }
+
+    public static function effort(): string
+    {
+        return 'medium';
+    }
+
+    public static function labels(): array
+    {
+        return self::LABELS;
+    }
 
     /** @return list<array<string,mixed>> */
     public static function definitions(): array

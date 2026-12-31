@@ -16,6 +16,7 @@ import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
 import { copilotView } from "./copilot.js";
+import { kidCopilot, kidCopilotSettings } from "./copilot-kind.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
@@ -220,7 +221,7 @@ async function renderKid(profile) {
   const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hint, hiddenSwitch)),
-    await kidWishBar(startWish, startGames),
+    await kidWishBar(startWish, startGames, me.copilot ? () => kidCopilot(app, { who: profile, onExit: render }) : null),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
@@ -345,7 +346,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
+      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), me.copilot ? await kidCopilotSettings() : "", await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

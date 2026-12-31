@@ -386,3 +386,92 @@ function test_copilot_receipt_failure_saves_nothing(): void
     same(200, $c->post("/api/copilot/actions/$id", ['save' => true])->status, 'zweiter Versuch klappt');
     same(1, count($c->get('/api/budget/expenses?month=2026-12')->data()));
 }
+
+/** @return array{0:Client,1:App,2:FakeAi,3:Client} Kind, App, KI, Elternteil */
+function kid_copilot(array $script, ?Clock $clock = null): array
+{
+    [$parent, $app, $ai] = copilot($script, clock: $clock);
+    same(200, $parent->put('/api/copilot/kinder', ['on' => true])->status);
+    return [client($app)->asChild(), $app, $ai, $parent];
+}
+
+function test_copilot_kid_switch_and_limits_of_access(): void
+{
+    [$parent, $app] = copilot([]);
+    $kid = client($app)->asChild();
+    same([true, []], array_values($parent->get('/api/copilot/kinder')->data()));
+    $parent->put('/api/copilot/kinder', ['on' => false]);
+    same([false, 403], [$kid->get('/api/auth/me')->data()['copilot'], $kid->post('/api/copilot/kind', ['text' => 'Hallo'])->status], 'von den Eltern ausgeschaltet');
+    same(403, $kid->put('/api/copilot/kinder', ['on' => true])->status);
+    $parent->put('/api/copilot/kinder', ['on' => true]);
+    same(true, $kid->get('/api/auth/me')->data()['copilot']);
+    same(200, $kid->get('/api/copilot/kind')->status);
+    same([403, 403, 403, 403], [$kid->get('/api/copilot')->status, $kid->post('/api/copilot', ['text' => 'x'])->status, $kid->post('/api/copilot/step')->status, $kid->put('/api/copilot/limit', ['cents' => 1])->status]);
+    same(403, $kid->upload('/api/copilot/files', jpeg_bytes())->status);
+    same(403, $parent->get('/api/copilot/kind')->status);
+    same(403, client($app)->asKitchen()->get('/api/copilot/kind')->status);
+}
+
+function test_copilot_kid_calendar_and_wish(): void
+{
+    [$kid, $app, $ai, $parent] = kid_copilot([]);
+    $id = $kid->profile('child')['id'];
+    $mum = $kid->profile('parent')['id'];
+    $parent->post('/api/calendar/events', ['title' => 'Turnen', 'date' => '2026-12-12', 'time' => '15:15', 'location' => 'Geheime Halle', 'description' => 'Notiz', 'profile_ids' => [$id]]);
+    $parent->post('/api/calendar/events', ['title' => 'Steuerberater', 'date' => '2026-12-12', 'time' => '09:00', 'profile_ids' => [$mum]]);
+    $ai->script = [
+        [ai_tool('kalender', ['von' => '2026-12-12', 'bis' => '2026-12-12']), ai_tool('schulden', [], 't2'), ai_tool('fixkosten_anlegen', ['name' => 'x'], 't3')],
+        [ai_text('🤸 Übermorgen ist Turnen.')],
+        [ai_tool('wunsch', ['art' => 'essen', 'titel' => 'Pizza', 'bild' => '🍕', 'wann' => 'heute'])],
+        [ai_text('🍕 Soll ich den Wunsch abschicken?')],
+        [ai_tool('wunsch', ['art' => 'essen', 'titel' => 'Pizza', 'bild' => '🍕', 'wann' => 'heute'])],
+        [ai_text('⏳ Den Wunsch gibt es schon.')],
+    ];
+    $talk = function (string $text) use ($kid): array {
+        $s = $kid->post('/api/copilot/kind', ['text' => $text]);
+        check($s->status === 200, $s->body);
+        while ($s->data()['waiting']) {
+            $s = $kid->post('/api/copilot/kind/step');
+            check($s->status === 200, $s->body);
+        }
+        return $s->data();
+    };
+    $s = $talk('Was mache ich übermorgen?');
+    same(['items', 'waiting', 'busy'], array_keys($s), 'keine Kosten fürs Kind');
+    $body = $ai->sent[0][2];
+    same([['kalender', 'wunsch'], 'low'], [array_column($body->tools, 'name'), $body->output_config->effort]);
+    check(!str_contains(json_encode($body, JSON_UNESCAPED_UNICODE), $kid->profile('child')['name']), 'Name des Kindes geht nicht mit');
+    [$cal, $debt, $fix] = $ai->sent[1][2]->messages[2]->content;
+    same([['titel' => 'Turnen', 'wann' => 'übermorgen', 'uhrzeit' => 'um viertel vier am Nachmittag']],
+        array_values(array_filter(json_decode($cal->content, true)['termine'], fn ($t) => in_array($t['titel'], ['Turnen', 'Steuerberater'], true))));
+    same([true, true], [$debt->is_error, $fix->is_error], 'Werkzeuge der Eltern gibt es nicht');
+    // Wunsch: erst nach dem Haken unterwegs
+    $s = $talk('Ich will Pizza');
+    $card = array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action'))[0];
+    same(['Pizza', [['Bild', '🍕'], ['Wann', 'heute']], 'offen'], [$card['title'], $card['lines'], $card['status']]);
+    same([], $kid->get('/api/wishes')->data());
+    same(200, $kid->post("/api/copilot/kind/actions/{$card['id']}", ['save' => true])->status);
+    $w = $parent->get('/api/wishes')->data();
+    same([1, 'Pizza', 'meal', '🍕', 'heute', $id], [count($w), $w[0]['title'], $w[0]['kind'], $w[0]['image'], $w[0]['when'], $w[0]['profile_id']]);
+    $talk('Ich will Pizza');
+    same(true, $ai->lastResult()[0]->is_error, 'nicht doppelt');
+    $log = $parent->get('/api/copilot/kinder')->data()['log'];
+    same(['Ich will Pizza', 'Ich will Pizza', 'Was mache ich übermorgen?'], array_column($log, 'question'));
+    same('🤸 Übermorgen ist Turnen.', $log[2]['answer']);
+}
+
+function test_copilot_kid_starts_over_and_daily_limit(): void
+{
+    $clock = new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin'));
+    [$kid, , $ai] = kid_copilot(array_fill(0, 50, [ai_text('👋 Hallo.')]), $clock);
+    $say = function () use ($kid): int { $r = $kid->post('/api/copilot/kind', ['text' => 'Hallo']); if ($r->status === 200) { $kid->post('/api/copilot/kind/step'); } return $r->status; };
+    $say(); $say();
+    same(3, count($ai->sent[1][2]->messages));
+    $clock->now += 700;
+    $say();
+    same(1, count($ai->sent[2][2]->messages), 'nach einer Pause von vorn');
+    for ($i = 3; $i < 40; $i++) { same(200, $say()); }
+    same([429, 40], [$say(), count($ai->sent)]);
+    $clock->now += 86400;
+    same(200, $say());
+}

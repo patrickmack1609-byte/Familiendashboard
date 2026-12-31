@@ -1,8 +1,9 @@
-# Copilot (KI-Assistent für Eltern)
+# Copilot (KI-Assistent)
 
 Eltern stellen in der App Fragen zu ihren Daten („Wie hoch wird der Schuldenstand aller Kredite zum 01.01.2028 sein?“) oder
 geben Aufträge („Trage eine neue Fixkostenposition ab 01.02.2027 mit 22,39 € im Monat ein“). Zu finden über ✨ neben dem Menü
-und im Menü unter „Copilot“. Ohne Schlüssel in `config.php` ist er ausgeblendet. Kinder und das Küchen-Display haben keinen Zugang.
+und im Menü unter „Copilot“. Ohne Schlüssel in `config.php` ist er ausgeblendet. Für Kinder gibt es eine stark
+eingeschränkte Fassung zum Sprechen (siehe unten). Das Küchen-Display hat keinen Zugang.
 
 ## Einrichten
 
@@ -34,6 +35,19 @@ und im Menü unter „Copilot“. Ohne Schlüssel in `config.php` ist er ausgebl
 - **Nicht**: löschen, Einstellungen ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
   die Karte zeigt deshalb, wie sich Restschuld und Ende ändern.
 
+## In der Kinder-Ansicht
+
+Der Knopf 🎤 öffnet ein Vollbild, das sofort zuhört. Die Frage geht nach dem Sprechen von selbst ab, die Antwort wird vorgelesen und mit einem großen Bild gezeigt.
+
+- **Kalender**: nur das, was die Kinder-Ansicht auch zeigt, also Familientermine, die das Kind betreffen, ohne Ort und Notizen (bis zu einem Jahr voraus).
+- **Wünsche**: Die KI bereitet den Wunsch vor, das Kind schickt ihn mit dem grünen Haken ab. Danach läuft alles wie bei den Bildkacheln (Mitteilung an die Eltern, höchstens 10 offene).
+- **Sonst nichts**: keine Dateien, keine Fotos, kein Zugriff auf andere Daten. Das ist auf dem Server getrennt (`CopilotKidTools`), nicht nur eine Anweisung an die KI.
+- **Eltern** schalten ihn unter ⚙️ „Copilot für die Kinder“ aus und ein (Vorgabe: ein, sobald ein KI-Schlüssel da ist) und lesen dort die Fragen und Antworten der letzten 7 Tage nach.
+- Höchstens 40 Fragen je Kind und Tag; die Kosten zählen zum gemeinsamen Monatslimit. Nach 10 Minuten Pause beginnt das Gespräch neu.
+- Das Tablet braucht Internet, einen Browser mit Spracherkennung (Chrome) und einmal die Erlaubnis fürs Mikrofon. Am besten beim Einrichten selbst erteilen.
+- Anthropic verlangt für Angebote an Minderjährige Schutzvorkehrungen: [Regeln](https://support.claude.com/en/articles/9307344), [Hinweise](https://support.claude.com/en/articles/15591275).
+  Dafür sorgen hier die engen Werkzeuge, eigene Anweisungen (`CopilotKidTools::system()`), das Nachlesen und der Hinweis, dass eine KI antwortet.
+
 ## Kosten
 
 Abgerechnet wird nach Verbrauch über das Konto aus Schritt 1, in US-Dollar. Die App schätzt den Verbrauch aus den gemeldeten Token und
@@ -45,13 +59,15 @@ den Preisen in `Copilot::PRICES` (Stand Dezember 2026, bei Preisänderungen anpa
 - An Anthropic (USA) gehen die Frage, die Namen und Rollen der Familie und nur die Daten, die für die Antwort abgerufen werden, auch Gesundheits- und Finanzdaten.
   Dazu die Fotos und PDFs, die ihr selbst anhängt. Schon abgelegte Belege und Nachweise, Passwörter und PINs gehen nicht mit.
 - Beim Diktieren wandelt der Browser Sprache in Text um; Chrome schickt den Ton dafür an Google. Der Copilot selbst bekommt nur den Text.
+- Vom Kind gehen der gesprochene Satz als Text und die abgefragten Termine an Anthropic, nicht sein Name; der Ton geht bei Chrome an Google.
 - Claude Opus 5.6 setzt voraus, dass Anfragen dort 30 Tage gespeichert werden.
 - In der App sieht jeder Elternteil nur sein eigenes Gespräch. Es wird einen Tag nach der letzten Frage gelöscht, samt Anhängen (`data/copilot/`). Abgelegte Belege bleiben.
 - Texte aus Terminen und Notizen können von Fremden stammen. Die KI soll ihnen nicht folgen; die Bestätigung vor jedem Speichern ist die eigentliche Absicherung.
 
 ## Technik
 
-`backend/src/Copilot.php` (Gespräch, Limit, Anfrage), `backend/src/CopilotTools.php` (Werkzeuge), `backend/src/CopilotFiles.php` (Anhänge), `public/copilot.js` (Oberfläche).
+`backend/src/Copilot.php` (Gespräch, Limit, Anfrage), `backend/src/CopilotTools.php` (Werkzeuge der Eltern), `backend/src/CopilotKidTools.php` (Werkzeuge der Kinder),
+`backend/src/CopilotFiles.php` (Anhänge), `public/copilot.js` und `public/copilot-kind.js` (Oberflächen).
 Jeder Aufruf von `POST /api/copilot/step` stellt höchstens eine KI-Anfrage, damit kein Aufruf auf dem Shared Webspace zu lange dauert.
 Die Anfrage läuft direkt über cURL statt über das offizielle PHP-SDK, weil das Projekt ohne Composer auskommt.
 Lehnt das Modell eine Frage aus Sicherheitsgründen ab, versucht es der Anbieter mit einem Ersatzmodell (`fallbacks`).

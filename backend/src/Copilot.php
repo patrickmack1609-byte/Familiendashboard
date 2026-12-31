@@ -33,7 +33,7 @@ final class Copilot
 
     private const FILE = 'datei';   // Platzhalter im gespeicherten Gespräch, die Datei selbst kommt erst in die Anfrage
 
-    private const SYSTEM = <<<'TXT'
+    public const SYSTEM = <<<'TXT'
         Du bist der Copilot in der App „Familiendashboard“ und hilfst den Eltern einer Familie auf Deutsch. Du beantwortest Fragen aus den Daten der App und bereitest Einträge vor.
 
         Zahlen und Fakten
@@ -66,7 +66,7 @@ final class Copilot
     /** @param \Closure(string,array<string,string>,string,int):array{0:int,1:string} $http Adresse, Kopfzeilen, Inhalt, Wartezeit → Status, Antwort */
     public function __construct(
         private readonly PDO $pdo,
-        private readonly CopilotTools $tools,
+        private readonly CopilotToolset $tools,
         private readonly string $key,
         private readonly string $model,
         private readonly int $now,
@@ -111,8 +111,8 @@ final class Copilot
                 foreach (json_decode($m['content'], true) as $b) {
                     if ($b['type'] === 'text' && trim($b['text']) !== '') {
                         $text[] = trim($b['text']);
-                    } elseif ($b['type'] === 'tool_use' && isset(CopilotTools::LABELS[$b['name']])) {
-                        $steps[CopilotTools::LABELS[$b['name']]] = true;
+                    } elseif ($b['type'] === 'tool_use' && isset($this->tools::labels()[$b['name']])) {
+                        $steps[$this->tools::labels()[$b['name']]] = true;
                     }
                 }
                 if ($text) {
@@ -147,7 +147,7 @@ final class Copilot
             $context = '';
             if ($chat === null) {
                 // Anweisungen und Werkzeuge gelten für das ganze Gespräch, auch wenn zwischendurch ein Update eingespielt wird
-                $head = ['system' => self::SYSTEM, 'tools' => CopilotTools::definitions()];
+                $head = ['system' => $this->tools::system(), 'tools' => $this->tools::definitions()];
                 $this->pdo->prepare('INSERT INTO copilot_chats (profile_id, head, used_at) VALUES (?, ?, ?)')->execute([$profileId, self::encode($head), $this->now]);
                 $chat = $this->chat($profileId);
                 $context = $this->tools->facts($name) . "\n";
@@ -235,7 +235,7 @@ final class Copilot
             }
             $input = json_decode((string) json_encode($b->input), true) ?: [];
             try {
-                if (CopilotTools::writes($b->name)) {
+                if ($this->tools::writes($b->name)) {
                     $actions[] = [$b->name, $input, $card = $this->tools->preview($b->name, $input)];
                     $out = ['status' => 'Vorschlag liegt den Eltern als Karte vor, noch nicht gespeichert', 'karte' => $card];
                 } else {
@@ -352,7 +352,7 @@ final class Copilot
     {
         $head = json_decode($chat['head']);
         $body = [
-            'model' => $this->model, 'max_tokens' => self::MAX_TOKENS, 'output_config' => ['effort' => 'medium'],
+            'model' => $this->model, 'max_tokens' => self::MAX_TOKENS, 'output_config' => ['effort' => $this->tools::effort()],
             'system' => [['type' => 'text', 'text' => $head->system, 'cache_control' => ['type' => 'ephemeral']]],
             'tools' => $head->tools,
             // Unverändert zurückschicken, was die KI geschrieben hat (auch ihre Denk-Blöcke): als Objekte gelesen, damit {} nicht zu [] wird
