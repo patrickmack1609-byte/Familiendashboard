@@ -61,6 +61,12 @@ final class Config
         return dirname($this->dbPath) . '/belege';
     }
 
+    /** Anhänge der laufenden Copilot-Gespräche, höchstens einen Tag, nicht im Web erreichbar */
+    public function copilotDir(): string
+    {
+        return dirname($this->dbPath) . '/copilot';
+    }
+
     /** Monats- und Jahresabschlüsse der Budgetplanung (Excel), nicht im Web erreichbar */
     public function planExportDir(): string
     {

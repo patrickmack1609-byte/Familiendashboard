@@ -559,6 +559,17 @@ final class Db
             content   TEXT NOT NULL,                   -- JSON, wie an den Anbieter geschickt bzw. von dort bekommen
             question  TEXT                             -- getippte Frage; leer bei Antworten und nachgesehenen Daten
         );
+        -- Angehängte Fotos und PDFs (Dateien in data/copilot/); ohne chat_id = hochgeladen, aber noch nicht abgeschickt
+        CREATE TABLE IF NOT EXISTS copilot_files (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            chat_id     INTEGER REFERENCES copilot_chats(id) ON DELETE CASCADE,
+            file        TEXT NOT NULL UNIQUE,
+            name        TEXT NOT NULL,
+            pdf         INTEGER NOT NULL DEFAULT 0,
+            bytes       INTEGER NOT NULL,
+            created_at  INTEGER NOT NULL
+        );
         -- Vorschläge der KI: offen → gespeichert | verworfen | verfallen (unklar = beim Speichern abgebrochen)
         CREATE TABLE IF NOT EXISTS copilot_actions (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,

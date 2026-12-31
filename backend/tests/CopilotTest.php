@@ -320,3 +320,69 @@ function test_copilot_loans_salaries_refunds(): void
     }
     same([0, 875000], [$loans()['Dispo']['today_balance_cents'], $loans()['Haus']['today_balance_cents']]);
 }
+
+function test_copilot_files_photo_and_pdf(): void
+{
+    [$c, $app, $ai] = copilot([]);
+    $dir = $app->config->copilotDir();
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $jpeg = jpeg_bytes();
+    $pdf = "%PDF-1.4\nLohn\n%%EOF";
+    $photo = $c->upload('/api/copilot/files?name=Bon', $jpeg)->data();
+    same(['Bon', false], [$photo['name'], $photo['pdf']]);
+    $slip = $c->upload('/api/copilot/files?name=Lohn.pdf', $pdf, 'application/pdf')->data();
+    same([415, 415], [$c->upload('/api/copilot/files', 'kein Bild')->status, $c->upload('/api/copilot/files', '<svg/>', 'image/svg+xml')->status]);
+    same(403, client($app)->asChild()->upload('/api/copilot/files', $jpeg)->status);
+    $parent = $c->profile('parent')['id'];
+    $ai->script = [[
+        ai_tool('ausgabe_anlegen', ['beschreibung' => 'Rewe', 'betrag_euro' => 12.34, 'kategorie_id' => $cat, 'tag' => '2026-12-09', 'beleg_dateien' => [$photo['id']]], 'a'),
+        ai_tool('gehalt_eintragen', ['person_id' => $parent, 'monat' => '2026-11', 'brutto_euro' => 4000, 'netto_euro' => 2500, 'lohnsteuer_euro' => 500, 'nachweis_dateien' => [$slip['id']]], 'b'),
+        ai_tool('ausgabe_anlegen', ['beschreibung' => 'X', 'betrag_euro' => 1, 'kategorie_id' => $cat, 'tag' => '2026-12-09', 'beleg_dateien' => [999]], 'c'),
+    ], [ai_text('Bitte prüfen.')]];
+    $s = $c->post('/api/copilot', ['text' => '', 'files' => [$photo['id'], $slip['id']]]);
+    same([['Bon', false], ['Lohn.pdf', true]], array_map('array_values', $s->data()['items'][0]['files']));
+    $c->post('/api/copilot/step');
+    $s = $c->post('/api/copilot/step')->data();
+    foreach ([0, 1] as $i) {   // bei jeder Anfrage unverändert dabei
+        $sent = $ai->sent[$i][2]->messages[0]->content;
+        same(["Datei {$photo['id']}: „Bon“", 'image', 'image/jpeg', $jpeg], [$sent[1]->text, $sent[2]->type, $sent[2]->source->media_type, base64_decode($sent[2]->source->data)]);
+        same(['document', 'application/pdf', $pdf], [$sent[4]->type, $sent[4]->source->media_type, base64_decode($sent[4]->source->data)]);
+    }
+    same([false, false, true], array_map(fn ($r) => isset($r->is_error), $ai->lastResult()));
+    $cards = array_values(array_filter($s['items'], fn ($i) => $i['type'] === 'action'));
+    same('Bon wird abgelegt', array_column($cards[0]['lines'], 1, 0)['Beleg']);
+    same([0, 0], [count($c->get('/api/receipts')->data()['receipts']), count($c->get('/api/planning/payslips?year=2026')->data()['payslips'])], 'Probelauf legt nichts ab');
+    foreach ($cards as $card) {
+        $r = $c->post("/api/copilot/actions/{$card['id']}", ['save' => true]);
+        same(200, $r->status, $r->body);
+    }
+    $receipts = $c->get('/api/receipts')->data()['receipts'];
+    same(1, count($receipts));
+    check(pdf_with_jpeg($c->get("/api/receipts/{$receipts[0]['id']}/image")->body, $jpeg), 'Foto liegt als Beleg');
+    $slips = $c->get('/api/planning/payslips?year=2026')->data()['payslips'];
+    same([1, '2026-11', 'erfasst', 50000], [count($slips), $slips[0]['month'], $slips[0]['status'], $slips[0]['tax_cents']]);
+    same(250000, (int) $app->pdo->query("SELECT net_cents FROM salaries WHERE month = '2026-11'")->fetchColumn());
+    // Datei gehört zum Gespräch: nicht noch einmal anhängen, mit dem Gespräch weg, Belege bleiben
+    same(404, $c->post('/api/copilot', ['text' => 'nochmal', 'files' => [$photo['id']]])->status);
+    same(2, count(glob("$dir/*")));
+    $c->delete('/api/copilot');
+    same([], glob("$dir/*"));
+    same(200, $c->get("/api/receipts/{$receipts[0]['id']}/image")->status);
+}
+
+function test_copilot_receipt_failure_saves_nothing(): void
+{
+    [$c, $app, $ai] = copilot([]);
+    $cat = $c->get('/api/budget')->data()['categories'][0]['id'];
+    $photo = $c->upload('/api/copilot/files?name=Bon', jpeg_bytes())->data()['id'];
+    $ai->script = [[ai_tool('ausgabe_anlegen', ['beschreibung' => 'Rewe', 'betrag_euro' => 5, 'kategorie_id' => $cat, 'tag' => '2026-12-09', 'beleg_dateien' => [$photo]])], [ai_text('Ok.')]];
+    $c->post('/api/copilot', ['text' => 'Bon', 'files' => [$photo]]);
+    $c->post('/api/copilot/step');
+    $id = $c->post('/api/copilot/step')->data()['items'][1]['id'];
+    file_put_contents($app->config->receiptDir(), 'im Weg');   // Ordner lässt sich nicht anlegen
+    same(500, @$c->post("/api/copilot/actions/$id", ['save' => true])->status);
+    same([], $c->get('/api/budget/expenses?month=2026-12')->data());
+    unlink($app->config->receiptDir());
+    same(200, $c->post("/api/copilot/actions/$id", ['save' => true])->status, 'zweiter Versuch klappt');
+    same(1, count($c->get('/api/budget/expenses?month=2026-12')->data()));
+}

@@ -78,9 +78,11 @@ final class App
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
                     && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))
+                && !($request->path === '/copilot/files'
+                    && in_array(strtolower(trim(explode(';', $request->header('content-type'))[0])), ['image/jpeg', 'application/pdf'], true))
                 && !($request->path === '/planning/payslips'
                     && strtolower(trim(explode(';', $request->header('content-type'))[0])) === 'application/pdf')) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege und Verdienstnachweise als Bild oder PDF.
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege, Verdienstnachweise und Anhänge für den Copilot als Bild oder PDF.
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
@@ -283,7 +285,12 @@ final class App
             }],
             // Copilot (nur Eltern am eigenen Gerät): Gespräch, nächster Schritt, Vorschlag bestätigen, Monatslimit
             ['GET', '#^/copilot$#', fn () => $this->copilot($auth)],
-            ['POST', '#^/copilot$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->ask((int) $p['id'], $p['name'], $r->json()['text'] ?? null))],
+            ['POST', '#^/copilot$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->ask((int) $p['id'], $p['name'], $r->json()['text'] ?? null, $r->json()['files'] ?? []))],
+            ['POST', '#^/copilot/files$#', function () use ($auth, $r) {
+                $file = null;
+                $this->copilot($auth, function (Copilot $c, array $p, CopilotFiles $files) use ($r, &$file) { $file = $files->add((string) ($r->query['name'] ?? ''), $r->body); });
+                return Response::json($file, 201);
+            }],
             ['DELETE', '#^/copilot$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->reset((int) $p['id']))],
             ['POST', '#^/copilot/step$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->step((int) $p['id']))],
             ['POST', '#^/copilot/actions/(?<id>\d+)$#', fn (array $a) => $this->copilot($auth,
@@ -1225,6 +1232,7 @@ final class App
     public function backgroundTasks(): void
     {
         Copilot::cleanUp($this->pdo, ($this->clock)());
+        CopilotFiles::cleanUp($this->pdo, $this->config->copilotDir(), ($this->clock)());
         $this->kita()->refresh();   // höchstens alle paar Stunden, sonst sofort fertig
         try {
             $this->cookidoo()->sync();   // ebenso
@@ -1362,6 +1370,7 @@ final class App
             throw new HttpError(409, 'Der Copilot ist noch nicht eingerichtet (docs/copilot.md)');
         }
         $today = $this->today();
+        $files = new CopilotFiles($this->pdo, $this->config->copilotDir(), (int) $profile['id'], ($this->clock)());
         $tools = new CopilotTools(
             $this->pdo,
             $today,
@@ -1369,14 +1378,19 @@ final class App
             // Speichern über dieselben Wege wie die Oberfläche, mit deren Prüfungen und der Anmeldung dieses Elternteils
             fn (string $method, string $path, array $body): array => $this->route(new Request($method, $path, [], [], (string) json_encode($body)), $auth)->data(),
             fn (array $body): array => $this->eventInput($body),
+            $files,
+            fn (int $expenseId, string $bytes): array => $this->receipts()->store($expenseId, $bytes, $profile),
+            fn (array $body, ?string $pdf, array $photos): array => $this->payslips()->store($body, $pdf, $photos),
         );
         if ($action !== null && str_ends_with($this->request->path, '/step')) {
             ignore_user_abort(true);   // Antwort auch dann speichern, wenn das Handy inzwischen gesperrt ist
             set_time_limit(400);
+            @ini_set('memory_limit', '256M');   // Fotos und PDFs gehen als Base64 mit
         }
-        $copilot = new Copilot($this->pdo, $tools, $this->config->aiKey, $this->config->aiModel, ($this->clock)(), $this->tz, $this->copilotHttp);
+        $copilot = new Copilot($this->pdo, $tools, $this->config->aiKey, $this->config->aiModel, ($this->clock)(), $this->tz, $files, $this->copilotHttp);
         if ($action !== null) {
-            $action($copilot, $profile);
+            $action($copilot, $profile, $files);
+            CopilotFiles::cleanUp($this->pdo, $this->config->copilotDir(), ($this->clock)());   // auch sofort nach „Neues Gespräch“
         }
         return Response::json($copilot->state((int) $profile['id']));
     }

@@ -35,6 +35,8 @@ final class CopilotTools
      * @param \Closure(DateTimeImmutable,DateTimeImmutable):list<Event> $events Termine eines Zeitraums
      * @param \Closure(string,string,array<string,mixed>):array<string,mixed> $call Aufruf der App wie von der Oberfläche aus (Methode, Pfad, Inhalt)
      * @param \Closure(array<string,mixed>):array<string,mixed> $checkEvent prüft die Felder eines Termins, ohne zu speichern
+     * @param \Closure(int,string):array<string,mixed> $storeReceipt Beleg (Foto oder PDF) zu einer Ausgabe ablegen
+     * @param \Closure(array<string,mixed>,?string,list<string>):array<string,mixed> $storePayslip Verdienstnachweis ablegen (Angaben, PDF oder Fotos)
      */
     public function __construct(
         private readonly PDO $pdo,
@@ -42,6 +44,9 @@ final class CopilotTools
         private readonly \Closure $events,
         private readonly \Closure $call,
         private readonly \Closure $checkEvent,
+        private readonly CopilotFiles $files,
+        private readonly \Closure $storeReceipt,
+        private readonly \Closure $storePayslip,
     ) {
     }
 
@@ -58,6 +63,7 @@ final class CopilotTools
         $persons = ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'IDs der Personen; leer oder weggelassen = ganze Familie'];
         $guesses = ['type' => 'array', 'items' => ['type' => 'string'],
             'description' => 'Was du selbst angenommen hast, weil es nicht gesagt wurde, je ein kurzer Satz. Steht auf der Karte zum Prüfen.'];
+        $fileIds = fn (string $d) => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => "$d: Nummern der angehängten Dateien; mehrere Fotos desselben Blatts oder Dokuments zusammen"];
         $tool = fn (string $name, string $description, array $properties, array $required = []) => ['name' => $name, 'description' => $description,
             'input_schema' => ['type' => 'object', 'properties' => $properties ?: new \stdClass(), 'required' => $required, 'additionalProperties' => false]];
 
@@ -125,12 +131,14 @@ final class CopilotTools
                     'ausgeglichen' => ['type' => 'boolean', 'description' => 'true statt betrag_euro: Karte oder Dispo wurde in diesem Monat ganz ausgeglichen (nur dieser oder frühere Monate)'], 'annahmen' => $guesses], ['id', 'monat']),
             $tool('gehalt_eintragen', 'Gehalt eines Elternteils für einen Monat oder mehrere gleiche Monate vorschlagen. Netto ist der Auszahlungsbetrag. Schon Erfasstes in diesen Monaten wird ersetzt. Bonus und Ähnliches gehört in sondereinnahme_anlegen.',
                 ['person_id' => $int('Elternteil'), 'monat' => $month('erster Monat'), 'bis_monat' => $month('letzter Monat, höchstens 12 Monate; weglassen = nur ein Monat'),
-                    'brutto_euro' => $euro('Brutto im Monat'), 'netto_euro' => $euro('Auszahlungsbetrag im Monat'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['person_id', 'monat']),
+                    'brutto_euro' => $euro('Brutto im Monat'), 'netto_euro' => $euro('Auszahlungsbetrag im Monat'), 'nachweis_dateien' => $fileIds('Verdienstnachweis dieses einen Monats'),
+                    'steuerbrutto_euro' => $euro('nur mit Nachweis: Steuerbrutto des Monats, falls es dort steht'), 'lohnsteuer_euro' => $euro('nur mit Nachweis: Lohnsteuer des Monats'),
+                    'steuerbrutto_jahr_euro' => $euro('nur mit Nachweis: aufgelaufenes Steuerbrutto im Jahr'), 'lohnsteuer_jahr_euro' => $euro('nur mit Nachweis: aufgelaufene Lohnsteuer im Jahr'), 'notiz' => $text('optional'), 'annahmen' => $guesses], ['person_id', 'monat']),
             $tool('erstattung_eintragen', 'Bei einer Arzt- oder Apothekenrechnung eintragen, was die Versicherung erstattet hat oder dass sie eingereicht wurde. Die Rechnung muss schon als Ausgabe erfasst sein. Steuererstattungen gehören in sondereinnahme_anlegen.',
                 ['id' => $int('ID der Rechnung aus gesundheit'), 'erstattet_euro' => $euro('Summe aller Erstattungen zu dieser Rechnung, 0 = abgelehnt'), 'eingereicht' => ['type' => 'boolean', 'description' => 'eingereicht, aber noch keine Antwort'],
                     'behandelt_am' => $day('Behandlungsdatum, falls es fehlt oder falsch ist'), 'annahmen' => $guesses], ['id']),
             $tool('ausgabe_anlegen', 'Einmalige Ausgabe im Bereich „Ausgaben“ vorschlagen.',
-                ['beschreibung' => $text('wofür oder wo'), 'betrag_euro' => $euro('Betrag'), 'kategorie_id' => $int('ID der Ausgaben-Kategorie'), 'tag' => $day('Tag des Kaufs'), 'personen' => $persons, 'annahmen' => $guesses],
+                ['beschreibung' => $text('wofür oder wo'), 'betrag_euro' => $euro('Betrag'), 'kategorie_id' => $int('ID der Ausgaben-Kategorie'), 'tag' => $day('Tag des Kaufs'), 'personen' => $persons, 'beleg_dateien' => $fileIds('Beleg zu dieser Ausgabe'), 'annahmen' => $guesses],
                 ['beschreibung', 'betrag_euro', 'kategorie_id', 'tag']),
             $tool('termin_anlegen', 'Neuen Termin im Familienkalender vorschlagen.',
                 ['titel' => $text('kurzer Titel'), 'tag' => $day('erster Tag'), 'uhrzeit' => $text('HH:MM; weglassen = ganztägig'), 'ende' => $text('Uhrzeit des Endes HH:MM; weglassen = eine Stunde'),
@@ -533,9 +541,13 @@ final class CopilotTools
     /** Bestätigter Vorschlag: jetzt wirklich speichern. */
     public function save(string $name, array $in): void
     {
-        $calls = $this->plan($name, $in)['calls'];
+        $plan = $this->plan($name, $in);
+        $calls = $plan['calls'];
         if (count($calls) === 1) {
-            $this->run($calls);
+            $result = $this->run($calls);
+            if (isset($plan['after'])) {
+                ($plan['after'])($result);
+            }
             return;
         }
         $this->pdo->beginTransaction();   // mehrere Einträge oder Monate: alle oder keiner
@@ -555,7 +567,7 @@ final class CopilotTools
         return $results[0];
     }
 
-    /** @return array{title:string,calls:list<array{0:string,1:string,2:array<string,mixed>}>,lines:\Closure(array<string,mixed>):list<array{0:string,1:string}>} */
+    /** after: was nach dem Speichern noch dazugehört (Datei ablegen). @return array{title:string,after?:?\Closure,calls:list<array{0:string,1:string,2:array<string,mixed>}>,lines:\Closure(array<string,mixed>):list<array{0:string,1:string}>} */
     private function plan(string $name, array $in): array
     {
         switch ($name) {
@@ -727,6 +739,16 @@ final class CopilotTools
                 }
                 $p = $this->planning();
                 $calls = $replaced = [];
+                $file = $this->document($in, 'nachweis_dateien');
+                if ($file !== null && count($months) > 1) {
+                    throw new HttpError(400, 'Ein Nachweis gilt nur für einen Monat: bis_monat weglassen');
+                }
+                $tax = [];
+                foreach ($file === null ? [] : ['steuerbrutto_euro' => 'tax_gross_cents', 'lohnsteuer_euro' => 'tax_cents', 'steuerbrutto_jahr_euro' => 'tax_gross_ytd_cents', 'lohnsteuer_jahr_euro' => 'tax_ytd_cents'] as $key => $field) {
+                    if (isset($in[$key])) {
+                        $tax[$field] = self::cents($in, $key, true);
+                    }
+                }
                 foreach ($months as $ym) {
                     $old = $p->salary($pid, $ym);
                     $known = $old['source'] === 'erfasst';
@@ -742,10 +764,12 @@ final class CopilotTools
                         $replaced[] = [self::monthName($ym) . ' bisher', self::money($old['gross_cents']) . ' brutto, ' . self::money($old['net_cents']) . ' netto'];
                     }
                 }
-                return ['title' => 'Gehalt eintragen', 'calls' => $calls, 'lines' => fn () => [['Für', $person],
+                return ['title' => 'Gehalt eintragen', 'after' => $file === null ? null : fn () => ($this->storePayslip)(['profile_id' => $pid, 'month' => $from, 'source' => $file['pdf'] !== null ? 'upload' : 'foto',
+                    'gross_cents' => $calls[0][2]['gross_cents'], 'net_cents' => $calls[0][2]['net_cents']] + $tax, $file['pdf'], $file['photos']), 'calls' => $calls, 'lines' => fn () => [['Für', $person],
                     ['Monat', self::monthName($from) . ($to !== $from ? ' bis ' . self::monthName($to) : '')],
                     ['Brutto', isset($in['brutto_euro']) ? self::money(self::cents($in, 'brutto_euro')) : 'bleibt'], ['Netto', isset($in['netto_euro']) ? self::money(self::cents($in, 'netto_euro')) : 'bleibt'],
-                    ['Notiz', self::text($in['notiz'] ?? '')], ...$replaced]];
+                    ['Lohnsteuer', isset($tax['tax_cents']) ? self::money($tax['tax_cents']) : ''], ['Lohnsteuer im Jahr bisher', isset($tax['tax_ytd_cents']) ? self::money($tax['tax_ytd_cents']) : ''],
+                    ['Notiz', self::text($in['notiz'] ?? '')], ['Verdienstnachweis', $file['names'] ?? ''], ...$replaced]];
 
             case 'erstattung_eintragen':
                 $id = (int) ($in['id'] ?? 0);
@@ -764,10 +788,18 @@ final class CopilotTools
                     ['Eingereicht', $r['submitted'] ? 'ja' : 'nein']]];
 
             case 'ausgabe_anlegen':
-                return ['title' => 'Neue Ausgabe', 'calls' => [['POST', '/budget/expenses', ['description' => self::text($in['beschreibung'] ?? ''), 'amount_cents' => self::cents($in),
+                $file = $this->document($in, 'beleg_dateien');
+                return ['title' => 'Neue Ausgabe', 'after' => $file === null ? null : function (array $r) use ($file): void {
+                    try {
+                        ($this->storeReceipt)((int) $r['id'], $file['pdf'] ?? (count($file['photos']) === 1 ? $file['photos'][0] : Payslips::photosToPdf($file['photos'])));
+                    } catch (\Throwable $e) {
+                        ($this->call)('DELETE', "/budget/expenses/{$r['id']}", []);   // ganz oder gar nicht, damit ein zweiter Versuch nichts doppelt anlegt
+                        throw $e instanceof HttpError ? $e : new HttpError(500, 'Der Beleg ließ sich nicht ablegen, die Ausgabe wurde deshalb nicht gespeichert');
+                    }
+                }, 'calls' => [['POST', '/budget/expenses', ['description' => self::text($in['beschreibung'] ?? ''), 'amount_cents' => self::cents($in),
                     'category_id' => $in['kategorie_id'] ?? null, 'spent_on' => self::day($in, 'tag'), 'profile_ids' => $this->people($in)]]], 'lines' => fn (array $r) => [
                     ['Beschreibung', $r['description']], ['Betrag', self::money((int) $r['amount_cents'])], ['Kategorie', $this->expenseCategory((int) $r['category_id'])], ['Tag', self::de($r['spent_on'])],
-                    ['Für', $this->who($r['profile_ids'])], ['Steuererklärung', $r['tax'] ? 'ja, wie bei dieser Kategorie üblich' : '']]];
+                    ['Für', $this->who($r['profile_ids'])], ['Steuererklärung', $r['tax'] ? 'ja, wie bei dieser Kategorie üblich' : ''], ['Beleg', $file['names'] ?? '']]];
 
             case 'termin_anlegen':
                 $day = self::day($in, 'tag');
@@ -846,6 +878,21 @@ final class CopilotTools
             }
         }
         throw new HttpError(404, 'Position nicht gefunden: id aus dem Werkzeug fixkosten nehmen');
+    }
+
+    /** Angehängte Dateien als ein Dokument: eine PDF oder bis zu sechs Fotos. @return ?array{names:string,pdf:?string,photos:list<string>} */
+    private function document(array $in, string $key): ?array
+    {
+        $ids = array_values(array_unique(array_map('intval', is_array($in[$key] ?? null) ? $in[$key] : [])));
+        if (!$ids) {
+            return null;
+        }
+        $files = array_map(fn ($id) => $this->files->get($id), $ids);
+        $pdfs = array_filter($files, fn ($f) => $f['pdf']);
+        if ($pdfs && count($files) > 1 || count($files) > Payslips::MAX_PAGES) {
+            throw new HttpError(400, "$key: entweder eine PDF oder ein bis " . Payslips::MAX_PAGES . ' Fotos');
+        }
+        return ['names' => implode(', ', array_column($files, 'name')) . ' wird abgelegt', 'pdf' => $pdfs ? $files[0]['bytes'] : null, 'photos' => $pdfs ? [] : array_column($files, 'bytes')];
     }
 
     /** Kredit, Karte oder Dispo mit dem Stand von heute. */

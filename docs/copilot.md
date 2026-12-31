@@ -27,7 +27,11 @@ und im Menü unter „Copilot“. Ohne Schlüssel in `config.php` ist er ausgebl
 - **Vorbereiten**: Fixkosten anlegen und ändern, Kredite, Kreditkarten und Dispos anlegen und ändern (Rate, Zins, Sondertilgung, Stand laut Bank, Rückzahlung),
   Gehalt je Monat, Erstattung einer Arztrechnung, Sondereinnahme, Ausgabe, Termin anlegen und ändern, Listeneinträge, Essensplan.
   Die App prüft die Angaben und zeigt eine Karte; gespeichert wird erst mit „Speichern“. Eine neue Frage lässt offene Karten verfallen.
-- **Nicht**: löschen, Dateien (Belege, Nachweise) ablegen, Einstellungen ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
+- **Unterlagen lesen**: 📷 fotografieren oder 📎 Foto/PDF anhängen, auch ohne Text dazu. Aus Kassenzettel oder Rechnung wird ein Vorschlag für eine Ausgabe,
+  aus dem Verdienstnachweis ein Gehalt, aus dem Schreiben der Versicherung eine Erstattung, aus einer Einladung ein Termin. Beim Speichern legt die App das Foto oder die PDF
+  als Beleg bzw. Verdienstnachweis ab. Höchstens 6 Dateien je Frage, PDF bis 10 MB und 30 Seiten, 12 MB im ganzen Gespräch.
+- **Diktieren** 🎤: Der Text erscheint im Feld und wird von Hand abgeschickt. Kann der Browser das nicht, fehlt der Knopf; das Mikrofon der Tastatur geht immer.
+- **Nicht**: löschen, Einstellungen ändern. Eine neue Monatsrate gilt in der App immer für den ganzen Tilgungsplan;
   die Karte zeigt deshalb, wie sich Restschuld und Ende ändern.
 
 ## Kosten
@@ -39,14 +43,15 @@ den Preisen in `Copilot::PRICES` (Stand Dezember 2026, bei Preisänderungen anpa
 ## Datenschutz
 
 - An Anthropic (USA) gehen die Frage, die Namen und Rollen der Familie und nur die Daten, die für die Antwort abgerufen werden, auch Gesundheits- und Finanzdaten.
-  Keine Fotos, Belegdateien, Passwörter oder PINs.
+  Dazu die Fotos und PDFs, die ihr selbst anhängt. Schon abgelegte Belege und Nachweise, Passwörter und PINs gehen nicht mit.
+- Beim Diktieren wandelt der Browser Sprache in Text um; Chrome schickt den Ton dafür an Google. Der Copilot selbst bekommt nur den Text.
 - Claude Opus 5.6 setzt voraus, dass Anfragen dort 30 Tage gespeichert werden.
-- In der App sieht jeder Elternteil nur sein eigenes Gespräch. Es wird einen Tag nach der letzten Frage gelöscht.
+- In der App sieht jeder Elternteil nur sein eigenes Gespräch. Es wird einen Tag nach der letzten Frage gelöscht, samt Anhängen (`data/copilot/`). Abgelegte Belege bleiben.
 - Texte aus Terminen und Notizen können von Fremden stammen. Die KI soll ihnen nicht folgen; die Bestätigung vor jedem Speichern ist die eigentliche Absicherung.
 
 ## Technik
 
-`backend/src/Copilot.php` (Gespräch, Limit, Anfrage), `backend/src/CopilotTools.php` (Werkzeuge), `public/copilot.js` (Oberfläche).
+`backend/src/Copilot.php` (Gespräch, Limit, Anfrage), `backend/src/CopilotTools.php` (Werkzeuge), `backend/src/CopilotFiles.php` (Anhänge), `public/copilot.js` (Oberfläche).
 Jeder Aufruf von `POST /api/copilot/step` stellt höchstens eine KI-Anfrage, damit kein Aufruf auf dem Shared Webspace zu lange dauert.
 Die Anfrage läuft direkt über cURL statt über das offizielle PHP-SDK, weil das Projekt ohne Composer auskommt.
 Lehnt das Modell eine Frage aus Sicherheitsgründen ab, versucht es der Anbieter mit einem Ersatzmodell (`fallbacks`).

@@ -145,6 +145,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/calendar/{id}/reminder` | Eltern | eigene Push-Erinnerung `{minutes|null, start, all_day, title, location}` |
 | GET | `/reminders/{id}` | Eltern | Erinnerung mit Mitnehmen/Bringen/Notiz (große Anzeige) |
 | GET, POST, DELETE | `/copilot` | Eltern | Gespräch lesen, Frage stellen (`{text}`), neu beginnen |
+| POST | `/copilot/files?name=…` | Eltern | Foto (JPEG) oder PDF für die nächste Frage hochladen (Rohdaten), dann `{text, files: [ID]}` |
 | POST | `/copilot/step` | Eltern | nächster Schritt der Antwort (solange `waiting`) |
 | POST | `/copilot/actions/{id}` | Eltern | Vorschlag speichern oder verwerfen (`{save}`) |
 | PUT | `/copilot/limit` | Eltern | Monatslimit in US-Cent (`{cents}`) |
