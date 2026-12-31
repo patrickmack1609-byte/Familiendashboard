@@ -1,7 +1,7 @@
 ﻿# Läuft im SSD-Assistenten bei jedem Takt mit (SSA_TEST): Bilder aller Zustände speichern und die Knöpfe drücken.
 if (-not $global:gesehen) { $global:gesehen = @{}; $global:beginn = Get-Date }
 $name = "$($s.Zustand)-$($s.Schritt)"
-if ($s.Zustand -eq 'laeuft' -and $u.Meldung.Text -match 'von') { $name = 'laeuft-fortschritt' }
+if ($s.Zustand -eq 'laeuft' -and $u.Balken.Value -gt 30) { $name = 'laeuft-fortschritt' }
 if (-not $gesehen[$name]) {
     $gesehen[$name] = $true
     $fenster.UpdateLayout()

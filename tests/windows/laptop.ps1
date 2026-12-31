@@ -31,6 +31,7 @@ try {
     $env:SSA_ABBRUCH = '1'
     $v = Starte-Assistent "$t\bilder-abbruch"
     Pruefe ($v -match 'laeuft-fortschritt' -and $v -match 'Abgebrochen') 'Fortschritt und Abbrechen'
+    Pruefe (-not (Get-ChildItem "$ssd\Storage-Share-Kopie\Aktuell" -Recurse -Filter '*.partial')) 'keine halben Dateien'
     & subst.exe S: /D
     $env:SSA_ABBRUCH = $null
     $v = Starte-Assistent "$t\bilder"

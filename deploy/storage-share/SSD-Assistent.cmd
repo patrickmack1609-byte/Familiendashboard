@@ -233,6 +233,11 @@ function Beende-Kopie {
     if ($fehlerText) { $u.Protokoll.AppendText("$fehlerText`r`n"); $u.Protokoll.ScrollToEnd() }
     $env:RCLONE_RC = $null; $env:RCLONE_RC_ADDR = $null
     $code = $s.Prozess.ExitCode; $s.Prozess = $null
+    if ($code -ne 0) {
+        # halb kopierte Dateien von rclone wegräumen, sonst stolpert der nächste Lauf darüber
+        Get-ChildItem -LiteralPath (Join-Path $s.Ssd.Name 'Storage-Share-Kopie\Aktuell') -Recurse -File -Filter '*.partial' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '\.[0-9a-f]{8}\.partial$' } | Remove-Item -Force -ErrorAction SilentlyContinue
+    }
     if ($s.Abgebrochen) {
         $s.Zustand = 'fehler'; Zeige-Schritt $s.Schritt $true
         Zeige 'Abgebrochen' 'Es ist nichts verloren. Beim nächsten Start geht es dort weiter.' 'Noch einmal starten' 'Schließen'
