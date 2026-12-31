@@ -48,7 +48,9 @@ const countKey = () => `${COUNT_KEY}-${landscape.matches ? "quer" : "hoch"}`;
 const dayCount = () => { const n = Number(read(countKey())); return n >= 2 && n <= 7 ? n : landscape.matches ? 4 : 3; };
 
 export const calendarDefault = () => favourite;
-export function setCalendarDefault(view) {
+/** now: gleich zeigen, auch wenn seit dem Öffnen eine andere Ansicht gewählt wurde */
+export function setCalendarDefault(view, now = false) {
+  if (now) chosen = null;
   favourite = isView(view) ? view : null;
   write(DEFAULT_KEY, favourite);
 }
@@ -66,7 +68,7 @@ export function onCalendarChange(fn) {
 }
 /** Zeitleiste beim nächsten Zeichnen wieder auf die aktuelle Uhrzeit stellen. */
 export function resetScroll() { scrollHour = null; }
-const editing = () => !!document.querySelector(".wk-modal, .event-edit:not([hidden]), dialog[open]");
+export const editing = () => !!document.querySelector(".wk-modal, .event-edit:not([hidden]), dialog[open]");
 
 export const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);

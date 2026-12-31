@@ -4,9 +4,10 @@
 import { h, svg, api, load, timeOf, dayOf, eventPic, dateIcon, face, pinPad, applyTheme, themeSwitch, speak, confirmButton, hamburgerMenu } from "./ui.js";
 import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
-import { calendarView, calendarSettings, onCalendarChange } from "./calendar.js";
+import { calendarView, calendarSettings, onCalendarChange, editing } from "./calendar.js";
 import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, wishSettings, openWishCount, pushControls, pushOffer } from "./wishes.js";
+import { applyDeviceSettings } from "./device-settings.js";
 import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
@@ -15,6 +16,8 @@ import { mealPlanView, kidMeals } from "./meals.js";
 import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
 import { planningView, categorySettings } from "./planung.js";
+import { copilotView } from "./copilot.js";
+import { kidCopilot, kidCopilotSettings } from "./copilot-kind.js";
 import { renderKitchen, leaveKitchen } from "./kitchen.js";
 
 const app = document.getElementById("app");
@@ -219,7 +222,7 @@ async function renderKid(profile) {
   const startGames = async () => spiele(app, { who: profile, profiles: await api("/profiles").catch(() => []), onExit: render });
   app.replaceChildren(
     h("div", { class: "kid-header" }, face(profile, 72), h("div", { class: "actions" }, hint, hiddenSwitch)),
-    await kidWishBar(startWish, startGames),
+    await kidWishBar(startWish, startGames, me.copilot ? () => kidCopilot(app, { who: profile, onExit: render }) : null),
     (await kidMeals().catch(() => null)) ?? "",
     ...groups.flatMap((g) => [
       h("div", { class: "day-label" }, h("span", { class: "sun", "aria-hidden": "true" }, g.icon), g.label),
@@ -232,7 +235,7 @@ async function renderKid(profile) {
 
 // ---------- Eltern-Ansicht ----------
 
-const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", einstellungen: "⚙️" };
+const parentTabs = { kalender: "Kalender", essen: "Essen", kita: "KiTa-Speiseplan", listen: "Listen", wuensche: "Wünsche", budget: "Ausgaben", planung: "Budgetplanung", copilot: "Copilot", einstellungen: "⚙️" };
 takeImportLink();   // Termin-Datei aus der Widget-App (#termin-import=…), vor dem Lesen des Reiters
 // Mitteilungen öffnen die App mit #wuensche oder #kalender
 let activeTab = parentTabs[location.hash.slice(1)] ? location.hash.slice(1) : "kalender";
@@ -283,7 +286,7 @@ async function showReminder() {
 }
 
 // Symbole im Menü; Reiter ohne Eintrag bekommen einen Punkt
-const tabIcons = { essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", einstellungen: "⚙️" };
+const tabIcons = { essen: "🍽️", kita: "🧒", listen: "📝", wuensche: "⭐", budget: "💶", planung: "📊", copilot: "✨", einstellungen: "⚙️" };
 const tabIcon = (key) => (key === "kalender" ? dateIcon() : tabIcons[key]);   // Kalender: Blatt mit dem heutigen Datum
 const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs[key]);
 
@@ -291,7 +294,7 @@ const tabName = (key) => (key === "einstellungen" ? "Einstellungen" : parentTabs
 function parentMenu() {
   const go = (key) => () => { activeTab = key; render(); };
   return hamburgerMenu([
-    ...Object.keys(parentTabs).filter((k) => k !== "einstellungen").map((key) =>
+    ...Object.keys(parentTabs).filter((k) => k !== "einstellungen" && (k !== "copilot" || me.copilot)).map((key) =>
       ({ icon: tabIcon(key) ?? "•", label: tabName(key), onClick: go(key), current: key === activeTab, class: `tab-${key}` })),
     "-",
     { icon: "⚙️", label: "Einstellungen", onClick: go("einstellungen"), current: activeTab === "einstellungen" },
@@ -301,6 +304,8 @@ function parentMenu() {
 }
 
 async function renderParent(profile) {
+  applyDeviceSettings(profile.id, me.device_settings);
+  if (activeTab === "copilot" && !me.copilot) activeTab = "kalender";   // kein KI-Schlüssel in config.php
   const content = h("section");
   const menu = parentMenu();
   openWishCount().then((n) => menu.setBadge("tab-wuensche", n));
@@ -309,7 +314,11 @@ async function renderParent(profile) {
   app.replaceChildren(
     h("div", { class: "top" },
       h("h1", { class: "hello" }, face(profile, 40), `Hallo ${profile.name}`),
-      menu),
+      h("div", { class: "top-buttons" },
+        me.copilot && activeTab !== "copilot"
+          ? h("button", { class: "menu-btn", "aria-label": "Copilot fragen", title: "Copilot fragen", onclick: () => { activeTab = "copilot"; render(); } }, h("span", { "aria-hidden": "true" }, "✨"))
+          : null,
+        menu)),
     title, content);
   if (location.hash.startsWith("#erinnerung=")) showReminder();
   if (pendingImport()) openImport();
@@ -332,13 +341,14 @@ async function renderParent(profile) {
     },
     budget: (root) => budgetView(root),
     planung: (root) => planningView(root),
+    copilot: (root) => copilotView(root),
     einstellungen: async (root) => {
       root.append(h("h2", {}, "Einstellungen"));
       const push = h("div", { class: "settings-box" }, h("h2", {}, "🔔 Mitteilungen"));
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
+      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), me.copilot ? await kidCopilotSettings() : "", await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };
@@ -385,6 +395,18 @@ async function updateWishBadge() {
 
 // Kalender nach dem Drehen des Smartphones oder nach längerer Pause neu zeichnen
 onCalendarChange(() => { if (me?.profile?.role === "parent" && me.parent_unlocked && activeTab === "kalender") render(); });
+
+/** Vom Copilot geänderte Ansichten holen, ohne die App neu zu öffnen: nach dem Speichern dort und wenn die App wieder nach vorn kommt. */
+async function fetchDeviceSettings() {
+  const id = me?.profile?.id;
+  if (me?.profile?.role !== "parent" || !me.parent_unlocked || me.kitchen) return;
+  const now = await api("/auth/me").catch(() => null);
+  if (now?.profile?.id !== id || me?.profile?.id !== id) return;
+  me.device_settings = now.device_settings;
+  if (applyDeviceSettings(id, me.device_settings) && activeTab === "kalender" && !editing()) render();
+}
+addEventListener("fd-einstellungen", fetchDeviceSettings);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) fetchDeviceSettings(); });
 
 // ---------- Start ----------
 

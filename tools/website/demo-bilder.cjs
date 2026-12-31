@@ -5,15 +5,15 @@ const only=process.env.ONLY;
   const b = await chromium.launch();
   const pin=async(p)=>{ if (await p.locator('.pin-pad').count()) { for (const k of ['1','2','3','4']) await p.locator('.pin-pad button',{hasText:k}).first().click(); await p.locator('.pin-pad button',{hasText:'OK'}).click(); await p.waitForTimeout(900);} };
   const phone=async(item)=>{const p=await b.newPage({viewport:{width:390,height:+process.env.H||823},deviceScaleFactor:600/390,timezoneId:'Europe/Berlin',locale:'de-DE'}); p.setDefaultTimeout(4000);
-    await p.goto(B+'eltern'); await p.waitForTimeout(1500); if(item){ await p.click('.menu-btn'); await p.waitForTimeout(300);
-    await p.locator('.menu-item',{hasText:item}).first().click(); await p.waitForTimeout(900); await pin(p);} return p;};
+    await p.goto(B+'eltern'); await p.waitForTimeout(1500); if(item){ await p.click('.menu-btn:not(.copilot-btn):not([aria-label="Copilot fragen"])'); await p.waitForTimeout(300);
+    await p.locator('.menu-item',{hasText:item}).first().evaluate(e=>e.click()); await p.waitForTimeout(900); await pin(p);} return p;};
   const top=async(p,loc,off=70)=>{ await loc.first().evaluate((e,o)=>{ window.scrollTo(0, e.getBoundingClientRect().top+window.scrollY-o); },off); await p.waitForTimeout(400); };
   const tab=async(p,t)=>{ await p.locator('[role=tab], .tabs button, .seg button, button.chip',{hasText:new RegExp('^'+t+'$')}).first().click(); await p.waitForTimeout(1100); await p.evaluate(()=>scrollTo(0,0)); await p.waitForTimeout(200); };
   const shot=async(p,n)=>{ await p.screenshot({path:O+n+'.png'}); console.log('ok',n); };
   let p;
   if(!only||only==='phone'){
   p=await phone(); await shot(p,'p-kalender'); await shot(p,'3-kalender');
-  await p.click('.menu-btn'); await p.waitForTimeout(300); await p.locator('.menu-item',{hasText:'Profil wechseln'}).first().click(); await p.waitForTimeout(1000); await shot(p,'1-profile'); await p.close();
+  await p.click('.menu-btn:not(.copilot-btn):not([aria-label="Copilot fragen"])'); await p.waitForTimeout(300); await p.locator('.menu-item',{hasText:'Profil wechseln'}).first().evaluate(e=>e.click()); await p.waitForTimeout(1000); await shot(p,'1-profile'); await p.close();
   p=await phone('Wünsche'); await p.evaluate(()=>{for(const e of document.querySelectorAll('p,div')) if(e.children.length<3 && /In der echten App kommen/.test(e.textContent) && e.textContent.length<200){ (e.closest('.card,.notice,.hint')||e).remove(); break;}}); await p.waitForTimeout(200); await top(p,p.locator('.wish-card, .card').filter({hasText:'Schwimmbad'}).first(),80).catch(()=>{}); await shot(p,'p-wuensche'); await p.close();
   p=await phone('Listen'); await shot(p,'p-listen'); await shot(p,'5-listen'); await p.close();
   p=await phone('Essen'); await shot(p,'4-essen'); await p.close();
@@ -32,7 +32,7 @@ const only=process.env.ONLY;
   }
   if(!only||only==='charts'){
   p=await b.newPage({viewport:{width:760,height:1000},deviceScaleFactor:2,timezoneId:'Europe/Berlin',locale:'de-DE'}); p.setDefaultTimeout(4000);
-  await p.goto(B+'eltern'); await p.waitForTimeout(1500); await p.click('.menu-btn'); await p.waitForTimeout(300); await p.locator('.menu-item',{hasText:'Budgetplanung'}).first().click(); await p.waitForTimeout(900); await pin(p);
+  await p.goto(B+'eltern'); await p.waitForTimeout(1500); await p.click('.menu-btn:not(.copilot-btn):not([aria-label="Copilot fragen"])'); await p.waitForTimeout(300); await p.locator('.menu-item',{hasText:'Budgetplanung'}).first().click(); await p.waitForTimeout(900); await pin(p);
   const fig=async(t,n)=>{const l=p.locator('figure',{has:p.locator('figcaption',{hasText:t})}).first(); await l.scrollIntoViewIfNeeded(); await p.waitForTimeout(300); await l.screenshot({path:O+n+'.png'}); console.log('ok',n);};
   await tab(p,'Analysen');
   console.log(await p.locator('figure figcaption strong, figure figcaption').allInnerTexts());
@@ -49,7 +49,7 @@ const only=process.env.ONLY;
   if(!only||only==='kueche'){
   const kp=async()=>{const k=await b.newPage({viewport:{width:1024,height:600},deviceScaleFactor:1200/1024,timezoneId:'Europe/Berlin',locale:'de-DE'}); k.setDefaultTimeout(4000); await k.goto(B+'kueche'); await k.waitForTimeout(2200); await k.locator('.timer-stop').first().click().catch(()=>{}); await k.waitForTimeout(600); return k;};
   let k=await kp(); await shot(k,'kueche-woche'); await shot(k,'11-kueche');
-  for (const [item,n] of [['Einkauf','kueche-einkauf'],['Essen','kueche-essen'],['KiTa','kueche-kita']]) { await k.click('.menu-btn'); await k.waitForTimeout(300); await k.locator('.menu-item',{hasText:item}).first().click(); await k.waitForTimeout(1300); await shot(k,n); await k.close(); k=await kp(); }
+  for (const [item,n] of [['Einkauf','kueche-einkauf'],['Essen','kueche-essen'],['KiTa','kueche-kita']]) { await k.click('.menu-btn:not(.copilot-btn):not([aria-label="Copilot fragen"])'); await k.waitForTimeout(300); await k.locator('.menu-item',{hasText:item}).first().click(); await k.waitForTimeout(1300); await shot(k,n); await k.close(); k=await kp(); }
   await k.close();
   }
   await b.close();
