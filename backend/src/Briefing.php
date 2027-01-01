@@ -23,6 +23,20 @@ final class Briefing
     /** Push-Dienste nehmen höchstens 4096 Bytes samt Verschlüsselung und Titel. */
     private const MAX_BODY_BYTES = 2500;
 
+    /** Nette Botschaft für Tage ohne Termine, jeden Tag die nächste. */
+    private const FREE_DAY = [
+        'Genießt den freien Tag! 💛',
+        'Zeit für alles, was euch Freude macht. 🌈',
+        'Lasst es euch heute richtig gut gehen! ☕',
+        'Ein Tag ganz für euch. Macht es euch schön! 🤗',
+        'Heute darf es ruhig mal gemütlich sein. 🧸',
+        'Viel Spaß bei allem, was euch spontan einfällt! 🎈',
+        'Schön, dass es euch gibt. Habt einen tollen Tag! 🌻',
+        'Kein Termin, kein Stress. Atmet mal durch! 🍀',
+        'Der perfekte Tag für eine Extrarunde Kuscheln. 🥰',
+        'Heute bestimmt ihr das Programm. Viel Freude dabei! ✨',
+    ];
+
     public function __construct(private PDO $pdo, private DateTimeZone $tz)
     {
     }
@@ -131,8 +145,14 @@ final class Briefing
         return implode(', ', array_unique($lines));
     }
 
+    /** Text für einen Tag ohne Termine. */
+    public static function freeDay(DateTimeImmutable $day): string
+    {
+        return "Für heute ist nichts geplant.\n" . self::FREE_DAY[(int) $day->format('z') % count(self::FREE_DAY)];
+    }
+
     /** Die Mitteilung: Mitnehmen zuerst (steht auch zugeklappt da), dann die Termine. */
-    public static function payload(array $items, string $name): array
+    public static function payload(array $items, string $name, DateTimeImmutable $day): array
     {
         $count = count($items);
         $lines = [];
@@ -151,7 +171,7 @@ final class Briefing
         if ($count > self::MAX_LINES) {
             $lines[] = '… und ' . ($count - self::MAX_LINES) . ' weitere';
         }
-        $body = $count ? implode("\n", $lines) : 'Heute steht nichts im Kalender.';
+        $body = $count ? implode("\n", $lines) : self::freeDay($day);
         return [
             'title' => "☀️ Guten Morgen, $name!" . ($count ? ' ' . ($count === 1 ? '1 Termin' : "$count Termine") . ' heute' : ''),
             'body' => strlen($body) > self::MAX_BODY_BYTES ? mb_strcut($body, 0, self::MAX_BODY_BYTES) . '…' : $body,

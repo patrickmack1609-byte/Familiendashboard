@@ -100,13 +100,15 @@ function test_briefing_view_and_send_now(): void
 
 function test_briefing_payload_empty_long_and_bring_from_description(): void
 {
-    same('Heute steht nichts im Kalender.', Familie\Briefing::payload([], 'Anika')['body']);
     $tz = new DateTimeZone('Europe/Berlin');
     $day = new DateTimeImmutable('2026-12-15', $tz);
+    $free = Familie\Briefing::payload([], 'Anika', $day)['body'];
+    check((bool) preg_match('/^Für heute ist nichts geplant\.\n.{10,}$/u', $free), $free);
+    check($free !== Familie\Briefing::payload([], 'Anika', $day->modify('+1 day'))['body'], 'jeden Tag eine andere Botschaft');
     $event = fn (string $title) => new Familie\Event('x', $title, $day->setTime(9, 0), $day->setTime(10, 0), description: "Raum 3\nKarte mitnehmen");
     $briefing = new Familie\Briefing(new_app()->pdo, $tz);
     $items = $briefing->items([$event('Arzt')], [], [], $day);
     same('Karte mitnehmen', $items[0]['bring']);
-    $body = Familie\Briefing::payload($briefing->items(array_fill(0, 40, $event(str_repeat('ä', 120))), [], [], $day), 'Anika')['body'];
+    $body = Familie\Briefing::payload($briefing->items(array_fill(0, 40, $event(str_repeat('ä', 120))), [], [], $day), 'Anika', $day)['body'];
     check(strlen($body) < 2600 && mb_check_encoding($body, 'UTF-8'), 'passt in eine Push-Mitteilung');
 }

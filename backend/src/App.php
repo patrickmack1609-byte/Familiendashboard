@@ -1540,7 +1540,7 @@ final class App
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value")->execute([(string) $now->getTimestamp()]);
             $send = fn (array $payload, int $pid) => $this->push()->notifyParents($payload, null, $pid);
             return $this->reminders()->sendDue($now, $send)
-                + $this->briefing()->sendDue($now, fn (int $pid, string $name) => Briefing::payload($this->briefingItems(), $name), $send);
+                + $this->briefing()->sendDue($now, fn (int $pid, string $name) => Briefing::payload($this->briefingItems(), $name, $this->today()), $send);
         } catch (\Throwable $e) {
             error_log('Erinnerungen: ' . $e->getMessage());
             return 0;
@@ -1566,7 +1566,8 @@ final class App
     private function showBriefing(Auth $auth): Response
     {
         $profile = $auth->requireParent();
-        return Response::json(['name' => $profile['name'], 'date' => $this->today()->format('Y-m-d'), 'events' => $this->briefingItems()]);
+        return Response::json(['name' => $profile['name'], 'date' => $this->today()->format('Y-m-d'), 'events' => $this->briefingItems(),
+            'free_day' => Briefing::freeDay($this->today())]);
     }
 
     private function saveBriefing(Request $r, Auth $auth): Response
@@ -1581,7 +1582,7 @@ final class App
     {
         $profile = $auth->requireParent();
         return Response::json(['sent' => $this->push()->notifyParents(
-            Briefing::payload($this->briefingItems(), $profile['name']), onlyProfileId: (int) $profile['id'])]);
+            Briefing::payload($this->briefingItems(), $profile['name'], $this->today()), onlyProfileId: (int) $profile['id'])]);
     }
 
     private function push(): Push

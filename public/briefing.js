@@ -25,7 +25,7 @@ export async function showBriefing() {
             h("div", {}, h("strong", {}, e.title),
               [e.who.join(", "), e.location && `📍 ${e.location}`, e.pickup && `🚗 ${e.pickup}`, e.note !== e.bring && e.note]
                 .filter(Boolean).map((t) => h("div", { class: "quiet" }, t))))))
-        : h("p", {}, "Heute steht nichts im Kalender."),
+        : h("div", { class: "briefing-free" }, b.free_day.split("\n").map((t) => h("p", {}, t))),
       h("button", { class: "btn reminder-done", onclick: () => box.remove() }, "✓ Alles klar")));
   document.body.append(box);
 }

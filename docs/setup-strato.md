@@ -112,7 +112,7 @@ Nach dem Austauschen die App auf dem Handy vom Startbildschirm entfernen und neu
   cron-job.org (dort nur diese Adresse eintragen, „jede Minute“; die Antwort enthält nur eine Zahl, keine Termine).
 - Morgen-Briefing: Jeder Elternteil schaltet es auf seinem Handy unter „⚙️ Einstellungen ▸ ☀️ Morgen-Briefing“ ein und wählt
   die Uhrzeit. Es nennt alle Termine von heute und was mitzunehmen ist (Feld „Mitnehmen“, sonst Zeilen wie „Karte mitnehmen“
-  aus Notiz oder Google-Beschreibung). Es kommt auf die Geräte, auf denen dieser Elternteil Mitteilungen eingeschaltet hat,
+  aus Notiz oder Google-Beschreibung), an freien Tagen „Für heute ist nichts geplant.“ mit einer netten Botschaft. Es kommt auf die Geräte, auf denen dieser Elternteil Mitteilungen eingeschaltet hat,
   und braucht wie die Erinnerungen den Aufruf jede Minute. War der unterbrochen, wird es bis zu 3 Stunden nachgeholt.
 - Mitteilungen kommen nicht an: Nach dem Neuinstallieren der App verwirft Android die Anmeldung oft. Die Eltern-App
   erneuert sie beim Öffnen selbst oder zeigt „Mitteilungen sind auf diesem Handy aus“ mit „Einschalten“.
