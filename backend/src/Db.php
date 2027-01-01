@@ -532,6 +532,14 @@ final class Db
             PRIMARY KEY (event_id, profile_id)
         );
 
+        -- Morgen-Briefing je Elternteil (Briefing.php)
+        CREATE TABLE IF NOT EXISTS briefings (
+            profile_id  INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+            enabled     INTEGER NOT NULL DEFAULT 0,
+            time        TEXT NOT NULL,                 -- HH:MM, Ortszeit
+            sent_on     TEXT                           -- JJJJ-MM-TT, zuletzt verschickt
+        );
+
         -- Handy-Widget (Android-App „Familien-Widget“): je gekoppeltem Gerät ein Schlüssel, nur sein SHA-256.
         -- Das Widget darf damit nur die Wochenübersicht des Elternteils lesen.
         CREATE TABLE IF NOT EXISTS widget_tokens (

@@ -147,6 +147,11 @@ final class App
             // Push-Erinnerung vor einem Termin (für den angemeldeten Elternteil)
             ['PUT', '#^/calendar/(?<id>[^/]+)/reminder$#', fn (array $a) => $this->saveReminder($r, $auth, $a['id'])],
             ['GET', '#^/reminders/tick$#', fn () => Response::json(['sent' => $this->checkReminders(true)])],
+            // Morgen-Briefing: Termine von heute, Einstellung je Elternteil, sofort aufs eigene Handy schicken
+            ['GET', '#^/briefing$#', fn () => $this->showBriefing($auth)],
+            ['GET', '#^/briefing/settings$#', fn () => Response::json($this->briefing()->settings((int) $auth->requireParent()['id']))],
+            ['PUT', '#^/briefing/settings$#', fn () => $this->saveBriefing($r, $auth)],
+            ['POST', '#^/briefing/send$#', fn () => $this->sendBriefing($auth)],
             ['GET', '#^/reminders/(?<id>[^/]+)$#', fn (array $a) => $this->showReminder($auth, rawurldecode($a['id']))],
             // Einkaufsliste (Kurzform für die Liste mit kind "shopping", z. B. für Alexa)
             ['GET', '#^/shopping$#', fn () => $this->listShopping($auth)],
@@ -673,19 +678,10 @@ final class App
                 if (!$e->overlaps($day, $next)) {
                     continue;
                 }
-                $start = $e->start->setTimezone($this->tz);
-                $end = $e->end->setTimezone($this->tz);
-                // Mehrtägig mit Uhrzeit: am ersten Tag „ab“, am letzten „bis“, dazwischen ganztags
-                $time = match (true) {
-                    $e->allDay || ($start < $day && $end >= $next) => 'ganztags',
-                    $start < $day => 'bis ' . $end->format('H:i'),
-                    $end > $next => 'ab ' . $start->format('H:i'),
-                    default => $start->format('H:i') . '–' . $end->format('H:i'),
-                };
                 $items[] = [
                     'title' => $e->title,
                     'image' => $e->image ?: Images::imageFor($e->title, $rules),
-                    'time' => $time,
+                    'time' => $e->timeOn($day, $this->tz),
                     'start' => $e->start->format(DATE_ATOM),
                     'all_day' => $e->allDay,
                     'location' => $e->location,
@@ -1542,11 +1538,50 @@ final class App
             }
             $this->pdo->prepare("INSERT INTO settings (key, value) VALUES ('reminders_checked', ?)
                 ON CONFLICT(key) DO UPDATE SET value = excluded.value")->execute([(string) $now->getTimestamp()]);
-            return $this->reminders()->sendDue($now, fn (array $payload, int $pid) => $this->push()->notifyParents($payload, null, $pid));
+            $send = fn (array $payload, int $pid) => $this->push()->notifyParents($payload, null, $pid);
+            return $this->reminders()->sendDue($now, $send)
+                + $this->briefing()->sendDue($now, fn (int $pid, string $name) => Briefing::payload($this->briefingItems(), $name), $send);
         } catch (\Throwable $e) {
             error_log('Erinnerungen: ' . $e->getMessage());
             return 0;
         }
+    }
+
+    // --- Morgen-Briefing ------------------------------------------------------------
+
+    private function briefing(): Briefing
+    {
+        return new Briefing($this->pdo, $this->tz);
+    }
+
+    /** @return list<array<string,mixed>> Termine von heute wie im Eltern-Kalender, mit Mitnehmen und Bringen/Holen */
+    private function briefingItems(): array
+    {
+        $today = $this->today();
+        $notes = array_column($this->rows('SELECT * FROM event_notes'), null, 'event_id');
+        $names = array_column($this->rows('SELECT id, name FROM profiles'), 'name', 'id');
+        return $this->briefing()->items($this->allEvents($today, $today->modify('+1 day'), $today), $notes, $names, $today);
+    }
+
+    private function showBriefing(Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json(['name' => $profile['name'], 'date' => $this->today()->format('Y-m-d'), 'events' => $this->briefingItems()]);
+    }
+
+    private function saveBriefing(Request $r, Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        $b = $r->json();
+        return Response::json($this->briefing()->save((int) $profile['id'], $b['enabled'] ?? null, $b['time'] ?? null,
+            new DateTimeImmutable('@' . ($this->clock)())));
+    }
+
+    private function sendBriefing(Auth $auth): Response
+    {
+        $profile = $auth->requireParent();
+        return Response::json(['sent' => $this->push()->notifyParents(
+            Briefing::payload($this->briefingItems(), $profile['name']), onlyProfileId: (int) $profile['id'])]);
     }
 
     private function push(): Push

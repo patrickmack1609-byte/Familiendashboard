@@ -1041,6 +1041,14 @@ progress { accent-color: var(--accent); }
 .reminder-title { margin: 8px 0 0; font-size: 1.35rem; }
 .reminder-when, .reminder-where { margin: 0; font-size: 1.1rem; }
 .reminder-done { justify-self: center; font-size: 1.2rem; padding: 14px 28px; margin-top: 8px; }
+/* Morgen-Briefing */
+.briefing-card .reminder-bag { font-size: 3rem; }
+.briefing-bring { background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 18px; padding: 14px; display: grid; gap: 8px; }
+.briefing-bring p { margin: 0; overflow-wrap: anywhere; }
+.briefing-bring strong { display: block; font-size: 1.4rem; line-height: 1.2; }
+.briefing-events { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 10px; }
+.briefing-events li { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); gap: 10px; overflow-wrap: anywhere; }
+.briefing-time { font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Offene Einkäufe im Menü: nur unauffällig, keine Hervorhebung (die gibt es nur für offene Wünsche) */
 .badge.quiet-badge { background: var(--line); color: var(--ink); }
 

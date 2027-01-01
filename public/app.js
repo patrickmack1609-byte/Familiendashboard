@@ -11,6 +11,7 @@ import { spiele } from "./spiele.js";
 import { listsView } from "./lists.js";
 import { voiceSettings } from "./voice.js";
 import { widgetSettings } from "./widget.js";
+import { briefingSettings, showBriefing } from "./briefing.js";
 import { mealPlanView, kidMeals } from "./meals.js";
 import { kitaView, kitaSettings } from "./kita.js";
 import { budgetView, expenseCategorySettings } from "./budget.js";
@@ -243,6 +244,7 @@ addEventListener("hashchange", () => {
   }
   if (parentTabs[location.hash.slice(1)] && me?.profile?.role === "parent") { activeTab = location.hash.slice(1); render(); }
   if (location.hash.startsWith("#erinnerung=") && me?.profile?.role === "parent" && me.parent_unlocked) showReminder();
+  if (location.hash === "#briefing" && me?.profile?.role === "parent" && me.parent_unlocked) showBriefing();
 });
 
 /** Termine aus einer .ics-Datei zum Prüfen zeigen; gespeichert wird erst auf Knopfdruck. */
@@ -312,6 +314,7 @@ async function renderParent(profile) {
       menu),
     title, content);
   if (location.hash.startsWith("#erinnerung=")) showReminder();
+  if (location.hash === "#briefing") showBriefing();
   if (pendingImport()) openImport();
   // Nach der PIN: einmal anbieten, das nächste Mal mit Fingerabdruck/Face ID zu entsperren
   passkeyOffer(profile).then((el) => { if (el) title.before(el); }).catch(() => {});
@@ -338,7 +341,7 @@ async function renderParent(profile) {
       const look = h("div", { class: "settings-box" }, h("h2", {}, "🌙 Darstellung"),
         h("div", { class: "setting-row" }, themeSwitch(), h("span", { class: "quiet" },
           "Gilt nur für dieses Gerät, auch für die Kinder-Ansicht auf diesem Gerät. Ohne eigene Wahl ist die App dunkel.")));
-      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), await passkeySettings(profile), await widgetSettings(), push, await outlookSettings());
+      root.append(look, calendarSettings(), voiceSettings(), await categorySettings(), await expenseCategorySettings(), await kitaSettings(), await wishSettings(), await passkeySettings(profile), await widgetSettings(), push, await briefingSettings(), await outlookSettings());
       pushControls().then((el) => push.append(el)).catch(() => {});
     },
   };

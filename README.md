@@ -142,7 +142,10 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
 | PUT | `/calendar/{id}/reminder` | Eltern | eigene Push-Erinnerung `{minutes|null, start, all_day, title, location}` |
 | GET | `/reminders/{id}` | Eltern | Erinnerung mit Mitnehmen/Bringen/Notiz (große Anzeige) |
-| GET | `/reminders/tick` | – | fällige Erinnerungen senden (Küchen-Display jede Minute, optional Pi-Cron) |
+| GET | `/briefing` | Eltern | Morgen-Briefing: Termine von heute mit Mitnehmen (große Anzeige) |
+| GET/PUT | `/briefing/settings` | Eltern | eigenes Briefing `{enabled, time: "HH:MM"}` |
+| POST | `/briefing/send` | Eltern | Briefing sofort aufs eigene Handy |
+| GET | `/reminders/tick` | – | fällige Erinnerungen und Briefings senden (Küchen-Display jede Minute, optional Pi-Cron) |
 | POST | `/auth/kitchen` | Gerät | Als Küchen-Display einrichten (`profile_id` + `pin` eines Elternteils) |
 | DELETE | `/auth/kitchen` | Eltern (mit PIN) | Küchenmodus beenden |
 | POST | `/auth/passkey/register-options`, `/auth/passkey/register` | Eltern (nicht Küche) | Fingerabdruck/Face ID auf diesem Handy einrichten |
