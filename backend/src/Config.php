@@ -50,7 +50,7 @@ final class Config
         public readonly array $storageShare = [],
         /** Schlüssel für die Claude-API (Copilot); leer = Copilot aus, siehe docs/copilot.md */
         public readonly string $aiKey = '',
-        public readonly string $aiModel = 'claude-opus-5-6',
+        public readonly string $aiModel = 'claude-sonnet-5-6',
     ) {
     }
 
@@ -176,7 +176,7 @@ final class Config
             sharedAppMailbox: $shared,
             storageShare: self::storageShare($c['storage_share'] ?? null),
             aiKey: trim((string) ($ai['api_schluessel'] ?? '')),
-            aiModel: trim((string) ($ai['modell'] ?? '')) ?: 'claude-opus-5-6',
+            aiModel: trim((string) ($ai['modell'] ?? '')) ?: 'claude-sonnet-5-6',
         );
     }
 }

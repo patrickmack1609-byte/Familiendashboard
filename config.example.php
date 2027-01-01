@@ -42,7 +42,7 @@ return [
     // Schlüssel aus der Claude Console (platform.claude.com); nur hier eintragen, nie in den Chat oder ins Git.
     'ki' => [
         'api_schluessel' => '',
-        'modell' => 'claude-opus-5-6',   // günstiger, etwas schwächer: claude-sonnet-5-6
+        'modell' => 'claude-sonnet-5-6',   // stärker, doppelt so teuer je Token: claude-opus-5-6
     ],
 
     // Google-Kalender „Familie“ lesen und schreiben, siehe docs/google-kalender.md.

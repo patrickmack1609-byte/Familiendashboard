@@ -15,7 +15,7 @@ eingeschränkte Fassung zum Sprechen (siehe unten). Das Küchen-Display hat kein
    ```php
    'ki' => [
        'api_schluessel' => 'sk-ant-…',
-       'modell' => 'claude-opus-5-6',   // günstiger, etwas schwächer: claude-sonnet-5-6
+       'modell' => 'claude-sonnet-5-6',   // stärker, doppelt so teuer je Token: claude-opus-5-6
    ],
    ```
 
@@ -62,7 +62,7 @@ den Preisen in `Copilot::PRICES` (Stand Dezember 2026, bei Preisänderungen anpa
   Dazu die Fotos und PDFs, die ihr selbst anhängt. Schon abgelegte Belege und Nachweise, Passwörter und PINs gehen nicht mit.
 - Beim Diktieren wandelt der Browser Sprache in Text um; Chrome schickt den Ton dafür an Google. Der Copilot selbst bekommt nur den Text.
 - Vom Kind gehen der gesprochene Satz als Text und die abgefragten Termine an Anthropic, nicht sein Name; der Ton geht bei Chrome an Google.
-- Claude Opus 5.6 setzt voraus, dass Anfragen dort 30 Tage gespeichert werden.
+- Claude Sonnet 5.6 (Vorgabe) setzt keine feste Speicherdauer voraus; es gilt, was im Konto bei Anthropic eingestellt ist. Claude Opus 5.6 verlangt 30 Tage.
 - In der App sieht jeder Elternteil nur sein eigenes Gespräch. Es wird einen Tag nach der letzten Frage gelöscht, samt Anhängen (`data/copilot/`). Abgelegte Belege bleiben.
 - Texte aus Terminen und Notizen können von Fremden stammen. Die KI soll ihnen nicht folgen; die Bestätigung vor jedem Speichern ist die eigentliche Absicherung.
 
