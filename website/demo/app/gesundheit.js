@@ -421,9 +421,10 @@ function invoiceForm({ redraw }, tools, x, onCancel) {
 function taxBox(data, { input, sim, year }) {
   const list = (data.tax ?? []).filter((e) => e.source === "expense" && e.health && e.kind === "belastung");
   const net = list.reduce((s, e) => s + e.cents, 0);
+  const trips = (data.tax ?? []).reduce((s, e) => s + (e.source === "event" && e.kind === "belastung" ? e.cents : 0), 0);
   const row = (label, value, strong = false) => h("div", { class: "item-main" }, h(strong ? "strong" : "span", {}, label), h("strong", { class: "amt" }, value));
   const box = h("details", { class: "item-group", open: true }, h("summary", {}, h("strong", {}, `Prüfung für die Steuererklärung ${year}`)),
-    h("div", { class: "item-line" }, row("Selbst getragene Gesundheitskosten", euro(net)),
+    h("div", { class: "item-line" }, row("Selbst getragene Gesundheitskosten", euro(net)), trips ? row("Fahrten zum Arzt", euro(trips)) : null,
       h("small", { class: "quiet" }, `${year} bezahlte Rechnungen mit Haken „Steuererklärung“, ohne Erstattungen. Steht so im Reiter „Steuererklärung“ unter „Außergewöhnliche Belastungen“.`)));
   if (sim) {
     const b = burdenCheck(input);

@@ -14,13 +14,17 @@ mkdir -p "$ZIEL/icons" "$ZIEL/vendor/fonts"
 cp "$APP/public/icons/icon.svg" "$ZIEL/icons/"
 cp "$APP/public/vendor/fonts/"* "$ZIEL/vendor/fonts/"
 cp "$HIER/demo-api.js" "$ZIEL/"
+# Copilot: Beispiel-Gespräche aus der App mit den Demo-Daten (nachgestellte KI, siehe copilot-drehbuch.php)
+if [ -f "$APP/public/copilot.js" ]; then
+  php "$HIER/copilot-drehbuch.php" "$APP" "$ZIEL/demo-copilot.js" || { echo "Copilot-Gespräche nicht aufgenommen"; exit 1; }
+fi
 # Kein Service Worker, kein Manifest (die Demo ist keine installierbare App)
 sed -i 's#^if ("serviceWorker" in navigator) {$#if (false) {   // Demo: kein Service Worker#' "$ZIEL/app.js"
 grep -q '^if ("serviceWorker" in navigator)' "$ZIEL/app.js" && { echo "Service-Worker-Zeile nicht entfernt"; exit 1; }
 grep -q '^if (false) {   // Demo: kein Service Worker' "$ZIEL/app.js" || { echo "Service-Worker-Block nicht gefunden"; exit 1; }
 sed -i 's#  <link rel="manifest" href="manifest.webmanifest">\n##; /rel="manifest"/d; /apple-touch-icon/d' "$ZIEL/index.html"
 sed -i 's#<title>Familiendashboard</title>#<title>Familiendashboard · Demo</title>\n  <meta name="robots" content="noindex">#' "$ZIEL/index.html"
-sed -i 's#  <script type="module" src="app.js"></script>#  <script src="demo-daten.js"></script>\n  <script src="demo-laufweg.js"></script>\n  <script src="demo-api.js"></script>\n  <script type="module" src="app.js"></script>#' "$ZIEL/index.html"
+sed -i 's#  <script type="module" src="app.js"></script>#  <script src="demo-daten.js"></script>\n  <script src="demo-laufweg.js"></script>\n  <script src="demo-copilot.js"></script>\n  <script src="demo-api.js"></script>\n  <script type="module" src="app.js"></script>#' "$ZIEL/index.html"
 # Laufweg im Supermarkt: Abteilungen aus Aisles.php, damit auch neue Einträge in der Demo richtig einsortiert werden
 php -r '
 require $argv[1] . "/backend/src/Aisles.php";
@@ -76,4 +80,22 @@ for f in "$ZIEL"/*.js; do case "$f" in */demo-daten.js|*/demo-api.js|*/demo-lauf
 # Vertragsinformation einlesen: nur in der echten App
 sed -i 's#onclick: () => file.click() }, "📄 Vertragsinformation einlesen")#onclick: () => window.demoToast("Demo: In der echten App liest sie die jährliche Vertragsinformation eurer Versicherung auf dem Gerät aus.") }, "📄 Vertragsinformation einlesen")#' "$ZIEL/gesundheit.js"
 grep -q "jährliche Vertragsinformation eurer" "$ZIEL/gesundheit.js" || { echo "Vertragsinformation-Knopf nicht ersetzt"; exit 1; }
+# Copilot: Beispielfragen als Vorschläge, Foto und Datei als feste Beispiele (keine eigenen Dateien in der Demo)
+if [ -f "$ZIEL/copilot.js" ]; then
+python3 - "$ZIEL/copilot.js" <<'PY' || { echo "Copilot-Demo nicht eingebaut"; exit 1; }
+import sys, re
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+def sub(old, new):
+    global t
+    assert t.count(old) == 1, old
+    t = t.replace(old, new)
+sub("const EXAMPLES = [", "const EXAMPLES = window.DEMO_COPILOT_BEISPIELE ?? [")
+s = t.index('const camera = h("button"'); e = t.index('"📷"), "Foto");', s)
+t = t[:s] + 'const camera = h("button", { type: "button", class: "copilot-tool", onclick: () => addFiles(async () => attach(await window.demoCopilotFile("foto"))) }, h("span", { "aria-hidden": "true" }, ' + t[e:]
+sub('onclick: () => picker.click() }', 'onclick: () => addFiles(async () => attach(await window.demoCopilotFile("pdf"))) }')
+open(p, "w", encoding="utf-8").write(t)
+PY
+grep -q 'demoCopilotFile("foto")' "$ZIEL/copilot.js" && grep -q 'demoCopilotFile("pdf")' "$ZIEL/copilot.js" || { echo "Copilot-Dateiknöpfe nicht ersetzt"; exit 1; }
+grep -q 'demo-copilot.js' "$ZIEL/index.html" || { echo "demo-copilot.js nicht eingebunden"; exit 1; }
+fi
 echo "Demo gebaut: $ZIEL"
