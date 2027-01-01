@@ -239,10 +239,10 @@ function test_copilot_monthly_limit_and_costs(): void
 {
     $clock = new Clock(strtotime('2026-12-10 12:00:00 Europe/Berlin'));
     [$c, , $ai] = copilot([[ai_text('Eins')], [ai_text('Zwei')]], ['input_tokens' => 1000, 'cache_creation_input_tokens' => 2000, 'cache_read_input_tokens' => 10000, 'output_tokens' => 500], $clock);
-    // 1000·4 + 2000·5 + 10000·0,2 + 500·20 = 26.000 Millionstel Dollar = 2,6 Cent
+    // Sonnet 5.6: 1000·2 + 2000·2,5 + 10000·0,1 + 500·10 = 13.000 Millionstel Dollar = 1,3 Cent
     same(1.3, ask($c, 'Hallo')['spent_cents']);
     same(400, $c->put('/api/copilot/limit', ['cents' => -1])->status);
-    same(2, $c->put('/api/copilot/limit', ['cents' => 2])->data()['limit_cents']);
+    same(1, $c->put('/api/copilot/limit', ['cents' => 1])->data()['limit_cents']);
     $r = $c->post('/api/copilot', ['text' => 'Noch was']);
     same([429, 'copilot_limit', 1], [$r->status, $r->data()['code'], count($ai->sent)]);
     $clock->now = strtotime('2027-01-01 12:00:00 Europe/Berlin');   // neuer Monat
