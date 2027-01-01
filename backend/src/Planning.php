@@ -872,6 +872,13 @@ final class Planning
 
     // --- Kredite ---------------------------------------------------------------------
 
+    /** Alle Schulden mit vollständigem Tilgungsplan (für balanceAt an einem beliebigen Tag); gleicht vorher die Raten in den Fixkosten an. */
+    public function loans(): array
+    {
+        $this->syncLoanItems();
+        return array_map(fn ($l) => $this->loanState($l, true), $this->loanRows());
+    }
+
     /** @return list<array<string,mixed>> */
     private function loanRows(): array
     {
@@ -966,7 +973,7 @@ final class Planning
      * Sondertilgungen mindern die Restschuld an ihrem Tag. Ist ein Stand laut Bank angegeben,
      * wird ab diesem Tag von dort weitergerechnet.
      */
-    public function loanState(array $l): array
+    public function loanState(array $l, bool $full = false): array
     {
         $l['id'] = (int) $l['id'];
         $l['profile_id'] = $l['profile_id'] !== null ? (int) $l['profile_id'] : null;
@@ -1251,7 +1258,7 @@ final class Planning
         foreach ($l['settled'] as $ym => $_) {
             $l['settled_cents'][$ym] = $monthPaid[$ym] ?? 0;
         }
-        $l['schedule'] = $this->thin($points);
+        $l['schedule'] = $full ? $points : $this->thin($points);
         $l['today_balance_cents'] = $todayBalance;
         $l['today_with_interest_cents'] = $todayBalance + $accrued;
         $l['accrued_interest_cents'] = $accrued;

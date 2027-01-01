@@ -12,7 +12,7 @@ use PDO;
  *
  * Kinder wählen Bildkacheln (sie lesen noch nicht). Eltern nehmen an oder lehnen ab:
  * Ein angenommener Einkaufswunsch landet auf der Einkaufsliste, ein angenommener
- * Terminwunsch wird ein Termin im Familienkalender. Das Kind sieht den Stand als Bild.
+ * Terminwunsch wird ein Termin im Familienkalender. Ein Herzenswunsch (dream, z. B. ein Pferd) wird nur beantwortet. Das Kind sieht den Stand als Bild.
  */
 final class Wishes
 {
@@ -52,14 +52,14 @@ final class Wishes
     public function create(int $profileId, array $body): array
     {
         $kind = $body['kind'] ?? '';
-        if (!in_array($kind, ['shopping', 'event', 'meal'], true)) {
-            throw new HttpError(400, 'kind muss shopping, event oder meal sein');
+        if (!in_array($kind, ['shopping', 'event', 'meal', 'dream'], true)) {
+            throw new HttpError(400, 'kind muss shopping, event, meal oder dream sein');
         }
         $title = self::text($body['title'] ?? '', 80);
         if ($title === '') {
             throw new HttpError(400, 'title fehlt');
         }
-        $when = $kind !== 'shopping' ? (string) ($body['when'] ?? '') : '';
+        $when = in_array($kind, ['event', 'meal'], true) ? (string) ($body['when'] ?? '') : '';
         if (!in_array($when, self::WHEN, true)) {
             throw new HttpError(400, 'when muss heute, morgen, wochenende oder bald sein');
         }
@@ -79,7 +79,7 @@ final class Wishes
     }
 
     /**
-     * Eltern entscheiden. Angenommen: Einkauf -> Einkaufsliste, Unternehmung -> Kalender, Essen -> Essensplan.
+     * Eltern entscheiden. Angenommen: Einkauf -> Einkaufsliste, Unternehmung -> Kalender, Essen -> Essensplan, Herzenswunsch -> nichts eintragen.
      * @param array<string,mixed> $body status, date (JJJJ-MM-TT), time (HH:MM, Unternehmung), slot (mittag/abend, Essen), answer
      * @return array<string,mixed>
      */

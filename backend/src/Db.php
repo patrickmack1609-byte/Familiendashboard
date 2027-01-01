@@ -48,7 +48,7 @@ final class Db
         CREATE TABLE IF NOT EXISTS wishes (
             id            INTEGER PRIMARY KEY,
             profile_id    INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-            kind          TEXT NOT NULL CHECK (kind IN ('shopping', 'event', 'meal')),
+            kind          TEXT NOT NULL CHECK (kind IN ('shopping', 'event', 'meal', 'dream')),
             title         TEXT NOT NULL,
             image         TEXT NOT NULL DEFAULT '⭐',
             wish_when     TEXT NOT NULL DEFAULT '',        -- heute, morgen, wochenende, bald
@@ -551,6 +551,62 @@ final class Db
             last_used_at  INTEGER
         );
 
+        -- Copilot (Copilot.php): je Elternteil ein Gespräch, nach einem Tag ohne neue Frage gelöscht
+        CREATE TABLE IF NOT EXISTS copilot_chats (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL UNIQUE REFERENCES profiles(id) ON DELETE CASCADE,
+            head        TEXT NOT NULL,                 -- JSON: Anweisungen und Werkzeuge, wie sie zu Beginn galten
+            tokens      INTEGER NOT NULL DEFAULT 0,    -- Länge des Gesprächs bei der letzten Anfrage
+            busy_until  INTEGER NOT NULL DEFAULT 0,    -- eine Anfrage läuft (Unix-Zeit)
+            used_at     INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS copilot_messages (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id   INTEGER NOT NULL REFERENCES copilot_chats(id) ON DELETE CASCADE,
+            role      TEXT NOT NULL,                   -- user | assistant
+            content   TEXT NOT NULL,                   -- JSON, wie an den Anbieter geschickt bzw. von dort bekommen
+            question  TEXT                             -- getippte Frage; leer bei Antworten und nachgesehenen Daten
+        );
+        -- Angehängte Fotos und PDFs (Dateien in data/copilot/); ohne chat_id = hochgeladen, aber noch nicht abgeschickt
+        CREATE TABLE IF NOT EXISTS copilot_files (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            chat_id     INTEGER REFERENCES copilot_chats(id) ON DELETE CASCADE,
+            file        TEXT NOT NULL UNIQUE,
+            name        TEXT NOT NULL,
+            pdf         INTEGER NOT NULL DEFAULT 0,
+            bytes       INTEGER NOT NULL,
+            created_at  INTEGER NOT NULL
+        );
+        -- Vorschläge der KI: offen → gespeichert | verworfen | verfallen (unklar = beim Speichern abgebrochen)
+        CREATE TABLE IF NOT EXISTS copilot_actions (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id     INTEGER NOT NULL REFERENCES copilot_chats(id) ON DELETE CASCADE,
+            message_id  INTEGER NOT NULL,
+            name        TEXT NOT NULL,                 -- Werkzeug aus CopilotTools
+            input       TEXT NOT NULL,
+            title       TEXT NOT NULL,
+            lines       TEXT NOT NULL,                 -- JSON [[Bezeichnung, Wert]] für die Karte
+            status      TEXT NOT NULL DEFAULT 'offen',
+            reported    INTEGER NOT NULL DEFAULT 0     -- 1 = die KI weiß, was daraus geworden ist
+        );
+        -- Was die Kinder den Copilot gefragt haben, damit die Eltern es nachlesen können (7 Tage)
+        CREATE TABLE IF NOT EXISTS copilot_kid_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            profile_id  INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            asked_at    INTEGER NOT NULL,
+            question    TEXT NOT NULL,
+            answer      TEXT NOT NULL DEFAULT ''
+        );
+        -- Kosten je Monat (Millionstel US-Dollar), für das Monatslimit
+        CREATE TABLE IF NOT EXISTS copilot_usage (
+            month      TEXT NOT NULL,                  -- JJJJ-MM
+            model      TEXT NOT NULL,
+            requests   INTEGER NOT NULL DEFAULT 0,
+            micro_usd  INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (month, model)
+        );
+
         -- Fehlversuche (Passwort, PIN, Backup-Schlüssel) zum Bremsen von Rateversuchen
         CREATE TABLE IF NOT EXISTS auth_failures (
             id    INTEGER PRIMARY KEY,
@@ -706,14 +762,14 @@ final class Db
             }
         }
         if (in_array('wishes', $tables, true)) {
-            // Seit Dezember 2026 gibt es Essenswünsche: die Prüfung der Wunschart muss 'meal' kennen.
+            // Seit Dezember 2026 gibt es Essenswünsche und Herzenswünsche: die Prüfung der Wunschart muss 'meal' und 'dream' kennen.
             // SQLite kann eine CHECK-Regel nicht ändern, also Tabelle neu anlegen und umkopieren.
             $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'wishes'")->fetchColumn();
-            if (!str_contains($sql, "'meal'")) {
+            if (!str_contains($sql, "'dream'")) {
                 $pdo->exec('PRAGMA foreign_keys = OFF');   // sonst würden Verweise aus app_events umgebogen
                 $pdo->beginTransaction();
-                $pdo->exec(str_replace("kind IN ('shopping', 'event')", "kind IN ('shopping', 'event', 'meal')",
-                    str_replace('CREATE TABLE wishes', 'CREATE TABLE wishes_neu', $sql)));
+                $pdo->exec(str_replace(["kind IN ('shopping', 'event')", "kind IN ('shopping', 'event', 'meal')"], "kind IN ('shopping', 'event', 'meal', 'dream')",
+                    preg_replace('/^CREATE TABLE "?wishes"?/', 'CREATE TABLE wishes_neu', $sql)));
                 $pdo->exec('INSERT INTO wishes_neu SELECT * FROM wishes');
                 $pdo->exec('DROP TABLE wishes');
                 $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');

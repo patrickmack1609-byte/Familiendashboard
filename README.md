@@ -50,6 +50,8 @@ Jede Person sieht nach Rolle das Wichtigste:
   nur Erwachsene, Auswahl oder je Person; monatlich bis jährlich), Lebensmittel und Konsum jeden Monat aus den Ausgaben,
   Gehalt je Monat (Brutto/Netto) mit Gehaltssimulation, Kredite mit tagesaktuellem Restwert und viele Auswertungen.
   Einzelheiten und Import: [docs/budgetplanung.md](docs/budgetplanung.md).
+- **Copilot** (✨ in der Eltern-App, 🎤 in der Kinder-Ansicht nur für Kalender und Wünsche): Fragen zu den Daten der App stellen und Einträge vorbereiten lassen (z. B. Schuldenstand zu einem
+  Stichtag, neue Fixkosten); gespeichert wird erst nach Bestätigung. Braucht einen eigenen KI-Schlüssel: [docs/copilot.md](docs/copilot.md).
 - **Verdienstnachweise**: als PDF hochladen, Ausdruck fotografieren oder per Mail an ein Lohn-Postfach der Domain;
   Brutto, Netto und Monat werden im Browser gelesen und als Gehalt eingetragen, der Nachweis liegt als PDF auf dem
   Server: [docs/verdienstnachweise.md](docs/verdienstnachweise.md).
@@ -142,6 +144,15 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | PUT | `/calendar/{id}/note` | Eltern | Zusatzinfos speichern |
 | PUT | `/calendar/{id}/reminder` | Eltern | eigene Push-Erinnerung `{minutes|null, start, all_day, title, location}` |
 | GET | `/reminders/{id}` | Eltern | Erinnerung mit Mitnehmen/Bringen/Notiz (große Anzeige) |
+| GET, POST, DELETE | `/copilot` | Eltern | Gespräch lesen, Frage stellen (`{text}`), neu beginnen |
+| POST | `/copilot/files?name=…` | Eltern | Foto (JPEG) oder PDF für die nächste Frage hochladen (Rohdaten), dann `{text, files: [ID]}` |
+| POST | `/copilot/step` | Eltern | nächster Schritt der Antwort (solange `waiting`) |
+| POST | `/copilot/actions/{id}` | Eltern | Vorschlag speichern oder verwerfen (`{save}`) |
+| PUT | `/device-settings` | Eltern | Grundansicht oder Design für ein Elternteil (`{profile_id, key, value}`), Geräte übernehmen es aus `/auth/me` |
+| PUT | `/copilot/limit` | Eltern | Monatslimit in US-Cent (`{cents}`) |
+| GET, POST | `/copilot/kind` | Kind | Gespräch lesen, Frage stellen (`{text}`); nur eigener Kalender und Wünsche |
+| POST | `/copilot/kind/step`, `/copilot/kind/actions/{id}` | Kind | nächster Schritt, Wunsch abschicken oder verwerfen |
+| GET, PUT | `/copilot/kinder` | Eltern | Copilot der Kinder: Schalter (`{on}`), Fragen der letzten 7 Tage |
 | GET | `/briefing` | Eltern | Morgen-Briefing: Termine von heute mit Mitnehmen (große Anzeige) |
 | GET/PUT | `/briefing/settings` | Eltern | eigenes Briefing `{enabled, time: "HH:MM"}` |
 | POST | `/briefing/send` | Eltern | Briefing sofort aufs eigene Handy |
@@ -177,7 +188,7 @@ Schreibende Aufrufe brauchen `Content-Type: application/json`.
 | GET, POST | `/kita/files/{id}`, `/kita/files/{id}/plan` | Eltern, Küche | PDF abholen, gelesene Tage speichern |
 | PUT | `/kita/children/{id}` | Eltern | Link zum Speiseplan eines Kindes |
 | GET | `/recipes/kid-favorites` | alle Geräte | Lieblingsgerichte mit Foto für den Essenswunsch |
-| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal, `title`, `image`, `when`); Mitteilung an die Eltern |
+| POST | `/wishes` | Kind, Küche (mit `profile_id`) | Wunsch (`kind` shopping/event/meal/dream, `title`, `image`, `when`); Mitteilung an die Eltern |
 | GET/PATCH | `/wishes/settings` | Eltern | `kitchen_pin`: Küchen-Display fragt vor Ja/Nein nach der PIN |
 | PATCH | `/wishes/{id}` | Eltern, Küche (PIN je nach Einstellung) | `status` accepted/declined, bei Terminen `date`, `time` |
 | GET | `/push/key` | Eltern | Öffentlicher Schlüssel für Push |

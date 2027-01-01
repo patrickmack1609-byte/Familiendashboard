@@ -39,7 +39,16 @@ final class App
     public ?\Closure $cookidooHttp = null;
     /** @var \Closure|null Anfragen an den Storage Share (Tests ersetzen sie) */
     public ?\Closure $shareHttp = null;
+    /** @var \Closure|null Anfragen an die KI (Tests ersetzen sie) */
+    public ?\Closure $copilotHttp = null;
 
+    /** Werte wie in public/calendar.js (CALENDAR_VIEWS, leer = automatisch) und public/ui.js (setTheme) */
+    private const DEVICE_SETTINGS = [
+        'kalender' => ['', 'list', 'day', 'days', 'weekhours', 'week', 'month', 'monthday', 'compact', 'birthdays'],
+        'design' => ['dark', 'light'],
+    ];
+    private const KID_QUESTIONS_PER_DAY = 40;        // Copilot je Kind, gegen Dauertippen
+    private const KID_LOG_SECONDS = 7 * 86400;
     private const MAX_ICS_BYTES = 200_000;
     private const MAX_ICS_EVENTS = 50;
     /** So weit reicht der Kalender vor und zurück: 10 Jahre bis zum Jahresende (YEARS in public/calendar.js) */
@@ -76,9 +85,11 @@ final class App
                 && !str_starts_with(strtolower($request->header('content-type')), 'application/json')
                 && !(preg_match('#^/budget/expenses/\d+/receipt$#', $request->path)
                     && preg_match('#^(image/(jpeg|png|webp)|application/pdf)$#', strtolower(trim(explode(';', $request->header('content-type'))[0]))))
+                && !($request->path === '/copilot/files'
+                    && in_array(strtolower(trim(explode(';', $request->header('content-type'))[0])), ['image/jpeg', 'application/pdf'], true))
                 && !($request->path === '/planning/payslips'
                     && strtolower(trim(explode(';', $request->header('content-type'))[0])) === 'application/pdf')) {
-                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege und Verdienstnachweise als Bild oder PDF.
+                // Schutz gegen fremde Formulare (CSRF): die App schickt immer JSON, nur Belege, Verdienstnachweise und Anhänge für den Copilot als Bild oder PDF.
                 // Beides können fremde Seiten nicht ohne Rückfrage des Browsers (CORS-Preflight) senden.
                 throw new HttpError(415, 'Content-Type application/json erwartet');
             }
@@ -110,7 +121,8 @@ final class App
             // Anmeldung
             ['POST', '#^/auth/login$#', fn () => $this->login($r, $auth)],
             ['POST', '#^/auth/logout$#', fn () => $this->logout($auth)],
-            ['GET', '#^/auth/me$#', fn () => Response::json($auth->me() + ['app_icon_key' => $this->appIconKey()])],
+            ['GET', '#^/auth/me$#', fn () => Response::json(($me = $auth->me()) + ['app_icon_key' => $this->appIconKey()] + $this->forProfile($me['profile'] ?? null))],
+            ['PUT', '#^/device-settings$#', fn () => $this->saveDeviceSetting($auth, $r->json())],
             ['POST', '#^/auth/profile$#', fn () => $this->chooseProfile($r, $auth)],
             ['DELETE', '#^/auth/profile$#', fn () => $this->clearProfile($auth)],
             ['POST', '#^/auth/lock$#', fn () => $this->lock($auth)],
@@ -284,6 +296,27 @@ final class App
                 $this->timers()->delete((int) $a['id']);
                 return Response::json(['ok' => true]);
             }],
+            // Copilot (nur Eltern am eigenen Gerät): Gespräch, nächster Schritt, Vorschlag bestätigen, Monatslimit
+            ['GET', '#^/copilot$#', fn () => $this->copilot($auth)],
+            ['POST', '#^/copilot$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->ask((int) $p['id'], $p['name'], $r->json()['text'] ?? null, $r->json()['files'] ?? []))],
+            ['POST', '#^/copilot/files$#', function () use ($auth, $r) {
+                $file = null;
+                $this->copilot($auth, function (Copilot $c, array $p, CopilotFiles $files) use ($r, &$file) { $file = $files->add((string) ($r->query['name'] ?? ''), $r->body); });
+                return Response::json($file, 201);
+            }],
+            ['DELETE', '#^/copilot$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->reset((int) $p['id']))],
+            ['POST', '#^/copilot/step$#', fn () => $this->copilot($auth, fn (Copilot $c, array $p) => $c->step((int) $p['id']))],
+            ['POST', '#^/copilot/actions/(?<id>\d+)$#', fn (array $a) => $this->copilot($auth,
+                fn (Copilot $c, array $p) => $c->decide((int) $p['id'], (int) $a['id'], ($r->json()['save'] ?? null) === true))],
+            ['PUT', '#^/copilot/limit$#', fn () => $this->copilot($auth, fn (Copilot $c) => $c->setLimit($r->json()['cents'] ?? null))],
+            // Copilot am Kindertablet: nur Kalender und Wünsche; Schalter und Nachlesen für die Eltern
+            ['POST', '#^/copilot/kind$#', fn () => $this->kidCopilot($auth, fn (Copilot $c, array $p) => $this->askAsKid($c, $p, $r->json()['text'] ?? null))],
+            ['GET', '#^/copilot/kind$#', fn () => $this->kidCopilot($auth)],
+            ['POST', '#^/copilot/kind/step$#', fn () => $this->kidCopilot($auth, fn (Copilot $c, array $p) => $c->step((int) $p['id']))],
+            ['POST', '#^/copilot/kind/actions/(?<id>\d+)$#', fn (array $a) => $this->kidCopilot($auth,
+                fn (Copilot $c, array $p) => $c->decide((int) $p['id'], (int) $a['id'], ($r->json()['save'] ?? null) === true))],
+            ['GET', '#^/copilot/kinder$#', fn () => $this->kidCopilotSettings($auth)],
+            ['PUT', '#^/copilot/kinder$#', fn () => $this->kidCopilotSettings($auth, $r->json()['on'] ?? null, true)],
             // Alexa-Skill (prüft selbst, dass die Anfrage von Amazon kommt)
             ['POST', '#^/alexa$#', fn () => $this->alexa($r)],
             // Arbeitstermine aus Outlook (Termin-Postfach)
@@ -389,7 +422,7 @@ final class App
             throw new HttpError(400, 'profile_id fehlt');
         }
         $profile = $auth->chooseProfile((int) $body['profile_id'], (string) ($body['pin'] ?? ''), (bool) ($body['remember'] ?? false));
-        return Response::json(['profile' => $profile, 'parent_unlocked' => $profile['role'] === 'parent']);
+        return Response::json(['profile' => $profile, 'parent_unlocked' => $profile['role'] === 'parent'] + $this->forProfile($profile));
     }
 
     // --- Fingerabdruck/Face ID (Passkeys) ------------------------------------------------
@@ -433,7 +466,7 @@ final class App
         $profile = $auth->parentProfile((int) ($body['profile_id'] ?? 0));
         (new Passkeys($this->pdo, $r))->verify($session, (int) $profile['id'], $body);
         $public = $auth->enterWithPasskey($session, $profile, (bool) ($body['remember'] ?? false));
-        return Response::json(['profile' => $public, 'parent_unlocked' => true]);
+        return Response::json(['profile' => $public, 'parent_unlocked' => true] + $this->forProfile($public));
     }
 
     private function passkeyDelete(Request $r, Auth $auth, int $id): Response
@@ -1210,6 +1243,9 @@ final class App
      */
     public function backgroundTasks(): void
     {
+        Copilot::cleanUp($this->pdo, ($this->clock)());
+        CopilotFiles::cleanUp($this->pdo, $this->config->copilotDir(), ($this->clock)());
+        $this->pdo->prepare('DELETE FROM copilot_kid_log WHERE asked_at < ?')->execute([($this->clock)() - self::KID_LOG_SECONDS]);
         $this->kita()->refresh();   // höchstens alle paar Stunden, sonst sofort fertig
         try {
             $this->cookidoo()->sync();   // ebenso
@@ -1334,6 +1370,152 @@ final class App
         return Response::json($action($this->meals()));
     }
 
+    // --- Copilot (docs/copilot.md) ----------------------------------------------------------------
+
+    /** Führt $action aus und gibt den Stand des Gesprächs zurück. Nur Eltern, nicht am Küchen-Display. */
+    private function copilot(Auth $auth, ?callable $action = null): Response
+    {
+        $profile = $auth->requireParent();
+        if ($auth->isKitchen()) {
+            throw new HttpError(403, 'Den Copilot gibt es nur am eigenen Gerät der Eltern');
+        }
+        if ($this->config->aiKey === '') {
+            throw new HttpError(409, 'Der Copilot ist noch nicht eingerichtet (docs/copilot.md)');
+        }
+        $today = $this->today();
+        $files = new CopilotFiles($this->pdo, $this->config->copilotDir(), (int) $profile['id'], ($this->clock)());
+        $tools = new CopilotTools(
+            $this->pdo,
+            $today,
+            fn (DateTimeImmutable $from, DateTimeImmutable $to): array => $this->allEvents($from, $to, $today),
+            // Speichern über dieselben Wege wie die Oberfläche, mit deren Prüfungen und der Anmeldung dieses Elternteils
+            fn (string $method, string $path, array $body): array => $this->route(new Request($method, $path, [], [], (string) json_encode($body)), $auth)->data(),
+            fn (array $body): array => $this->eventInput($body),
+            $files,
+            fn (int $expenseId, string $bytes): array => $this->receipts()->store($expenseId, $bytes, $profile),
+            fn (array $body, ?string $pdf, array $photos): array => $this->payslips()->store($body, $pdf, $photos),
+        );
+        if ($action !== null && str_ends_with($this->request->path, '/step')) {
+            ignore_user_abort(true);   // Antwort auch dann speichern, wenn das Handy inzwischen gesperrt ist
+            set_time_limit(400);
+            @ini_set('memory_limit', '256M');   // Fotos und PDFs gehen als Base64 mit
+        }
+        $copilot = new Copilot($this->pdo, $tools, $this->config->aiKey, $this->config->aiModel, ($this->clock)(), $this->tz, $files, $this->copilotHttp);
+        if ($action !== null) {
+            $action($copilot, $profile, $files);
+            CopilotFiles::cleanUp($this->pdo, $this->config->copilotDir(), ($this->clock)());   // auch sofort nach „Neues Gespräch“
+        }
+        return Response::json($copilot->state((int) $profile['id']));
+    }
+
+    /** Was die Oberfläche je Person wissen muss. @param array<string,mixed>|null $profile @return array<string,mixed> */
+    private function forProfile(?array $profile): array
+    {
+        $role = $profile['role'] ?? '';
+        return ['copilot' => $this->hasCopilot($role)] + ($role === 'parent' ? ['device_settings' => (object) $this->deviceSettings((int) $profile['id'])] : []);
+    }
+
+    /** @return array<string,array{value:string,rev:int}> Ansichten, die für ein Elternteil geändert wurden (public/device-settings.js) */
+    private function deviceSettings(int $profileId): array
+    {
+        return json_decode($this->rows('SELECT value FROM settings WHERE key = ?', ["geraet_$profileId"])[0]['value'] ?? '{}', true);
+    }
+
+    /** Grundansicht oder Design für ein Elternteil ändern; jedes Gerät übernimmt die Änderung einmal beim nächsten Öffnen. */
+    private function saveDeviceSetting(Auth $auth, array $body): Response
+    {
+        $auth->requireParent();
+        $id = (int) (is_scalar($body['profile_id'] ?? null) ? $body['profile_id'] : 0);
+        if (!$this->rows("SELECT 1 FROM profiles WHERE id = ? AND role = 'parent'", [$id])) {
+            throw new HttpError(400, 'Das geht nur für Eltern');
+        }
+        [$key, $value] = [$body['key'] ?? null, $body['value'] ?? null];
+        if (!is_string($key) || !is_string($value) || !in_array($value, self::DEVICE_SETTINGS[$key] ?? [], true)) {
+            throw new HttpError(400, 'Diese Einstellung gibt es nicht');
+        }
+        $all = $this->deviceSettings($id);
+        $all[$key] = ['value' => $value, 'rev' => max([0, ...array_column($all, 'rev')]) + 1];
+        $this->pdo->prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')->execute(["geraet_$id", json_encode($all)]);
+        return Response::json($all);
+    }
+
+    /** Copilot anzeigen? Eltern: sobald ein KI-Schlüssel da ist. Kinder: nur, solange die Eltern es nicht ausgeschaltet haben. */
+    private function hasCopilot(string $role): bool
+    {
+        return $this->config->aiKey !== '' && ($role === 'parent' || $role === 'child' && $this->kidCopilotOn());
+    }
+
+    private function kidCopilotOn(): bool
+    {
+        return $this->pdo->query("SELECT value FROM settings WHERE key = 'copilot_kinder'")->fetchColumn() !== '0';
+    }
+
+    /** Copilot mit dem Profil eines Kindes: eigene Werkzeuge (CopilotKidTools), keine Dateien, keine Kosten in der Antwort. */
+    private function kidCopilot(Auth $auth, ?callable $action = null): Response
+    {
+        $profile = $auth->isKitchen() ? null : $auth->currentProfile();
+        if ($profile === null || $profile['role'] !== 'child' || !$this->hasCopilot('child')) {
+            throw new HttpError(403, 'Der Copilot für Kinder ist ausgeschaltet');
+        }
+        $today = $this->today();
+        $id = (int) $profile['id'];
+        $tools = new CopilotKidTools($this->pdo, $today, $id, $this->wishes(), fn (DateTimeImmutable $from, DateTimeImmutable $to): array => $this->allEvents($from, $to, $today),
+            fn (array $body): array => $this->addWish(new Request('POST', '/wishes', [], [], (string) json_encode($body)), $auth)->data());
+        if ($action !== null && str_ends_with($this->request->path, '/step')) {
+            ignore_user_abort(true);
+            set_time_limit(400);
+        }
+        $files = new CopilotFiles($this->pdo, $this->config->copilotDir(), $id, ($this->clock)());
+        $copilot = new Copilot($this->pdo, $tools, $this->config->aiKey, $this->config->aiModel, ($this->clock)(), $this->tz, $files, $this->copilotHttp);
+        if ($action !== null) {
+            $action($copilot, $profile);
+        }
+        $state = $copilot->state($id);
+        $last = end($state['items']);
+        $answers = array_filter($state['items'], fn ($i) => $i['type'] === 'ai');
+        if (!$state['waiting'] && $answers && $last['type'] !== 'me') {
+            $this->pdo->prepare('UPDATE copilot_kid_log SET answer = ? WHERE id = (SELECT MAX(id) FROM copilot_kid_log WHERE profile_id = ?)')->execute([end($answers)['text'], $id]);
+        }
+        return Response::json(array_intersect_key($state, array_flip(['items', 'waiting', 'busy'])));
+    }
+
+    /** @param array<string,mixed> $profile */
+    private function askAsKid(Copilot $copilot, array $profile, mixed $text): void
+    {
+        $id = (int) $profile['id'];
+        $now = ($this->clock)();
+        $text = is_string($text) ? mb_substr(trim($text), 0, 300) : '';
+        if ($text === '') {
+            throw new HttpError(400, 'Nichts verstanden');
+        }
+        if (count($this->rows('SELECT 1 FROM copilot_kid_log WHERE profile_id = ? AND asked_at >= ?', [$id, $this->today()->setTime(0, 0)->getTimestamp()])) >= self::KID_QUESTIONS_PER_DAY) {
+            throw new HttpError(429, 'Für heute sind alle Fragen aufgebraucht', 'copilot_kid_limit');
+        }
+        // Kinder beginnen kein „neues Gespräch“: nach einer Pause, vielen Fragen oder einem Abbruch geht es von vorn los
+        $state = $copilot->state($id);
+        $chat = $this->rows('SELECT used_at FROM copilot_chats WHERE profile_id = ?', [$id])[0] ?? null;
+        $asked = count(array_filter($state['items'], fn ($i) => $i['type'] === 'me'));
+        if ($chat !== null && !$state['busy'] && ((int) $chat['used_at'] < $now - 600 || $asked >= 10 || $state['waiting'])) {
+            $copilot->reset($id);
+        }
+        $copilot->ask($id, '', $text);
+        $this->pdo->prepare('INSERT INTO copilot_kid_log (profile_id, asked_at, question) VALUES (?, ?, ?)')->execute([$id, $now, $text]);
+    }
+
+    private function kidCopilotSettings(Auth $auth, mixed $on = null, bool $write = false): Response
+    {
+        $auth->requireParent();
+        if ($write) {
+            if (!is_bool($on)) {
+                throw new HttpError(400, 'on muss true oder false sein');
+            }
+            $this->pdo->prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('copilot_kinder', ?)")->execute([$on ? '1' : '0']);
+        }
+        $log = $this->rows('SELECT p.name, l.asked_at, l.question, l.answer FROM copilot_kid_log l JOIN profiles p ON p.id = l.profile_id WHERE l.asked_at >= ? ORDER BY l.id DESC LIMIT 100',
+            [($this->clock)() - self::KID_LOG_SECONDS]);
+        return Response::json(['on' => $this->kidCopilotOn(), 'log' => array_map(fn ($l) => ['asked_at' => (int) $l['asked_at']] + $l, $log)]);
+    }
+
     // --- Wochenplan aus Cookidoo (docs/cookidoo.md) -----------------------------------------
 
     public function cookidoo(): Cookidoo
@@ -1444,7 +1626,7 @@ final class App
             $when = ['heute' => ' · heute', 'morgen' => ' · morgen', 'wochenende' => ' · am Wochenende', 'bald' => ' · bald'][$wish['when']] ?? '';
             $this->push()->notifyParents([
                 'title' => "⭐ Wunsch von {$child['name']}",
-                'body' => ($wish['kind'] === 'shopping' ? '🛒 ' : '📅 ') . "{$wish['image']} {$wish['title']}$when",
+                'body' => (['shopping' => '🛒 ', 'dream' => '💖 '][$wish['kind']] ?? '📅 ') . "{$wish['image']} {$wish['title']}$when",
                 'url' => '/#wuensche', 'tag' => "wish-{$wish['id']}",
             ]);
         }

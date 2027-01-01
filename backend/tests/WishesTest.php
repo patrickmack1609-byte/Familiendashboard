@@ -379,3 +379,27 @@ function test_old_wishes_table_learns_meal(): void
         'Verweis zeigt weiter auf wishes');
     same(7, (int) $pdo->query('SELECT wish_id FROM app_events')->fetchColumn());
 }
+
+function test_wishes_table_learns_dream_after_earlier_rebuild(): void
+{
+    // Stand auf dem Server: Tabelle wurde schon einmal umgebaut und heißt im Schema deshalb "wishes" (mit Anführungszeichen)
+    $file = tempnam(sys_get_temp_dir(), 'fd-wuensche');
+    $pdo = Familie\Db::connect($file);
+    Familie\Db::init($pdo);
+    $sql = (string) $pdo->query("SELECT sql FROM sqlite_master WHERE name = 'wishes'")->fetchColumn();
+    $pdo->exec('PRAGMA foreign_keys = OFF');
+    $pdo->exec(str_replace([", 'dream'", 'CREATE TABLE wishes'], ['', 'CREATE TABLE wishes_neu'], $sql));
+    $pdo->exec('DROP TABLE wishes');
+    $pdo->exec('ALTER TABLE wishes_neu RENAME TO wishes');
+    $pdo->exec("INSERT INTO profiles (id, name, role) VALUES (901, 'Kind', 'child')");
+    $pdo->exec("INSERT INTO wishes (id, profile_id, kind, title) VALUES (7, 901, 'meal', 'Pizza')");
+    same(true, str_contains((string) $pdo->query("SELECT sql FROM sqlite_master WHERE name = 'wishes'")->fetchColumn(), 'CREATE TABLE "wishes"'));
+    $pdo = null;
+    $pdo = Familie\Db::connect($file);
+    Familie\Db::init($pdo);
+    $pdo->exec("INSERT INTO wishes (profile_id, kind, title) VALUES (901, 'dream', 'Pferd')");
+    same(['Pizza', 'Pferd'], $pdo->query('SELECT title FROM wishes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+    same(1, (int) $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_wishes_status'")->fetchColumn());
+    $pdo = null;
+    array_map(unlink(...), glob("$file*"));
+}
