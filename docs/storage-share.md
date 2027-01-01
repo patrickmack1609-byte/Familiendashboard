@@ -88,7 +88,11 @@ danach auch die Zeile in `ordner.txt` anpassen. Das App-Passwort liegt danach in
 
 ## 4. Einmal im Monat: SSD-Kopie
 
-SSD anstecken, **`2-SSD-Kopie.cmd`** doppelklicken, auf „Fertig“ warten, SSD auswerfen und **abstecken**.
+**`SSD-Assistent.cmd`** doppelklicken. Das Fenster führt durch alle Schritte: SSD anstecken, kopieren, prüfen, Archiv,
+auswerfen, **abstecken**. Die Datei muss im selben Ordner wie `storage-share.ps1` liegen. Abbrechen ist jederzeit möglich,
+beim nächsten Mal geht es dort weiter.
+
+Ohne Fenster geht es weiterhin mit `2-SSD-Kopie.cmd` (SSD vorher anstecken, danach selbst auswerfen). Beide machen dasselbe:
 
 1. Kopiert alles nach `Storage-Share-Kopie\Aktuell`. Was seit dem letzten Mal geändert oder gelöscht wurde, liegt danach unter
    `Geändert und gelöscht\DATUM`. Das Skript löscht dort nie etwas; wird die SSD voll, alte Daten-Ordner von Hand löschen.
@@ -125,4 +129,4 @@ in der App; statt des Links steht dort „☁️ Storage Share“, die Datei lie
 
 ## 8. Dropbox kündigen
 
-Erst wenn alles übertragen ist, die Anzahl der Dateien stimmt und einmal `2-SSD-Kopie.cmd` ohne Fehler durchgelaufen ist.
+Erst wenn alles übertragen ist, die Anzahl der Dateien stimmt und einmal die SSD-Kopie ohne Fehler durchgelaufen ist.
