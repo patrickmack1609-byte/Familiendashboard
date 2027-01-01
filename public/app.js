@@ -5,7 +5,7 @@ import { h, svg, api, load, timeOf, dayOf, eventPic, dateIcon, face, pinPad, app
 import { eventEditor } from "./events.js";
 import { takeImportLink, pendingImport, dropImport, showImport } from "./termin-import.js";
 import { calendarView, calendarSettings, onCalendarChange, editing } from "./calendar.js";
-import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings } from "./passkey.js";
+import { hasLocalPasskey, unlockWithPasskey, passkeyError, passkeyOffer, passkeySettings, bioName } from "./passkey.js";
 import { kidWishBar, wishFlow, wishesView, wishSettings, openWishCount, pushControls, pushOffer } from "./wishes.js";
 import { applyDeviceSettings } from "./device-settings.js";
 import { spiele } from "./spiele.js";
@@ -98,7 +98,7 @@ function renderPin(profile, { auto = true } = {}) {
     title: withKey ? `${profile.name} entsperren` : `PIN für ${profile.name}`,
     onSubmit: (pin) => chooseProfile(profile, pin, remember.checked),
     extra: h("div", { class: "pin-extra" },
-      withKey ? h("button", { type: "button", class: "btn passkey-btn", onclick: bio }, "👆 Mit Fingerabdruck / Face ID") : null,
+      withKey ? h("button", { type: "button", class: "btn passkey-btn", onclick: bio }, `👆 Mit ${bioName()}`) : null,
       withKey ? h("p", { class: "quiet" }, "oder PIN eingeben") : null,
       msg,
       h("label", { class: "quiet" }, remember, " Auf diesem Gerät angemeldet bleiben (nur eigenes Handy)")),

@@ -130,6 +130,9 @@ Nach dem Austauschen die App auf dem Handy vom Startbildschirm entfernen und neu
    - **Fingerabdruck / Face ID** (eigenes Handy): Nach der ersten PIN-Eingabe fragt die App
      „Nächstes Mal mit Fingerabdruck oder Face ID entsperren?“. Danach erscheint statt der PIN
      gleich die Abfrage des Handys; die PIN geht weiter als Ersatz. Verwalten und entfernen unter ⚙️.
+     Auf Samsung-Handys geht nur der Fingerabdruck: Die Gesichtserkennung zählt bei Android nicht als starke
+     Biometrie (Klasse 3) und steht Passkeys nicht zur Verfügung. Wer nur per Gesicht entsperren will, setzt
+     bei der PIN „angemeldet bleiben“; dann schützt die Bildschirmsperre des Handys.
      Der Fingerabdruck verlässt das Handy nie, der Server speichert nur einen öffentlichen Schlüssel.
      Voraussetzung: HTTPS (bei Strato mit SSL-Zertifikat gegeben) und immer dieselbe Adresse; ein
      Umzug auf eine andere Domain heißt neu einrichten. Am Küchen-Display gibt es nur die PIN.
