@@ -1,5 +1,5 @@
 import re
-TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('lernspiele.html','Lernspiele'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung'),('demo.html','Demo')]
+TABS=[('index.html','Start'),('kalender.html','Kalender'),('wuensche.html','Wünsche'),('lernspiele.html','Lernspiele'),('listen.html','Listen'),('ausgaben.html','Ausgaben'),('budgetplanung.html','Budgetplanung'),('copilot.html','Copilot'),('demo.html','Demo')]
 LOGO='<i aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M9.5 19.5v-5h5v5"/></svg></i>'
 FAMILY_ITEMS=[('index.html','Übersicht')]+TABS[1:]+[('index.html#vergleich','Vergleich mit Store-Apps'),('index.html#konfigurator','Paket zusammenstellen')]
 OTHER_ITEMS=[('produkte.html','Weitere Softwarelösungen'),('3d-druck.html','3D-Druck'),('ortung.html','Tag-Halsketten'),('ueber-mich.html','Über mich')]
@@ -44,6 +44,7 @@ LBL={'kueche':'Küchendisplay · Rundgang in der Küche','kinder':'Kinder-Tablet
  'p-ausgaben-fuer':'Eltern-Smartphone · Ausgabe für eine Person','p-ausgaben-person':'Eltern-Smartphone · Ausgaben mit Person',
  'bp-personen':'Budgetplanung · Analysen, Ausgaben je Person','bp-einkommen':'Budgetplanung · Analysen, Kosten zum Einkommen',
  'kind-spiele':'Kinder-Tablet · Lernspiele','spiel-schreiben':'Kinder-Tablet · Buchstaben schreiben','spiel-woerter':'Kinder-Tablet · Wörter schreiben',
+ 'p-copilot':'Eltern-Smartphone · Copilot, Frage zu den Schulden','p-copilot-steuer':'Eltern-Smartphone · Copilot, Frage zur Steuererklärung','p-copilot-karte':'Eltern-Smartphone · Copilot bereitet Fixkosten vor','p-copilot-beleg':'Eltern-Smartphone · Copilot liest einen Kassenzettel','p-copilot-einstellung':'Eltern-Smartphone · Copilot ändert eine Einstellung','p-copilot-kosten':'Eltern-Smartphone · Copilot, Kosten und Datenschutz','p-copilot-kinder':'Eltern-Smartphone · Einstellungen, Copilot für die Kinder','kind-copilot':'Kinder-Tablet · Copilot bereitet einen Wunsch vor','kind-copilot-kalender':'Kinder-Tablet · Copilot liest den Kalender vor','copilot':'Eltern-Smartphone · Copilot im Einsatz',
  'spiel-rechnen':'Kinder-Tablet · Rechnen mit Bildern','spiel-uhr':'Kinder-Tablet · Die Uhr','spiel-raetsel':'Kinder-Tablet · Rätsel'}
 def vid(name,cls,alt):
     return L(LBL.get(name),_vid(name,cls,alt))
@@ -320,6 +321,64 @@ page('budgetplanung.html','Budgetplanung','Budgetplanung im Familiendashboard: G
 </section>
 </section>''')
 
+page('copilot.html','Copilot','Der Copilot im Familiendashboard: Fragen zu Kalender, Budget, Schulden, Steuer und Gesundheit in eigenen Worten stellen, Einträge vorbereiten lassen und bestätigen. Für Kinder eine eng begrenzte Fassung zum Sprechen.',
+ 'Unterseite der Familiendashboard-Verkaufsseite zum KI-Copilot. Zeigt, wie Eltern Fragen zu ihren eigenen Daten stellen (Schulden, Budget, Ausgaben, Termine, Steuer, Gesundheit), Einträge als Karte zum Bestätigen vorbereiten lassen, Kassenzettel und Verdienstnachweise anhängen und diktieren. Dazu die eng begrenzte Kinder-Fassung zum Sprechen (Kalender vorlesen, Wünsche vorbereiten) als behutsamer erster Kontakt mit KI, sowie Kosten und Datenschutz: eigener KI-Zugang beim KI-Anbieter, Abrechnung nach Verbrauch. Alle Bilder mit Demodaten.',
+ 'Fragt eure App einfach',
+ 'Der Copilot beantwortet Fragen zu euren eigenen Daten in ganz normalen Sätzen und bereitet Einträge für euch vor. Die Zahlen rechnet die App selbst, die KI formuliert nur die Antwort. Gespeichert wird erst, wenn ihr auf „Speichern“ tippt.',
+ ['Fragen zu Schulden, Budget, Ausgaben, Terminen, Steuer und Gesundheit','Einträge vorbereiten: Fixkosten, Termine, Einkaufsliste, Gehalt und mehr','Kassenzettel, Rechnung oder Verdienstnachweis fotografieren oder als PDF anhängen','Diktieren statt tippen','<a href="#kinder">Für Kinder</a>: eng begrenzt zum Sprechen, ein behutsamer erster Kontakt mit KI','<a href="#kosten">Optional</a>: braucht einen eigenen KI-Zugang, der separat bezahlt wird'],
+ vid('copilot','ph','Video: Copilot am Eltern-Smartphone beantwortet eine Frage zu den Schulden, liest einen Kassenzettel und setzt Einträge auf die Einkaufsliste'),
+ f'''<section class="band">
+  <div class="wrap">
+    <h2>Fragen an eure eigenen Daten</h2>
+    <p class="lead">Ihr müsst nicht mehr wissen, in welchem Reiter etwas steht. Fragt einfach, wie ihr eine Freundin fragen würdet. Der Copilot sieht in der App nach und sagt euch, woher die Zahlen kommen.</p>
+    {row('Wo stehen wir in einem Jahr?','„Wie hoch ist der Schuldenstand aller Kredite zum 01.01.2028?“ Der Copilot holt die Restschuld aus dem Tilgungsplan der App, je Kredit und als Summe, mit dem Datum, an dem ihr schuldenfrei seid.',
+      ['Restschuld zu jedem Stichtag, auch in der Zukunft','Budgetplanung je Monat: Einnahmen, Ausgaben, was übrig bleibt','Wofür ihr diesen Monat am meisten ausgegeben habt','Fixkosten, Gehälter und Einkäufe laut Kassenbons'],
+      ph('p-copilot','Copilot-Antwort: Schuldenstand aller Kredite zum 01.01.2028 je Kredit und als Summe'))}
+    {row('Steuer, Gesundheit und Termine auf Nachfrage','„Was bekommen wir bei der Steuererklärung ungefähr zurück?“ oder „Welche Arztrechnungen haben wir noch nicht eingereicht?“ Die Antwort kommt aus den Reitern Steuererklärung und Gesundheit, mit dem Hinweis, dass es Schätzwerte sind.',
+      ['Geschätzte Rückerstattung und was noch offen ist','Arztrechnungen und Erstattungen je Person','Was nächste Woche ansteht und was es zu essen gibt','Unter jeder Antwort steht, aus welchem Bereich die Daten stammen'],
+      ph('p-copilot-steuer','Copilot-Antwort: geschätzte Rückerstattung der Steuererklärung mit Werbungskosten und außergewöhnlichen Belastungen'),True)}
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    <h2>Er bereitet vor, ihr entscheidet</h2>
+    <p class="lead">Aufträge wie „Trage ab Februar Musikschule für Lena mit 38 € im Monat ein“ werden zu einer Karte. Die App prüft die Angaben, zeigt, was sie selbst angenommen hat, und speichert erst nach eurem Tipp auf „Speichern“. Löschen kann der Copilot nichts.</p>
+    {row('Eine Karte zum Prüfen','Ihr seht genau, was eingetragen würde. Passt etwas nicht, verwerft ihr die Karte oder sagt einfach, was anders sein soll.',
+      ['Fixkosten und feste Einnahmen anlegen oder ändern','Kredite, Kreditkarten und Dispo: Rate, Zins, Sondertilgung, Rückzahlung','Gehalt je Monat, Sondereinnahmen, Ausgaben','Erstattung einer Arztrechnung','Termine anlegen und verschieben, Einkaufsliste, Essensplan'],
+      ph('p-copilot-karte','Karte „Neue Fixkosten-Position“ Musikschule Lena mit Knöpfen Verwerfen und Speichern'))}
+    {row('Kassenzettel und Unterlagen einfach anhängen','Fotografiert einen Kassenzettel oder hängt eine PDF an, auch ohne ein Wort dazu. Aus dem Kassenzettel wird eine Ausgabe, aus dem Verdienstnachweis ein Gehalt, aus dem Schreiben der Versicherung eine Erstattung, aus der Einladung ein Termin. Beim Speichern legt die App das Foto oder die PDF als Beleg ab.',
+      ['📷 Foto oder 📎 Foto und PDF anhängen','🎤 Diktieren statt tippen','Bei Wichtigem trotzdem im jeweiligen Bereich nachsehen: Auch eine KI kann sich irren'],
+      ph('p-copilot-beleg','Karte „Neue Ausgabe“ aus einem fotografierten Kassenzettel der Bäckerei mit Betrag, Kategorie und Beleg'),True)}
+    {row('Sogar Einstellungen','„Stell bei Herbert den Kalender auf die Wochenansicht“: Der Copilot ändert die Grundansicht des Kalenders und hell oder dunkel, für euch selbst oder das andere Elternteil. Dazu die PIN am Küchendisplay bei Wünschen und den Copilot der Kinder.',
+      ['Gilt auf allen Geräten der Person, sobald die App dort geöffnet wird','Danach lässt sich alles wie gewohnt selbst umstellen','PIN, Passwort und das Kostenlimit ändert der Copilot nicht'],
+      ph('p-copilot-einstellung','Karte „Einstellung ändern“: Grundansicht des Kalenders für Herbert auf Woche'))}
+  </div>
+</section>
+<section class="band" id="kinder">
+  <div class="wrap">
+    <h2>Der erste Umgang mit KI, behutsam begleitet</h2>
+    <p class="lead">Am Kinder-Tablet gibt es eine eigene, stark eingeschränkte Fassung zum Sprechen. So lernen die Kinder ganz nebenbei, wie man mit einer KI umgeht: deutlich fragen, zuhören, nachfragen, wenn sie etwas nicht verstanden hat. Und dass am Ende Mama und Papa entscheiden.</p>
+    {row('Sprechen statt lesen','Das Kind tippt auf das Mikrofon und fragt zum Beispiel „Wann ist wieder Schwimmkurs?“. Die Antwort wird vorgelesen und mit einem großen Bild gezeigt. Lesen muss das Kind dafür nicht können.',
+      ['Liest nur den eigenen Kalender des Kindes vor, ohne Ort und Notizen','Sagt ehrlich, dass sie ein Computer-Programm ist und kein Mensch','Bei allem anderen verweist sie freundlich an Mama oder Papa'],
+      tb('kind-copilot-kalender','Kinder-Tablet: Antwort mit großem Schwimmbild „Dein Schwimmkurs ist heute, um vier Uhr am Nachmittag“'),True)}
+    {row('Wünsche in eigenen Worten','Kinder dürfen sich alles wünschen, auch ein Pferd. Die KI bereitet den Wunsch vor, das Kind schickt ihn selbst mit dem grünen Haken ab. Ob er in Erfüllung geht, entscheiden die Eltern, die KI verspricht nichts.',
+      ['Einkauf, Unternehmung und Essen wie bei den Bildkacheln','Großes wird zum „Herzenswunsch“, den ihr mit Ja oder Nein beantwortet','Eltern bekommen wie gewohnt eine Mitteilung'],
+      tb('kind-copilot','Kinder-Tablet: „Du wünschst dir: ein Pferd. Soll ich das abschicken?“ mit Knöpfen Nein und Ja'))}
+    {row('Ihr behaltet den Überblick','In den Einstellungen schaltet ihr den Copilot für die Kinder ein und aus und lest nach, was sie gefragt haben und was geantwortet wurde.',
+      ['Nur Kalender und Wünsche, keine Fotos, keine Dateien, kein Zugriff auf eure übrigen Daten. Das ist technisch getrennt, nicht nur eine Bitte an die KI','Eigene Regeln für Kinder: kurz, freundlich, nichts Gruseliges, keine Fragen nach Persönlichem','Fragen und Antworten der letzten 7 Tage zum Nachlesen','Höchstens 40 Fragen je Kind und Tag'],
+      ph('p-copilot-kinder','Einstellungen: Schalter „In der Kinder-Ansicht“ und die Fragen der letzten 7 Tage mit Antworten'),True)}
+    <p class="demo">Der Copilot für Kinder ist für die Nutzung zu Hause gedacht, mit euch als Eltern in der Nähe. Er ersetzt keine Aufsicht und keine Erklärung von euch, und wie jede KI kann er sich irren oder etwas falsch verstehen.</p>
+  </div>
+</section>
+<section class="band alt" id="kosten">
+  <div class="wrap">
+    {row('Kosten und Datenschutz, offen gesagt','Der Copilot ist optional. Er braucht einen eigenen Zugang beim KI-Anbieter Anthropic (Claude). Diesen Zugang erwerbt und bezahlt ihr separat direkt beim Anbieter, er ist in keinem unserer Preise enthalten. Abgerechnet wird nach Verbrauch in US-Dollar. Wir helfen euch beim Einrichten.',
+      ['Monatslimit in der App, voreingestellt 10 US-$ für beide Eltern zusammen','Der Verbrauch des Monats steht jederzeit in der App','Eure Frage, angehängte Fotos und PDFs und die Daten, die für die Antwort nötig sind, gehen an den KI-Anbieter in den USA, auch Finanz- und Gesundheitsdaten','Beim Diktieren wandelt der Browser die Sprache in Text um, in Chrome über Google','Gespräche löscht die App einen Tag nach der letzten Frage; abgelegte Belege bleiben','Ohne KI-Zugang ist der Copilot einfach ausgeblendet, alles andere funktioniert wie gewohnt'],
+      ph('p-copilot-kosten','Kasten „Kosten und Datenschutz“ mit Verbrauch des Monats, Monatslimit und Hinweisen zur Datenübertragung'))}
+    <p class="demo">In der <a href="demo.html">Demo</a> antwortet keine echte KI: Dort zeigen vorbereitete Beispielantworten mit den erfundenen Demodaten, wie der Copilot arbeitet. Alle Bilder und Videos zeigen Demodaten.</p>
+  </div>
+</section>''')
+
 # ---------- Weitere Softwarelösungen ----------
 PRODUKTE_JS='''<script>
 {
@@ -464,7 +523,7 @@ def demo_page():
   <div class="wrap">
     <div>
       <h1>Probiert die App einfach aus</h1>
-      <p class="lead">Hier läuft das Familiendashboard direkt im Browser, mit einer erfundenen Familie: Kathrin und Herbert mit ihren Kindern Lena und Adrian. Tippt euch durch Kalender, Listen, Wünsche, Ausgaben und die Lernspiele, tragt etwas ein und nehmt Wünsche an. Alles bleibt nur in eurem Browser und ist nach dem Neuladen wieder weg.</p>
+      <p class="lead">Hier läuft das Familiendashboard direkt im Browser, mit einer erfundenen Familie: Kathrin und Herbert mit ihren Kindern Lena und Adrian. Tippt euch durch Kalender, Listen, Wünsche, Ausgaben, den Copilot und die Lernspiele, tragt etwas ein und nehmt Wünsche an. Alles bleibt nur in eurem Browser und ist nach dem Neuladen wieder weg.</p>
     </div>
   </div>
 </section>
@@ -481,11 +540,11 @@ def demo_page():
       </div>
       <aside class="demo-info">
         <h2>Das könnt ihr ausprobieren</h2>
-        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, KiTa-Speiseplan, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „KiTa-Speiseplan“ sehen, was Lena und Adrian diese Woche in der KiTa essen, und bei „Essen“ die Vorschläge aus der Rezeptsammlung ansehen','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Oben links auf „Liste ▾“ tippen und eine von neun Kalenderansichten wählen. Der Stern macht sie zur Standardansicht','Den Skiurlaub antippen: ein Termin über vier Tage mit Von und Bis','Einen Termin oder Geburtstag anlegen, das Datum in der Monatsansicht wählen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen, bei „Für“ ein Kind anhaken und im Monat ansehen, wie viel vom Limit noch übrig ist','Bei „Listen“ die Einkaufsliste öffnen: Sie ist nach dem Weg durch den Supermarkt sortiert. Mit ✏️ ändert ihr einen Eintrag','In der Budgetplanung unter „Analysen“ sehen, wer welche Ausgaben hat','Unter „Steuererklärung“ liegt alles mit dem Haken bereit, samt Liste zum Übertragen ins Steuerprogramm und geschätzter Rückerstattung','Unter „Gesundheit“ Arztrechnungen und Erstattungen je Person ansehen und, ob sich Einreichen lohnt. Alles erfundene Beispielwerte','Bei „Ausgaben“ auf „Kontoauszug (PDF) einlesen“ tippen: Ein erfundener Beispiel-Auszug zeigt, wie die App bei jeder Ausgabe fragt. So geht es auch mit der Kreditkartenabrechnung','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
-        {tips('kind',['Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Auf 🎮 tippen und spielen: Buchstaben nachspuren, rechnen, die Uhr lernen oder Rätsel lösen (am besten mit Ton)','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
+        {tips('eltern',['Oben rechts das Menü öffnen und zwischen Kalender, Essen, KiTa-Speiseplan, Listen, Wünschen, Ausgaben und Budgetplanung wechseln','Bei „KiTa-Speiseplan“ sehen, was Lena und Adrian diese Woche in der KiTa essen, und bei „Essen“ die Vorschläge aus der Rezeptsammlung ansehen','Bei „Wünsche“ Lenas Wünsche annehmen: Erdbeeren landen auf der Einkaufsliste, Pfannkuchen im Essensplan','Oben links auf „Liste ▾“ tippen und eine von neun Kalenderansichten wählen. Der Stern macht sie zur Standardansicht','Den Skiurlaub antippen: ein Termin über vier Tage mit Von und Bis','Einen Termin oder Geburtstag anlegen, das Datum in der Monatsansicht wählen und einen Termin antippen, um „Mitnehmen“ oder „Abholen“ zu ergänzen','Eine Ausgabe erfassen, bei „Für“ ein Kind anhaken und im Monat ansehen, wie viel vom Limit noch übrig ist','Bei „Listen“ die Einkaufsliste öffnen: Sie ist nach dem Weg durch den Supermarkt sortiert. Mit ✏️ ändert ihr einen Eintrag','In der Budgetplanung unter „Analysen“ sehen, wer welche Ausgaben hat','Unter „Steuererklärung“ liegt alles mit dem Haken bereit, samt Liste zum Übertragen ins Steuerprogramm und geschätzter Rückerstattung','Unter „Gesundheit“ Arztrechnungen und Erstattungen je Person ansehen und, ob sich Einreichen lohnt. Alles erfundene Beispielwerte','Bei „Ausgaben“ auf „Kontoauszug (PDF) einlesen“ tippen: Ein erfundener Beispiel-Auszug zeigt, wie die App bei jeder Ausgabe fragt. So geht es auch mit der Kreditkartenabrechnung','Oben auf ✨ tippen und den Copilot ausprobieren: eine der Beispielfragen antippen, mit 📷 einen Beispiel-Kassenzettel anhängen oder eine Karte speichern. In der Demo antworten vorbereitete Beispiele, keine echte KI','„Profil wechseln“ führt zur Profilwahl. Die Eltern-PIN in der Demo ist <b>1234</b>'])}
+        {tips('kind',['Auf das Mikrofon tippen und mit dem Copilot sprechen: In der Demo tippt ihr dafür auf einen Satz, zum Beispiel „Ich wünsche mir ein Pferd“','Den großen Stern antippen und sich etwas wünschen: etwas zum Einkaufen, zum Unternehmen oder zum Essen','Auf 🎮 tippen und spielen: Buchstaben nachspuren, rechnen, die Uhr lernen oder Rätsel lösen (am besten mit Ton)','Eine Terminkarte antippen: Die App liest sie vor (Ton einschalten)','Monde zeigen, wie oft das Kind noch schlafen muss, die Uhr zeigt die Uhrzeit ohne Zahlen','Lange auf ⚙︎ oben rechts drücken, um das Profil zu wechseln'])}
         {tips('kueche',['Oben über „Woche (Std.) ▾“ eine von neun Ansichten wählen und mit den Pfeilen blättern. Im Monat wählt ihr Monat und Jahr direkt','„＋ Termin“ antippen oder an einem Tag über das ＋ ergänzen','Unten läuft ein Küchen-Timer als Torte ab. In echt stellt ihr ihn per Alexa, „Stopp“ beendet ihn','Über das Menü Einkaufsliste, Listen, Essensplan, KiTa-Speiseplan und Wünsche öffnen. Lenas Wünsche beantwortet ihr gleich hier','Ausgaben und Budgetplanung sind gesperrt: mit der Eltern-PIN <b>1234</b> entsperren. Nach zwei Minuten sperrt das Display wieder','Am Smartphone das Gerät quer halten oder die Demo im eigenen Fenster öffnen'])}
         <div class="demo-knoepfe"><button type="button" class="btn sec" id="demo-neu">↺ Demo neu starten</button><a class="btn sec" id="demo-voll" href="demo/app/?rolle=eltern" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div>
-        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln und echten Kontoauszügen, das Abrufen echter KiTa-Speisepläne, Termin-Dateien, das Widget, Google-Kalender und Alexa gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
+        <p class="note">Die Demo zeigt eine Beispielwoche im Dezember 2026. Mitteilungen aufs Smartphone, das Auslesen von Kassenzetteln und echten Kontoauszügen, das Abrufen echter KiTa-Speisepläne, Termin-Dateien, das Widget, Google-Kalender, Alexa und echte Antworten der KI im Copilot gibt es nur in der echten App. Alle Daten der Demo sind frei erfunden.</p>
       </aside>
     </div>
   </div>

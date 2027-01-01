@@ -48,6 +48,9 @@ final class Config
         public readonly bool $sharedAppMailbox = false,
         /** Backup auf Hetzner Storage Share: url, user, password, folder (leer = aus), siehe docs/storage-share.md */
         public readonly array $storageShare = [],
+        /** Schlüssel für die Claude-API (Copilot); leer = Copilot aus, siehe docs/copilot.md */
+        public readonly string $aiKey = '',
+        public readonly string $aiModel = 'claude-sonnet-5-6',
     ) {
     }
 
@@ -56,6 +59,12 @@ final class Config
     public function receiptDir(): string
     {
         return dirname($this->dbPath) . '/belege';
+    }
+
+    /** Anhänge der laufenden Copilot-Gespräche, höchstens einen Tag, nicht im Web erreichbar */
+    public function copilotDir(): string
+    {
+        return dirname($this->dbPath) . '/copilot';
     }
 
     /** Monats- und Jahresabschlüsse der Budgetplanung (Excel), nicht im Web erreichbar */
@@ -133,6 +142,7 @@ final class Config
         $payslipMail = is_array($c['payslip_mail'] ?? null) ? $c['payslip_mail'] : [];
         $appointmentMailbox = is_array($c['termin_postfach'] ?? null) ? $c['termin_postfach'] : [];
         $app = is_array($c['app_postfach'] ?? null) ? $c['app_postfach'] : [];
+        $ai = is_array($c['ki'] ?? null) ? $c['ki'] : [];
         $shared = trim((string) ($app['benutzer'] ?? '')) !== '';
         if ($shared) {
             // Ein Postfach für beides (Strato Basic hat nur zwei): Absender gelten für Termine und Lohnnachweise.
@@ -165,6 +175,8 @@ final class Config
             appointmentMailbox: $appointmentMailbox,
             sharedAppMailbox: $shared,
             storageShare: self::storageShare($c['storage_share'] ?? null),
+            aiKey: trim((string) ($ai['api_schluessel'] ?? '')),
+            aiModel: trim((string) ($ai['modell'] ?? '')) ?: 'claude-sonnet-5-6',
         );
     }
 }

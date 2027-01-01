@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Copilot · Familiendashboard</title>
+<link rel="icon" href="img/appwerkstatt-logo.svg" type="image/svg+xml">
+<meta name="claude:search" content="Unterseite der Familiendashboard-Verkaufsseite zum KI-Copilot. Zeigt, wie Eltern Fragen zu ihren eigenen Daten stellen (Schulden, Budget, Ausgaben, Termine, Steuer, Gesundheit), Einträge als Karte zum Bestätigen vorbereiten lassen, Kassenzettel und Verdienstnachweise anhängen und diktieren. Dazu die eng begrenzte Kinder-Fassung zum Sprechen (Kalender vorlesen, Wünsche vorbereiten) als behutsamer erster Kontakt mit KI, sowie Kosten und Datenschutz: eigener KI-Zugang beim KI-Anbieter, Abrechnung nach Verbrauch. Alle Bilder mit Demodaten.">
+<meta name="description" content="Der Copilot im Familiendashboard: Fragen zu Kalender, Budget, Schulden, Steuer und Gesundheit in eigenen Worten stellen, Einträge vorbereiten lassen und bestätigen. Für Kinder eine eng begrenzte Fassung zum Sprechen.">
+<link href="fonts/poppins.css" rel="stylesheet">
+<link href="css/site.css" rel="stylesheet">
+</head>
+<body>
+<header>
+  <nav aria-label="Hauptnavigation">
+    <a class="logo" href="index.html"><svg class="logo-svg" width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="aw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3aa0ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#aw-g)"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M19 22 10 32l9 10M45 22l9 10-9 10" stroke-width="4" opacity=".75"/><path d="M24 45 32 18l8 27M27.2 36h9.6" stroke-width="5"/></g></svg>Familiendashboard</a>
+    <a class="btn" href="index.html#konfigurator">Konfigurieren</a>
+    <details class="menu"><summary aria-label="Menü öffnen"><span></span><span></span><span></span></summary>
+      <div class="menu-panel" role="navigation" aria-label="Menü"><details class="menu-group" open><summary>Familiendashboard</summary><div class="menu-sub"><a href="index.html">Übersicht</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="lernspiele.html">Lernspiele</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html">Budgetplanung</a><a href="copilot.html" aria-current="page">Copilot</a><a href="demo.html">Demo</a><a href="index.html#vergleich">Vergleich mit Store-Apps</a><a href="index.html#konfigurator">Paket zusammenstellen</a></div></details><hr><a href="produkte.html">Weitere Softwarelösungen</a><a href="3d-druck.html">3D-Druck</a><a href="ortung.html">Tag-Halsketten</a><a href="ueber-mich.html">Über mich</a></div>
+    </details>
+  </nav>
+  <div class="tabs" aria-label="Bereiche"><a href="index.html">Start</a><a href="kalender.html">Kalender</a><a href="wuensche.html">Wünsche</a><a href="lernspiele.html">Lernspiele</a><a href="listen.html">Listen</a><a href="ausgaben.html">Ausgaben</a><a href="budgetplanung.html">Budgetplanung</a><a href="copilot.html" aria-current="page">Copilot</a><a href="demo.html">Demo</a></div>
+</header>
+<main>
+<section class="band sub-hero">
+  <div class="wrap">
+    <div>
+      <h1>Fragt eure App einfach</h1>
+      <p class="lead">Der Copilot beantwortet Fragen zu euren eigenen Daten in ganz normalen Sätzen und bereitet Einträge für euch vor. Die Zahlen rechnet die App selbst, die KI formuliert nur die Antwort. Gespeichert wird erst, wenn ihr auf „Speichern“ tippt.</p>
+      <ul class="checks"><li>Fragen zu Schulden, Budget, Ausgaben, Terminen, Steuer und Gesundheit</li><li>Einträge vorbereiten: Fixkosten, Termine, Einkaufsliste, Gehalt und mehr</li><li>Kassenzettel, Rechnung oder Verdienstnachweis fotografieren oder als PDF anhängen</li><li>Diktieren statt tippen</li><li><a href="#kinder">Für Kinder</a>: eng begrenzt zum Sprechen, ein behutsamer erster Kontakt mit KI</li><li><a href="#kosten">Optional</a>: braucht einen eigenen KI-Zugang, der separat bezahlt wird</li></ul>
+      <div class="cta" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:26px"><a class="btn" href="index.html#konfigurator">Paket zusammenstellen</a></div>
+    </div>
+    <div class="media"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot im Einsatz</figcaption><div class="dev ph"><video data-auto autoplay muted loop playsinline preload="metadata" poster="img/poster-copilot.webp" aria-label="Video: Copilot am Eltern-Smartphone beantwortet eine Frage zu den Schulden, liest einen Kassenzettel und setzt Einträge auf die Einkaufsliste"><source src="video/copilot.mp4" type="video/mp4"></video></div></figure></div>
+  </div>
+</section>
+<section class="band">
+  <div class="wrap">
+    <h2>Fragen an eure eigenen Daten</h2>
+    <p class="lead">Ihr müsst nicht mehr wissen, in welchem Reiter etwas steht. Fragt einfach, wie ihr eine Freundin fragen würdet. Der Copilot sieht in der App nach und sagt euch, woher die Zahlen kommen.</p>
+    <div class="row">
+      <div class="txt"><h2>Wo stehen wir in einem Jahr?</h2><p class="lead">„Wie hoch ist der Schuldenstand aller Kredite zum 01.01.2028?“ Der Copilot holt die Restschuld aus dem Tilgungsplan der App, je Kredit und als Summe, mit dem Datum, an dem ihr schuldenfrei seid.</p><ul class="checks"><li>Restschuld zu jedem Stichtag, auch in der Zukunft</li><li>Budgetplanung je Monat: Einnahmen, Ausgaben, was übrig bleibt</li><li>Wofür ihr diesen Monat am meisten ausgegeben habt</li><li>Fixkosten, Gehälter und Einkäufe laut Kassenbons</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot, Frage zu den Schulden</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot.webp" alt="Copilot-Antwort: Schuldenstand aller Kredite zum 01.01.2028 je Kredit und als Summe" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <div class="row flip">
+      <div class="txt"><h2>Steuer, Gesundheit und Termine auf Nachfrage</h2><p class="lead">„Was bekommen wir bei der Steuererklärung ungefähr zurück?“ oder „Welche Arztrechnungen haben wir noch nicht eingereicht?“ Die Antwort kommt aus den Reitern Steuererklärung und Gesundheit, mit dem Hinweis, dass es Schätzwerte sind.</p><ul class="checks"><li>Geschätzte Rückerstattung und was noch offen ist</li><li>Arztrechnungen und Erstattungen je Person</li><li>Was nächste Woche ansteht und was es zu essen gibt</li><li>Unter jeder Antwort steht, aus welchem Bereich die Daten stammen</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot, Frage zur Steuererklärung</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-steuer.webp" alt="Copilot-Antwort: geschätzte Rückerstattung der Steuererklärung mit Werbungskosten und außergewöhnlichen Belastungen" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+  </div>
+</section>
+<section class="band alt">
+  <div class="wrap">
+    <h2>Er bereitet vor, ihr entscheidet</h2>
+    <p class="lead">Aufträge wie „Trage ab Februar Musikschule für Lena mit 38 € im Monat ein“ werden zu einer Karte. Die App prüft die Angaben, zeigt, was sie selbst angenommen hat, und speichert erst nach eurem Tipp auf „Speichern“. Löschen kann der Copilot nichts.</p>
+    <div class="row">
+      <div class="txt"><h2>Eine Karte zum Prüfen</h2><p class="lead">Ihr seht genau, was eingetragen würde. Passt etwas nicht, verwerft ihr die Karte oder sagt einfach, was anders sein soll.</p><ul class="checks"><li>Fixkosten und feste Einnahmen anlegen oder ändern</li><li>Kredite, Kreditkarten und Dispo: Rate, Zins, Sondertilgung, Rückzahlung</li><li>Gehalt je Monat, Sondereinnahmen, Ausgaben</li><li>Erstattung einer Arztrechnung</li><li>Termine anlegen und verschieben, Einkaufsliste, Essensplan</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot bereitet Fixkosten vor</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-karte.webp" alt="Karte „Neue Fixkosten-Position“ Musikschule Lena mit Knöpfen Verwerfen und Speichern" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <div class="row flip">
+      <div class="txt"><h2>Kassenzettel und Unterlagen einfach anhängen</h2><p class="lead">Fotografiert einen Kassenzettel oder hängt eine PDF an, auch ohne ein Wort dazu. Aus dem Kassenzettel wird eine Ausgabe, aus dem Verdienstnachweis ein Gehalt, aus dem Schreiben der Versicherung eine Erstattung, aus der Einladung ein Termin. Beim Speichern legt die App das Foto oder die PDF als Beleg ab.</p><ul class="checks"><li>📷 Foto oder 📎 Foto und PDF anhängen</li><li>🎤 Diktieren statt tippen</li><li>Bei Wichtigem trotzdem im jeweiligen Bereich nachsehen: Auch eine KI kann sich irren</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot liest einen Kassenzettel</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-beleg.webp" alt="Karte „Neue Ausgabe“ aus einem fotografierten Kassenzettel der Bäckerei mit Betrag, Kategorie und Beleg" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <div class="row">
+      <div class="txt"><h2>Sogar Einstellungen</h2><p class="lead">„Stell bei Herbert den Kalender auf die Wochenansicht“: Der Copilot ändert die Grundansicht des Kalenders und hell oder dunkel, für euch selbst oder das andere Elternteil. Dazu die PIN am Küchendisplay bei Wünschen und den Copilot der Kinder.</p><ul class="checks"><li>Gilt auf allen Geräten der Person, sobald die App dort geöffnet wird</li><li>Danach lässt sich alles wie gewohnt selbst umstellen</li><li>PIN, Passwort und das Kostenlimit ändert der Copilot nicht</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot ändert eine Einstellung</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-einstellung.webp" alt="Karte „Einstellung ändern“: Grundansicht des Kalenders für Herbert auf Woche" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+  </div>
+</section>
+<section class="band" id="kinder">
+  <div class="wrap">
+    <h2>Der erste Umgang mit KI, behutsam begleitet</h2>
+    <p class="lead">Am Kinder-Tablet gibt es eine eigene, stark eingeschränkte Fassung zum Sprechen. So lernen die Kinder ganz nebenbei, wie man mit einer KI umgeht: deutlich fragen, zuhören, nachfragen, wenn sie etwas nicht verstanden hat. Und dass am Ende Mama und Papa entscheiden.</p>
+    <div class="row flip">
+      <div class="txt"><h2>Sprechen statt lesen</h2><p class="lead">Das Kind tippt auf das Mikrofon und fragt zum Beispiel „Wann ist wieder Schwimmkurs?“. Die Antwort wird vorgelesen und mit einem großen Bild gezeigt. Lesen muss das Kind dafür nicht können.</p><ul class="checks"><li>Liest nur den eigenen Kalender des Kindes vor, ohne Ort und Notizen</li><li>Sagt ehrlich, dass sie ein Computer-Programm ist und kein Mensch</li><li>Bei allem anderen verweist sie freundlich an Mama oder Papa</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Kinder-Tablet · Copilot liest den Kalender vor</figcaption><div class="dev tb"><img src="img/kind-copilot-kalender.webp" alt="Kinder-Tablet: Antwort mit großem Schwimmbild „Dein Schwimmkurs ist heute, um vier Uhr am Nachmittag“" loading="lazy" width="800" height="1000"></div></figure></div>
+    </div>
+    <div class="row">
+      <div class="txt"><h2>Wünsche in eigenen Worten</h2><p class="lead">Kinder dürfen sich alles wünschen, auch ein Pferd. Die KI bereitet den Wunsch vor, das Kind schickt ihn selbst mit dem grünen Haken ab. Ob er in Erfüllung geht, entscheiden die Eltern, die KI verspricht nichts.</p><ul class="checks"><li>Einkauf, Unternehmung und Essen wie bei den Bildkacheln</li><li>Großes wird zum „Herzenswunsch“, den ihr mit Ja oder Nein beantwortet</li><li>Eltern bekommen wie gewohnt eine Mitteilung</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Kinder-Tablet · Copilot bereitet einen Wunsch vor</figcaption><div class="dev tb"><img src="img/kind-copilot.webp" alt="Kinder-Tablet: „Du wünschst dir: ein Pferd. Soll ich das abschicken?“ mit Knöpfen Nein und Ja" loading="lazy" width="800" height="1000"></div></figure></div>
+    </div>
+    <div class="row flip">
+      <div class="txt"><h2>Ihr behaltet den Überblick</h2><p class="lead">In den Einstellungen schaltet ihr den Copilot für die Kinder ein und aus und lest nach, was sie gefragt haben und was geantwortet wurde.</p><ul class="checks"><li>Nur Kalender und Wünsche, keine Fotos, keine Dateien, kein Zugriff auf eure übrigen Daten. Das ist technisch getrennt, nicht nur eine Bitte an die KI</li><li>Eigene Regeln für Kinder: kurz, freundlich, nichts Gruseliges, keine Fragen nach Persönlichem</li><li>Fragen und Antworten der letzten 7 Tage zum Nachlesen</li><li>Höchstens 40 Fragen je Kind und Tag</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Einstellungen, Copilot für die Kinder</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-kinder.webp" alt="Einstellungen: Schalter „In der Kinder-Ansicht“ und die Fragen der letzten 7 Tage mit Antworten" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <p class="demo">Der Copilot für Kinder ist für die Nutzung zu Hause gedacht, mit euch als Eltern in der Nähe. Er ersetzt keine Aufsicht und keine Erklärung von euch, und wie jede KI kann er sich irren oder etwas falsch verstehen.</p>
+  </div>
+</section>
+<section class="band alt" id="kosten">
+  <div class="wrap">
+    <div class="row">
+      <div class="txt"><h2>Kosten und Datenschutz, offen gesagt</h2><p class="lead">Der Copilot ist optional. Er braucht einen eigenen Zugang beim KI-Anbieter Anthropic (Claude). Diesen Zugang erwerbt und bezahlt ihr separat direkt beim Anbieter, er ist in keinem unserer Preise enthalten. Abgerechnet wird nach Verbrauch in US-Dollar. Wir helfen euch beim Einrichten.</p><ul class="checks"><li>Monatslimit in der App, voreingestellt 10 US-$ für beide Eltern zusammen</li><li>Der Verbrauch des Monats steht jederzeit in der App</li><li>Eure Frage, angehängte Fotos und PDFs und die Daten, die für die Antwort nötig sind, gehen an den KI-Anbieter in den USA, auch Finanz- und Gesundheitsdaten</li><li>Beim Diktieren wandelt der Browser die Sprache in Text um, in Chrome über Google</li><li>Gespräche löscht die App einen Tag nach der letzten Frage; abgelegte Belege bleiben</li><li>Ohne KI-Zugang ist der Copilot einfach ausgeblendet, alles andere funktioniert wie gewohnt</li></ul></div>
+      <div class="pic"><figure class="shot-fig"><figcaption class="lbl-cap">Eltern-Smartphone · Copilot, Kosten und Datenschutz</figcaption><div class="dev ph"><img class="shot-ph" src="img/p-copilot-kosten.webp" alt="Kasten „Kosten und Datenschutz“ mit Verbrauch des Monats, Monatslimit und Hinweisen zur Datenübertragung" loading="lazy" width="600" height="1266"></div></figure></div>
+    </div>
+    <p class="demo">In der <a href="demo.html">Demo</a> antwortet keine echte KI: Dort zeigen vorbereitete Beispielantworten mit den erfundenen Demodaten, wie der Copilot arbeitet. Alle Bilder und Videos zeigen Demodaten.</p>
+  </div>
+</section>
+<section class="band cta-band">
+  <div class="wrap">
+    <h2>Passt das zu eurer Familie?</h2>
+    <p class="lead"><b>Eure App wird für eure Familie gebaut, nicht von der Stange.</b> Wir entwickeln und passen sie im Auftrag für euch an: eure Namen und Profilbilder, eure Kategorien und Listen, eure Kalender und genau die Funktionen, die ihr braucht.</p>
+    <p class="lead">Stellt euer Paket zusammen und schickt uns eine unverbindliche Anfrage. Die App gibt es ab 149,99 €.</p>
+    <a class="btn" href="index.html#konfigurator">Zum Konfigurator</a>
+    <div class="next"><a class="btn sec" href="kalender.html">Kalender</a><a class="btn sec" href="wuensche.html">Wünsche</a><a class="btn sec" href="lernspiele.html">Lernspiele</a><a class="btn sec" href="listen.html">Listen</a><a class="btn sec" href="ausgaben.html">Ausgaben</a><a class="btn sec" href="budgetplanung.html">Budgetplanung</a><a class="btn sec" href="demo.html">Demo</a></div>
+  </div>
+</section>
+</main>
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <span>© 2026 Familiendashboard · Patrick Mack, Landshut</span>
+    <nav aria-label="Rechtliches"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a><a href="index.html#konfigurator">Anfrage</a></nav>
+  </div>
+</footer>
+<script>
+{const m=document.querySelector('details.menu');if(m){document.addEventListener('click',e=>{if(m.open&&!m.contains(e.target))m.open=false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&m.open){m.open=false;m.querySelector('summary').focus()}})}}
+{const r=matchMedia('(prefers-reduced-motion: reduce)');const set=()=>{for(const v of document.querySelectorAll('video[data-auto]')){v.defaultPlaybackRate=v.playbackRate=0.6;if(r.matches){v.pause();v.controls=true}else{v.play().catch(()=>{})}}};set();r.addEventListener?.('change',set);}
+</script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import { h, svg, api } from "./ui.js";
 const POLL_MS = 5000;            // so schnell erscheint ein neuer Timer; die Restzeit stimmt trotzdem sekundengenau
 const POLL_OFF_MS = 60_000;      // Alexa nicht eingerichtet: nur gelegentlich nachsehen
 const BEEP_MS = 120_000;         // so lange piept es höchstens, die Anzeige bleibt länger stehen
+const WAKE_MS = 20_000;          // so lange nach dem Start die Lautsprecher einschalten, dann ist der Pi mit dem Hochfahren durch
 const SHOW_DONE_MS = 600_000;    // „fertig“ verschwindet nach 10 Minuten von selbst
 
 /** 161 → „2:41“, 3725 → „1:02:05“ */
@@ -70,25 +71,43 @@ function face() {
 }
 
 let audio = null;
-/** Drei kurze Töne. Ohne Lautsprecher oder ohne Erlaubnis des Browsers bleibt es bei der Anzeige. */
+/** Einen Ton einplanen; ohne Lautsprecher oder ohne Erlaubnis des Browsers passiert nichts. */
+function tone(delay, length, volume) {
+  const at = audio.currentTime + delay;
+  const source = audio.createOscillator(), gain = audio.createGain();
+  source.type = "square";
+  source.frequency.value = 988;
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.01);
+  gain.gain.setValueAtTime(volume, at + length - 0.03);
+  gain.gain.linearRampToValueAtTime(0, at + length);
+  source.connect(gain).connect(audio.destination);
+  source.start(at);
+  source.stop(at + length + 0.01);
+}
+
+/**
+ * Drei kurze Töne. Nicht lauter machen: Das Küchendisplay hängt mit Strom am USB des Pi, bei 80 % Lautstärke löste der Ton
+ * den Überstromschutz aus und das Display startete neu; 40 % gehen und reichen (docs/kuechendisplay.md, Punkt 10).
+ */
 function beep() {
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") audio.resume().catch(() => {});
     if (audio.state !== "running") return;   // sonst kämen gestaute Töne später alle auf einmal
-    for (const i of [0, 1, 2]) {
-      const at = audio.currentTime + 0.05 + i * 0.22;
-      const tone = audio.createOscillator(), gain = audio.createGain();
-      tone.type = "square";
-      tone.frequency.value = 988;
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(0.35, at + 0.01);
-      gain.gain.setValueAtTime(0.35, at + 0.13);
-      gain.gain.linearRampToValueAtTime(0, at + 0.16);
-      tone.connect(gain).connect(audio.destination);
-      tone.start(at);
-      tone.stop(at + 0.17);
-    }
+    for (const i of [0, 1, 2]) tone(0.05 + i * 0.22, 0.16, 0.35);
+  } catch { /* kein Ton möglich */ }
+}
+
+/**
+ * Tonausgabe kurz nach dem Start mit einem unhörbar leisen Ton einschalten. Der Aussetzer kam nur beim allerersten Ton nach
+ * einem Neustart; so fällt das Einschalten der Lautsprecher auf den nächtlichen Neustart statt auf das Ende eines Timers.
+ */
+async function wakeSpeakers() {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") await audio.resume();
+    tone(0.05, 2, 0.001);
   } catch { /* kein Ton möglich */ }
 }
 
@@ -150,12 +169,14 @@ export function startKitchenTimer() {
         h("button", { class: "timer-stop", "aria-label": `${t.label || "Timer"} beenden`, onclick: () => dismiss([t]) }, running.length > 3 ? "✕" : "Stopp"))));
       bar.hidden = !running.length;
       bar.dataset.size = ["", "one", "two", "three"][running.length] ?? "more";
-      document.body.classList.toggle("has-timer", running.length > 0);
     }
     running.forEach((t, i) => faces[i].show(t, now));
     const shown = bigId === null ? null : running.find((t) => t.id === bigId);
     if (shown) bigFace.show(shown, now);
     else if (bigId !== null) showBig(null);   // abgelaufen oder beendet
+
+    // Solange „fertig“ alles verdeckt, bleibt der Kalender zusammengerückt: Ihn genau jetzt neu aufzubauen ließe den Pi stocken
+    document.body.classList.toggle("has-timer", timers.length > 0);
 
     const overKey = over.map((t) => t.id).join();
     if (overKey !== doneKey) {
@@ -186,9 +207,11 @@ export function startKitchenTimer() {
     if (!stopped) pollId = setTimeout(poll, wait);
   }
   poll();
+  const wakeId = setTimeout(wakeSpeakers, WAKE_MS);
 
   return () => {
     stopped = true;
+    clearTimeout(wakeId);
     clearTimeout(pollId);
     clearInterval(tickId);
     bar.remove();

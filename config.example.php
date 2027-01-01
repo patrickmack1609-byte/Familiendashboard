@@ -38,6 +38,13 @@ return [
     // Skill-ID aus der Alexa-Konsole; leer lassen = Alexa aus.
     'alexa_skill_id' => '',
 
+    // Copilot (Fragen und Anweisungen an eine KI, nur für Eltern), siehe docs/copilot.md. Leer = aus.
+    // Schlüssel aus der Claude Console (platform.claude.com); nur hier eintragen, nie in den Chat oder ins Git.
+    'ki' => [
+        'api_schluessel' => '',
+        'modell' => 'claude-sonnet-5-6',   // stärker, doppelt so teuer je Token: claude-opus-5-6
+    ],
+
     // Google-Kalender „Familie“ lesen und schreiben, siehe docs/google-kalender.md.
     // Kalender-ID aus den Google-Kalender-Einstellungen (…@group.calendar.google.com); leer = Beispieltermine.
     // Die Schlüsseldatei des Dienstkontos liegt in data/google-dienstkonto.json.

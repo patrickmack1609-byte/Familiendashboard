@@ -392,6 +392,12 @@ export function applyTheme(theme = currentTheme()) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#080c17" : "#eef1f9");
 }
 
+/** Design für dieses Gerät merken und anwenden. */
+export function setTheme(theme) {
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* ohne Speicher nur bis zum Neuladen */ }
+  applyTheme(theme);
+}
+
 /** Schalter für das dunkle Design; die Wahl gilt für dieses Gerät. */
 export function themeSwitch({ label = true } = {}) {
   const knob = h("span", { class: "knob", "aria-hidden": "true" });
@@ -404,8 +410,7 @@ export function themeSwitch({ label = true } = {}) {
   };
   btn.addEventListener("click", () => {
     const next = currentTheme() === "dark" ? "light" : "dark";
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* ohne Speicher nur bis zum Neuladen */ }
-    applyTheme(next);
+    setTheme(next);
     document.querySelectorAll(".theme-switch").forEach((s) => s !== btn && s.dispatchEvent(new Event("repaint")));
     paint();
   });

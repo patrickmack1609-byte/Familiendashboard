@@ -38,6 +38,20 @@ final class Event
         return $this->start < $to && ($this->start >= $from || $this->end > $from);
     }
 
+    /** Uhrzeit für die Anzeige an einem Tag; mehrtägig mit Uhrzeit: am ersten Tag „ab“, am letzten „bis“, dazwischen ganztags. */
+    public function timeOn(DateTimeImmutable $day, DateTimeZone $tz): string
+    {
+        $next = $day->modify('+1 day');
+        $start = $this->start->setTimezone($tz);
+        $end = $this->end->setTimezone($tz);
+        return match (true) {
+            $this->allDay || ($start < $day && $end >= $next) => 'ganztags',
+            $start < $day => 'bis ' . $end->format('H:i'),
+            $end > $next => 'ab ' . $start->format('H:i'),
+            default => $start->format('H:i') . '–' . $end->format('H:i'),
+        };
+    }
+
     public function concerns(int $profileId): bool
     {
         return $this->profileIds === [] || in_array($profileId, $this->profileIds, true);

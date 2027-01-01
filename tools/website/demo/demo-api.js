@@ -81,6 +81,7 @@
   for (const r of receipts.receipts) r.image = `dateien/beleg-${r.id}.pdf`;
   for (const e of expenses) if (e.receipt_id) e.receipt_image = `dateien/beleg-${e.receipt_id}.pdf`;
 
+  let kidCopilotOn = true;   // Copilot in der Kinder-Ansicht (Schalter der Eltern)
   const start = new URLSearchParams(location.search).get("rolle");
   const session = {
     device: true,
@@ -103,7 +104,8 @@
     const u = unlocked();
     const locksAt = u && !session.remember ? Math.floor(session.until / 1000) : null;
     return { profile: p, parent_unlocked: u, kitchen: session.kitchen, locks_at: locksAt,
-      locks_in: locksAt === null ? null : locksAt - Math.floor(DemoDate.now() / 1000) };
+      locks_in: locksAt === null ? null : locksAt - Math.floor(DemoDate.now() / 1000),
+      copilot: !!p && !session.kitchen && (p.role === "parent" || kidCopilotOn), ...(p?.role === "parent" ? { device_settings: {} } : {}) };
   }
   function currentProfile() {
     const p = profile(session.profileId);
@@ -270,10 +272,10 @@
   const sortWishes = (a) => a.sort((x, y) => ((y.status === "open") - (x.status === "open")) || (x.created_at < y.created_at ? 1 : -1) || y.id - x.id).map(wishOut);
   function addWish(childId, b) {
     const kind = b.kind;
-    if (!["shopping", "event", "meal"].includes(kind)) fail(400, "kind muss shopping, event oder meal sein");
+    if (!["shopping", "event", "meal", "dream"].includes(kind)) fail(400, "kind muss shopping, event, meal oder dream sein");
     const title = text(b.title, 80);
     if (!title) fail(400, "title fehlt");
-    const when = kind !== "shopping" ? String(b.when ?? "") : "";
+    const when = kind === "event" || kind === "meal" ? String(b.when ?? "") : "";
     const same = wishes.find((w) => w.profile_id === childId && w.status === "open" && w.kind === kind && w.title === title);
     if (same) return [wishOut(same), false];
     if (wishes.filter((w) => w.profile_id === childId && w.status === "open").length >= 10) fail(429, "Erst auf die Antwort zu den anderen Wünschen warten", "too_many_wishes");
@@ -289,7 +291,7 @@
     if (b.status === "accepted") {
       const date = b.date || suggested(w.when);
       if (w.kind === "shopping") addItem(shopping(), { title: w.title }, `Wunsch von ${w.profile_name}`);
-      if (w.kind !== "shopping" && !date) fail(400, "Für diesen Wunsch bitte ein Datum (date, JJJJ-MM-TT) angeben");
+      if ((w.kind === "event" || w.kind === "meal") && !date) fail(400, "Für diesen Wunsch bitte ein Datum (date, JJJJ-MM-TT) angeben");
       if (w.kind === "event") {
         const id2 = `app-${nextId()}`;
         let endTime = "";
@@ -737,6 +739,206 @@
   on("POST", /^\/reminders\/tick$/, () => ({ sent: 0 }));
   on("GET", /^\/reminders/, () => []);
 
+  // ---------- Copilot (nachgestellt) ----------
+  // Keine echte KI: Die Antworten wurden mit copilot-drehbuch.php aus der App auf diese Demo-Daten aufgenommen (demo-copilot.js).
+  const COP = window.DEMO_COPILOT ?? { eltern: [], kinder: [] };
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const norm = (t) => String(t ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  const writes = (g) => g.items.some((i) => i.type === "action");
+  window.DEMO_COPILOT_BEISPIELE = COP.eltern.filter((g) => g.frage).map((g) => g.frage);
+  const DEMO_HINT = "Das ist die Demo: Hier antwortet keine echte KI, sondern vorbereitete Beispiele mit den erfundenen Daten. Probier zum Beispiel:";
+  function findTalk(textIn, files) {
+    const t = norm(textIn);
+    if (files.length) return COP.eltern.find((g) => g.items[0].files?.some((f) => f.pdf === files[0].pdf));
+    return COP.eltern.find((g) => norm(g.frage) === t)
+      ?? [...COP.eltern.filter(writes), ...COP.eltern.filter((g) => !writes(g))].find((g) => g.frage && new RegExp(g.stichworte).test(t));
+  }
+  const talk = { items: [], pending: null, steps: [], spent: 186, limit: 1000 };
+  const kidTalk = {};
+  const kidLog = [
+    { name: "Lena", asked_at: Math.floor(DemoDate.now() / 1000) - 26 * 3600, question: "Wann kommt Oma Gerda?", answer: "🎂👵 Oma Gerda hat am 9. Januar Geburtstag. Ob sie kommt, weiß ich nicht. Frag doch Mama oder Papa." },
+    { name: "Lena", asked_at: Math.floor(DemoDate.now() / 1000) - 25 * 3600, question: "Ich wünsche mir Erdbeeren", answer: "🍓 Lecker! Soll ich das an Mama und Papa schicken?" },
+  ];
+  const copState = () => ({ items: clone(talk.items), waiting: !!talk.pending, busy: false, steps: talk.pending ? talk.steps : [], spent_cents: talk.spent, limit_cents: talk.limit, model: "claude-opus-5-6" });
+  const expire = (items) => { for (const i of items) if (i.type === "action" && i.status === "offen") i.status = "verfallen"; };
+  const files = {};
+  function copilotAsk(body) {
+    requireParent();
+    if (talk.pending) fail(409, "Die Frage wird gerade beantwortet", "copilot_busy");
+    const sent = (Array.isArray(body.files) ? body.files : []).map((id) => files[id] ?? fail(404, "Datei nicht gefunden"));
+    const t = text(body.text, 2000);
+    if (!t && !sent.length) fail(400, "Bitte eine Frage eingeben");
+    expire(talk.items);
+    talk.items.push({ type: "me", text: t, files: sent.map((f) => ({ name: f.name, pdf: f.pdf })) });
+    let g = findTalk(t, sent);
+    if (g && !sent.length && norm(g.frage) !== norm(t)) g = adapt(g, t);
+    talk.pending = g ?? { items: [null, { type: "ai", sources: [], text: `${DEMO_HINT}\n\n${window.DEMO_COPILOT_BEISPIELE.slice(0, 6).map((q) => `- ${q}`).join("\n")}\n\nDie Vorschläge unten im leeren Gespräch gehen auch alle. Mit „Neues Gespräch“ siehst du sie wieder.` }] };
+    talk.steps = [];
+    talk.round = 0;
+    talk.spent += 2;
+    return copState();
+  }
+  /** Frei getippte Frage, die nur ungefähr passt: Einkaufsliste mit den genannten Dingen, sonst das Beispiel mit Hinweis. */
+  function adapt(g, t) {
+    const items = g.werkzeug === "listeneintraege_anlegen" && t.match(/^(?:bitte\s+)?(?:setz|setze|schreib|schreibe|pack|packe|füg|füge|trag|trage)?\s*(?:bitte\s+|mal\s+|noch\s+)*(.+?)\s+(?:auf|in|zur) (?:die |unsere )?(?:einkaufs)?liste/i);
+    if (items) {
+      const names = items[1].split(/\s*,\s*|\s+und\s+/).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+      if (names.length) {
+        const out = clone(g);
+        out.eingabe = { liste_id: g.eingabe.liste_id, eintraege: names.map((titel) => ({ titel })) };
+        out.items = out.items.map((i) => (i?.type === "action" ? { ...i, lines: names.map((n) => ["Eintrag", n[0].toUpperCase() + n.slice(1)]) } : i));
+        out.eingabe.eintraege = names.map((n) => ({ titel: n[0].toUpperCase() + n.slice(1) }));
+        return out;
+      }
+    }
+    const out = clone(g);
+    out.items.splice(1, 0, { type: "ai", sources: [], text: `Demo: Hier antwortet keine echte KI. Am nächsten kommt das vorbereitete Beispiel **„${g.frage}“**, so sieht die Antwort dazu aus:` });
+    return out;
+  }
+  async function copilotStep() {
+    requireParent();
+    if (!talk.pending) return copState();
+    const g = talk.pending;
+    if (talk.round++ === 0 && g.sieht_nach?.length) {   // erst „Sieht nach: …“, dann die Antwort
+      await pause(900);
+      talk.steps = g.sieht_nach;
+      return copState();
+    }
+    await pause(g.sieht_nach?.length ? 1300 : 1600);
+    for (const i of g.items.slice(1)) talk.items.push(i.type === "action" ? { ...clone(i), id: nextId(), talk: g } : clone(i));
+    talk.pending = null;
+    return copState();
+  }
+  function copilotDecide(id, save) {
+    requireParent();
+    const a = talk.items.find((i) => i.type === "action" && i.id === Number(id)) ?? fail(404, "Vorschlag nicht gefunden");
+    if (a.status !== "offen") fail(409, "Dieser Vorschlag ist schon erledigt");
+    a.status = save ? "gespeichert" : "verworfen";
+    if (save) copilotSave(a.talk);
+    return copState();
+  }
+  /** Was „Speichern“ in der Demo wirklich ändert; die Budgetzahlen sind aufgenommen und bleiben gleich. */
+  function copilotSave(g) {
+    const e = g.eingabe ?? {};
+    const by = profile(session.profileId).name;
+    switch (g.werkzeug) {
+      case "listeneintraege_anlegen": for (const x of e.eintraege) addItem(shopping(), { title: x.titel, quantity: x.menge ?? "" }, by); return toast("Steht jetzt auf der Einkaufsliste.");
+      case "termin_anlegen": saveEvent(`app-${nextId()}`, { title: e.titel, date: e.tag, time: e.uhrzeit ?? "", end_time: e.ende ?? "", profile_ids: e.personen ?? [] }); return toast("Steht jetzt im Kalender.");
+      case "essen_eintragen": saveMeal(null, { day: e.tag, slot: e.mahlzeit, title: e.gericht, image: "🍝" }, by); return toast("Steht jetzt im Essensplan.");
+      default: return toast("Demo: In der echten App ist es jetzt gespeichert. Die Beispielzahlen der Demo bleiben gleich.");
+    }
+  }
+  on("GET", /^\/copilot$/, () => { requireParent(); return copState(); });
+  on("POST", /^\/copilot$/, ({ body }) => copilotAsk(body));
+  on("DELETE", /^\/copilot$/, () => { requireParent(); Object.assign(talk, { items: [], pending: null, steps: [] }); return copState(); });
+  on("POST", /^\/copilot\/step$/, () => copilotStep());
+  on("POST", /^\/copilot\/actions\/(\d+)$/, ({ m, body }) => copilotDecide(m[1], body.save === true));
+  on("PUT", /^\/copilot\/limit$/, ({ body }) => { requireParent(); const c = Number(body.cents); if (!(c >= 0 && c <= 100000)) fail(400, "Limit zwischen 0 und 1000 US-$"); talk.limit = Math.round(c); return copState(); });
+  on("POST", /^\/copilot\/files$/, ({ q }) => { requireParent(); const id = nextId(); const name = text(q.get("name"), 120) || "Datei"; files[id] = { name, pdf: /\.pdf$/i.test(name) }; return { id }; });
+
+  // Kinder: sprechen, Kalender vorlesen, Wünsche vorbereiten
+  const kid = () => { const p = currentProfile(); if (p.role !== "child" || !kidCopilotOn) fail(403, "Der Copilot für Kinder ist ausgeschaltet"); return p; };
+  function kidFind(t) {
+    const q = norm(t);
+    const exact = COP.kinder.find((g) => norm(g.frage) === q);
+    if (exact) return clone(exact);
+    const by = (re) => COP.kinder.find((g) => re.test(norm(g.frage)));
+    if (/pferd|pony/.test(q)) return clone(by(/pferd/));
+    if (/schwimm/.test(q)) return clone(by(/schwimm/));
+    if (/morgen|ski|urlaub/.test(q)) return clone(by(/morgen/));
+    if (/mensch|wer bist|roboter|computer/.test(q)) return clone(by(/mensch/));
+    if (/essen|hunger|kochen|kaiserschmarrn|pfannkuchen/.test(q)) return clone(by(/essen/));
+    const wish = q.match(/(?:wünsche mir|wünsch mir|ich will|ich möchte|ich hätte gern)\s+(.+)$/);
+    if (wish) {   // freier Herzenswunsch, wie die KI ihn vorbereiten würde
+      const title = wish[1].replace(/[.!?]+$/, "");
+      return { werkzeug: "wunsch", eingabe: { art: "herzenswunsch", titel: title, bild: "🎁" }, items: [null,
+        { type: "action", title, lines: [["Bild", "🎁"], ["Wann", ""]], status: "offen" }, { type: "ai", sources: [], text: `🎁 ${title[0].toUpperCase()}${title.slice(1)}! Soll ich den Wunsch an Mama und Papa schicken?` }] };
+    }
+    return clone(by(/witz/));
+  }
+  const kidState = (k) => ({ items: clone(k.items), waiting: !!k.pending, busy: false });
+  on("POST", /^\/copilot\/kind$/, ({ body }) => {
+    const p = kid();
+    const t = text(body.text, 300) || fail(400, "Nichts verstanden");
+    const k = kidTalk[p.id] ??= { items: [], pending: null };
+    expire(k.items);
+    k.items.push({ type: "me", text: t, files: [] });
+    k.pending = kidFind(t);
+    kidLog.push({ name: p.name, asked_at: Math.floor(DemoDate.now() / 1000), question: t, answer: k.pending.items.filter((i) => i?.type === "ai").at(-1)?.text ?? "" });
+    return kidState(k);
+  });
+  on("POST", /^\/copilot\/kind\/step$/, async () => {
+    const k = kidTalk[kid().id];
+    if (!k?.pending) return kidState(k ?? { items: [] });
+    await pause(1200);
+    for (const i of k.pending.items.slice(1)) k.items.push(i.type === "action" ? { ...clone(i), id: nextId(), talk: k.pending } : clone(i));
+    k.pending = null;
+    return kidState(k);
+  });
+  on("POST", /^\/copilot\/kind\/actions\/(\d+)$/, ({ m, body }) => {
+    const p = kid();
+    const k = kidTalk[p.id] ?? fail(404, "Vorschlag nicht gefunden");
+    const a = k.items.find((i) => i.type === "action" && i.id === Number(m[1])) ?? fail(404, "Vorschlag nicht gefunden");
+    if (a.status !== "offen") fail(409, "Dieser Vorschlag ist schon erledigt");
+    if (body.save === true) {
+      const e = a.talk.eingabe;
+      const kind = { einkaufen: "shopping", unternehmen: "event", essen: "meal", herzenswunsch: "dream" }[e.art];
+      addWish(p.id, { kind, title: e.titel, image: e.bild, when: e.wann ?? "bald" });
+    }
+    a.status = body.save === true ? "gespeichert" : "verworfen";
+    return kidState(k);
+  });
+  on("GET", /^\/copilot\/kinder$/, () => { requireParent(); return { on: kidCopilotOn, log: [...kidLog].reverse() }; });
+  on("PUT", /^\/copilot\/kinder$/, ({ body }) => { requireParent(); if (typeof body.on !== "boolean") fail(400, "on muss true oder false sein"); kidCopilotOn = body.on; return { on: kidCopilotOn, log: [...kidLog].reverse() }; });
+
+  // Kamera und Dateien: in der Demo feste Beispiele (Kassenzettel, Verdienstnachweis)
+  window.demoCopilotFile = async (kind) => {
+    toast(kind === "pdf" ? "Demo: Statt einer eigenen Datei hängt die Demo einen Beispiel-Verdienstnachweis an." : "Demo: Statt der Kamera hängt die Demo einen Beispiel-Kassenzettel an.");
+    return kind === "pdf" ? { name: "Verdienstnachweis Dezember.pdf", pdf: true, blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }) }
+      : { name: "Foto 1.jpg", pdf: false, blob: new Blob([""], { type: "image/jpeg" }) };
+  };
+
+  // Sprechen und Diktieren: In der Demo wählt man einen Satz, statt zu sprechen (keine Spracherkennung, kein Mikrofon)
+  class DemoRecognition {
+    start() {
+      const forKid = !!document.querySelector(".kc");
+      const sentences = forKid ? [...COP.kinder.map((g) => g.frage), "Ich wünsche mir ein Fahrrad"] : window.DEMO_COPILOT_BEISPIELE.slice(0, 8);
+      this.sheet?.remove();
+      const sheet = this.sheet = document.createElement("div");
+      sheet.className = "demo-speak";
+      sheet.setAttribute("role", "dialog");
+      sheet.style.cssText = "position:fixed;inset:auto 0 0 0;z-index:9998;max-height:70vh;overflow:auto;background:#141a30;color:#eef1f7;border-top:1px solid #3a4572;"
+        + "border-radius:18px 18px 0 0;padding:14px 14px 18px;box-shadow:0 -10px 40px rgb(0 0 0/.5);font:500 15px/1.35 Poppins,system-ui,sans-serif";
+      const head = document.createElement("p");
+      head.style.cssText = "margin:0 0 10px;font-size:13px;opacity:.85";
+      head.textContent = forKid ? "Demo: Statt zu sprechen, tipp auf einen Satz. In der echten App hört das Tablet zu." : "Demo: Statt zu diktieren, tipp auf einen Satz.";
+      sheet.append(head);
+      for (const t of sentences) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `🗣️ ${t}`;
+        b.style.cssText = "display:block;width:100%;text-align:left;margin:6px 0;padding:11px 14px;border-radius:12px;border:1px solid #3a4572;background:#1d2440;color:inherit;font:inherit;cursor:pointer";
+        b.onclick = () => this.say(t);
+        sheet.append(b);
+      }
+      const no = document.createElement("button");
+      no.type = "button";
+      no.textContent = "Abbrechen";
+      no.style.cssText = "margin-top:6px;padding:8px 14px;border-radius:10px;border:0;background:transparent;color:#aab4d6;font:inherit;cursor:pointer";
+      no.onclick = () => this.abort();
+      sheet.append(no);
+      document.body.append(sheet);
+    }
+    say(t) {
+      this.sheet?.remove();
+      this.onresult?.({ results: [[{ transcript: t }]] });
+      setTimeout(() => this.onend?.(), 150);
+    }
+    stop() { this.sheet?.remove(); setTimeout(() => this.onend?.(), 50); }
+    abort() { this.sheet?.remove(); this.onerror?.({ error: "aborted" }); setTimeout(() => this.onend?.(), 50); }
+  }
+  window.SpeechRecognition = window.webkitSpeechRecognition = DemoRecognition;
+
   // ---------- fetch abfangen ----------
   const realFetch = window.fetch.bind(window);
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -755,7 +957,7 @@
       pathMatched = true;
       if (m !== "*" && m !== method && !(m === "GET" && method === "HEAD")) continue;
       try {
-        const out = fn({ m: hit, q: url.searchParams, body, method });
+        const out = await fn({ m: hit, q: url.searchParams, body, method });
         if (out && out.__file) return realFetch(out.__file);
         const status = method === "POST" && /^\/(calendar\/events|lists(\/\d+\/items)?|shopping|wishes|meals|budget\/expenses|budget\/categories|budget\/statement\/import|birthdays)$/.test(path) ? 201 : 200;
         return json(out ?? {}, status);

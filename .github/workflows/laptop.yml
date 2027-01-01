@@ -1,0 +1,24 @@
+name: Laptop-Skripte (Windows)
+on:
+  push:
+    paths: ["deploy/storage-share/**", "tests/windows/**", ".github/workflows/laptop.yml"]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: rclone
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/rclone/rclone/releases/download/v1.71.0/rclone-v1.71.0-windows-amd64.zip -OutFile r.zip
+          Expand-Archive r.zip $env:RUNNER_TEMP\rclone
+          (Get-ChildItem $env:RUNNER_TEMP\rclone -Directory).FullName | Out-File $env:GITHUB_PATH -Append
+      - name: Einrichten, Fenster, Kopie, Archiv
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows\laptop.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: ${{ runner.temp }}\laptop test\bilder*
